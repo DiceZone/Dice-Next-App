@@ -1,0 +1,47 @@
+name: dice_next_app
+description: "Native Flutter client for Dice!Next (Android, Windows, macOS, Linux)."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+  go_router: ^17.0.0
+  http: ^1.3.0
+  provider: ^6.1.2
+  shared_preferences: ^2.5.2
+  url_launcher: ^6.3.1
+  lucide_icons_flutter: ^4.0.5
+  flutter_svg: ^2.5.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/i18n/
+    - assets/svg/
+    - assets/svg/platform-icons/
+    - assets/svg/os/
+    - assets/svg/theme-icons/
+    - assets/svg/icons/
+  fonts:
+    - family: DiceNextSans
+      fonts:
+        - asset: assets/fonts/NotoSansSC-Regular.otf
+          weight: 400
+        - asset: assets/fonts/NotoSansSC-Medium.otf
+          weight: 500
+        - asset: assets/fonts/NotoSansSC-Bold.otf
+          weight: 700

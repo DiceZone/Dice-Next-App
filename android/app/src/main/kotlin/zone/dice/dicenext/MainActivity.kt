@@ -1,0 +1,245 @@
+package zone.dice.dicenext
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.util.Base64
+import android.widget.Toast
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.lang.ref.WeakReference
+
+/**
+ * Flutter host Activity. Core lifecycle belongs exclusively to CoreService;
+ * Activity onStop/onDestroy must NEVER stop the native core.
+ */
+class MainActivity : FlutterActivity() {
+    companion object {
+        private const val CHANNEL = "zone.dice.dicenext/core"
+        private const val REQ_POST_NOTIFICATIONS = 1001
+        private var currentRef: WeakReference<MainActivity>? = null
+
+        fun foreground(): MainActivity? {
+            val act = currentRef?.get() ?: return null
+            return if (act.isFinishing || act.isDestroyed) null else act
+        }
+    }
+
+    private var coreChannel: MethodChannel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        currentRef = WeakReference(this)
+        requestNotificationPermissionIfNeeded()
+        KeepAlive.ensureService(this)
+        maybePromptBatteryOptimizationOnce()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        currentRef = WeakReference(this)
+        // Re-assert CoreService foreground notification on resume so MIUI/HyperOS
+        // immediately shows the ongoing bar after permission changes.
+        KeepAlive.ensureService(this)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val route = intent.getStringExtra(KeepAlive.EXTRA_OPEN_ROUTE)
+        if (!route.isNullOrBlank()) {
+            coreChannel?.invokeMethod("openRoute", route)
+        }
+    }
+
+    override fun onDestroy() {
+        if (currentRef?.get() === this) {
+            currentRef = null
+        }
+        super.onDestroy()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_POST_NOTIFICATIONS) {
+            // Immediately refresh CoreService so the persistent ongoing notification
+            // appears in the status bar the instant permission is granted!
+            KeepAlive.ensureService(this)
+        }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        coreChannel = channel
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getCoreInfo" -> {
+                    val running = if (Native.available) {
+                        try {
+                            Native.isRunning()
+                        } catch (_: UnsatisfiedLinkError) {
+                            false
+                        }
+                    } else {
+                        false
+                    }
+                    val snap = KeepAlive.snapshot(this)
+                    result.success(
+                        mapOf(
+                            "nativeAvailable" to Native.available,
+                            "coreRunning" to running,
+                            "ignoringBatteryOptimizations" to snap.battery.on,
+                            "autostart" to snap.autostart.on,
+                            "autostartDetectable" to snap.autostart.detectable,
+                            "background" to snap.background.on,
+                            "backgroundDetectable" to snap.background.detectable,
+                            "notificationsEnabled" to snap.notificationsEnabled,
+                            "vendor" to snap.vendorName,
+                            "panelUrl" to readPanelUrl(),
+                            "filesDir" to filesDir.absolutePath,
+                        ),
+                    )
+                }
+                "ensureCoreStarted" -> {
+                    KeepAlive.ensureService(this)
+                    result.success(Native.available)
+                }
+                "openKeepAliveItem" -> {
+                    val id = call.argument<String>("id").orEmpty()
+                    val force = call.argument<Boolean>("force") ?: true
+                    result.success(KeepAlive.openItem(this, id, forceOpen = force))
+                }
+                "requestNotificationPermission" -> {
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        ActivityCompat.requestPermissions(
+                            this,
+                            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                            REQ_POST_NOTIFICATIONS,
+                        )
+                        result.success(true)
+                    } else {
+                        result.success(KeepAlive.openNotificationSettings(this))
+                    }
+                }
+                "openNotificationSettings" -> {
+                    result.success(KeepAlive.openNotificationSettings(this))
+                }
+                "requestIgnoreBatteryOptimizations" -> {
+                    result.success(KeepAlive.openItem(this, KeepAlive.ITEM_BATTERY, forceOpen = true))
+                }
+                "openBatterySettings" -> {
+                    result.success(openBatterySettings())
+                }
+                "openExternalUrl" -> {
+                    val url = call.argument<String>("url")
+                    if (!url.isNullOrBlank()) openExternal(url)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                REQ_POST_NOTIFICATIONS,
+            )
+        }
+    }
+
+    private fun readPanelUrl(): String? {
+        val file = File(filesDir, ".panel-url")
+        if (!file.isFile) return null
+        return file.readText().trim().trimEnd('/').takeIf { it.startsWith("http://") }
+    }
+
+    private fun maybePromptBatteryOptimizationOnce() {
+        val prefs = getSharedPreferences("dicenext", MODE_PRIVATE)
+        if (prefs.getBoolean("asked_battery", false)) return
+        if (KeepAlive.isIgnoringBattery(this)) return
+        prefs.edit().putBoolean("asked_battery", true).apply()
+        KeepAlive.openItem(this, KeepAlive.ITEM_BATTERY)
+    }
+
+    private fun openBatterySettings(): Boolean {
+        return try {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun openExternal(url: String) {
+        val uri = try {
+            Uri.parse(url)
+        } catch (_: Exception) {
+            return
+        }
+        val scheme = uri.scheme?.lowercase() ?: return
+        if (scheme != "http" && scheme != "https" && scheme != "mqqapi" && scheme != "mqq") return
+        val targets = ArrayList<Uri>()
+        if (scheme == "http" || scheme == "https") {
+            val host = uri.host.orEmpty().lowercase()
+            if (host == "q.qq.com" || host.endsWith(".q.qq.com") || host.endsWith(".qq.com")) {
+                targets += qqForwardUri(url, encodedQuery = true)
+                targets += qqForwardUri(url, encodedQuery = false)
+            }
+        }
+        targets += uri
+        for (target in targets) {
+            val intent = Intent(Intent.ACTION_VIEW, target).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                startActivity(intent)
+                return
+            } catch (_: Exception) {
+            }
+        }
+        try {
+            startActivity(
+                Intent.createChooser(
+                    Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    getString(R.string.open_url_chooser),
+                ),
+            )
+        } catch (_: Exception) {
+            Toast.makeText(this, getString(R.string.open_url_failed), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun qqForwardUri(url: String, encodedQuery: Boolean): Uri {
+        val prefix = Base64.encodeToString(url.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        val inner = "src_type=web&version=1&url_prefix=$prefix&t=${System.currentTimeMillis()}"
+        return if (encodedQuery) {
+            Uri.parse("mqqapi://forward/url?${Uri.encode(inner)}&plg_auth=1")
+        } else {
+            Uri.parse("mqqapi://forward/url?$inner&plg_auth=1")
+        }
+    }
+}

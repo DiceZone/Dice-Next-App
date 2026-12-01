@@ -1,0 +1,2150 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../api/api_models.dart';
+import '../auth/auth_gate.dart';
+import '../l10n/app_localizations.dart';
+import '../layout/app_shell.dart';
+import '../platform/android_bridge.dart';
+import '../platform/core_discovery.dart';
+import '../state/app_state.dart';
+import '../theme/app_tokens.dart';
+import '../widgets/secret_text_field.dart';
+import '../widgets/v2_ui.dart';
+import 'about_page.dart';
+import 'bot_basic_settings_view.dart';
+import 'personalization_settings_view.dart';
+import 'system_sub_settings_views.dart';
+
+enum _SysSection {
+  webui,
+  basic,
+  features,
+  cloud,
+  mcp,
+  notice,
+  schedules,
+  backup,
+  appearance,
+  connection,
+  android,
+  updates,
+  about,
+}
+
+/// Opens System Settings in an authentic AppFlowy-style centered floating modal
+/// on Desktop (`width >= 760`), or navigates to the native multi-page drill-down
+/// `/settings` screen on narrow/mobile screens.
+Future<void> showSettingsModal(
+  BuildContext context, {
+  String? section,
+  String? scope,
+  String? target,
+}) async {
+  final size = MediaQuery.sizeOf(context);
+  if (size.width < 860) {
+    final params = <String, String>{};
+    if (section != null && section.isNotEmpty) params['section'] = section;
+    if (scope != null && scope.isNotEmpty) params['scope'] = scope;
+    if (target != null && target.isNotEmpty) params['target'] = target;
+    final uri = Uri(
+      path: '/settings',
+      queryParameters: params.isEmpty ? null : params,
+    );
+    StudioShellScope.navigate(context, uri.toString());
+    return;
+  }
+
+  final modalW = (size.width * 0.84).clamp(720.0, 960.0);
+  final modalH = (size.height * 0.84).clamp(520.0, 680.0);
+
+  await showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Settings',
+    barrierColor: Colors.black.withValues(alpha: 0.34),
+    transitionDuration: const Duration(milliseconds: 170),
+    pageBuilder: (ctx, _, _) {
+      final tokens = AppTokens.of(ctx);
+      final isDark = Theme.of(ctx).brightness == Brightness.dark;
+      return Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.all(24),
+        child: Container(
+          width: modalW,
+          height: modalH,
+          decoration: BoxDecoration(
+            color: tokens.background,
+            borderRadius: BorderRadius.circular(tokens.r(14)),
+            border: Border.all(color: tokens.border),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.16),
+                blurRadius: 36,
+                offset: const Offset(0, 14),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SettingsPage(
+            initialSection: section,
+            initialScope: scope,
+            initialTarget: target,
+            inModal: true,
+            onCloseModal: () => Navigator.of(ctx).pop(),
+          ),
+        ),
+      );
+    },
+    transitionBuilder: (ctx, animation, _, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.97, end: 1.0).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+/// Multi-level hierarchical System Settings preserving ALL official WebUI major
+/// categories (`WebUI 设置`, `基础设置` with Scope, `云服务`, `MCP 服务`,
+/// `通知设置`, `定时任务`, `备份恢复`) plus client appearance, core connection,
+/// Android keep-alive, and split `检查更新` + `关于项目`.
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({
+    super.key,
+    this.initialSection,
+    this.initialScope,
+    this.initialTarget,
+    this.inModal = false,
+    this.onCloseModal,
+  });
+
+  final String? initialSection;
+  final String? initialScope;
+  final String? initialTarget;
+  final bool inModal;
+  final VoidCallback? onCloseModal;
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsSubRoute {
+  const _SettingsSubRoute({
+    required this.id,
+    required this.title,
+    required this.builder,
+  });
+
+  final String id;
+  final String title;
+  final WidgetBuilder builder;
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  final TextEditingController _hostController = TextEditingController();
+  final TextEditingController _portController = TextEditingController();
+  final ObscuringTextEditingController _panelPasswordController =
+      ObscuringTextEditingController();
+
+  late _SysSection _activeSection;
+  bool _mobileInDetail = false;
+  bool _openedDirectlyToSection = false;
+  final List<_SettingsSubRoute> _subPages = [];
+  bool _navForward = true;
+  int _subSeq = 0;
+
+  StudioShellScope? _shell;
+  late final StudioBackRegistration _backReg = StudioBackRegistration(
+    canBack: () =>
+        !widget.inModal &&
+        (_subPages.isNotEmpty ||
+            (_mobileInDetail && !_openedDirectlyToSection)),
+    onBack: _popSubPage,
+  );
+
+  void _pushSubPage({
+    required String title,
+    required WidgetBuilder builder,
+  }) {
+    setState(() {
+      _navForward = true;
+      _subPages.add(_SettingsSubRoute(
+        id: 'sub-${++_subSeq}',
+        title: title,
+        builder: builder,
+      ));
+    });
+    _shell?.notifyBackStateChanged();
+  }
+
+  void _popSubPage() {
+    if (_subPages.isEmpty) {
+      if (_mobileInDetail && !_openedDirectlyToSection) {
+        setState(() {
+          _navForward = false;
+          _mobileInDetail = false;
+        });
+        _shell?.notifyBackStateChanged();
+      } else if (!widget.inModal) {
+        _shell?.goBack();
+      }
+      return;
+    }
+    setState(() {
+      _navForward = false;
+      _subPages.removeLast();
+    });
+    _shell?.notifyBackStateChanged();
+  }
+
+  void _popSubCount(int count) {
+    if (count <= 0) return;
+    setState(() {
+      _navForward = false;
+      for (var i = 0; i < count && _subPages.isNotEmpty; i++) {
+        _subPages.removeLast();
+      }
+    });
+    _shell?.notifyBackStateChanged();
+  }
+
+  void _selectDesktopSection(_SysSection sec) {
+    setState(() {
+      _activeSection = sec;
+      _subPages.clear();
+    });
+    _shell?.notifyBackStateChanged();
+  }
+
+  void _openMobileSection(_SysSection sec) {
+    setState(() {
+      _navForward = true;
+      _activeSection = sec;
+      _subPages.clear();
+      _mobileInDetail = true;
+    });
+    _shell?.notifyBackStateChanged();
+  }
+
+  ServerConfig? _serverConfig;
+  NetworkInfo? _networkInfo;
+  AndroidCoreInfo? _androidInfo;
+
+  bool _loadingServer = true;
+  bool _savingServer = false;
+  bool _togglingExternal = false;
+  bool _savingPassword = false;
+  bool _restartingCore = false;
+  bool _restartRequired = false;
+
+  _SysSection _parseSection(String? raw) => switch (raw) {
+        'webui' => _SysSection.webui,
+        'features' => _SysSection.features,
+        'basic' => (widget.initialScope != null &&
+                widget.initialScope!.isNotEmpty)
+            ? _SysSection.features
+            : _SysSection.basic,
+        'cloud' => _SysSection.cloud,
+        'mcp' => _SysSection.mcp,
+        'notice' => _SysSection.notice,
+        'schedules' => _SysSection.schedules,
+        'backup' => _SysSection.backup,
+        'appearance' => _SysSection.appearance,
+        'connection' => _SysSection.connection,
+        'android' => _SysSection.android,
+        'updates' => _SysSection.updates,
+        'about' => _SysSection.about,
+        _ => (widget.initialScope != null && widget.initialScope!.isNotEmpty)
+            ? _SysSection.features
+            : _SysSection.basic,
+      };
+
+  @override
+  void initState() {
+    super.initState();
+    _activeSection = _parseSection(widget.initialSection);
+    if (widget.initialSection != null) {
+      _mobileInDetail = true;
+      _openedDirectlyToSection = true;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadAll());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextShell = StudioShellScope.maybeOf(context);
+    if (nextShell != _shell) {
+      _shell?.unregisterBackHandler(_backReg);
+      _shell = nextShell;
+      _shell?.registerBackHandler(_backReg);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialSection != widget.initialSection &&
+        widget.initialSection != null) {
+      setState(() {
+        _activeSection = _parseSection(widget.initialSection);
+        _mobileInDetail = true;
+        _openedDirectlyToSection = true;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _shell?.unregisterBackHandler(_backReg);
+    _hostController.dispose();
+    _portController.dispose();
+    _panelPasswordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadAll({bool refreshNetwork = false}) async {
+    if (!mounted) return;
+    final app = context.read<AppState>();
+    setState(() => _loadingServer = true);
+    try {
+      final results = await Future.wait<dynamic>([
+        app.api
+            .fetchServerConfig()
+            .then<ServerConfig?>((v) => v)
+            .catchError((_) => null),
+        app.api
+            .fetchNetworkInfo(refresh: refreshNetwork)
+            .then<NetworkInfo?>((v) => v)
+            .catchError((_) => null),
+        AndroidBridge.getCoreInfo().catchError((_) => null),
+      ]);
+      if (!mounted) return;
+      final cfg = results[0] as ServerConfig?;
+      final net = results[1] as NetworkInfo?;
+      final android = results[2] as AndroidCoreInfo?;
+
+      setState(() {
+        _serverConfig = cfg;
+        _networkInfo = net;
+        _androidInfo = android;
+        if (cfg != null) {
+          _hostController.text = cfg.host;
+          _portController.text = cfg.port.toString();
+          _restartRequired = cfg.restartRequired;
+        }
+        _loadingServer = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingServer = false);
+    }
+  }
+
+  void _toast(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text), duration: const Duration(seconds: 2)),
+    );
+  }
+
+  Future<void> _toggleExternalWebui(bool nextValue) async {
+    final app = context.read<AppState>();
+    final l10n = AppLocalizations.of(context);
+    setState(() => _togglingExternal = true);
+    try {
+      final updated = await app.api.setExternalWebui(nextValue);
+      if (!mounted) return;
+      setState(() {
+        _serverConfig = ServerConfig(
+          host: updated.host,
+          port: updated.port,
+          allowExternal: updated.allowExternal,
+          loopbackOnly: updated.loopbackOnly ?? _serverConfig?.loopbackOnly,
+          hasPassword: updated.hasPassword ?? _serverConfig?.hasPassword,
+          restartRequired: _restartRequired,
+        );
+      });
+    } catch (e) {
+      _toast('${l10n.t('common.operation_fail')}: $e');
+    } finally {
+      if (mounted) setState(() => _togglingExternal = false);
+    }
+  }
+
+  Future<void> _saveServerConfig() async {
+    final app = context.read<AppState>();
+    final l10n = AppLocalizations.of(context);
+    final host = _hostController.text.trim();
+    final port = int.tryParse(_portController.text.trim());
+    if (host.isEmpty || port == null || port < 1 || port > 65535) {
+      _toast(l10n.t('common.operation_fail'));
+      return;
+    }
+    setState(() => _savingServer = true);
+    try {
+      final updated = await app.api.updateServerConfig(
+        host: host,
+        port: port,
+        allowExternal: _serverConfig?.allowExternal,
+      );
+      if (!mounted) return;
+      setState(() {
+        _serverConfig = updated;
+        _restartRequired = updated.restartRequired || true;
+      });
+      _toast(l10n.t('settings.restart_required'));
+    } catch (e) {
+      _toast('${l10n.t('common.operation_fail')}: $e');
+    } finally {
+      if (mounted) setState(() => _savingServer = false);
+    }
+  }
+
+  Future<void> _restartCore() async {
+    final app = context.read<AppState>();
+    final l10n = AppLocalizations.of(context);
+    setState(() => _restartingCore = true);
+    try {
+      await app.api.restartCore();
+      _toast(l10n.t('settings.restarting'));
+      if (mounted) setState(() => _restartRequired = false);
+    } catch (e) {
+      _toast('${l10n.t('common.operation_fail')}: $e');
+    } finally {
+      if (mounted) setState(() => _restartingCore = false);
+    }
+  }
+
+  Future<void> _savePanelPassword() async {
+    final app = context.read<AppState>();
+    final l10n = AppLocalizations.of(context);
+    final pw = _panelPasswordController.text;
+    if (pw.isNotEmpty && !isStrongPanelPassword(pw)) {
+      _toast(l10n.t('auth.setup_short'));
+      return;
+    }
+    setState(() => _savingPassword = true);
+    try {
+      final enabled = await app.api.updatePanelPassword(pw);
+      if (!mounted) return;
+      _panelPasswordController.clear();
+      if (_serverConfig != null) {
+        setState(() {
+          _serverConfig = ServerConfig(
+            host: _serverConfig!.host,
+            port: _serverConfig!.port,
+            allowExternal: _serverConfig!.allowExternal,
+            loopbackOnly: _serverConfig!.loopbackOnly,
+            hasPassword: enabled,
+            restartRequired: _restartRequired,
+          );
+        });
+      }
+      _toast(l10n.t('settings.password_updated'));
+      await app.probeCore();
+    } catch (e) {
+      if (!mounted) return;
+      _toast('${l10n.t('common.operation_fail')}: $e');
+    } finally {
+      if (mounted) setState(() => _savingPassword = false);
+    }
+  }
+
+  Future<void> _openInBrowser(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    if (AndroidBridge.isAndroid) {
+      await AndroidBridge.openExternalUrl(url);
+    } else {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  Future<void> _copyText(String text, AppLocalizations l10n) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    _toast(l10n.t('common.copied'));
+  }
+
+  String _sectionTitle(_SysSection sec, AppLocalizations l10n) => switch (sec) {
+        _SysSection.webui => l10n.t('nav.webui'),
+        _SysSection.basic => l10n.t('nav.settings'),
+        _SysSection.features => l10n.t('settings.features_title'),
+        _SysSection.cloud => l10n.t('cloud.title'),
+        _SysSection.mcp => l10n.t('mcp.title'),
+        _SysSection.notice => l10n.t('nav.notice'),
+        _SysSection.schedules => l10n.t('nav.schedules'),
+        _SysSection.backup => l10n.t('nav.backup'),
+        _SysSection.appearance => l10n.t('settings.app_section'),
+        _SysSection.connection => l10n.t('settings.core_section'),
+        _SysSection.android => l10n.t('settings.android_keepalive_section'),
+        _SysSection.updates => l10n.t('about.update_section'),
+        _SysSection.about => l10n.t('nav.about'),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final l10n = AppLocalizations.of(context);
+    final tokens = AppTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canvasBg = StudioGroupedStyleScope.canvasColor(context);
+    final iconInk = tokens.foreground.withValues(alpha: 0.84);
+
+    final coreFeatureCategories = <(_SysSection, IconData, String)>[
+      (_SysSection.basic, LucideIcons.slidersHorizontal, l10n.t('nav.settings')),
+      (
+        _SysSection.features,
+        LucideIcons.bot,
+        l10n.t('settings.features_title'),
+      ),
+      (_SysSection.cloud, LucideIcons.cloud, l10n.t('cloud.title')),
+      (_SysSection.mcp, LucideIcons.plugZap, l10n.t('mcp.title')),
+      (_SysSection.notice, LucideIcons.bell, l10n.t('nav.notice')),
+      (_SysSection.schedules, LucideIcons.clock, l10n.t('nav.schedules')),
+      (_SysSection.backup, LucideIcons.archive, l10n.t('nav.backup')),
+    ];
+    final clientCategories = <(_SysSection, IconData, String)>[
+      (
+        _SysSection.webui,
+        LucideIcons.globe,
+        l10n.t('nav.webui'),
+      ),
+      (
+        _SysSection.appearance,
+        LucideIcons.palette,
+        l10n.t('settings.app_section'),
+      ),
+      (
+        _SysSection.connection,
+        LucideIcons.link2,
+        l10n.t('settings.core_section'),
+      ),
+      if (AndroidBridge.isAndroid)
+        (
+          _SysSection.android,
+          LucideIcons.smartphone,
+          l10n.t('settings.android_keepalive_section'),
+        ),
+    ];
+    final metaCategories = <(_SysSection, IconData, String)>[
+      (_SysSection.updates, LucideIcons.refreshCw, l10n.t('about.update_section')),
+      (_SysSection.about, LucideIcons.info, l10n.t('nav.about')),
+    ];
+
+    String themeShortLabel() => switch (app.themeMode) {
+          ThemeMode.light => l10n.t('settings.theme_light'),
+          ThemeMode.dark => l10n.t('settings.theme_dark'),
+          ThemeMode.system => l10n.t('settings.theme_system'),
+        };
+
+    String langShortLabel() {
+      for (final lang in supportedAppLanguages) {
+        if (lang.code == app.languageCode) return lang.label;
+      }
+      return app.languageCode;
+    }
+
+    final isMac = !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+    final topSafeInset = isMac
+        ? 30.0
+        : MediaQuery.paddingOf(context).top;
+
+    Widget activeBody(BuildContext paneCtx) => switch (_activeSection) {
+          _SysSection.webui =>
+            _buildWebuiAndNetworkPane(paneCtx, app, l10n, tokens),
+          _SysSection.basic => const SystemBasicSettingsView(),
+          _SysSection.features => BotFeatureSettingsView(
+              key: ValueKey('${widget.initialScope}:${widget.initialTarget}'),
+              initialScope: widget.initialScope,
+              initialTarget: widget.initialTarget,
+            ),
+          _SysSection.cloud => const CloudSettingsView(),
+          _SysSection.mcp => const McpSettingsView(),
+          _SysSection.notice => const NoticeSettingsView(),
+          _SysSection.schedules => const SchedulesSettingsView(),
+          _SysSection.backup => const BackupSettingsView(),
+          _SysSection.appearance => _buildAppearancePane(app, l10n, tokens),
+          _SysSection.connection =>
+            _buildConnectionPane(paneCtx, app, l10n, tokens),
+          _SysSection.android => _buildAndroidPane(l10n, tokens),
+          _SysSection.updates => const UpdateSettingsView(),
+          _SysSection.about => const SizedBox.shrink(),
+        };
+
+    final allowExternal = _serverConfig?.allowExternal ?? true;
+    final showLogout =
+        app.authStatus != null && !app.authStatus!.passwordless;
+
+    return StudioGroupedStyleScope(
+      groupedSheet: true,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isTwoPane = widget.inModal || constraints.maxWidth >= 700;
+
+          return StudioSettingsNavScope(
+            isDesktop: isTwoPane,
+            pushPage: _pushSubPage,
+            popPage: _popSubPage,
+            popCount: _popSubCount,
+            child: Builder(
+              builder: (scopedCtx) {
+                if (!isTwoPane) {
+                  final isAbout = _activeSection == _SysSection.about;
+                  final subSnapshot =
+                      List<_SettingsSubRoute>.unmodifiable(_subPages);
+
+                  Widget buildSettingsIndex() => Column(
+                        key: const ValueKey('settings-index'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(height: topSafeInset),
+                          _SettingsMobileBar(
+                            title: l10n.t('nav.system'),
+                            onBack: () {
+                              final shell = StudioShellScope.maybeOf(context);
+                              if (shell != null) {
+                                shell.goBack();
+                              } else {
+                                context.go('/');
+                              }
+                            },
+                          ),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              padding:
+                                  const EdgeInsets.fromLTRB(16, 6, 16, 36),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  // Core & Dicebot group
+                                  StudioGroupedSection(
+                                    title: l10n.t('nav.system'),
+                                    children: [
+                                      for (final (sec, icon, title)
+                                          in coreFeatureCategories)
+                                        StudioGroupedRow(
+                                          leading: Icon(
+                                            icon,
+                                            size: 19,
+                                            color: iconInk,
+                                          ),
+                                          title: title,
+                                          showChevron: true,
+                                          onTap: () => _openMobileSection(sec),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
+
+                                  // Client & Panel group (WebUI right above Appearance, non-duplicate group title!)
+                                  StudioGroupedSection(
+                                    title: l10n.t('settings.client_group'),
+                                    children: [
+                                      for (final (sec, icon, title)
+                                          in clientCategories)
+                                        StudioGroupedRow(
+                                          leading: Icon(
+                                            icon,
+                                            size: 19,
+                                            color: iconInk,
+                                          ),
+                                          title: title,
+                                          value: sec == _SysSection.webui
+                                              ? (allowExternal
+                                                  ? l10n.t(
+                                                      'settings.external_enabled_badge',
+                                                    )
+                                                  : l10n.t(
+                                                      'settings.external_disabled_badge',
+                                                    ))
+                                              : (sec == _SysSection.appearance
+                                                  ? '${themeShortLabel()} · ${langShortLabel()}'
+                                                  : (sec ==
+                                                          _SysSection.connection
+                                                      ? (app.coreDisconnected
+                                                          ? l10n.t(
+                                                              'header.disconnected',
+                                                            )
+                                                          : (app.activeConnection
+                                                                      ?.name
+                                                                      .isNotEmpty ==
+                                                                  true
+                                                              ? app
+                                                                  .activeConnection!
+                                                                  .name
+                                                              : l10n.t(
+                                                                  'header.connected',
+                                                                )))
+                                                      : null)),
+                                          showChevron: true,
+                                          onTap: () => _openMobileSection(sec),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
+
+                                  // Updates & About standalone group
+                                  StudioGroupedSection(
+                                    children: [
+                                      for (final (sec, icon, title)
+                                          in metaCategories)
+                                        StudioGroupedRow(
+                                          leading: Icon(
+                                            icon,
+                                            size: 19,
+                                            color: iconInk,
+                                          ),
+                                          title: title,
+                                          value: sec == _SysSection.about
+                                              ? app.coreVersion?.formatted()
+                                              : null,
+                                          redDot: sec == _SysSection.updates &&
+                                              app.updateAvailable,
+                                          showChevron: true,
+                                          onTap: () => _openMobileSection(sec),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
+                                  // Switch Core right above Logout!
+                                  StudioGroupedSection(
+                                    children: [
+                                      StudioGroupedRow(
+                                        leading: Icon(
+                                          LucideIcons.arrowLeftRight,
+                                          size: 19,
+                                          color: iconInk,
+                                        ),
+                                        title: l10n.t('settings.switch_core'),
+                                        value: app.activeConnection?.name,
+                                        showChevron: true,
+                                        onTap: () => _openMobileSection(
+                                          _SysSection.connection,
+                                        ),
+                                      ),
+                                      if (showLogout)
+                                        StudioGroupedRow(
+                                          leading: Icon(
+                                            LucideIcons.logOut,
+                                            size: 19,
+                                            color: tokens.destructive,
+                                          ),
+                                          title: l10n.t('header.logout'),
+                                          destructive: true,
+                                          showChevron: true,
+                                          onTap: () {
+                                            widget.onCloseModal?.call();
+                                            app.logout();
+                                          },
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+
+                  final Widget indexWidget = KeyedSubtree(
+                    key: const ValueKey('settings-index'),
+                    child: buildSettingsIndex(),
+                  );
+                  final Widget mobileScreen;
+                  if (_mobileInDetail) {
+                    final Widget rootDetail = isAbout
+                        ? AboutScrollHost(
+                            mobileMode: true,
+                            topSafeInset: topSafeInset,
+                            onBack: _popSubPage,
+                            onOpenUpdates: () => setState(() {
+                              _activeSection = _SysSection.updates;
+                            }),
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SizedBox(height: topSafeInset),
+                              _SettingsMobileBar(
+                                title: _sectionTitle(_activeSection, l10n),
+                                onBack: _popSubPage,
+                              ),
+                              Expanded(
+                                child: SingleChildScrollView(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(16, 6, 16, 36),
+                                  child: activeBody(scopedCtx),
+                                ),
+                              ),
+                            ],
+                          );
+
+                    mobileScreen = _SettingsSubRouteStack(
+                      key: ValueKey('detail:${_activeSection.name}'),
+                      root: rootDetail,
+                      subPages: subSnapshot,
+                      forward: _navForward,
+                      surfaceColor: canvasBg,
+                      onSwipeBack: _popSubPage,
+                      subPageBuilder: (ctx, sub) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(height: topSafeInset),
+                          _SettingsMobileBar(
+                            title: sub.title,
+                            onBack: _popSubPage,
+                          ),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              padding:
+                                  const EdgeInsets.fromLTRB(16, 6, 16, 36),
+                              child: sub.builder(ctx),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  } else {
+                    mobileScreen = indexWidget;
+                  }
+
+                  return ColoredBox(
+                    color: canvasBg,
+                    child: StudioDirectionalSwitcher(
+                      forward: _navForward,
+                      surfaceColor: canvasBg,
+                      canSwipeBack: _mobileInDetail && subSnapshot.isEmpty,
+                      underlyingChild: _mobileInDetail ? indexWidget : null,
+                      onSwipeBack: _popSubPage,
+                      child: mobileScreen,
+                    ),
+                  );
+                }
+
+            // Desktop Two-Pane Settings Modal with full N-level drill-down support
+            // in the right pane + neutral pure-white left sidebar!
+            final sidebarBg =
+                isDark ? const Color(0xFF181A20) : const Color(0xFFFFFFFF);
+            final subSnapshot = List<_SettingsSubRoute>.unmodifiable(_subPages);
+            final isAbout = _activeSection == _SysSection.about;
+
+            Widget buildDesktopHeader({
+              required String title,
+              required bool showBack,
+            }) {
+              return Container(
+                height: 54,
+                padding: EdgeInsets.fromLTRB(showBack ? 14 : 26, 0, 14, 0),
+                decoration: BoxDecoration(
+                  color: canvasBg,
+                  border: Border(
+                    bottom: BorderSide(
+                      color: isDark
+                          ? const Color(0xFF22252F)
+                          : const Color(0xFFE6E8EC),
+                      width: 0.5,
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    if (showBack) ...[
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: _popSubPage,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 6,
+                          ),
+                          child: Icon(
+                            LucideIcons.chevronLeft,
+                            size: 20,
+                            color: tokens.foreground,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0,
+                          color: tokens.foreground,
+                        ),
+                      ),
+                    ),
+                    if (widget.onCloseModal != null)
+                      V2Button(
+                        variant: V2ButtonVariant.ghost,
+                        size: V2ButtonSize.icon,
+                        icon: LucideIcons.x,
+                        tooltip: l10n.t('common.close'),
+                        onPressed: widget.onCloseModal,
+                      ),
+                  ],
+                ),
+              );
+            }
+
+            final Widget desktopRoot = isAbout
+                ? AboutScrollHost(
+                    mobileMode: false,
+                    onCloseModal: widget.onCloseModal,
+                    onOpenUpdates: () => setState(() {
+                      _activeSection = _SysSection.updates;
+                    }),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      buildDesktopHeader(
+                        title: _sectionTitle(_activeSection, l10n),
+                        showBack: false,
+                      ),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(24, 18, 24, 32),
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 660),
+                              child: activeBody(scopedCtx),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  width: 214,
+                  decoration: BoxDecoration(
+                    color: sidebarBg,
+                    border: Border(
+                      right: BorderSide(
+                        color: isDark
+                            ? const Color(0xFF262934)
+                            : const Color(0xFFEAECEF),
+                      ),
+                    ),
+                  ),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+                    children: [
+                      _SettingsSidebarGroupLabel(l10n.t('nav.system')),
+                      for (final (sec, icon, title) in coreFeatureCategories)
+                        _SettingsCategoryTile(
+                          icon: icon,
+                          label: title,
+                          selected: _activeSection == sec,
+                          onTap: () => _selectDesktopSection(sec),
+                        ),
+                      _SettingsSidebarGroupLabel(l10n.t('settings.client_group')),
+                      for (final (sec, icon, title) in clientCategories)
+                        _SettingsCategoryTile(
+                          icon: icon,
+                          label: title,
+                          selected: _activeSection == sec,
+                          onTap: () => _selectDesktopSection(sec),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                          horizontal: 8,
+                        ),
+                        child: Divider(
+                          height: 0.5,
+                          thickness: 0.5,
+                          color: tokens.hairline,
+                        ),
+                      ),
+                      for (final (sec, icon, title) in metaCategories)
+                        _SettingsCategoryTile(
+                          icon: icon,
+                          label: title,
+                          selected: _activeSection == sec,
+                          badgeDot:
+                              sec == _SysSection.updates && app.updateAvailable,
+                          onTap: () => _selectDesktopSection(sec),
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ColoredBox(
+                    color: canvasBg,
+                    child: StudioFadeThroughSwitcher(
+                      child: _SettingsSubRouteStack(
+                        key: ValueKey('desk:${_activeSection.name}'),
+                        root: desktopRoot,
+                        subPages: subSnapshot,
+                        forward: _navForward,
+                        surfaceColor: canvasBg,
+                        subPageBuilder: (ctx, sub) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            buildDesktopHeader(
+                              title: sub.title,
+                              showBack: true,
+                            ),
+                            Expanded(
+                              child: SingleChildScrollView(
+                                padding:
+                                    const EdgeInsets.fromLTRB(24, 18, 24, 32),
+                                child: Align(
+                                  alignment: Alignment.topCenter,
+                                  child: ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 660),
+                                    child: sub.builder(ctx),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildWebuiAndNetworkPane(
+    BuildContext paneCtx,
+    AppState app,
+    AppLocalizations l10n,
+    AppTokens tokens,
+  ) {
+    final nav = StudioSettingsNavScope.maybeOf(paneCtx);
+    final cfg = _serverConfig;
+    final allowExternal = cfg?.allowExternal ?? true;
+    final isLoopback = cfg?.isLoopbackOnly ?? false;
+    final hasPassword =
+        cfg?.hasPassword ?? (app.authStatus?.hasPassword ?? true);
+    final showLogout = app.authStatus != null && !app.authStatus!.passwordless;
+    final host = cfg?.host ??
+        (_hostController.text.isNotEmpty ? _hostController.text : '0.0.0.0');
+    final port = cfg?.port ?? 18088;
+    final lanUrls = [
+      for (final ip in _networkInfo?.lanAddresses ?? const <String>[])
+        'http://$ip:$port',
+    ];
+    final iconInk = tokens.foreground.withValues(alpha: 0.82);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Card 1: Toggle ONLY inside white card; explanatory text sits cleanly in gray footer!
+        StudioGroupedSection(
+          title: l10n.t('settings.network_section'),
+          footer: l10n.t('settings.allow_external_desc'),
+          children: [
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.globe, size: 19, color: iconInk),
+              title: l10n.t('settings.allow_external_webui'),
+              trailing: V2Switch(
+                key: const Key('external-webui-switch'),
+                value: allowExternal,
+                onChanged: (_loadingServer || _togglingExternal)
+                    ? null
+                    : _toggleExternalWebui,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        // Card 2: 1-tap copy LAN URL (never wraps title!) + 3rd-level Listen Address form!
+        StudioGroupedSection(
+          footer: !allowExternal
+              ? l10n.t('settings.external_webui_off_note')
+              : (isLoopback
+                  ? l10n.t('settings.local_only_hint')
+                  : l10n.t('settings.external_webui_note')),
+          children: [
+            if (allowExternal && !isLoopback)
+              StudioGroupedRow(
+                leading: Icon(LucideIcons.wifi, size: 19, color: iconInk),
+                title: l10n.t('settings.lan_urls'),
+                value: lanUrls.isEmpty ? l10n.t('common.none') : lanUrls.first,
+                valueMono: lanUrls.isNotEmpty,
+                trailingIcon: lanUrls.isNotEmpty ? LucideIcons.copy : null,
+                onTap: lanUrls.isEmpty
+                    ? () => _loadAll(refreshNetwork: true)
+                    : () => _copyText(lanUrls.first, l10n),
+              ),
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.server, size: 19, color: iconInk),
+              title: l10n.t('settings.listen_host'),
+              value: '$host:$port',
+              valueMono: true,
+              showChevron: true,
+              onTap: (_savingServer || nav == null)
+                  ? null
+                  : () => nav.openFormEditor(
+                        paneCtx,
+                        title: l10n.t('settings.listen_host'),
+                        sectionTitle: l10n.t('settings.network_section'),
+                        description: l10n.t('settings.restart_required'),
+                        saveLabel: l10n.t('common.save'),
+                        cancelLabel: l10n.t('common.cancel'),
+                        fields: [
+                          StudioFormFieldSpec(
+                            key: 'host',
+                            label: l10n.t('settings.listen_host'),
+                            initialValue: host,
+                            hintText: '0.0.0.0',
+                            monospace: true,
+                            autofocus: true,
+                          ),
+                          StudioFormFieldSpec(
+                            key: 'port',
+                            label: l10n.t('settings.listen_port'),
+                            initialValue: port.toString(),
+                            hintText: '18088',
+                            keyboardType: TextInputType.number,
+                            monospace: true,
+                          ),
+                        ],
+                        validator: (v) {
+                          final h = v['host']?.trim() ?? '';
+                          final p = int.tryParse(v['port']?.trim() ?? '');
+                          if (h.isEmpty || p == null || p < 1 || p > 65535) {
+                            return l10n.t('common.operation_fail');
+                          }
+                          return null;
+                        },
+                        onSave: (v) async {
+                          _hostController.text = v['host']!;
+                          _portController.text = v['port']!;
+                          await _saveServerConfig();
+                        },
+                      ),
+            ),
+          ],
+        ),
+        if (_restartRequired) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: tokens.warning.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Icon(LucideIcons.rotateCw, size: 15, color: tokens.warning),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.t('settings.restart_required'),
+                    style: TextStyle(fontSize: 13, color: tokens.foreground),
+                  ),
+                ),
+                V2Button(
+                  size: V2ButtonSize.sm,
+                  label: _restartingCore
+                      ? l10n.t('settings.restarting')
+                      : l10n.t('settings.restart_now'),
+                  onPressed: _restartingCore ? null : _restartCore,
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 18),
+
+        // Panel Password (3rd-level form page — zero dialog!)
+        StudioGroupedSection(
+          title: l10n.t('settings.panel_password_title'),
+          footer: l10n.t('settings.panel_password_hint'),
+          children: [
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.shieldCheck, size: 19, color: iconInk),
+              title: l10n.t('settings.panel_password_title'),
+              value: hasPassword
+                  ? l10n.t('settings.panel_password_on')
+                  : l10n.t('settings.panel_password_off'),
+              valueColor: hasPassword ? tokens.success : null,
+              showChevron: true,
+              onTap: (_savingPassword || nav == null)
+                  ? null
+                  : () => nav.openFormEditor(
+                        paneCtx,
+                        title: l10n.t('settings.panel_password_title'),
+                        description: l10n.t('settings.panel_password_hint'),
+                        saveLabel: l10n.t('common.save'),
+                        cancelLabel: l10n.t('common.cancel'),
+                        fields: [
+                          StudioFormFieldSpec(
+                            key: 'pw',
+                            label: l10n.t('settings.panel_password_title'),
+                            hintText:
+                                l10n.t('settings.panel_password_placeholder'),
+                            isSecret: true,
+                            maxLength: 64,
+                          ),
+                        ],
+                        validator: (v) {
+                          final pw = v['pw'] ?? '';
+                          if (pw.isNotEmpty && !isStrongPanelPassword(pw)) {
+                            return l10n.t('auth.setup_short');
+                          }
+                          return null;
+                        },
+                        onSave: (v) async {
+                          _panelPasswordController.text = v['pw'] ?? '';
+                          await _savePanelPassword();
+                        },
+                      ),
+            ),
+            StudioGroupedRow(
+              leading:
+                  Icon(LucideIcons.arrowLeftRight, size: 19, color: iconInk),
+              title: l10n.t('settings.switch_core'),
+              value: app.activeConnection?.name,
+              showChevron: true,
+              onTap: () {
+                if (nav?.isDesktop == true) {
+                  _selectDesktopSection(_SysSection.connection);
+                } else {
+                  _openMobileSection(_SysSection.connection);
+                }
+              },
+            ),
+            if (showLogout)
+              StudioGroupedRow(
+                leading:
+                    Icon(LucideIcons.logOut, size: 19, color: tokens.destructive),
+                title: l10n.t('header.logout'),
+                destructive: true,
+                showChevron: true,
+                onTap: () {
+                  widget.onCloseModal?.call();
+                  app.logout();
+                },
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAppearancePane(
+    AppState app,
+    AppLocalizations l10n,
+    AppTokens tokens,
+  ) {
+    final iconInk = tokens.foreground.withValues(alpha: 0.82);
+    final followSystem = app.themeMode == ThemeMode.system;
+    final platformDark =
+        MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+
+    String currentLangLabel() {
+      for (final lang in supportedAppLanguages) {
+        if (lang.code == app.languageCode) return lang.label;
+      }
+      return app.languageCode;
+    }
+
+    // Standard ITU-R BT.709 grayscale color matrix used when Follow System is ON
+    const grayscaleFilter = ColorFilter.matrix(<double>[
+      0.2126, 0.7152, 0.0722, 0, 0,
+      0.2126, 0.7152, 0.0722, 0, 0,
+      0.2126, 0.7152, 0.0722, 0, 0,
+      0, 0, 0, 1, 0,
+    ]);
+
+    final previewRow = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Center(
+              child: StudioThemePreviewCard(
+                mode: ThemeMode.light,
+                label: l10n.t('settings.theme_light'),
+                selected: !followSystem && app.themeMode == ThemeMode.light,
+                onTap: () => app.setThemeMode(ThemeMode.light),
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Center(
+              child: StudioThemePreviewCard(
+                mode: ThemeMode.dark,
+                label: l10n.t('settings.theme_dark'),
+                selected: !followSystem && app.themeMode == ThemeMode.dark,
+                onTap: () => app.setThemeMode(ThemeMode.dark),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StudioGroupedSection(
+          title: l10n.t('settings.theme'),
+          children: [
+            IgnorePointer(
+              ignoring: followSystem,
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 180),
+                opacity: followSystem ? 0.38 : 1.0,
+                child: followSystem
+                    ? ColorFiltered(
+                        colorFilter: grayscaleFilter,
+                        child: previewRow,
+                      )
+                    : previewRow,
+              ),
+            ),
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.monitor, size: 19, color: iconInk),
+              title: l10n.t('settings.theme_system'),
+              trailing: V2Switch(
+                value: followSystem,
+                onChanged: (on) {
+                  if (on) {
+                    app.setThemeMode(ThemeMode.system);
+                  } else {
+                    app.setThemeMode(
+                      platformDark ? ThemeMode.dark : ThemeMode.light,
+                    );
+                  }
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        const PersonalizationSettingsView(),
+        const SizedBox(height: 18),
+        StudioGroupedSection(
+          title: l10n.t('settings.language'),
+          children: [
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.languages, size: 19, color: iconInk),
+              title: l10n.t('settings.language'),
+              value: currentLangLabel(),
+              showChevron: true,
+              onTap: () => _pushSubPage(
+                title: l10n.t('settings.language'),
+                builder: (_) => StudioSettingsChoicePage<String>(
+                  selectedValue: app.languageCode,
+                  options: [
+                    for (final lang in supportedAppLanguages)
+                      StudioChoiceOption(value: lang.code, label: lang.label),
+                  ],
+                  onSelected: (code) => app.setLanguageCode(code),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildConnectionPane(
+    BuildContext paneCtx,
+    AppState app,
+    AppLocalizations l10n,
+    AppTokens tokens,
+  ) {
+    final nav = StudioSettingsNavScope.maybeOf(paneCtx);
+    final iconInk = tokens.foreground.withValues(alpha: 0.82);
+    final active = app.activeConnection;
+    final profiles = app.connections;
+
+    void openAddConnection() {
+      if (nav == null) return;
+      nav.openFormEditor(
+        paneCtx,
+        title: l10n.t('core.add_connection'),
+        description: l10n.t('core.connect_desc'),
+        saveLabel: l10n.t('common.add'),
+        cancelLabel: l10n.t('common.cancel'),
+        fields: [
+          StudioFormFieldSpec(
+            key: 'name',
+            label: l10n.t('core.remark_label'),
+            hintText: l10n.t('core.remark_hint'),
+            autofocus: true,
+          ),
+          StudioFormFieldSpec(
+            key: 'url',
+            label: l10n.t('core.url_label'),
+            hintText: l10n.t('core.url_hint'),
+            monospace: true,
+          ),
+          StudioFormFieldSpec(
+            key: 'password',
+            label: l10n.t('core.password_optional_label'),
+            hintText: l10n.t('core.password_optional_hint'),
+            isSecret: true,
+            maxLength: 64,
+          ),
+        ],
+        validator: (v) => CoreDiscovery.isValidCoreUrl(v['url'] ?? '')
+            ? null
+            : l10n.t('core.url_invalid'),
+        onSave: (v) async {
+          await app.addConnection(
+            name: v['name'] ?? '',
+            url: v['url']!,
+            password: v['password'] ?? '',
+            activate: false,
+          );
+        },
+      );
+    }
+
+    void openEditConnection(CoreConnectionProfile profile) {
+      if (nav == null) return;
+      nav.openFormEditor(
+        paneCtx,
+        title: l10n.t('core.edit_connection'),
+        saveLabel: l10n.t('common.save'),
+        cancelLabel: l10n.t('common.cancel'),
+        fields: [
+          StudioFormFieldSpec(
+            key: 'name',
+            label: l10n.t('core.remark_label'),
+            initialValue: profile.name,
+            hintText: l10n.t('core.remark_hint'),
+            autofocus: true,
+          ),
+          StudioFormFieldSpec(
+            key: 'url',
+            label: l10n.t('core.url_label'),
+            initialValue: profile.url,
+            hintText: l10n.t('core.url_hint'),
+            monospace: true,
+          ),
+          StudioFormFieldSpec(
+            key: 'password',
+            label: l10n.t('core.password_optional_label'),
+            initialValue: profile.password,
+            hintText: l10n.t('core.password_optional_hint'),
+            isSecret: true,
+            maxLength: 64,
+          ),
+        ],
+        validator: (v) => CoreDiscovery.isValidCoreUrl(v['url'] ?? '')
+            ? null
+            : l10n.t('core.url_invalid'),
+        onSave: (v) async {
+          await app.updateConnection(
+            profile.id,
+            name: v['name'] ?? '',
+            url: v['url']!,
+            password: v['password'] ?? '',
+          );
+          if (profile.id == app.activeConnectionId) {
+            await _loadAll();
+          }
+        },
+        destructiveActionLabel:
+            profiles.length > 1 ? l10n.t('core.delete_connection') : null,
+        onDestructiveAction: profiles.length > 1
+            ? () async {
+                final wasActive = profile.id == app.activeConnectionId;
+                await app.deleteConnection(profile.id);
+                if (wasActive) {
+                  await _loadAll();
+                }
+              }
+            : null,
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Active Connection Summary
+        StudioGroupedSection(
+          title: l10n.t('settings.current_core'),
+          children: [
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.activity, size: 19, color: iconInk),
+              title: active?.name.isNotEmpty == true
+                  ? active!.name
+                  : l10n.t('settings.current_core'),
+              value: app.coreDisconnected
+                  ? l10n.t('header.disconnected')
+                  : l10n.t('header.connected'),
+              valueColor:
+                  app.coreDisconnected ? tokens.warning : tokens.success,
+            ),
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.externalLink, size: 19, color: iconInk),
+              title: l10n.t('header.open_browser'),
+              value: app.coreUrl,
+              valueMono: true,
+              showChevron: true,
+              onTap: () => _openInBrowser(app.coreUrl),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        // Multi-Connection Switcher with Custom Remarks
+        StudioGroupedSection(
+          title: l10n.t('core.saved_connections'),
+          footer: l10n.t('core.connections_footer'),
+          children: [
+            for (final profile in profiles)
+              StudioGroupedRow(
+                leading: Icon(
+                  LucideIcons.server,
+                  size: 19,
+                  color: profile.id == app.activeConnectionId
+                      ? tokens.primary
+                      : iconInk,
+                ),
+                title: profile.name.isNotEmpty ? profile.name : profile.url,
+                subtitle: profile.url,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (profile.id == app.activeConnectionId) ...[
+                      Icon(LucideIcons.check, size: 18, color: tokens.primary),
+                      const SizedBox(width: 6),
+                    ],
+                    V2Button(
+                      variant: V2ButtonVariant.ghost,
+                      size: V2ButtonSize.icon,
+                      icon: LucideIcons.pencil,
+                      tooltip: l10n.t('core.edit_connection'),
+                      onPressed: () => openEditConnection(profile),
+                    ),
+                  ],
+                ),
+                onTap: profile.id == app.activeConnectionId
+                    ? null
+                    : () async {
+                        await app.selectConnection(profile.id);
+                        await _loadAll();
+                      },
+              ),
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.plus, size: 19, color: tokens.primary),
+              title: l10n.t('core.add_connection'),
+              tintColor: tokens.primary,
+              showChevron: true,
+              onTap: openAddConnection,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAndroidPane(AppLocalizations l10n, AppTokens tokens) {
+    final info = _androidInfo;
+    final running = info?.coreRunning ?? false;
+    final nativeOk = info?.nativeAvailable ?? false;
+    final notifOk = info?.notificationsEnabled ?? true;
+    final batteryOk = info?.ignoringBatteryOptimizations ?? false;
+    final autostartOk = info?.autostart ?? false;
+    final autostartDetectable = info?.autostartDetectable ?? false;
+    final bgOk = info?.background ?? false;
+    final bgDetectable = info?.backgroundDetectable ?? false;
+    final iconInk = tokens.foreground.withValues(alpha: 0.82);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StudioGroupedSection(
+          title: l10n.t('settings.android_keepalive_section'),
+          footer: '前台服务会常驻通知栏并由 12 分钟定时守护进程与活跃网络保活维持长连接；建议同时开启下方四项权限防止厂商省电冻结。',
+          children: [
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.cpu, size: 19, color: iconInk),
+              title: !nativeOk
+                  ? l10n.t('settings.android_native_missing')
+                  : (running
+                      ? l10n.t('settings.android_core_running')
+                      : l10n.t('settings.android_core_stopped')),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  V2Badge(
+                    label: running
+                        ? l10n.t('header.connected')
+                        : l10n.t('header.disconnected'),
+                    variant: running
+                        ? V2BadgeVariant.success
+                        : V2BadgeVariant.warning,
+                    dot: true,
+                  ),
+                  if (nativeOk && !running) ...[
+                    const SizedBox(width: 8),
+                    V2Button(
+                      variant: V2ButtonVariant.outline,
+                      size: V2ButtonSize.sm,
+                      label: '启动服务',
+                      onPressed: () async {
+                        await AndroidBridge.ensureCoreStarted();
+                        await Future<void>.delayed(
+                          const Duration(milliseconds: 500),
+                        );
+                        await _loadAll();
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.bellRing, size: 19, color: iconInk),
+              title: '常驻通知栏服务提示',
+              subtitle: notifOk
+                  ? '通知权限已启用，若任务栏未显示可检查系统通知通道设置'
+                  : '未开启通知权限，任务栏无法显示前台保活常驻通知',
+              trailing: notifOk
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          LucideIcons.circleCheck,
+                          size: 17,
+                          color: tokens.success,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '通道设置',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: tokens.mutedForeground,
+                          ),
+                        ),
+                      ],
+                    )
+                  : V2Button(
+                      variant: V2ButtonVariant.primary,
+                      size: V2ButtonSize.sm,
+                      label: '去开启',
+                      onPressed: () async {
+                        await AndroidBridge.requestNotificationPermission();
+                        await AndroidBridge.ensureCoreStarted();
+                        await _loadAll();
+                      },
+                    ),
+              showChevron: notifOk,
+              onTap: () async {
+                if (notifOk) {
+                  await AndroidBridge.openNotificationSettings();
+                } else {
+                  await AndroidBridge.requestNotificationPermission();
+                }
+                await AndroidBridge.ensureCoreStarted();
+                await _loadAll();
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        StudioGroupedSection(
+          title: '系统防杀与省电策略',
+          footer: '在小米 / HyperOS、华为、OPPO、vivo 等系统上，开启自启动与后台无限制可大幅减少夜间断连。',
+          children: [
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.batteryCharging, size: 19, color: iconInk),
+              title: '忽略电池优化',
+              subtitle: batteryOk
+                  ? l10n.t('settings.android_battery_ignored')
+                  : l10n.t('settings.android_battery_not_ignored'),
+              trailing: batteryOk
+                  ? Icon(LucideIcons.circleCheck, size: 18, color: tokens.success)
+                  : V2Button(
+                      variant: V2ButtonVariant.outline,
+                      size: V2ButtonSize.sm,
+                      label: l10n.t('settings.android_battery_btn'),
+                      onPressed: () async {
+                        await AndroidBridge.openKeepAliveItem('battery');
+                        await _loadAll();
+                      },
+                    ),
+              onTap: batteryOk
+                  ? null
+                  : () async {
+                      await AndroidBridge.openKeepAliveItem('battery');
+                      await _loadAll();
+                    },
+            ),
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.rocket, size: 19, color: iconInk),
+              title: '允许应用自启动',
+              subtitle: autostartOk
+                  ? '已允许开机与后台自启动'
+                  : (autostartDetectable
+                      ? '未开启自启动，进程被回收后无法自动拉起'
+                      : '系统未开放状态读取，请点击前往系统自启动页确认'),
+              trailing: autostartOk
+                  ? Icon(LucideIcons.circleCheck, size: 18, color: tokens.success)
+                  : null,
+              showChevron: !autostartOk,
+              onTap: () async {
+                await AndroidBridge.openKeepAliveItem('autostart');
+                await _loadAll();
+              },
+            ),
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.shieldCheck, size: 19, color: iconInk),
+              title: '后台省电无限制',
+              subtitle: bgOk
+                  ? '已设为后台无限制'
+                  : (bgDetectable
+                      ? '当前受厂商后台省电策略限制，建议改为「无限制」'
+                      : '点击前往系统后台省电策略页设为「无限制」'),
+              trailing: bgOk
+                  ? Icon(LucideIcons.circleCheck, size: 18, color: tokens.success)
+                  : null,
+              showChevron: !bgOk,
+              onTap: () async {
+                await AndroidBridge.openKeepAliveItem('background');
+                await _loadAll();
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _SettingsMobileBar extends StatelessWidget {
+  const _SettingsMobileBar({
+    required this.title,
+    required this.onBack,
+  });
+
+  final String title;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return SizedBox(
+      height: 52,
+      child: Row(
+        children: [
+          const SizedBox(width: 4),
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onBack,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Center(
+                child: Icon(
+                  LucideIcons.chevronLeft,
+                  size: 22,
+                  color: tokens.foreground,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              title,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                color: tokens.foreground,
+              ),
+            ),
+          ),
+          const SizedBox(width: 48),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsSidebarGroupLabel extends StatelessWidget {
+  const _SettingsSidebarGroupLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 14, 10, 5),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w400,
+          color: tokens.mutedForeground,
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsCategoryTile extends StatefulWidget {
+  const _SettingsCategoryTile({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    this.badgeDot = false,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final bool badgeDot;
+  final VoidCallback onTap;
+
+  @override
+  State<_SettingsCategoryTile> createState() => _SettingsCategoryTileState();
+}
+
+class _SettingsCategoryTileState extends State<_SettingsCategoryTile> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final bg = widget.selected
+        ? tokens.railActive
+        : (_hovered ? tokens.railHover : tokens.railHover.withValues(alpha: 0));
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1.5),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: Container(
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(tokens.r(8)),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  widget.icon,
+                  size: 16.5,
+                  color: widget.selected
+                      ? tokens.foreground
+                      : tokens.foreground.withValues(alpha: 0.72),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight:
+                          widget.selected ? FontWeight.w500 : FontWeight.w400,
+                      color: widget.selected
+                          ? tokens.foreground
+                          : tokens.foreground.withValues(alpha: 0.84),
+                    ),
+                  ),
+                ),
+                if (widget.badgeDot)
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFFF4D4F),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Hosts a Settings section root widget while keeping its [State] mounted
+/// (offstaged when covered) whenever 3rd/4th-level sub-pages are pushed on top.
+/// Guarantees zero text overlap via opaque slide surfaces and zero premature
+/// controller/notifier disposal during multi-level navigation.
+class _SettingsSubRouteStack extends StatefulWidget {
+  const _SettingsSubRouteStack({
+    super.key,
+    required this.root,
+    required this.subPages,
+    required this.forward,
+    required this.surfaceColor,
+    required this.subPageBuilder,
+    this.onSwipeBack,
+  });
+
+  final Widget root;
+  final List<_SettingsSubRoute> subPages;
+  final bool forward;
+  final Color surfaceColor;
+  final Widget Function(BuildContext context, _SettingsSubRoute page)
+      subPageBuilder;
+  final VoidCallback? onSwipeBack;
+
+  @override
+  State<_SettingsSubRouteStack> createState() => _SettingsSubRouteStackState();
+}
+
+class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _coverCtrl;
+  _SettingsSubRoute? _displayedSub;
+  bool _hadSubs = false;
+  bool _draggingCover = false;
+  double _dragWidth = 390.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _coverCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    )..addStatusListener(_onCoverStatus);
+    if (widget.subPages.isNotEmpty) {
+      _coverCtrl.value = 1.0;
+      _displayedSub = widget.subPages.last;
+      _hadSubs = true;
+    }
+  }
+
+  void _onCoverStatus(AnimationStatus status) {
+    if (!mounted) return;
+    if (status == AnimationStatus.dismissed && widget.subPages.isEmpty) {
+      setState(() => _displayedSub = null);
+    } else if (status == AnimationStatus.completed) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _SettingsSubRouteStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final hasSubs = widget.subPages.isNotEmpty;
+    if (hasSubs) {
+      _displayedSub = widget.subPages.last;
+    }
+    if (!_hadSubs && hasSubs) {
+      _coverCtrl.forward(from: _coverCtrl.value);
+    } else if (_hadSubs && !hasSubs) {
+      if (_coverCtrl.value > 0.001) {
+        _coverCtrl.reverse(from: _coverCtrl.value);
+      } else {
+        _displayedSub = null;
+      }
+    }
+    _hadSubs = hasSubs;
+  }
+
+  @override
+  void dispose() {
+    _coverCtrl.removeStatusListener(_onCoverStatus);
+    _coverCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onCoverDragStart(DragStartDetails details) {
+    _coverCtrl.stop();
+    setState(() => _draggingCover = true);
+  }
+
+  void _onCoverDragUpdate(DragUpdateDetails details) {
+    if (!_draggingCover) return;
+    final next = (_coverCtrl.value - details.delta.dx / _dragWidth).clamp(0.0, 1.0);
+    _coverCtrl.value = next;
+  }
+
+  Future<void> _onCoverDragEnd(DragEndDetails details) async {
+    if (!_draggingCover) return;
+    final vx = details.velocity.pixelsPerSecond.dx;
+    final progress = (1.0 - _coverCtrl.value).clamp(0.0, 1.0);
+    final shouldPop = progress >= 0.28 || (progress > 0.05 && vx >= 360);
+    setState(() => _draggingCover = false);
+
+    if (shouldPop) {
+      final remainingMs = ((1.0 - progress) * 260).round().clamp(140, 260);
+      await _coverCtrl.animateTo(
+        0.0,
+        duration: Duration(milliseconds: remainingMs),
+        curve: Curves.easeOutCubic,
+      );
+      if (mounted) {
+        widget.onSwipeBack?.call();
+      }
+    } else {
+      final backMs = (progress * 220).round().clamp(120, 220);
+      await _coverCtrl.animateTo(
+        1.0,
+        duration: Duration(milliseconds: backMs),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  Future<void> _onCoverDragCancel() async {
+    if (!_draggingCover) return;
+    setState(() => _draggingCover = false);
+    await _coverCtrl.animateTo(
+      1.0,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final activeSub =
+        widget.subPages.isNotEmpty ? widget.subPages.last : _displayedSub;
+    final canDragCover = widget.onSwipeBack != null && widget.subPages.length == 1;
+    final canDragInner = widget.onSwipeBack != null && widget.subPages.length >= 2;
+    final prevSub = canDragInner
+        ? widget.subPages[widget.subPages.length - 2]
+        : null;
+
+    return LayoutBuilder(
+      builder: (ctx, box) {
+        if (box.maxWidth.isFinite && box.maxWidth > 0) {
+          _dragWidth = box.maxWidth;
+        }
+        return AnimatedBuilder(
+          animation: _coverCtrl,
+          child: widget.root,
+          builder: (context, rootChild) {
+            final v = _draggingCover
+                ? _coverCtrl.value
+                : Curves.easeOutCubic.transform(_coverCtrl.value);
+            final hideRoot = widget.subPages.isNotEmpty &&
+                !_draggingCover &&
+                _coverCtrl.status == AnimationStatus.completed;
+            final parallax = -0.08 * v;
+            final dim = v * (isDark ? 0.18 : 0.06);
+
+            return ClipRect(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Offstage(
+                    offstage: hideRoot,
+                    child: IgnorePointer(
+                      ignoring: widget.subPages.isNotEmpty,
+                      child: FractionalTranslation(
+                        translation: Offset(parallax, 0),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            rootChild!,
+                            if (dim > 0.002)
+                              ColoredBox(
+                                color: Colors.black.withValues(alpha: dim),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (activeSub != null)
+                    FractionalTranslation(
+                      translation: Offset(1.0 - v, 0),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onHorizontalDragStart:
+                            canDragCover ? _onCoverDragStart : null,
+                        onHorizontalDragUpdate:
+                            canDragCover ? _onCoverDragUpdate : null,
+                        onHorizontalDragEnd:
+                            canDragCover ? _onCoverDragEnd : null,
+                        onHorizontalDragCancel:
+                            canDragCover ? _onCoverDragCancel : null,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: widget.surfaceColor,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: (isDark ? 0.36 : 0.10) * v,
+                                ),
+                                blurRadius: 16,
+                                offset: const Offset(-4, 0),
+                              ),
+                            ],
+                          ),
+                          child: StudioDirectionalSwitcher(
+                            forward: widget.forward,
+                            surfaceColor: widget.surfaceColor,
+                            canSwipeBack: canDragInner,
+                            underlyingChild: prevSub != null
+                                ? widget.subPageBuilder(context, prevSub)
+                                : null,
+                            onSwipeBack: widget.onSwipeBack,
+                            child: KeyedSubtree(
+                              key: ValueKey(activeSub.id),
+                              child: widget.subPageBuilder(context, activeSub),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}

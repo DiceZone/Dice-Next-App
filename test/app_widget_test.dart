@@ -1,0 +1,1748 @@
+import 'dart:convert';
+
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalWidgetsLocalizations;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:dice_next_app/api/api_models.dart';
+import 'package:dice_next_app/api/cookie_jar.dart';
+import 'package:dice_next_app/api/core_api_client.dart';
+import 'package:dice_next_app/auth/auth_gate.dart';
+import 'package:dice_next_app/l10n/app_localizations.dart';
+import 'package:dice_next_app/main.dart';
+import 'package:dice_next_app/pages/playground_page.dart';
+import 'package:dice_next_app/state/app_state.dart';
+import 'package:dice_next_app/theme/app_theme.dart';
+import 'package:dice_next_app/theme/personalization.dart';
+import 'package:dice_next_app/theme/dice_logo.dart';
+import 'package:dice_next_app/widgets/secret_text_field.dart';
+import 'package:dice_next_app/widgets/v2_ui.dart';
+import 'package:dice_next_app/ws/ws_client.dart';
+
+Widget _wrapWithApp(AppState state, Widget home) {
+  return ChangeNotifierProvider<AppState>.value(
+    value: state,
+    child: Consumer<AppState>(
+      builder: (context, app, _) => MaterialApp(
+        theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        themeMode: app.themeMode,
+        locale: app.locale,
+        supportedLocales: [
+          for (final l in supportedAppLanguages) l.locale,
+        ],
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: home,
+      ),
+    ),
+  );
+}
+
+http.Response _okJson(Object? data, {Map<String, String>? extraHeaders}) {
+  return http.Response(
+    jsonEncode({'code': 0, 'message': 'ok', 'data': data}),
+    200,
+    headers: {'content-type': 'application/json', ...?extraHeaders},
+  );
+}
+
+MockClient _createFullP0MockClient({
+  bool startAuthed = false,
+  bool initialAllowExternal = true,
+  bool initialLoopbackOnly = false,
+}) {
+  var authed = startAuthed;
+  var allowExternal = initialAllowExternal;
+  return MockClient((request) async {
+    final path = request.url.path;
+    if (path == '/api/auth/status') {
+      return _okJson({
+        'required': true,
+        'authed': authed,
+        'need_setup': false,
+        'passwordless': false,
+        'role': authed ? 'full' : 'none',
+      });
+    }
+    if (path == '/api/auth/login') {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      if (body['password'] == 'Dice!Next2026') {
+        authed = true;
+        return _okJson(
+          {'authed': true},
+          extraHeaders: {'set-cookie': 'dn_session_w=ok; Path=/; Max-Age=3600'},
+        );
+      }
+      return http.Response(
+        jsonEncode({'code': 401, 'message': 'wrong'}),
+        401,
+        headers: {'content-type': 'application/json'},
+      );
+    }
+    if (path == '/api/test/message') {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      return http.Response(
+        jsonEncode({
+          'reply': '测试员 掷骰 ${body['text']} = 5',
+          'markdown': false,
+          'matched': true,
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }
+    if (path == '/api/dashboard/stats') {
+      return _okJson({
+        'uptime_seconds': 3720,
+        'active_connections': 1,
+        'total_adapters': 1,
+        'player_count': 12,
+        'group_count': 3,
+        'active_logs': 1,
+        'total_logs': 2,
+        'total_commands': 99,
+        'total_rules': 4,
+        'active_sessions': 1,
+        'recent_logs': [
+          {
+            'id': '1',
+            'timestamp': '2026-11-30T10:00:00Z',
+            'level': 'info',
+            'module': 'Core',
+            'message': 'Dice!Next ready',
+          }
+        ],
+      });
+    }
+    if (path == '/api/system/sysinfo') {
+      return _okJson({
+        'os': 'macOS 15.3',
+        'os_id': 'macos',
+        'cpu_model': 'Apple Silicon',
+        'cpu_cores': 8,
+        'cpu_physical': 8,
+        'cpu_mhz': 3200,
+        'cpu_load': 18.5,
+        'mem_total_mb': 16384,
+        'mem_used_mb': 8192,
+        'mem_load': 50.0,
+        'proc_mem_mb': 48,
+        'disks': [
+          {
+            'mount': '/',
+            'label': 'Macintosh HD',
+            'fs': 'apfs',
+            'model': 'Apple SSD',
+            'total_gb': 500,
+            'used_gb': 200,
+            'load': 40,
+          }
+        ],
+      });
+    }
+    if (path == '/api/adapters') {
+      return _okJson([
+        {
+          'id': 'a1',
+          'name': 'Test OneBot',
+          'type': 'onebot_v11',
+          'connectionMode': 'forward_ws',
+          'endpoint': 'ws://127.0.0.1:3001',
+          'enabled': true,
+          'status': 'connected',
+          'loginId': '2854196310',
+          'createdAt': '2026-11-30T00:00:00Z',
+        }
+      ]);
+    }
+    if (path == '/api/groups') {
+      return _okJson([
+        {
+          'platform': 'onebot_v11',
+          'groupId': '88001234',
+          'name': 'CoC 跑团测试群',
+          'enabled': true,
+        }
+      ]);
+    }
+    if (path == '/api/players') {
+      return _okJson([
+        {
+          'platform': 'onebot_v11',
+          'userId': '10086',
+          'nickname': '调查员甲',
+          'commandCount': 42,
+        }
+      ]);
+    }
+    if (path == '/api/resources/images') {
+      final dir = request.url.queryParameters['directory'] ?? '';
+      if (dir == 'stickers') {
+        return _okJson({
+          'items': [
+            {
+              'id': 'data/images/stickers/happy.png',
+              'path': 'stickers/happy.png',
+              'name': 'happy.png',
+              'isDirectory': false,
+              'size': 2048,
+              'modified': 1764500000,
+              'references': 1,
+              'code': '[img,file=data/images/stickers/happy.png]',
+            }
+          ],
+          'total': 1,
+          'page': 1,
+          'size': 60,
+          'directory': 'stickers',
+          'root': 'data/images',
+        });
+      }
+      return _okJson({
+        'items': [
+          {
+            'id': 'data/images/stickers',
+            'path': 'stickers',
+            'name': 'stickers',
+            'isDirectory': true,
+            'size': 0,
+            'modified': 1764500000,
+            'references': 0,
+            'code': '',
+          },
+          {
+            'id': 'data/images/dice.png',
+            'path': 'dice.png',
+            'name': 'dice.png',
+            'isDirectory': false,
+            'size': 4096,
+            'modified': 1764500000,
+            'references': 2,
+            'code': '[img,file=data/images/dice.png]',
+          },
+        ],
+        'total': 2,
+        'page': 1,
+        'size': 60,
+        'directory': '',
+        'root': 'data/images',
+      });
+    }
+    if (path == '/api/backup/config') {
+      return _okJson({
+        'enabled': true,
+        'schedule': 'daily',
+        'dailyTime': '03:00',
+        'intervalHours': 24,
+        'keepDays': 7,
+        'selection': {'config': true, 'coreDatabase': true},
+      });
+    }
+    if (path == '/api/backup/create') {
+      return _okJson({'name': 'manual-test.zip'});
+    }
+    if (path == '/api/backup/list') {
+      return _okJson([]);
+    }
+    if (path == '/api/system/server-config') {
+      return _okJson({
+        'host': initialLoopbackOnly ? '127.0.0.1' : '0.0.0.0',
+        'port': 18088,
+        'allow_external': allowExternal,
+        'loopback_only': initialLoopbackOnly,
+        'has_password': true,
+        'restart_required': false,
+      });
+    }
+    if (path == '/api/system/external-webui') {
+      if (request.method == 'PUT') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        allowExternal = body['allow_external'] == true;
+      }
+      return _okJson({
+        'allow_external': allowExternal,
+        'loopback_only': initialLoopbackOnly,
+        'host': initialLoopbackOnly ? '127.0.0.1' : '0.0.0.0',
+        'port': 18088,
+        'has_password': true,
+      });
+    }
+    if (path == '/api/system/network-info') {
+      return _okJson({
+        'lan': {
+          'status': 'ready',
+          'addresses': ['192.168.1.25'],
+          'stale': false,
+          'checked_at': 0,
+        },
+        'wan': {
+          'status': 'ready',
+          'addresses': [],
+          'stale': false,
+          'checked_at': 0,
+        },
+        'refreshing': false,
+        'attempted_at': 0,
+      });
+    }
+    if (path == '/api/system/log-mode') {
+      return _okJson({'level': 'info', 'raw': false});
+    }
+    if (path == '/api/system/status') {
+      return _okJson({
+        'version': '3.0.0',
+        'build': 992,
+        'prerelease': true,
+        'buildTime': '2026-12-01T02:08:14Z',
+      });
+    }
+    if (path == '/api/system/update') {
+      return _okJson({
+        'current': {
+          'version': '3.0.0',
+          'build': 992,
+          'tag': 'v3.0.0-beta.992',
+          'prerelease': true,
+        },
+        'platform': {'os': 'macos', 'arch': 'arm64'},
+        'latest': null,
+        'updateAvailable': false,
+        'phase': 'idle',
+        'error': '',
+        'downloadedBytes': 0,
+        'totalBytes': 0,
+        'installSupported': true,
+        'downloadSupported': true,
+        'canCancel': false,
+      });
+    }
+    // Scoped Basic Settings & Extensions endpoints
+    if (path == '/api/masters') return _okJson([]);
+    if (path == '/api/system/prefixes') {
+      return _okJson({'prefixes': ['.', '。']});
+    }
+    if (path == '/api/system/timezone') {
+      return _okJson({'timezone': 'Asia/Shanghai'});
+    }
+    if (path == '/api/system/events' ||
+        path == '/api/system/expression-engine' ||
+        path == '/api/system/global' ||
+        path == '/api/system/quote-reply' ||
+        path == '/api/system/auto-card' ||
+        path == '/api/system/respond-self' ||
+        path == '/api/system/roll-reason' ||
+        path == '/api/system/forward-long' ||
+        path == '/api/system/reply-segment' ||
+        path == '/api/system/nick-wrap' ||
+        path == '/api/system/autostart' ||
+        path == '/api/system/censor' ||
+        path == '/api/system/js-fetch' ||
+        path == '/api/system/plugin-verify' ||
+        path == '/api/system/friend-clean' ||
+        path == '/api/system/ai') {
+      return _okJson({});
+    }
+    if (path == '/api/plugins/js' ||
+        path == '/api/mod/lua' ||
+        path == '/api/decks' ||
+        path == '/api/causal/rules' ||
+        path == '/api/commands' ||
+        path == '/api/help/files') {
+      return _okJson([]);
+    }
+    if (path == '/api/rules') return _okJson({'packs': []});
+    return http.Response('{}', 404);
+  });
+}
+
+void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await AppLocalizations.preloadAll();
+  });
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('AuthGate login unlocks Chat/Playground and sends .r3d6+2',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: false),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(
+      _wrapWithApp(
+        state,
+        const AuthGate(child: Scaffold(body: PlaygroundPage())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('登录'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, 'Dice!Next2026');
+    await tester.tap(find.text('登录'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('.r3d6+2'), findsOneWidget);
+    await tester.tap(find.text('.r3d6+2'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('测试员 掷骰 .r3d6+2 = 5'), findsAtLeastNWidgets(1));
+    state.dispose();
+  });
+
+  testWidgets(
+      'Full native shell navigates Overview, Runtime Logs, Extensions, Adapters, Scoped Settings, and About',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    // Overview rendered cleanly with KPI + telemetry (logs live on standalone /runtime-logs)
+    expect(find.text('99'), findsOneWidget);
+    expect(find.text('macOS 15.3'), findsOneWidget);
+
+    // Navigate to standalone Runtime Logs page
+    await tester.tap(find.text('程序日志').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Dice!Next ready'), findsOneWidget);
+
+    // Navigate to Extensions Hub
+    await tester.tap(find.text('扩展管理').first);
+    await tester.pumpAndSettle();
+    expect(find.text('插件'), findsWidgets);
+    expect(find.text('规则'), findsWidgets);
+
+    // Navigate to Adapters
+    await tester.tap(find.text('平台连接').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Test OneBot'), findsOneWidget);
+
+    // Navigate to System Settings -> opens AppFlowy centered modal on desktop (defaults to 基础设置)
+    await tester.tap(find.text('系统设置').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(find.text('开机自启动'), findsOneWidget);
+
+    // Switch to WebUI 设置 under 客户端与面板
+    await tester.tap(find.text('WebUI 设置').first);
+    await tester.pumpAndSettle();
+    expect(find.text('http://192.168.1.25:18088'), findsOneWidget);
+
+    // Toggle External WebUI switch OFF and verify live state update
+    final extSwitch = find.byKey(const Key('external-webui-switch'));
+    expect(extSwitch, findsOneWidget);
+    expect(tester.widget<V2Switch>(extSwitch).value, isTrue);
+    await tester.tap(extSwitch);
+    await tester.pumpAndSettle();
+    expect(tester.widget<V2Switch>(extSwitch).value, isFalse);
+
+    // Switch language to English inside modal and verify reactive shared WebUI i18n
+    await state.setLanguageCode('en');
+    await tester.pumpAndSettle();
+    expect(find.text('Network & External WebUI'), findsWidgets);
+
+    // Split Updates & About live inside System Settings modal
+    await tester.tap(find.text('Updates').first);
+    await tester.pumpAndSettle();
+    expect(find.text('beta-3.0.0(992)'), findsWidgets);
+
+    await tester.tap(find.text('About').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Drogon (C++20)'), findsOneWidget);
+
+    // Close Settings modal cleanly
+    await tester.tap(find.byIcon(LucideIcons.x).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+
+    state.dispose();
+  });
+
+  testWidgets('Mobile narrow viewport shows 4 frosted bottom tabs and swipe-right drawer',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    // 4 primary bottom tabs
+    expect(find.text('概览'), findsOneWidget);
+    expect(find.text('聊天'), findsOneWidget);
+    expect(find.text('日志'), findsOneWidget);
+    expect(find.text('扩展'), findsOneWidget);
+
+    // Dashboard narrow header has ONLY enlarged logo trigger + search (no duplicate menu/panel buttons)
+    expect(find.byIcon(LucideIcons.menu), findsNothing);
+    expect(find.byIcon(LucideIcons.panelLeft), findsNothing);
+    expect(find.byIcon(LucideIcons.search), findsOneWidget);
+
+    // Open left drawer via Logo + Dice!Next trigger and verify secondary destinations
+    await tester.tap(find.byKey(const ValueKey('mobile-drawer-trigger')));
+    await tester.pumpAndSettle();
+    expect(find.text('平台连接'), findsWidgets);
+    expect(find.text('系统设置'), findsWidgets);
+
+    // Tapping a drawer destination must close the drawer cleanly and render
+    // the destination WITHOUT a redundant Shell top bar or black screen!
+    await tester.tap(
+      find.descendant(of: find.byType(Drawer), matching: find.text('平台连接')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Test OneBot'), findsOneWidget);
+    expect(find.byKey(const ValueKey('mobile-drawer-trigger')), findsNothing);
+
+    // Open drawer by swiping right from left edge, then navigate to System Settings
+    await tester.dragFrom(const Offset(6, 300), const Offset(240, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(Drawer), matching: find.text('系统设置')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('WebUI 设置'), findsWidgets);
+
+    // Drill into WebUI Settings -> single centered QQ-style header (NO duplicate '< 运行概览' bar!)
+    await tester.tap(find.text('WebUI 设置').first);
+    await tester.pumpAndSettle();
+    expect(find.text('运行概览'), findsNothing);
+    expect(find.text('WebUI 设置'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.chevronLeft), findsOneWidget);
+
+    // Swipe right #1 pops WebUI Settings back to Settings Index;
+    // Swipe right #2 pops Settings Index back to Dashboard WITH Drawer reopened!
+    await tester.dragFrom(const Offset(6, 300), const Offset(240, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('功能设置'), findsOneWidget);
+    await tester.dragFrom(const Offset(6, 300), const Offset(240, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(Drawer),
+        matching: find.text('搜索页面、功能或设置…'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(LucideIcons.x).first);
+    await tester.pumpAndSettle();
+    expect(find.text('运行概览'), findsWidgets);
+
+    state.dispose();
+  });
+
+  testWidgets('Exhaustive desktop click-through of every route, settings category, and chat modal',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    // Roadmap must not appear in the native app sidebar
+    expect(find.text('开发计划'), findsNothing);
+
+    // Visit every sidebar page
+    for (final label in [
+      '聊天',
+      '程序日志',
+      '扩展管理',
+      '平台连接',
+      '数据统计',
+      '群组管理',
+      '玩家管理',
+      '跑团记录',
+      '文件管理',
+      '权限设置',
+    ]) {
+      await tester.tap(find.text(label).first);
+      await tester.pumpAndSettle();
+    }
+
+    // Open AppFlowy System Settings modal -> visit every category + split Updates/About
+    await tester.tap(find.text('系统设置').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    for (final sec in [
+      '基础设置',
+      '功能设置',
+      '云服务',
+      'MCP 服务',
+      '通知设置',
+      '定时任务',
+      '备份恢复',
+      '外观与语言',
+      '核心连接',
+      '核心更新',
+      '关于项目',
+      'WebUI 设置',
+    ]) {
+      await tester.tap(find.text(sec).first);
+      await tester.pumpAndSettle();
+    }
+
+    // Verify 基础设置 is pure global system config (NO 配置作用域, NO Master/Prefixes!) with selectable city timezone
+    await tester.tap(find.text('基础设置').first);
+    await tester.pumpAndSettle();
+    expect(find.text('开机自启动'), findsOneWidget);
+    expect(find.text('配置作用域'), findsNothing);
+    expect(find.text('Master（骰主）'), findsNothing);
+    await tester.tap(find.text('时区').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('北京'), findsWidgets);
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    await tester.pumpAndSettle();
+
+    // Verify 功能设置 holds multi-level Scope selector + Master + Prefixes + 3 Dicebot feature groups
+    await tester.tap(find.text('功能设置').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('配置作用域').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('分适配器').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('QQ / OneBot').first);
+    await tester.pumpAndSettle();
+    // Should be back on 功能设置 root with red-highlighted non-global Scope value
+    expect(find.text('分适配器 · QQ / OneBot'), findsOneWidget);
+    // Reset back to 全局
+    await tester.tap(find.text('配置作用域').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('全局').first);
+    await tester.pumpAndSettle();
+
+    // Master（骰主） lives under 功能设置 and opens spacious desktop dialog
+    await tester.tap(find.text('Master（骰主）').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加 Master').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNWidgets(2));
+    await tester.tap(find.text('放弃').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    await tester.pumpAndSettle();
+
+    // 指令前缀 uses per-row list + 添加指令前缀 dialog
+    await tester.tap(find.text('指令前缀').first);
+    await tester.pumpAndSettle();
+    expect(find.text('.'), findsWidgets);
+    await tester.tap(find.text('添加指令前缀').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNWidgets(2));
+    await tester.tap(find.text('放弃').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    await tester.pumpAndSettle();
+
+    // Drill into all 5 remaining Feature Settings standard menu rows (添加审批 / 事件响应 / 自动清理 / 回复与显示 / 数据与图片)
+    for (final tab in [
+      '添加审批',
+      '事件响应',
+      '自动清理',
+      '回复与显示',
+      '数据与图片',
+    ]) {
+      await tester.tap(find.text(tab).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+      await tester.pumpAndSettle();
+    }
+
+    // Verify 核心连接 multi-connection add with remarks + optional password
+    await tester.tap(find.text('核心连接').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加核心连接').first);
+    await tester.pumpAndSettle();
+    final fields = find.descendant(
+      of: find.byType(Dialog).last,
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(fields.at(0), '测试服');
+    await tester.enterText(fields.at(1), 'http://192.168.1.99:18088');
+    await tester.enterText(fields.at(2), 'SecretPass99');
+    await tester.tap(find.text('添加').last);
+    await tester.pumpAndSettle();
+    expect(find.text('测试服'), findsOneWidget);
+    expect(state.connections.length, 2);
+    expect(state.connections.last.password, 'SecretPass99');
+
+    // Close Settings modal before continuing workspace navigation
+    await tester.tap(find.byIcon(LucideIcons.x).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+
+    // Test desktop sidebar collapse & Logo-click expand (zero panelLeftOpen icon!)
+    await tester.tap(find.byIcon(LucideIcons.panelLeftClose).first);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(LucideIcons.panelLeftOpen), findsNothing);
+    // Clicking Logo expands sidebar cleanly without opening popover menu!
+    await tester.tap(find.byType(DiceNextLogo).first);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(LucideIcons.panelLeftClose), findsOneWidget);
+    expect(find.text('切换核心地址'), findsNothing);
+
+    // Visit every Extensions Hub sub-page
+    for (final extLabel in ['插件', '规则', '牌堆', '高级回复', '指令列表', '帮助文档', '人工智能']) {
+      await tester.tap(find.text('扩展管理').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(extLabel).first);
+      await tester.pumpAndSettle();
+    }
+
+    // Chat: open top-right Room Settings (`...`) AND top-left Bot Switcher modal
+    await tester.tap(find.text('聊天').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(LucideIcons.ellipsis).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Test OneBot').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('平台连接设置').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Test OneBot'), findsOneWidget);
+
+    // Cycle theme 3 times (light -> dark -> system -> light)
+    await state.cycleThemeMode(Brightness.light);
+    await tester.pumpAndSettle();
+    await state.cycleThemeMode(Brightness.light);
+    await tester.pumpAndSettle();
+    await state.cycleThemeMode(Brightness.light);
+    await tester.pumpAndSettle();
+
+    state.dispose();
+  });
+
+  testWidgets(
+      'macOS DiceNextApp AuthGate has Overlay, custom bullet masking, and clipboard paste',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.getData') {
+        return <String, dynamic>{'text': 'Dice!Next2026\n'};
+      }
+      if (call.method == 'Clipboard.hasStrings') {
+        return <String, dynamic>{'value': true};
+      }
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: false),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    final textFieldElement = tester.element(find.byType(TextField).first);
+    expect(Overlay.maybeOf(textFieldElement, rootOverlay: true), isNotNull);
+
+    final tf = tester.widget<TextField>(find.byType(TextField).first);
+    expect(tf.obscureText, isFalse);
+    final controller = tf.controller! as ObscuringTextEditingController;
+    expect(controller.obscure, isTrue);
+
+    await tester.tap(find.byIcon(LucideIcons.clipboardPaste));
+    await tester.pumpAndSettle();
+    expect(controller.text, 'Dice!Next2026');
+
+    final maskedSpan = controller.buildTextSpan(
+      context: textFieldElement,
+      withComposing: false,
+    );
+    expect(maskedSpan.toPlainText(), '•' * 'Dice!Next2026'.length);
+
+    await tester.tap(find.byIcon(LucideIcons.eye));
+    await tester.pumpAndSettle();
+    expect(controller.obscure, isFalse);
+
+    await tester.tap(find.text('登录'));
+    await tester.pumpAndSettle();
+    expect(find.text('99'), findsOneWidget);
+
+    state.dispose();
+  });
+
+  testWidgets('Desktop route Fade-Through never overlaps outgoing and incoming pages mid-transition',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    // Navigate to Adapters first
+    await tester.tap(find.text('平台连接').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Test OneBot'), findsOneWidget);
+
+    // Helper: compute effective combined opacity of all ancestor FadeTransitions for a finder
+    double effectiveOpacity(Finder finder) {
+      if (finder.evaluate().isEmpty) return 0.0;
+      double op = 1.0;
+      final el = finder.evaluate().first;
+      el.visitAncestorElements((anc) {
+        final w = anc.widget;
+        if (w is FadeTransition) {
+          op *= w.opacity.value;
+        }
+        return true;
+      });
+      return op;
+    }
+
+    // Trigger switch to Statistics and sample every 15ms across the entire 210ms transition!
+    await tester.tap(find.text('数据统计').first);
+    for (var ms = 0; ms <= 240; ms += 15) {
+      await tester.pump(const Duration(milliseconds: 15));
+      final oldOp = effectiveOpacity(find.text('Test OneBot'));
+      final newOp = effectiveOpacity(find.text('每日使用趋势'));
+      expect(
+        oldOp > 0.01 && newOp > 0.01,
+        isFalse,
+        reason: 'Overlap detected at ${ms}ms: oldOp=$oldOp newOp=$newOp',
+      );
+    }
+
+    await tester.pumpAndSettle();
+    expect(find.text('每日使用趋势'), findsOneWidget);
+    state.dispose();
+  });
+
+  testWidgets(
+      'Settings N-level push stack, red Scope, 1-tap LAN copy, and safe dialog cancel',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+
+    // 1. Regression test for `_dependents.isEmpty` crash when canceling form dialogs!
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Builder(
+          builder: (ctx) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () {
+                  showStudioFormDialog(
+                    ctx,
+                    title: '编辑测试',
+                    cancelLabel: '放弃',
+                    confirmLabel: '保存',
+                    fields: const [
+                      StudioFormFieldSpec(
+                        key: 'host',
+                        label: '监听地址',
+                        initialValue: '0.0.0.0',
+                        autofocus: true,
+                      ),
+                      StudioFormFieldSpec(
+                        key: 'port',
+                        label: '监听端口',
+                        initialValue: '18088',
+                      ),
+                    ],
+                  );
+                },
+                child: const Text('Open Form'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Form'));
+    await tester.pumpAndSettle();
+    expect(find.text('放弃'), findsOneWidget);
+    await tester.tap(find.text('放弃'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // 2. Narrow Mobile Settings flow: WebUI 1-tap copy + 3rd-level form + Basic red Scope + About intro
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    String? copiedText;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        final args = call.arguments as Map<dynamic, dynamic>?;
+        copiedText = args?['text']?.toString();
+      }
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    // Open mobile drawer via top-left brand header -> go to 系统设置
+    await tester.tap(find.text('Dice!Next').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('系统设置').first);
+    await tester.pumpAndSettle();
+
+    // Verify WebUI 设置 is positioned right above 外观与语言 under 客户端与面板, and 切换核心 is above 退出登录
+    expect(find.text('客户端与面板'), findsOneWidget);
+    final webUiPos = tester.getTopLeft(find.text('WebUI 设置').first);
+    final appearancePos = tester.getTopLeft(find.text('外观与语言').first);
+    expect(webUiPos.dy, lessThan(appearancePos.dy));
+    await tester.ensureVisible(find.text('退出登录').first);
+    final switchCorePos = tester.getTopLeft(find.text('切换核心').first);
+    final logoutPos = tester.getTopLeft(find.text('退出登录').first);
+    expect(switchCorePos.dy, lessThan(logoutPos.dy));
+
+    // Verify 外观与语言 has 2 side-by-side cards (浅色 / 深色) + 跟随系统 switch below
+    await tester.ensureVisible(find.text('外观与语言').first);
+    await tester.tap(find.text('外观与语言').first);
+    await tester.pumpAndSettle();
+    final lightPos = tester.getTopLeft(find.text('浅色').first);
+    final darkPos = tester.getTopLeft(find.text('深色').first);
+    expect((lightPos.dy - darkPos.dy).abs(), lessThan(4.0));
+    expect(find.text('跟随系统'), findsOneWidget);
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    await tester.pumpAndSettle();
+
+    // Enter WebUI 设置
+    await tester.ensureVisible(find.text('WebUI 设置').first);
+    await tester.tap(find.text('WebUI 设置').first);
+    await tester.pumpAndSettle();
+
+    // Verify 局域网 WebUI 地址 does NOT wrap (title height < 28px on 390px viewport!)
+    final lanTitle = find.text('局域网 WebUI 地址');
+    expect(lanTitle, findsOneWidget);
+    expect(tester.getSize(lanTitle).height, lessThan(28.0));
+
+    // Tap 局域网 WebUI 地址 -> copies immediately without opening dialog or sub-page
+    await tester.tap(lanTitle);
+    await tester.pumpAndSettle();
+    expect(copiedText, 'http://192.168.1.25:18088');
+    expect(find.byType(Dialog), findsNothing);
+
+    // Tap 监听地址 -> pushes 3rd-level StudioSettingsFormPage (NOT a dialog!)
+    await tester.tap(find.text('监听地址').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.byType(StudioSettingsFormPage), findsOneWidget);
+    // Back to WebUI 设置
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    await tester.pumpAndSettle();
+
+    // Verify toggling External WebUI does NOT spam an '已保存' SnackBar
+    await tester.tap(find.byKey(const Key('external-webui-switch')));
+    await tester.pumpAndSettle();
+    expect(find.text('已保存'), findsNothing);
+    // Toggle back on so LAN address is visible
+    await tester.tap(find.byKey(const Key('external-webui-switch')));
+    await tester.pumpAndSettle();
+
+    // Back to Settings Index
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    await tester.pumpAndSettle();
+
+    // Enter 功能设置 -> multi-level Scope -> highlight RED on return
+    await tester.tap(find.text('功能设置').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('配置作用域').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('分适配器').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('QQ / OneBot').first);
+    await tester.pumpAndSettle();
+
+    // Verify scope value text is visible and tinted in destructive RED
+    final scopeTitleText = tester.widget<Text>(find.text('配置作用域').first);
+    expect(scopeTitleText.style?.color, isNotNull);
+    expect(scopeTitleText.style!.color!.r, greaterThan(0.7));
+    expect(find.text('分适配器 · QQ / OneBot'), findsOneWidget);
+
+    // Drill into 添加审批 -> 群名触发关键词退群 (per-row list!) & 好友申请处理 -> 4th-level QQ-style choice page
+    await tester.tap(find.text('添加审批').first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('群名触发关键词退群'));
+    await tester.tap(find.text('群名触发关键词退群'));
+    await tester.pumpAndSettle();
+    expect(find.text('添加退群关键词'), findsOneWidget);
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    await tester.pumpAndSettle();
+    final friendPolicy = find.text('好友申请处理');
+    await tester.ensureVisible(friendPolicy);
+    await tester.tap(friendPolicy);
+    await tester.pumpAndSettle();
+    expect(find.byType(StudioSettingsChoicePage<String>), findsOneWidget);
+    expect(find.byIcon(LucideIcons.check), findsOneWidget);
+
+    // Back 3 times to Settings Index
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+      await tester.pumpAndSettle();
+    }
+
+    // Enter 关于项目 -> verify alphabetical acknowledgements, scroll-reveal title bar, and 项目介绍 3rd-level page
+    await tester.ensureVisible(find.text('关于项目').first);
+    await tester.tap(find.text('关于项目').first);
+    await tester.pumpAndSettle();
+    // Scroll down to verify About header fades in (opacity == 1.0) and CatOfficial precedes Dice!
+    await tester.drag(find.byType(SingleChildScrollView).last, const Offset(0, -320));
+    await tester.pumpAndSettle();
+    final catPos = tester.getTopLeft(find.text('CatOfficial').first);
+    final dicePos = tester.getTopLeft(find.text('Dice!').first);
+    expect(catPos.dy, lessThan(dicePos.dy));
+    final snowPos = tester.getTopLeft(find.text('SnowLuma').first);
+    expect(dicePos.dy, lessThan(snowPos.dy));
+
+    await tester.scrollUntilVisible(find.text('项目介绍').first, -200);
+    await tester.tap(find.text('项目介绍').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.text('项目介绍'), findsOneWidget);
+
+    state.dispose();
+  });
+
+  testWidgets(
+      'Mobile global swipe-right back returns to exact previous page and reopens Drawer when opened from Drawer',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    // 1. Dashboard quick-access card push/pop (real push slide-in & slide-out!)
+    await tester.ensureVisible(find.text('数据统计').first);
+    await tester.tap(find.text('数据统计').first);
+    await tester.pumpAndSettle();
+    expect(find.text('每日使用趋势'), findsOneWidget);
+    await tester.drag(find.byType(Scaffold).first, const Offset(150, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('每日使用趋势'), findsNothing);
+    expect(find.byKey(const ValueKey('mobile-drawer-trigger')), findsOneWidget);
+
+    // 2. Switch to 扩展 tab (NOT home `/`), then tap 牌堆 (`/decks`)
+    await tester.tap(find.text('扩展').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('牌堆').first);
+    await tester.pumpAndSettle();
+    expect(find.text('运行概览'), findsNothing);
+
+    // Swipe right on `/decks` -> returns to `/extensions` (NOT home `/`!)
+    await tester.drag(find.byType(Scaffold).first, const Offset(150, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('扩展管理'), findsOneWidget);
+    expect(find.byType(Drawer), findsNothing);
+
+    // 3. From `/extensions`, swipe right inside the LEFT HALF of the screen (x = 120 < 390*0.5) to pull open the Drawer!
+    await tester.dragFrom(const Offset(120, 320), const Offset(200, 0));
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsOneWidget);
+
+    // Tap 系统设置 FROM the Drawer -> drill into WebUI 设置 -> 监听地址
+    await tester.tap(
+      find.descendant(of: find.byType(Drawer), matching: find.text('系统设置')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsNothing);
+
+    await tester.ensureVisible(find.text('WebUI 设置').first);
+    await tester.tap(find.text('WebUI 设置').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('监听地址').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(StudioSettingsFormPage), findsOneWidget);
+
+    // Swipe right #1: 监听地址 -> WebUI 设置
+    await tester.drag(find.byType(Scaffold).first, const Offset(150, 0));
+    await tester.pumpAndSettle();
+    expect(find.byType(StudioSettingsFormPage), findsNothing);
+    expect(find.text('允许外部 WebUI 访问'), findsOneWidget);
+
+    // Swipe right #2: WebUI 设置 -> 系统设置 Index
+    await tester.drag(find.byType(Scaffold).first, const Offset(150, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('功能设置'), findsOneWidget);
+
+    // Swipe right #3: 系统设置 Index -> returns to `/extensions` WITH Drawer REOPENED!
+    await tester.drag(find.byType(Scaffold).first, const Offset(150, 0));
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsOneWidget);
+    // Close Drawer and confirm we are back on 扩展管理 (NOT dumped to 运行概览 home!)
+    await tester.tapAt(const Offset(375, 420));
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.text('扩展管理'), findsOneWidget);
+
+    // 4. Verify Command Palette hint no longer contains `(.r 1d100)`
+    await tester.tap(find.text('概览').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(LucideIcons.search).first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1d100'), findsNothing);
+    await tester.tap(find.byIcon(LucideIcons.x).first);
+    await tester.pumpAndSettle();
+
+    // 5. Chat tab: enter room -> swipe right returns to room list (not home!)
+    await tester.tap(find.text('聊天').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('指令测试（群聊）').first);
+    await tester.pumpAndSettle();
+    expect(find.text('.r3d6+2'), findsOneWidget);
+    await tester.drag(find.byType(Scaffold).first, const Offset(150, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('指令测试（群聊）'), findsOneWidget);
+    expect(find.text('.r3d6+2'), findsNothing);
+
+    state.dispose();
+  });
+
+  test('BotAdapter optional name falls back to loginName -> loginId -> platform',
+      () {
+    final withLoginName = BotAdapter.fromJson({
+      'id': '1',
+      'name': '',
+      'type': 'onebot_v11',
+      'connectionMode': 'forward_ws',
+      'endpoint': 'ws://127.0.0.1:3001',
+      'enabled': true,
+      'status': 'connected',
+      'loginName': '希亚的骰娘',
+      'loginId': '2854196310',
+      'createdAt': '',
+    });
+    expect(withLoginName.needsAutoName, isTrue);
+    expect(withLoginName.name, '希亚的骰娘');
+
+    final withOnlyBotId = BotAdapter.fromJson({
+      'id': '2',
+      'name': '   ',
+      'type': 'discord',
+      'connectionMode': 'forward_ws',
+      'endpoint': '',
+      'enabled': true,
+      'status': 'connected',
+      'loginName': '',
+      'loginId': '9988776655',
+      'createdAt': '',
+    });
+    expect(withOnlyBotId.needsAutoName, isTrue);
+    expect(withOnlyBotId.name, '9988776655');
+
+    final explicitName = BotAdapter.fromJson({
+      'id': '3',
+      'name': '自定义名称',
+      'type': 'kook',
+      'connectionMode': 'forward_ws',
+      'endpoint': '',
+      'enabled': true,
+      'status': 'connected',
+      'loginName': '其他名',
+      'loginId': '12345',
+      'createdAt': '',
+    });
+    expect(explicitName.needsAutoName, isFalse);
+    expect(explicitName.name, '自定义名称');
+  });
+
+  testWidgets(
+      'Wide desktop Chat renders Group Members rail, member context menu, and QQ NT multi-level Session Settings',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    // Navigate to Chat
+    await tester.tap(find.text('聊天').first);
+    await tester.pumpAndSettle();
+
+    // Group Members right rail is automatically visible at 1280px for group rooms
+    expect(find.text('群聊成员 3'), findsOneWidget);
+    expect(find.text('KP 助手'), findsOneWidget);
+
+    // Click member to open CatOfficial-style context menu
+    await tester.tap(find.text('KP 助手').first);
+    await tester.pumpAndSettle();
+    expect(find.text('@提及'), findsOneWidget);
+    expect(find.text('戳一戳'), findsOneWidget);
+    expect(find.text('查看资料'), findsOneWidget);
+    await tester.tap(find.text('@提及').first);
+    await tester.pumpAndSettle();
+
+    // Open QQ NT floating Session Settings (`...`) OVERLAYING the permanent Group Members rail
+    await tester.tap(find.byIcon(LucideIcons.ellipsis).first);
+    await tester.pumpAndSettle();
+    // Both Group Members rail underneath AND floating Session Settings overlay exist simultaneously!
+    expect(find.text('群聊成员 3'), findsOneWidget);
+    expect(find.text('3 人'), findsOneWidget);
+    // Tap '3 人' -> opens spacious Desktop Modal for Group Members management
+    await tester.tap(find.text('3 人').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('群成员管理'), findsOneWidget);
+    await tester.tap(find.byIcon(LucideIcons.x).last);
+    await tester.pumpAndSettle();
+
+    // Switch to real group room -> verify desktop top-bar quick modal buttons (群文件 / 跑团记录 / 群插件 / AI 记忆)
+    await tester.tap(find.text('CoC 跑团测试群').first);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(LucideIcons.folderOpen), findsWidgets);
+    expect(find.byIcon(LucideIcons.puzzle), findsWidgets);
+    await tester.tap(find.byTooltip('群插件').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('群插件管理'), findsOneWidget);
+    await tester.tap(find.byIcon(LucideIcons.x).last);
+    await tester.pumpAndSettle();
+
+    state.dispose();
+  });
+
+  testWidgets(
+      'Mobile pop transition keeps back chevron visible and title horizontally stable',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    // Open drawer and navigate to 群组管理 (secondary route pushed on top of drawer)
+    await tester.tap(find.byKey(const ValueKey('mobile-drawer-trigger')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('群组管理').first);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(LucideIcons.chevronLeft), findsOneWidget);
+
+    // Measure distance from `<` chevron to `群组管理` title before pop
+    final chevronBefore = tester.getTopLeft(find.byIcon(LucideIcons.chevronLeft));
+    final titleBefore = tester.getTopLeft(find.text('群组管理').last);
+    final gapBefore = titleBefore.dx - chevronBefore.dx;
+
+    // Tap `<` back and sample mid-animation to verify `<` NEVER disappears and title NEVER shifts left!
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    for (final ms in const [40, 80, 120]) {
+      await tester.pump(Duration(milliseconds: ms));
+      expect(find.byIcon(LucideIcons.chevronLeft), findsOneWidget);
+      final cPos = tester.getTopLeft(find.byIcon(LucideIcons.chevronLeft));
+      final tPos = tester.getTopLeft(find.text('群组管理').last);
+      expect((tPos.dx - cPos.dx - gapBefore).abs(), lessThan(0.5));
+    }
+    await tester.pumpAndSettle();
+
+    state.dispose();
+  });
+
+  testWidgets(
+      'File Manager navigates real isDirectory folders, Groups/Players open 2nd-level pages, and Backup splits Auto vs Manual scope',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    // 1. File Manager: uses 文件管理 i18n, renders real folder `stickers`, clicking navigates into directory!
+    await tester.tap(find.text('文件管理').first);
+    await tester.pumpAndSettle();
+    expect(find.text('stickers'), findsOneWidget);
+    expect(find.text('dice.png'), findsOneWidget);
+    await tester.tap(find.text('stickers').first);
+    await tester.pumpAndSettle();
+    expect(find.text('happy.png'), findsOneWidget);
+    expect(find.text('..'), findsOneWidget);
+
+    // 2. Groups Management: tapping group opens spacious full 2nd-level page (with 6 tabs & `<` back)
+    await tester.tap(find.text('群组管理').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(StudioFilterToolbar), findsOneWidget);
+    await tester.tap(find.text('CoC 跑团测试群').first);
+    await tester.pumpAndSettle();
+    expect(find.text('功能设置'), findsOneWidget);
+    expect(find.text('群插件'), findsOneWidget);
+    expect(find.text('AI 记忆'), findsOneWidget);
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    await tester.pumpAndSettle();
+
+    // 3. Players Management: tapping player opens full 2nd-level PlayerDetailView
+    await tester.tap(find.text('玩家管理').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('调查员甲').first);
+    await tester.pumpAndSettle();
+    expect(find.text('资料与权限'), findsOneWidget);
+    expect(find.text('信任等级'), findsOneWidget);
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    await tester.pumpAndSettle();
+
+    // 4. Backup Settings: explicitly distinguishes 自动备份范围 vs manual scope picker on 立即创建备份
+    await tester.tap(find.text('系统设置').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('备份恢复').first);
+    await tester.pumpAndSettle();
+    expect(find.text('自动备份范围'), findsOneWidget);
+    expect(find.text('立即创建备份'), findsOneWidget);
+    await tester.tap(find.text('立即创建备份').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('本次手动备份范围'), findsOneWidget);
+    expect(find.textContaining('开始备份'), findsOneWidget);
+
+    state.dispose();
+  });
+
+  test('CoreApiClient MCP headers include required webui, origin, and 32-hex operation ID',
+      () {
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+    );
+    final h = api.mcpHeaders(includeOperationId: true);
+    expect(h['X-Dice-MCP-Request'], 'webui');
+    expect(h['Origin'], 'http://127.0.0.1:18088');
+    expect(h['Content-Type'], 'application/json');
+    expect(h['X-Dice-MCP-Operation-ID'], matches(RegExp(r'^[0-9a-f]{32}$')));
+  });
+
+  testWidgets(
+      'Polish round: collapsed rail Settings gear, Log Mode in Basic Settings, Chat Player Info rail & menu settings, WebUI Statistics, StudioCheckbox & Personalization',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1380, 860);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    // 1. Collapsed left rail pins System Settings gear at bottom and removes theme icon
+    final collapseBtn = find.byIcon(LucideIcons.panelLeftClose);
+    expect(collapseBtn, findsOneWidget);
+    await tester.tap(collapseBtn.first);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(LucideIcons.settings), findsOneWidget);
+    expect(find.byTooltip('切换主题'), findsNothing);
+    // Re-expand rail by tapping the collapsed brand logo
+    await tester.tap(find.byIcon(LucideIcons.settings));
+    await tester.pumpAndSettle();
+
+    // 2. Log Recording Mode moved to 基础设置 (and removed from WebUI 设置)
+    await tester.tap(find.text('WebUI 设置').first);
+    await tester.pumpAndSettle();
+    expect(find.text('日志记录模式'), findsNothing);
+    await tester.tap(find.text('基础设置').first);
+    await tester.pumpAndSettle();
+    expect(find.text('日志记录模式'), findsOneWidget);
+
+    // 3. Personalization UI in 外观与语言 scales accent color & corner radius live
+    await tester.tap(find.text('外观与语言').first);
+    await tester.pumpAndSettle();
+    expect(find.text('主题色与材质'), findsOneWidget);
+    expect(find.text('背景图片'), findsOneWidget);
+    expect(find.text('字号与字体'), findsOneWidget);
+    expect(find.text('组件圆滑度'), findsOneWidget);
+    await state.updatePersonalization(
+      state.personalization.copyWith(
+        accentColorValue: 0xFF10B981,
+        radiusScale: 1.6,
+        fontScale: 1.12,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(state.personalization.radiusScale, closeTo(1.6, 0.001));
+    expect(state.personalization.fontScale, closeTo(1.12, 0.001));
+
+    // Close Settings modal
+    await tester.tap(find.byIcon(LucideIcons.x).first);
+    await tester.pumpAndSettle();
+
+    // Expand left rail again via top brand icon
+    await tester.tap(find.byType(DiceNextLogo).first);
+    await tester.pumpAndSettle();
+
+    // 4. Files page uses custom StudioCheckbox (zero Material Checkbox giant ripple) & transparent StudioSearchField
+    await tester.tap(find.text('文件管理').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(StudioCheckbox), findsWidgets);
+    expect(find.byType(Checkbox), findsNothing);
+    final searchTf = tester.widget<TextField>(
+      find.descendant(
+        of: find.byType(StudioSearchField).first,
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(searchTf.decoration?.filled, isFalse);
+
+    // 5. Statistics page matches WebUI 1:1 sections cleanly with zero overflow
+    await tester.tap(find.text('数据统计').first);
+    await tester.pumpAndSettle();
+    expect(find.text('指令总数'), findsOneWidget);
+    expect(find.text('每日使用趋势'), findsOneWidget);
+    expect(find.text('24 小时活跃时段分布'), findsOneWidget);
+    expect(find.text('在线历史'), findsOneWidget);
+    expect(find.text('活跃群聊排行'), findsOneWidget);
+    expect(find.text('活跃玩家排行'), findsOneWidget);
+
+    // 6. Chat page: no AI jump row, no quick-dice in real group room, persistent Player Info right rail, menu-based Player Settings
+    await tester.tap(find.text('聊天').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('NPC 扮演'), findsNothing);
+    // In sim room, quick dice strip is visible
+    expect(find.text('.r3d6+2'), findsOneWidget);
+    // Switch to real group -> quick dice strip disappears
+    await tester.tap(find.text('CoC 跑团测试群').first);
+    await tester.pumpAndSettle();
+    expect(find.text('.r3d6+2'), findsNothing);
+    // Switch to real player -> persistent right rail switches to 玩家信息
+    await tester.tap(find.text('调查员甲').first);
+    await tester.pumpAndSettle();
+    expect(find.text('玩家信息'), findsOneWidget);
+    // Open Player Settings overlay -> multi-level menu rows, ZERO horizontal segmented tabs!
+    await tester.tap(find.byIcon(LucideIcons.ellipsis).first);
+    await tester.pumpAndSettle();
+    expect(find.text('玩家数据'), findsOneWidget);
+    expect(find.text('玩家偏好 (.nn / .set)'), findsOneWidget);
+    expect(find.text('资料与权限'), findsNothing);
+    // Drill into 人物卡 sub-page
+    await tester.tap(find.text('人物卡').first);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(LucideIcons.chevronLeft), findsOneWidget);
+
+    state.dispose();
+  });
+
+  testWidgets(
+      'Android device regression: drawer easy close without bottom bar lift, non-blanking 4-tab bar, N+2 system back, chat pop direction, built-in font & multi-level AI/Extensions',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    // 1. Default built-in cross-platform font is DiceNextSans
+    expect(const PersonalizationConfig().fontPreset, 'builtin');
+    expect(AppTheme.light().textTheme.bodyMedium?.fontFamily, kBuiltInFontFamily);
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    // 2. Opening Drawer must NEVER lift or scale the floating bottom bar
+    final bottomBarFinder = find.byKey(const ValueKey('mobile-persistent-bottom-bar'));
+    expect(bottomBarFinder, findsOneWidget);
+    final bottomBarYClosed = tester.getTopLeft(bottomBarFinder).dy;
+
+    await tester.tap(find.byKey(const ValueKey('mobile-drawer-trigger')));
+    await tester.pumpAndSettle();
+    final bottomBarYOpen = tester.getTopLeft(bottomBarFinder).dy;
+    expect(
+      (bottomBarYOpen - bottomBarYClosed).abs(),
+      lessThan(0.5),
+      reason: 'Opening Drawer must not scale or lift the 4-tab bottom bar',
+    );
+
+    // 3. Closing Drawer only requires a short leftward drag/flick (~90px), NOT all the way to left edge
+    await tester.flingFrom(const Offset(260, 400), const Offset(-90, 0), 500);
+    await tester.pumpAndSettle();
+    // Drawer panel should now be completely closed and unmounted!
+    expect(find.byType(Drawer), findsNothing);
+
+    // 4. Switching all 4 primary bottom tabs NEVER hides or blanks the bottom bar mid-transition
+    double effectiveOpacity(Finder finder) {
+      if (finder.evaluate().isEmpty) return 0.0;
+      double op = 1.0;
+      finder.evaluate().first.visitAncestorElements((anc) {
+        final w = anc.widget;
+        if (w is FadeTransition) op *= w.opacity.value;
+        return true;
+      });
+      return op;
+    }
+
+    for (final tabLabel in ['聊天', '日志', '扩展', '概览']) {
+      await tester.tap(
+        find.descendant(of: bottomBarFinder, matching: find.text(tabLabel)),
+      );
+      for (final ms in [40, 80, 120]) {
+        await tester.pump(Duration(milliseconds: ms));
+        expect(bottomBarFinder, findsOneWidget);
+        expect(
+          effectiveOpacity(bottomBarFinder),
+          closeTo(1.0, 0.001),
+          reason: 'Bottom bar must remain 100% opaque while switching to $tabLabel',
+        );
+      }
+      await tester.pumpAndSettle();
+    }
+
+    // 5. Android/Xiaomi system back (handlePopRoute) on N+2 Settings pops ONE level at a time
+    await tester.tap(find.byKey(const ValueKey('mobile-drawer-trigger')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(Drawer), matching: find.text('系统设置')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('功能设置').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加审批').first);
+    await tester.pumpAndSettle();
+    expect(find.text('添加审批'), findsWidgets);
+
+    // System back #1: N+2 (添加审批) -> N+1 (功能设置)
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('功能设置'), findsWidgets);
+    expect(find.text('Master（骰主）'), findsOneWidget);
+
+    // System back #2: N+1 (功能设置) -> Settings Index
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('WebUI 设置'), findsOneWidget);
+
+    // System back #3: Settings Index -> pops /settings, reveals ALREADY-OPEN Drawer!
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsOneWidget);
+
+    // System back #4: closes Drawer cleanly
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsNothing);
+
+    // 6. Narrow Chat room back slides chat room OUT to the right (never slides contacts in from right!)
+    await tester.tap(
+      find.descendant(of: bottomBarFinder, matching: find.text('聊天')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CoC 跑团测试群').first);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(LucideIcons.ellipsis), findsOneWidget);
+
+    // Record resting X of chat room header action button, tap '<', then advance 2 frames (start + 90ms)
+    final restingEllipsisX =
+        tester.getTopLeft(find.byIcon(LucideIcons.ellipsis)).dx;
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 90));
+    final roomEllipsisX =
+        tester.getTopLeft(find.byIcon(LucideIcons.ellipsis)).dx;
+    expect(
+      roomEllipsisX,
+      greaterThan(restingEllipsisX + 100),
+      reason: 'Exiting chat room must slide OUT to the right',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('CoC 跑团测试群'), findsOneWidget);
+
+    // 7. Multi-level Settings-styled AI page & Extensions drill-down + Android system back
+    await tester.tap(
+      find.descendant(of: bottomBarFinder, matching: find.text('扩展')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('人工智能').first);
+    await tester.pumpAndSettle();
+    expect(find.text('启用 AI 引擎'), findsOneWidget);
+    expect(find.text('模型提供商'), findsOneWidget);
+    expect(find.text('场景模型路由'), findsOneWidget);
+
+    // Push level-1 category inside AI Settings, then system back pops ONLY back to AI index
+    await tester.tap(find.text('模型提供商').first);
+    await tester.pumpAndSettle();
+    expect(find.text('添加模型提供商'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('启用 AI 引擎'), findsOneWidget);
+    // System back again pops /ai back to Extensions Hub
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('高级回复'), findsOneWidget);
+
+    // Check Replies Settings multi-level layout
+    await tester.tap(find.text('高级回复').first);
+    await tester.pumpAndSettle();
+    expect(find.text('自定义回复'), findsOneWidget);
+    expect(find.text('触发匹配测试器'), findsOneWidget);
+    await tester.tap(find.text('触发匹配测试器').first);
+    await tester.pumpAndSettle();
+    expect(find.text('测试引擎选择'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    state.dispose();
+  });
+}

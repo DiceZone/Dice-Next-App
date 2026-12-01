@@ -1,0 +1,2760 @@
+import 'dart:ui';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../l10n/app_localizations.dart';
+import '../pages/settings_page.dart';
+import '../platform/android_bridge.dart';
+import '../platform/core_discovery.dart';
+import '../state/app_state.dart';
+import '../theme/app_tokens.dart';
+import '../theme/dice_logo.dart';
+import '../widgets/brand_icons.dart';
+import '../widgets/v2_ui.dart';
+import 'app_router.dart';
+
+class _NavItem {
+  const _NavItem({
+    required this.path,
+    required this.labelKey,
+    this.shortKey,
+    required this.icon,
+    this.keywords = const [],
+  });
+
+  final String path;
+  final String labelKey;
+  final String? shortKey;
+  final IconData icon;
+  final List<String> keywords;
+}
+
+class _NavGroup {
+  const _NavGroup({
+    required this.id,
+    required this.labelKey,
+    required this.icon,
+    required this.children,
+  });
+
+  final String id;
+  final String labelKey;
+  final IconData icon;
+  final List<_NavItem> children;
+}
+
+/// 4 primary destinations pinned in the mobile floating bottom bar AND at the
+/// top of the desktop AppFlowy left rail.
+const List<_NavItem> _primaryNavItems = [
+  _NavItem(
+    path: '/',
+    labelKey: 'nav.dashboard',
+    shortKey: 'app.tab_overview',
+    icon: LucideIcons.layoutGrid,
+    keywords: ['dashboard', 'overview', 'stats', '概览', '状态'],
+  ),
+  _NavItem(
+    path: '/chat',
+    labelKey: 'app.chat_title',
+    shortKey: 'app.tab_chat',
+    icon: LucideIcons.messageCircle,
+    keywords: ['chat', 'playground', 'dice', 'roll', '聊天', '指令测试', '群聊', '私聊'],
+  ),
+  _NavItem(
+    path: '/runtime-logs',
+    labelKey: 'app.runtime_logs',
+    shortKey: 'app.tab_logs',
+    icon: LucideIcons.terminal,
+    keywords: ['logs', 'console', 'runtime', '日志', '程序日志', '控制台'],
+  ),
+  _NavItem(
+    path: '/extensions',
+    labelKey: 'nav.ext_mgmt',
+    shortKey: 'app.tab_extensions',
+    icon: LucideIcons.boxes,
+    keywords: ['extensions', 'plugins', 'rules', 'decks', 'replies', 'ai', '扩展', '插件', '规则', '牌堆'],
+  ),
+];
+
+/// Secondary structured destinations accessible from the desktop left rail AND
+/// the mobile right-swipe left drawer (pushing clean native sub-pages!).
+const List<_NavItem> _secondaryDirectItems = [
+  _NavItem(
+    path: '/adapters',
+    labelKey: 'nav.adapters',
+    icon: LucideIcons.plugZap,
+    keywords: ['adapters', 'qq', 'onebot', 'discord', 'kook', '平台连接', '适配器'],
+  ),
+  _NavItem(
+    path: '/statistics',
+    labelKey: 'nav.statistics',
+    icon: LucideIcons.barChart3,
+    keywords: ['statistics', 'charts', '统计', '数据统计'],
+  ),
+];
+
+const List<_NavGroup> _secondaryGroups = [
+  _NavGroup(
+    id: 'data',
+    labelKey: 'nav.data_mgmt',
+    icon: LucideIcons.database,
+    children: [
+      _NavItem(
+        path: '/groups',
+        labelKey: 'nav.groups',
+        icon: LucideIcons.users,
+        keywords: ['groups', '群组', '群组管理'],
+      ),
+      _NavItem(
+        path: '/players',
+        labelKey: 'nav.players',
+        icon: LucideIcons.userCog,
+        keywords: ['players', 'friends', '玩家', '玩家管理'],
+      ),
+      _NavItem(
+        path: '/logs',
+        labelKey: 'nav.logs',
+        icon: LucideIcons.scrollText,
+        keywords: ['game logs', 'sessions', '跑团记录'],
+      ),
+      _NavItem(
+        path: '/files',
+        labelKey: 'image_resources.title',
+        icon: LucideIcons.folderOpen,
+        keywords: ['files', 'images', '文件管理', '图片资源', '官机图床', '文件'],
+      ),
+      _NavItem(
+        path: '/permissions',
+        labelKey: 'nav.banlist',
+        icon: LucideIcons.shieldBan,
+        keywords: ['banlist', 'permissions', 'whitelist', '权限设置', '黑名单'],
+      ),
+    ],
+  ),
+];
+
+const List<_NavItem> _systemNavItems = [
+  _NavItem(
+    path: '/settings',
+    labelKey: 'nav.system',
+    icon: LucideIcons.settings,
+    keywords: [
+      'settings',
+      'webui',
+      'password',
+      'scope',
+      'about',
+      'update',
+      '设置',
+      '基础设置',
+      '系统设置',
+      '外部',
+      '关于项目',
+      '检查更新',
+    ],
+  ),
+];
+
+const List<_NavItem> _extensionSubRoutes = [
+  _NavItem(
+    path: '/modules',
+    labelKey: 'nav.modules',
+    icon: LucideIcons.puzzle,
+    keywords: ['modules', 'plugins', 'js', 'lua', '插件'],
+  ),
+  _NavItem(
+    path: '/rules',
+    labelKey: 'nav.rules',
+    icon: LucideIcons.scroll,
+    keywords: ['rules', 'coc', 'dnd', '规则'],
+  ),
+  _NavItem(
+    path: '/decks',
+    labelKey: 'nav.decks',
+    icon: LucideIcons.layers,
+    keywords: ['decks', '牌堆'],
+  ),
+  _NavItem(
+    path: '/replies',
+    labelKey: 'nav.replies',
+    icon: LucideIcons.messageSquareText,
+    keywords: ['replies', 'custom', '高级回复', '自定义回复'],
+  ),
+  _NavItem(
+    path: '/commands',
+    labelKey: 'nav.commands',
+    icon: LucideIcons.bookText,
+    keywords: ['commands', 'personas', '指令列表', '文案'],
+  ),
+  _NavItem(
+    path: '/help',
+    labelKey: 'nav.help',
+    icon: LucideIcons.circleHelp,
+    keywords: ['help', 'docs', '帮助文档'],
+  ),
+  _NavItem(
+    path: '/ai',
+    labelKey: 'nav.ai',
+    icon: LucideIcons.sparkles,
+    keywords: ['ai', 'npc', 'knowledge', '人工智能', '知识库'],
+  ),
+];
+
+List<_NavItem> get _allSearchableItems => [
+      ..._primaryNavItems,
+      ..._secondaryDirectItems,
+      ..._extensionSubRoutes,
+      for (final g in _secondaryGroups) ...g.children,
+      ..._systemNavItems,
+    ];
+
+bool _isPrimaryPath(String path) =>
+    path == '/' ||
+    path == '/chat' ||
+    path == '/playground' ||
+    path == '/runtime-logs' ||
+    path == '/extensions';
+
+String _effectivePrimaryTab(String path) {
+  if (path == '/playground' || path.startsWith('/chat')) return '/chat';
+  if (path == '/runtime-logs') return '/runtime-logs';
+  if (path == '/extensions' ||
+      _extensionSubRoutes.any((e) => e.path == path)) {
+    return '/extensions';
+  }
+  if (path == '/') return '/';
+  return '';
+}
+
+class _OpenPaletteIntent extends Intent {
+  const _OpenPaletteIntent();
+}
+
+/// Registration entry allowing pages with local in-page drill-down layers
+/// (Settings N-level stack, Chat room/settings, Adapter inspector, etc.) to
+/// hook seamlessly into the global mobile swipe-right back gesture & `<` back!
+class StudioBackRegistration {
+  const StudioBackRegistration({
+    required this.canBack,
+    required this.onBack,
+  });
+
+  final bool Function() canBack;
+  final VoidCallback onBack;
+}
+
+/// Immutable per-route mobile chrome metadata provided by
+/// [StudioMobileRouteChrome]. Because it is bound to the route itself rather
+/// than the live GoRouter location, exiting routes keep their `<` back chevron
+/// and title alignment rock-steady throughout the entire pop/swipe-back slide.
+class StudioRouteChromeScope extends InheritedWidget {
+  const StudioRouteChromeScope({
+    super.key,
+    required this.showInlineBack,
+    required super.child,
+  });
+
+  final bool showInlineBack;
+
+  static bool? maybeShowInlineBack(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<StudioRouteChromeScope>()
+        ?.showInlineBack;
+  }
+
+  @override
+  bool updateShouldNotify(covariant StudioRouteChromeScope oldWidget) =>
+      showInlineBack != oldWidget.showInlineBack;
+}
+
+/// Shared scope letting pages trigger the Command Palette (`⌘K`), open the
+/// swipe-right left navigation drawer programmatically, push routes smoothly
+/// on mobile (`pushRoute`), register local in-page back handlers, or invoke
+/// the unified previous-page back stack (`goBack`).
+class StudioShellScope extends InheritedWidget {
+  const StudioShellScope({
+    super.key,
+    required this.openCommandPalette,
+    required this.openDrawer,
+    required this.drawerOpenNotifier,
+    required this.backRevision,
+    required this.checkHasLocalBack,
+    required this.mobileDrawerBuilder,
+    required this.pushRoute,
+    required this.selectBottomTab,
+    required this.goBack,
+    required this.onInteractiveRoutePopped,
+    required this.registerBackHandler,
+    required this.unregisterBackHandler,
+    required this.notifyBackStateChanged,
+    this.isMobileShell = false,
+    this.canGoBack = false,
+    this.hasLocalBack = false,
+    this.inlineBackTarget,
+    this.inlineBackLabel,
+    super.child = const SizedBox.shrink(),
+  });
+
+  final VoidCallback openCommandPalette;
+  final VoidCallback openDrawer;
+  final ValueNotifier<bool> drawerOpenNotifier;
+  final ValueNotifier<int> backRevision;
+  final bool Function() checkHasLocalBack;
+  final WidgetBuilder mobileDrawerBuilder;
+  final void Function(String location, {bool fromDrawer}) pushRoute;
+  final void Function(String path) selectBottomTab;
+  final VoidCallback goBack;
+  final VoidCallback onInteractiveRoutePopped;
+  final void Function(StudioBackRegistration registration) registerBackHandler;
+  final void Function(StudioBackRegistration registration) unregisterBackHandler;
+  final VoidCallback notifyBackStateChanged;
+  final bool isMobileShell;
+  final bool canGoBack;
+  final bool hasLocalBack;
+  final String? inlineBackTarget;
+  final String? inlineBackLabel;
+
+  bool get showInlineBack =>
+      isMobileShell &&
+      (canGoBack ||
+          (inlineBackTarget != null && inlineBackTarget!.isNotEmpty));
+
+  static StudioShellScope? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<StudioShellScope>();
+  }
+
+  /// Navigates cleanly: pushes onto the real Navigator stack on mobile (so back
+  /// slides smoothly back out to the right and preserves the underlying scroll
+  /// position!), and switches via `context.go` on desktop.
+  static void navigate(BuildContext context, String location) {
+    final shell = maybeOf(context);
+    if (shell != null) {
+      shell.pushRoute(location);
+    } else {
+      context.go(location);
+    }
+  }
+
+  @override
+  bool updateShouldNotify(covariant StudioShellScope oldWidget) =>
+      isMobileShell != oldWidget.isMobileShell ||
+      canGoBack != oldWidget.canGoBack ||
+      hasLocalBack != oldWidget.hasLocalBack ||
+      inlineBackTarget != oldWidget.inlineBackTarget ||
+      inlineBackLabel != oldWidget.inlineBackLabel;
+}
+
+class AppShell extends StatefulWidget {
+  const AppShell({
+    super.key,
+    required this.currentPath,
+    String? currentLocation,
+    required this.child,
+  }) : currentLocation = currentLocation ?? currentPath;
+
+  final String currentPath;
+  final String currentLocation;
+  final Widget child;
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  final ValueNotifier<bool> _mobileDrawerOpen = ValueNotifier<bool>(false);
+  final ValueNotifier<int> _backRevision = ValueNotifier<int>(0);
+  bool _collapsed = false;
+  final Set<String> _expandedGroups = {'data'};
+
+  // Local in-page back handlers (Settings N-level, Chat room/settings, Adapter detail, etc.)
+  final List<StudioBackRegistration> _localBackHandlers = [];
+
+  @override
+  void dispose() {
+    _mobileDrawerOpen.dispose();
+    _backRevision.dispose();
+    super.dispose();
+  }
+
+  bool get _isMac => !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+
+  bool get _hasLocalBack {
+    for (var i = _localBackHandlers.length - 1; i >= 0; i--) {
+      if (_localBackHandlers[i].canBack()) return true;
+    }
+    return false;
+  }
+
+  bool _canRoutePop(BuildContext context) {
+    try {
+      return GoRouter.of(context).canPop();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool _hasActiveBack(BuildContext context) =>
+      _hasLocalBack ||
+      _canRoutePop(context) ||
+      !_isPrimaryPath(widget.currentPath);
+
+  void _registerBackHandler(StudioBackRegistration reg) {
+    if (!_localBackHandlers.contains(reg)) {
+      _localBackHandlers.add(reg);
+      _scheduleBackStateRefresh();
+    }
+  }
+
+  void _unregisterBackHandler(StudioBackRegistration reg) {
+    if (_localBackHandlers.remove(reg)) {
+      _scheduleBackStateRefresh();
+    }
+  }
+
+  void _scheduleBackStateRefresh() {
+    if (!mounted) return;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase != SchedulerPhase.persistentCallbacks &&
+        phase != SchedulerPhase.midFrameMicrotasks) {
+      _backRevision.value++;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _backRevision.value++;
+      setState(() {});
+    });
+  }
+
+  String _mobilePushLocation(String location) {
+    final uri = Uri.tryParse(location);
+    final path = uri?.path ?? location;
+    String? mappedPath;
+    if (path == '/runtime-logs') {
+      mappedPath = '/sub/runtime-logs';
+    } else if (path == '/chat') {
+      mappedPath = '/sub/chat';
+    } else if (path == '/playground') {
+      mappedPath = '/sub/playground';
+    } else if (path == '/extensions') {
+      mappedPath = '/sub/extensions';
+    }
+    if (mappedPath == null) return location;
+    if (uri == null || uri.query.isEmpty) return mappedPath;
+    return Uri(path: mappedPath, query: uri.query).toString();
+  }
+
+  void _pushOrGo(
+    BuildContext context,
+    String location, {
+    bool fromDrawer = false,
+  }) {
+    final isDesktop = MediaQuery.sizeOf(context).width >= 860;
+    if (isDesktop) {
+      if (widget.currentLocation != location) {
+        context.go(location);
+      }
+      return;
+    }
+    final target = _mobilePushLocation(location);
+    AppRouteTransitionDirection.markPush();
+    context.push(target);
+    _scheduleBackStateRefresh();
+  }
+
+  /// Performs one unified mobile back step:
+  /// 1) Pops topmost in-page drill-down layer (Settings N-level, Chat room/settings, Adapter detail, etc.)
+  /// 2) Pops the real Navigator route (`context.pop()`) — if opened from the Drawer,
+  ///    the Drawer stayed open underneath so it is immediately revealed with zero bounce!
+  /// 3) If on a primary tab with the Drawer open, closes the Drawer cleanly.
+  void _handleBack(BuildContext context) {
+    for (var i = _localBackHandlers.length - 1; i >= 0; i--) {
+      final reg = _localBackHandlers[i];
+      if (reg.canBack()) {
+        reg.onBack();
+        _scheduleBackStateRefresh();
+        return;
+      }
+    }
+    if (_canRoutePop(context)) {
+      context.pop();
+      _scheduleBackStateRefresh();
+      return;
+    }
+    if (_mobileDrawerOpen.value) {
+      _mobileDrawerOpen.value = false;
+      _scheduleBackStateRefresh();
+      return;
+    }
+    if (!_isPrimaryPath(widget.currentPath)) {
+      final fallback =
+          _extensionSubRoutes.any((e) => e.path == widget.currentPath)
+              ? '/extensions'
+              : '/';
+      context.go(fallback);
+    }
+  }
+
+  void _onInteractiveRoutePopped() {
+    _scheduleBackStateRefresh();
+  }
+
+  void _selectBottomTab(BuildContext context, String path) {
+    _mobileDrawerOpen.value = false;
+    if (widget.currentPath == path && !_canRoutePop(context)) return;
+    context.go(path);
+  }
+
+  void _navigate(BuildContext context, String path) {
+    final fromDrawer = _mobileDrawerOpen.value;
+    final isDesktop = MediaQuery.sizeOf(context).width >= 860;
+    if (path == '/settings') {
+      if (isDesktop) {
+        showSettingsModal(context);
+      } else {
+        // Keep the Drawer open underneath on mobile so swiping right directly
+        // reveals the already-open Drawer instead of flashing Overview!
+        _pushOrGo(context, '/settings', fromDrawer: fromDrawer);
+      }
+      return;
+    }
+    if (path == '/about') {
+      if (isDesktop) {
+        showSettingsModal(context, section: 'about');
+      } else {
+        _pushOrGo(context, '/settings?section=about', fromDrawer: fromDrawer);
+      }
+      return;
+    }
+    if (path == '/updates') {
+      if (isDesktop) {
+        showSettingsModal(context, section: 'updates');
+      } else {
+        _pushOrGo(context, '/settings?section=updates', fromDrawer: fromDrawer);
+      }
+      return;
+    }
+    if (isDesktop) {
+      if (widget.currentPath != path) {
+        context.go(path);
+      }
+    } else if (path == '/') {
+      _mobileDrawerOpen.value = false;
+      if (widget.currentPath != '/' || _canRoutePop(context)) {
+        context.go('/');
+      }
+    } else {
+      _pushOrGo(context, path, fromDrawer: fromDrawer);
+    }
+  }
+
+  Future<void> _openInBrowser(AppState app) async {
+    final uri = Uri.tryParse(app.coreUrl);
+    if (uri == null) return;
+    if (AndroidBridge.isAndroid) {
+      await AndroidBridge.openExternalUrl(uri.toString());
+    } else {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  Future<void> _showCommandPalette(BuildContext context) async {
+    final app = context.read<AppState>();
+    final result = await showDialog<String>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.36),
+      builder: (_) => _CommandPaletteDialog(app: app),
+    );
+    if (result == null || !context.mounted) return;
+    if (result == 'action:theme') {
+      await app.cycleThemeMode(MediaQuery.platformBrightnessOf(context));
+    } else if (result == 'action:core') {
+      await _showCoreUrlDialog(context, app);
+    } else if (result == 'action:browser') {
+      await _openInBrowser(app);
+    } else if (result.startsWith('/')) {
+      _navigate(context, result);
+    }
+  }
+
+  Future<void> _showCoreUrlDialog(BuildContext context, AppState app) async {
+    final l10n = AppLocalizations.of(context);
+    final result = await showStudioInputDialog(
+      context,
+      title: l10n.t('core.connect_title'),
+      description: l10n.t('core.connect_desc'),
+      fieldLabel: l10n.t('core.url_label'),
+      hintText: l10n.t('core.url_hint'),
+      initialValue: app.coreUrl,
+      cancelLabel: l10n.t('common.cancel'),
+      confirmLabel: l10n.t('core.connect_btn'),
+      monospace: true,
+      validator: (v) =>
+          CoreDiscovery.isValidCoreUrl(v) ? null : l10n.t('core.url_invalid'),
+    );
+    if (result != null && result.isNotEmpty) {
+      await app.setCoreUrl(result);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final tokens = AppTokens.of(context);
+    final l10n = AppLocalizations.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 860;
+    final isPrimary = _isPrimaryPath(widget.currentPath);
+    final isExtSub =
+        _extensionSubRoutes.any((e) => e.path == widget.currentPath);
+    final inlineBackTarget =
+        (!isDesktop && !isPrimary) ? (isExtSub ? '/extensions' : '/') : null;
+    final inlineBackLabel = inlineBackTarget == '/extensions'
+        ? l10n.t('nav.ext_mgmt')
+        : (inlineBackTarget != null ? l10n.t('nav.dashboard') : null);
+
+    final hasBack = !isDesktop && _hasActiveBack(context);
+    final hasLocalBack = !isDesktop && _hasLocalBack;
+
+    Widget buildMobileDrawer(BuildContext drawerCtx) => Drawer(
+          width: (width - 48.0).clamp(240.0, 320.0),
+          backgroundColor: tokens.rail,
+          surfaceTintColor: Colors.transparent,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.zero,
+          ),
+          child: SafeArea(
+            child: _LeftNavRail(
+              app: app,
+              isMac: _isMac,
+              isDrawer: true,
+              currentPath: widget.currentPath,
+              collapsed: false,
+              expandedGroups: _expandedGroups,
+              onToggleGroup: (id) => setState(() {
+                if (_expandedGroups.contains(id)) {
+                  _expandedGroups.remove(id);
+                } else {
+                  _expandedGroups.add(id);
+                }
+              }),
+              onToggleCollapse: () {},
+              onSelect: (path) => _navigate(context, path),
+              onOpenPalette: () {
+                _mobileDrawerOpen.value = false;
+                _showCommandPalette(context);
+              },
+              onSwitchCore: () {
+                _pushOrGo(
+                  context,
+                  '/settings?section=connection',
+                  fromDrawer: true,
+                );
+              },
+              onOpenBrowser: () => _openInBrowser(app),
+            ),
+          ),
+        );
+
+    return StudioShellScope(
+      openCommandPalette: () => _showCommandPalette(context),
+      openDrawer: () => _mobileDrawerOpen.value = true,
+      drawerOpenNotifier: _mobileDrawerOpen,
+      backRevision: _backRevision,
+      checkHasLocalBack: () => _hasLocalBack,
+      mobileDrawerBuilder: buildMobileDrawer,
+      pushRoute: (loc, {bool fromDrawer = false}) =>
+          _pushOrGo(context, loc, fromDrawer: fromDrawer),
+      selectBottomTab: (path) => _selectBottomTab(context, path),
+      goBack: () => _handleBack(context),
+      onInteractiveRoutePopped: _onInteractiveRoutePopped,
+      registerBackHandler: _registerBackHandler,
+      unregisterBackHandler: _unregisterBackHandler,
+      notifyBackStateChanged: _scheduleBackStateRefresh,
+      isMobileShell: !isDesktop,
+      canGoBack: hasBack,
+      hasLocalBack: hasLocalBack,
+      inlineBackTarget: inlineBackTarget,
+      inlineBackLabel: inlineBackLabel,
+      child: PopScope(
+        canPop: !hasBack && !_mobileDrawerOpen.value,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && (hasBack || _mobileDrawerOpen.value)) {
+            _handleBack(context);
+          }
+        },
+        child: Shortcuts(
+          shortcuts: <ShortcutActivator, Intent>{
+            SingleActivator(
+              LogicalKeyboardKey.keyK,
+              meta: _isMac,
+              control: !_isMac,
+            ): const _OpenPaletteIntent(),
+          },
+          child: Actions(
+            actions: <Type, Action<Intent>>{
+              _OpenPaletteIntent: CallbackAction<_OpenPaletteIntent>(
+                onInvoke: (_) {
+                  _showCommandPalette(context);
+                  return null;
+                },
+              ),
+            },
+            child: Scaffold(
+              backgroundColor: app.personalization.hasWallpaper
+                  ? Colors.transparent
+                  : (isDark ? Colors.black : const Color(0xFFE6E7EE)),
+              body: isDesktop
+                  ? Container(
+                      color: app.personalization.hasWallpaper
+                          ? tokens.rail
+                          : tokens.rail,
+                      child: _buildDesktopWorkspace(app, tokens, l10n, isDark),
+                    )
+                  : _buildMobileShell(app, l10n),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// AppFlowy purple-tinted left rail + floating rounded inset workspace canvas.
+  Widget _buildDesktopWorkspace(
+    AppState app,
+    AppTokens tokens,
+    AppLocalizations l10n,
+    bool isDark,
+  ) {
+    return Row(
+      children: [
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          width: _collapsed ? 66 : 240,
+          color: tokens.rail,
+          child: ClipRect(
+            child: LayoutBuilder(
+              builder: (ctx, railBox) {
+                final showCollapsed = _collapsed || railBox.maxWidth < 176;
+                return _LeftNavRail(
+                  app: app,
+                  isMac: _isMac,
+                  isDrawer: false,
+                  currentPath: widget.currentPath,
+                  collapsed: showCollapsed,
+                  expandedGroups: _expandedGroups,
+                  onToggleGroup: (id) => setState(() {
+                    if (_expandedGroups.contains(id)) {
+                      _expandedGroups.remove(id);
+                    } else {
+                      _expandedGroups.add(id);
+                    }
+                  }),
+                  onToggleCollapse: () =>
+                      setState(() => _collapsed = !_collapsed),
+                  onSelect: (path) => _navigate(context, path),
+                  onOpenPalette: () => _showCommandPalette(context),
+                  onSwitchCore: () =>
+                      showSettingsModal(context, section: 'connection'),
+                  onOpenBrowser: () => _openInBrowser(app),
+                );
+              },
+            ),
+          ),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, 8, 8, 8),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(tokens.r(12)),
+              child: Builder(
+                builder: (ctx) {
+                  final card = Container(
+                    decoration: BoxDecoration(
+                      color: tokens.background,
+                      borderRadius: BorderRadius.circular(tokens.r(12)),
+                      border: Border.all(color: tokens.hairline),
+                      boxShadow: isDark
+                          ? null
+                          : [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.035),
+                                blurRadius: 12,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        if (app.coreDisconnected)
+                          _DisconnectedStrip(app: app, l10n: l10n),
+                        Expanded(child: widget.child),
+                      ],
+                    ),
+                  );
+                  if (tokens.frostBlur > 0.5 &&
+                      app.personalization.hasWallpaper) {
+                    return BackdropFilter(
+                      filter: ImageFilter.blur(
+                        sigmaX: tokens.frostBlur,
+                        sigmaY: tokens.frostBlur,
+                      ),
+                      child: card,
+                    );
+                  }
+                  return card;
+                },
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Full-bleed mobile shell container: never toggles top SafeArea, top brand
+  /// headers, or bottom tab bar spacing outside the Navigator! Each route owns
+  /// its own stable chrome via [StudioMobileRouteChrome], so interactive 1:1
+  /// swipe-back never causes underlying pages to shift, squish, or flash the
+  /// Home Logo prematurely.
+  Widget _buildMobileShell(
+    AppState app,
+    AppLocalizations l10n,
+  ) {
+    return Column(
+      children: [
+        if (app.coreDisconnected) _DisconnectedStrip(app: app, l10n: l10n),
+        Expanded(child: widget.child),
+      ],
+    );
+  }
+}
+
+class _LeftNavRail extends StatelessWidget {
+  const _LeftNavRail({
+    required this.app,
+    required this.isMac,
+    required this.isDrawer,
+    required this.currentPath,
+    required this.collapsed,
+    required this.expandedGroups,
+    required this.onToggleGroup,
+    required this.onToggleCollapse,
+    required this.onSelect,
+    required this.onOpenPalette,
+    required this.onSwitchCore,
+    required this.onOpenBrowser,
+  });
+
+  final AppState app;
+  final bool isMac;
+  final bool isDrawer;
+  final String currentPath;
+  final bool collapsed;
+  final Set<String> expandedGroups;
+  final ValueChanged<String> onToggleGroup;
+  final VoidCallback onToggleCollapse;
+  final ValueChanged<String> onSelect;
+  final VoidCallback onOpenPalette;
+  final VoidCallback onSwitchCore;
+  final VoidCallback onOpenBrowser;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final l10n = AppLocalizations.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final versionText = app.coreVersion?.formatted() ?? '';
+    final showLogout = app.authStatus != null && !app.authStatus!.passwordless;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!isDrawer)
+          SizedBox(
+            height: isMac ? 42 : 12,
+            child: (isMac && !collapsed)
+                ? Padding(
+                    padding: const EdgeInsets.only(right: 10, top: 8),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: _RailIconButton(
+                        icon: LucideIcons.panelLeftClose,
+                        size: 15,
+                        tooltip: l10n.t('header.collapse_sidebar'),
+                        onPressed: onToggleCollapse,
+                      ),
+                    ),
+                  )
+                : null,
+          )
+        else
+          SizedBox(height: isMac ? 42 : 8),
+
+        // Workspace switcher pill (Expanded -> popover menu; Collapsed -> tap Logo to expand!)
+        Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: collapsed ? 0 : 10,
+            vertical: 4,
+          ),
+          child: _WorkspaceSwitcherButton(
+            app: app,
+            collapsed: collapsed,
+            versionText: versionText,
+            showLogout: showLogout,
+            onExpand: onToggleCollapse,
+            onSwitchCore: onSwitchCore,
+            onOpenBrowser: onOpenBrowser,
+          ),
+        ),
+
+        // Search pill inside rail
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            collapsed ? 0 : (isDrawer ? 14 : 12),
+            isDrawer ? 6 : 4,
+            collapsed ? 0 : (isDrawer ? 14 : 12),
+            isDrawer ? 12 : 10,
+          ),
+          child: collapsed
+              ? Center(
+                  child: _RailIconButton(
+                    icon: LucideIcons.search,
+                    size: 17,
+                    boxSize: 40,
+                    radius: 10,
+                    tooltip: l10n.t('header.search_placeholder'),
+                    onPressed: onOpenPalette,
+                  ),
+                )
+              : _RailSearchPill(
+                  placeholder: l10n.t('header.search_placeholder'),
+                  shortcut: isDrawer ? '' : (isMac ? '⌘K' : '⌃K'),
+                  large: isDrawer,
+                  onTap: onOpenPalette,
+                ),
+        ),
+
+        // Structured scrollable navigation
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.symmetric(horizontal: isDrawer ? 12 : 10),
+            children: [
+              // 4 Primary Tabs (shown on desktop rail; on mobile drawer we jump directly to secondary + system too!)
+              if (!isDrawer) ...[
+                for (final item in _primaryNavItems)
+                  _RailNavRow(
+                    item: item,
+                    selected: _effectivePrimaryTab(currentPath) == item.path ||
+                        currentPath == item.path,
+                    collapsed: collapsed,
+                    isDark: isDark,
+                    onTap: () => onSelect(item.path),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                  child: Divider(height: 1, color: tokens.hairline),
+                ),
+              ],
+
+              // Secondary direct items: 平台连接, 数据统计
+              for (final item in _secondaryDirectItems)
+                _RailNavRow(
+                  item: item,
+                  selected: currentPath == item.path,
+                  collapsed: collapsed,
+                  isDark: isDark,
+                  large: isDrawer,
+                  onTap: () => onSelect(item.path),
+                ),
+
+              // Collapsible Data Management group (群组/玩家/跑团记录/图片资源/权限设置)
+              for (final group in _secondaryGroups) ...[
+                if (!collapsed) ...[
+                  _RailGroupHeader(
+                    icon: group.icon,
+                    label: l10n.t(group.labelKey),
+                    expanded: expandedGroups.contains(group.id),
+                    hasActiveChild:
+                        group.children.any((c) => c.path == currentPath),
+                    large: isDrawer,
+                    onTap: () => onToggleGroup(group.id),
+                  ),
+                  if (expandedGroups.contains(group.id))
+                    for (final child in group.children)
+                      _RailNavRow(
+                        item: child,
+                        selected: currentPath == child.path,
+                        collapsed: false,
+                        indent: true,
+                        isDark: isDark,
+                        large: isDrawer,
+                        onTap: () => onSelect(child.path),
+                      ),
+                ] else
+                  for (final child in group.children)
+                    _RailNavRow(
+                      item: child,
+                      selected: currentPath == child.path,
+                      collapsed: true,
+                      isDark: isDark,
+                      onTap: () => onSelect(child.path),
+                    ),
+              ],
+
+              if (!collapsed) ...[
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                  child: Divider(height: 1, color: tokens.hairline),
+                ),
+
+                // System Settings (opens AppFlowy modal on desktop / drill-down on mobile)
+                for (final item in _systemNavItems)
+                  _RailNavRow(
+                    item: item,
+                    selected: currentPath == item.path,
+                    collapsed: false,
+                    isDark: isDark,
+                    large: isDrawer,
+                    onTap: () => onSelect(item.path),
+                  ),
+              ],
+            ],
+          ),
+        ),
+
+        // Bottom footer:
+        // - Collapsed: pinned System Settings gear (always visible, never scrolls away)
+        // - Expanded: Version + Language + Theme toggle + Collapse
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+          child: Column(
+            children: [
+              Divider(height: 1, color: tokens.hairline),
+              const SizedBox(height: 8),
+              if (collapsed)
+                Center(
+                  child: _RailPinnedSettingsButton(
+                    tooltip: l10n.t('nav.settings'),
+                    selected: currentPath == '/settings',
+                    onPressed: () => onSelect('/settings'),
+                  ),
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () => onSelect('/updates'),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 5,
+                          ),
+                          child: Row(
+                            children: [
+                              if (app.updateAvailable) ...[
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: tokens.primary,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  versionText.isNotEmpty
+                                      ? versionText
+                                      : 'Dice!Next',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontFamily: 'monospace',
+                                    color: tokens.mutedForeground,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    _RailLanguageMenu(app: app),
+                    _ThemeSvgButton(app: app),
+                    if (!isMac && !isDrawer)
+                      _RailIconButton(
+                        icon: LucideIcons.panelLeftClose,
+                        size: 15,
+                        tooltip: l10n.t('header.collapse_sidebar'),
+                        onPressed: onToggleCollapse,
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ThemeSvgButton extends StatefulWidget {
+  const _ThemeSvgButton({required this.app});
+
+  final AppState app;
+
+  @override
+  State<_ThemeSvgButton> createState() => _ThemeSvgButtonState();
+}
+
+class _ThemeSvgButtonState extends State<_ThemeSvgButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final l10n = AppLocalizations.of(context);
+    return Tooltip(
+      message: l10n.t('header.toggle_theme'),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: () => widget.app.cycleThemeMode(
+            MediaQuery.platformBrightnessOf(context),
+          ),
+          child: Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: _hovered
+                  ? tokens.railHover
+                  : tokens.railHover.withValues(alpha: 0),
+              borderRadius: BorderRadius.circular(tokens.r(7)),
+            ),
+            child: ThemeSvgIcon(
+              mode: widget.app.themeMode,
+              size: 15.5,
+              color: tokens.mutedForeground,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Pinned System Settings gear in the collapsed desktop rail footer.
+/// Stays anchored at the bottom regardless of menu list height.
+class _RailPinnedSettingsButton extends StatefulWidget {
+  const _RailPinnedSettingsButton({
+    required this.tooltip,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  State<_RailPinnedSettingsButton> createState() =>
+      _RailPinnedSettingsButtonState();
+}
+
+class _RailPinnedSettingsButtonState extends State<_RailPinnedSettingsButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final bg = widget.selected
+        ? tokens.railActive
+        : (_hovered ? tokens.railHover : tokens.railHover.withValues(alpha: 0));
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onPressed,
+          child: Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(tokens.r(10)),
+            ),
+            child: Icon(
+              LucideIcons.settings,
+              size: 18,
+              color: widget.selected ? tokens.primary : tokens.mutedForeground,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RailGroupHeader extends StatefulWidget {
+  const _RailGroupHeader({
+    required this.icon,
+    required this.label,
+    required this.expanded,
+    required this.hasActiveChild,
+    required this.onTap,
+    this.large = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool expanded;
+  final bool hasActiveChild;
+  final VoidCallback onTap;
+  final bool large;
+
+  @override
+  State<_RailGroupHeader> createState() => _RailGroupHeaderState();
+}
+
+class _RailGroupHeaderState extends State<_RailGroupHeader> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: widget.large ? 2.5 : 1.5),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: Container(
+            height: widget.large ? 44 : 34,
+            padding: EdgeInsets.symmetric(horizontal: widget.large ? 12 : 10),
+            decoration: BoxDecoration(
+              color: _hovered
+                  ? tokens.railHover
+                  : tokens.railHover.withValues(alpha: 0),
+              borderRadius: BorderRadius.circular(tokens.r(8)),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  widget.icon,
+                  size: widget.large ? 19 : 15.5,
+                  color: widget.hasActiveChild
+                      ? tokens.primary
+                      : tokens.mutedForeground,
+                ),
+                SizedBox(width: widget.large ? 12 : 9),
+                Expanded(
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: widget.large ? 15.5 : 13,
+                      fontWeight: widget.hasActiveChild
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                      color: widget.hasActiveChild
+                          ? tokens.foreground
+                          : tokens.foreground.withValues(alpha: 0.80),
+                    ),
+                  ),
+                ),
+                Icon(
+                  widget.expanded
+                      ? LucideIcons.chevronDown
+                      : LucideIcons.chevronRight,
+                  size: widget.large ? 16 : 13.5,
+                  color: tokens.mutedForeground,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RailSearchPill extends StatefulWidget {
+  const _RailSearchPill({
+    required this.placeholder,
+    required this.shortcut,
+    required this.onTap,
+    this.large = false,
+  });
+
+  final String placeholder;
+  final String shortcut;
+  final VoidCallback onTap;
+  final bool large;
+
+  @override
+  State<_RailSearchPill> createState() => _RailSearchPillState();
+}
+
+class _RailSearchPillState extends State<_RailSearchPill> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: Container(
+          height: widget.large ? 40 : 33,
+          padding: EdgeInsets.symmetric(horizontal: widget.large ? 12 : 10),
+          decoration: BoxDecoration(
+            color: _hovered ? tokens.tonalHover : tokens.card.withValues(alpha: 0.88),
+            borderRadius: BorderRadius.circular(tokens.r(widget.large ? 10 : 8)),
+            border: Border.all(color: tokens.border),
+          ),
+          child: Row(
+            children: [
+              Icon(LucideIcons.search,
+                  size: widget.large ? 16 : 13.5, color: tokens.mutedForeground),
+              SizedBox(width: widget.large ? 9 : 7),
+              Expanded(
+                child: Text(
+                  widget.placeholder,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: widget.large ? 14 : 12.5,
+                    color: tokens.mutedForeground,
+                  ),
+                ),
+              ),
+              if (widget.shortcut.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                Text(
+                  widget.shortcut,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontFamily: 'monospace',
+                    color: tokens.mutedForeground.withValues(alpha: 0.72),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RailNavRow extends StatefulWidget {
+  const _RailNavRow({
+    required this.item,
+    required this.selected,
+    required this.collapsed,
+    required this.isDark,
+    required this.onTap,
+    this.indent = false,
+    this.large = false,
+  });
+
+  final _NavItem item;
+  final bool selected;
+  final bool collapsed;
+  final bool isDark;
+  final VoidCallback onTap;
+  final bool indent;
+  final bool large;
+
+  @override
+  State<_RailNavRow> createState() => _RailNavRowState();
+}
+
+class _RailNavRowState extends State<_RailNavRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final l10n = AppLocalizations.of(context);
+    final label = l10n.t(widget.item.labelKey);
+
+    final Color bg = widget.selected
+        ? tokens.railActive
+        : (_hovered ? tokens.railHover : tokens.railHover.withValues(alpha: 0));
+
+    final row = Padding(
+      padding: EdgeInsets.symmetric(
+        vertical: widget.collapsed ? 2.5 : (widget.large ? 2.5 : 1.5),
+      ),
+      child: widget.collapsed
+          ? Center(
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                onEnter: (_) => setState(() => _hovered = true),
+                onExit: (_) => setState(() => _hovered = false),
+                child: GestureDetector(
+                  onTap: widget.onTap,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: bg,
+                      borderRadius: BorderRadius.circular(tokens.r(10)),
+                    ),
+                    child: Icon(
+                      widget.item.icon,
+                      size: 17.5,
+                      color: widget.selected
+                          ? tokens.primary
+                          : tokens.mutedForeground,
+                    ),
+                  ),
+                ),
+              ),
+            )
+          : MouseRegion(
+              cursor: SystemMouseCursors.click,
+              onEnter: (_) => setState(() => _hovered = true),
+              onExit: (_) => setState(() => _hovered = false),
+              child: GestureDetector(
+                onTap: widget.onTap,
+                child: Container(
+                  height: widget.large ? 44 : 34,
+                  padding: EdgeInsets.only(
+                    left: widget.indent
+                        ? (widget.large ? 32 : 26)
+                        : (widget.large ? 12 : 10),
+                    right: widget.large ? 12 : 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius:
+                        BorderRadius.circular(tokens.r(widget.large ? 10 : 8)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        widget.item.icon,
+                        size: widget.large
+                            ? (widget.indent ? 17 : 19)
+                            : (widget.indent ? 14.5 : 16),
+                        color: widget.selected
+                            ? tokens.primary
+                            : tokens.mutedForeground,
+                      ),
+                      SizedBox(width: widget.large ? 12 : 9),
+                      Expanded(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: widget.large
+                                ? (widget.indent ? 14.5 : 15.5)
+                                : (widget.indent ? 12.5 : 13.5),
+                            fontWeight: widget.selected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: widget.selected
+                                ? tokens.foreground
+                                : tokens.foreground.withValues(alpha: 0.84),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+    );
+
+    return widget.collapsed ? Tooltip(message: label, child: row) : row;
+  }
+}
+
+class _MobileTabItem extends StatelessWidget {
+  const _MobileTabItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOutCubic,
+        margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 3),
+        decoration: BoxDecoration(
+          color: selected
+              ? tokens.primary.withValues(alpha: 0.12)
+              : tokens.primary.withValues(alpha: 0),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 19,
+              color: selected ? tokens.primary : tokens.mutedForeground,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? tokens.primary : tokens.mutedForeground,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DisconnectedStrip extends StatelessWidget {
+  const _DisconnectedStrip({required this.app, required this.l10n});
+
+  final AppState app;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+      decoration: BoxDecoration(
+        color: tokens.warning.withValues(alpha: 0.12),
+        border: Border(bottom: BorderSide(color: tokens.hairline)),
+      ),
+      child: Row(
+        children: [
+          Icon(LucideIcons.wifiOff, size: 14, color: tokens.warning),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              l10n.t('banner.disconnected'),
+              style: TextStyle(fontSize: 12.5, color: tokens.foreground),
+            ),
+          ),
+          V2Button(
+            variant: V2ButtonVariant.ghost,
+            size: V2ButtonSize.sm,
+            label: l10n.t('common.retry'),
+            onPressed: () => app.probeCore(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RailIconButton extends StatefulWidget {
+  const _RailIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.size = 16,
+    this.boxSize = 30,
+    this.radius = 7,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final double size;
+  final double boxSize;
+  final double radius;
+
+  @override
+  State<_RailIconButton> createState() => _RailIconButtonState();
+}
+
+class _RailIconButtonState extends State<_RailIconButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onPressed,
+          child: Container(
+            width: widget.boxSize,
+            height: widget.boxSize,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: _hovered
+                  ? tokens.railHover
+                  : tokens.railHover.withValues(alpha: 0),
+              borderRadius: BorderRadius.circular(tokens.r(widget.radius)),
+            ),
+            child: Icon(
+              widget.icon,
+              size: widget.size,
+              color: tokens.mutedForeground,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WorkspaceSwitcherButton extends StatefulWidget {
+  const _WorkspaceSwitcherButton({
+    required this.app,
+    required this.collapsed,
+    required this.versionText,
+    required this.showLogout,
+    required this.onExpand,
+    required this.onSwitchCore,
+    required this.onOpenBrowser,
+  });
+
+  final AppState app;
+  final bool collapsed;
+  final String versionText;
+  final bool showLogout;
+  final VoidCallback onExpand;
+  final VoidCallback onSwitchCore;
+  final VoidCallback onOpenBrowser;
+
+  @override
+  State<_WorkspaceSwitcherButton> createState() =>
+      _WorkspaceSwitcherButtonState();
+}
+
+class _WorkspaceSwitcherButtonState extends State<_WorkspaceSwitcherButton> {
+  bool _hovered = false;
+  bool _open = false;
+
+  Future<void> _openMenu() async {
+    final l10n = AppLocalizations.of(context);
+    final tokens = AppTokens.of(context);
+    final app = widget.app;
+    setState(() => _open = true);
+    final activeConn = app.activeConnection;
+    final headerTitle = (activeConn != null && activeConn.name.isNotEmpty)
+        ? '${activeConn.name} · ${app.coreUrl}'
+        : app.coreUrl;
+    final action = await showStudioPopoverMenu<String>(
+      context: context,
+      width: 244,
+      entries: [
+        StudioPopoverHeader<String>(
+          title: headerTitle,
+          monoTitle: activeConn == null || activeConn.name.isEmpty,
+          subtitle: app.coreDisconnected
+              ? l10n.t('header.disconnected')
+              : '${l10n.t('header.connected')}${widget.versionText.isNotEmpty ? ' · ${widget.versionText}' : ''}',
+          subtitleColor: app.coreDisconnected ? tokens.warning : tokens.success,
+        ),
+        const StudioPopoverDivider<String>(),
+        StudioPopoverItem<String>(
+          value: 'core',
+          icon: LucideIcons.link2,
+          label: l10n.t('header.switch_core'),
+        ),
+        StudioPopoverItem<String>(
+          value: 'browser',
+          icon: LucideIcons.externalLink,
+          label: l10n.t('header.open_browser'),
+        ),
+        if (widget.showLogout) ...[
+          const StudioPopoverDivider<String>(),
+          StudioPopoverItem<String>(
+            value: 'logout',
+            icon: LucideIcons.logOut,
+            label: l10n.t('header.logout'),
+            destructive: true,
+          ),
+        ],
+      ],
+    );
+    if (mounted) setState(() => _open = false);
+    if (action == 'core') {
+      widget.onSwitchCore();
+    } else if (action == 'browser') {
+      widget.onOpenBrowser();
+    } else if (action == 'logout') {
+      await app.logout();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final l10n = AppLocalizations.of(context);
+    final app = widget.app;
+
+    // Collapsed mode: clicking Logo expands the sidebar (no popover menu!)
+    // rendered as a crisp centered 40x40 rounded square matching collapsed nav items.
+    if (widget.collapsed) {
+      return Center(
+        child: Tooltip(
+          message: l10n.t('header.expand_sidebar'),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onExpand,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 110),
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _hovered
+                      ? tokens.railHover
+                      : tokens.railHover.withValues(alpha: 0),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const DiceNextLogo(size: 24),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Tooltip(
+      message: app.coreUrl,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _openMenu,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 110),
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: (_hovered || _open)
+                  ? tokens.railHover
+                  : tokens.railHover.withValues(alpha: 0),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                const DiceNextLogo(size: 23),
+                const SizedBox(width: 9),
+                const Expanded(child: BrandWordmark(fontSize: 16)),
+                Container(
+                  width: 6.5,
+                  height: 6.5,
+                  decoration: BoxDecoration(
+                    color: app.coreDisconnected
+                        ? tokens.warning
+                        : tokens.success,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(
+                  LucideIcons.chevronDown,
+                  size: 13.5,
+                  color: tokens.mutedForeground,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RailLanguageMenu extends StatefulWidget {
+  const _RailLanguageMenu({required this.app});
+
+  final AppState app;
+
+  @override
+  State<_RailLanguageMenu> createState() => _RailLanguageMenuState();
+}
+
+class _RailLanguageMenuState extends State<_RailLanguageMenu> {
+  bool _hovered = false;
+  bool _open = false;
+
+  Future<void> _openMenu() async {
+    setState(() => _open = true);
+    final code = await showStudioPopoverMenu<String>(
+      context: context,
+      width: 152,
+      preferAbove: true,
+      alignRight: true,
+      entries: [
+        for (final lang in supportedAppLanguages)
+          StudioPopoverItem<String>(
+            value: lang.code,
+            label: lang.label,
+            selected: widget.app.languageCode == lang.code,
+          ),
+      ],
+    );
+    if (mounted) setState(() => _open = false);
+    if (code != null) {
+      await widget.app.setLanguageCode(code);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final l10n = AppLocalizations.of(context);
+    return Tooltip(
+      message: l10n.t('header.language'),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _openMenu,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 110),
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: (_hovered || _open)
+                  ? tokens.railHover
+                  : tokens.railHover.withValues(alpha: 0),
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: Icon(
+              LucideIcons.languages,
+              size: 15,
+              color: tokens.mutedForeground,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CommandPaletteDialog extends StatefulWidget {
+  const _CommandPaletteDialog({required this.app});
+
+  final AppState app;
+
+  @override
+  State<_CommandPaletteDialog> createState() => _CommandPaletteDialogState();
+}
+
+class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
+  final TextEditingController _queryController = TextEditingController();
+  bool _rolling = false;
+  String? _rollResult;
+
+  @override
+  void dispose() {
+    _queryController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _runQuickRoll(String cmd) async {
+    setState(() {
+      _rolling = true;
+      _rollResult = null;
+    });
+    try {
+      final res = await widget.app.api.sendPlaygroundMessage(
+        text: cmd,
+        platform: 'onebot_v11',
+        messageType: 'group',
+        nickname: 'Tester',
+        locale: widget.app.languageCode == 'en' ? 'en-US' : 'zh-CN',
+      );
+      if (!mounted) return;
+      setState(() {
+        _rollResult = res.reply.isNotEmpty
+            ? res.reply
+            : (res.error ?? 'No reply');
+        _rolling = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _rollResult = e.toString();
+          _rolling = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final l10n = AppLocalizations.of(context);
+    final raw = _queryController.text.trim();
+    final q = raw.toLowerCase();
+    final isDiceCommand = raw.startsWith('.') || raw.startsWith('。');
+
+    final filteredNav = q.isEmpty
+        ? _allSearchableItems
+        : _allSearchableItems.where((item) {
+            final label = l10n.t(item.labelKey).toLowerCase();
+            if (label.contains(q) || item.path.contains(q)) return true;
+            return item.keywords.any((k) => k.toLowerCase().contains(q));
+          }).toList();
+
+    final quickActions = <(String, String, IconData)>[
+      ('action:theme', l10n.t('header.toggle_theme'), LucideIcons.sunMoon),
+      ('action:core', l10n.t('header.switch_core'), LucideIcons.link2),
+      ('action:browser', l10n.t('header.open_browser'), LucideIcons.externalLink),
+    ];
+    final filteredActions = q.isEmpty
+        ? quickActions
+        : quickActions.where((a) => a.$2.toLowerCase().contains(q)).toList();
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 56),
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 540),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+              child: Row(
+                children: [
+                  Icon(
+                    isDiceCommand ? LucideIcons.dices : LucideIcons.search,
+                    size: 17,
+                    color: isDiceCommand
+                        ? tokens.primary
+                        : tokens.mutedForeground,
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: TextField(
+                      controller: _queryController,
+                      autofocus: true,
+                      style: TextStyle(fontSize: 14.5, color: tokens.foreground),
+                      decoration: InputDecoration(
+                        hintText: l10n.t('header.search_placeholder'),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        filled: false,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                      onChanged: (_) => setState(() => _rollResult = null),
+                      onSubmitted: (_) {
+                        if (isDiceCommand) {
+                          _runQuickRoll(raw);
+                        } else if (filteredNav.isNotEmpty) {
+                          Navigator.of(context).pop(filteredNav.first.path);
+                        } else if (filteredActions.isNotEmpty) {
+                          Navigator.of(context).pop(filteredActions.first.$1);
+                        }
+                      },
+                    ),
+                  ),
+                  V2Button(
+                    variant: V2ButtonVariant.ghost,
+                    size: V2ButtonSize.icon,
+                    icon: LucideIcons.x,
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, color: tokens.hairline),
+            if (isDiceCommand)
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: _rolling ? null : () => _runQuickRoll(raw),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.primary.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(LucideIcons.dices,
+                                size: 16, color: tokens.primary),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                raw,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontFamily: 'monospace',
+                                  fontWeight: FontWeight.w600,
+                                  color: tokens.primary,
+                                ),
+                              ),
+                            ),
+                            Text('↵', style: TextStyle(color: tokens.primary)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (_rolling)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 12),
+                        child: Center(
+                          child: SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        ),
+                      )
+                    else if (_rollResult != null)
+                      Container(
+                        margin: const EdgeInsets.only(top: 12),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: tokens.surface,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: tokens.hairline),
+                        ),
+                        child: SelectableText(
+                          _rollResult!,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: tokens.foreground,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              )
+            else if (filteredNav.isEmpty && filteredActions.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 28),
+                child: Center(
+                  child: Text(
+                    l10n.t('header.search_empty'),
+                    style:
+                        TextStyle(fontSize: 13, color: tokens.mutedForeground),
+                  ),
+                ),
+              )
+            else
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 340),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.all(8),
+                  children: [
+                    for (final item in filteredNav)
+                      _PaletteRow(
+                        icon: item.icon,
+                        label: l10n.t(item.labelKey),
+                        trailing: item.path,
+                        onTap: () => Navigator.of(context).pop(item.path),
+                      ),
+                    if (filteredNav.isNotEmpty && filteredActions.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Divider(height: 1, color: tokens.hairline),
+                      ),
+                    for (final act in filteredActions)
+                      _PaletteRow(
+                        icon: act.$3,
+                        label: act.$2,
+                        onTap: () => Navigator.of(context).pop(act.$1),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PaletteRow extends StatelessWidget {
+  const _PaletteRow({
+    required this.icon,
+    required this.label,
+    this.trailing,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String? trailing;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        child: Row(
+          children: [
+            Icon(icon, size: 15.5, color: tokens.mutedForeground),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  color: tokens.foreground,
+                ),
+              ),
+            ),
+            if (trailing != null)
+              Text(
+                trailing!,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontFamily: 'monospace',
+                  color: tokens.mutedForeground,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Per-route mobile chrome wrapper (complete no-op on desktop `width >= 860`).
+/// Living INSIDE each route guarantees that interactive 1:1 swipe-back never
+/// flashes the Home Logo early, never squishes/resizes the underlying route,
+/// and extends each page's own background color cleanly all the way to `y = 0`.
+class StudioMobileRouteChrome extends StatelessWidget {
+  const StudioMobileRouteChrome({
+    super.key,
+    required this.path,
+    required this.isPrimaryTabRoot,
+    required this.isFullBleedTop,
+    required this.child,
+  });
+
+  final String path;
+  final bool isPrimaryTabRoot;
+  final bool isFullBleedTop;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    if (width >= 860) {
+      return StudioRouteChromeScope(showInlineBack: false, child: child);
+    }
+
+    final tokens = AppTokens.of(context);
+    final l10n = AppLocalizations.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final shell = StudioShellScope.maybeOf(context);
+    final topSafe = MediaQuery.paddingOf(context).top;
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
+    final isMac = !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+    final routeShowBack = !isPrimaryTabRoot;
+
+    if (isFullBleedTop) {
+      return StudioRouteChromeScope(
+        showInlineBack: routeShowBack,
+        child: ColoredBox(
+          color: StudioGroupedStyleScope.canvasColor(context),
+          child: child,
+        ),
+      );
+    }
+
+    final pageBg = tokens.card;
+    final topSpacer = topSafe + (isMac ? 30.0 : 0.0);
+
+    if (!isPrimaryTabRoot) {
+      return StudioRouteChromeScope(
+        showInlineBack: true,
+        child: ColoredBox(
+          color: pageBg,
+          child: Column(
+            children: [
+              if (topSpacer > 0) SizedBox(height: topSpacer),
+              Expanded(child: child),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final activeTab = _effectivePrimaryTab(path);
+    final Widget tabContent = ColoredBox(
+      color: pageBg,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Column(
+            children: [
+              if (path == '/')
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    12,
+                    topSafe + (isMac ? 44 : 14),
+                    12,
+                    4,
+                  ),
+                  child: Row(
+                    children: [
+                      InkWell(
+                        key: const ValueKey('mobile-drawer-trigger'),
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => shell?.openDrawer(),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 4,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              DiceNextLogo(size: 28),
+                              SizedBox(width: 9),
+                              BrandWordmark(fontSize: 20),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      _RailIconButton(
+                        icon: LucideIcons.search,
+                        tooltip: l10n.t('header.search_placeholder'),
+                        onPressed: () => shell?.openCommandPalette(),
+                      ),
+                    ],
+                  ),
+                )
+              else if (topSpacer > 0)
+                SizedBox(height: topSpacer),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 74),
+                  child: child,
+                ),
+              ),
+            ],
+          ),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: bottomSafe + 10,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                child: Container(
+                  height: 60,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: tokens.glass,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: tokens.hairline),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black
+                            .withValues(alpha: isDark ? 0.45 : 0.10),
+                        blurRadius: 24,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      for (final item in _primaryNavItems)
+                        Expanded(
+                          child: _MobileTabItem(
+                            icon: item.icon,
+                            label: l10n.t(item.shortKey ?? item.labelKey),
+                            selected: activeTab == item.path,
+                            onTap: () => shell?.selectBottomTab(item.path),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (shell == null) {
+      return StudioRouteChromeScope(showInlineBack: false, child: tabContent);
+    }
+
+    return StudioRouteChromeScope(
+      showInlineBack: false,
+      child: _MobilePersistentDrawerHost(
+        drawerOpen: shell.drawerOpenNotifier,
+        canSwipeOpen: !shell.hasLocalBack,
+        drawerBuilder: shell.mobileDrawerBuilder,
+        child: tabContent,
+      ),
+    );
+  }
+}
+
+/// Per-tab mobile top header / safe-area wrapper placed INSIDE each primary tab
+/// body so that the Overview logo header cross-dissolves cleanly with its tab
+/// while [StudioMobilePrimaryShell]'s floating 4-tab bottom bar stays 100%
+/// stationary and untouched.
+class StudioMobilePrimaryTabFrame extends StatelessWidget {
+  const StudioMobilePrimaryTabFrame({
+    super.key,
+    required this.path,
+    required this.child,
+  });
+
+  final String path;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.sizeOf(context).width >= 860) {
+      return child;
+    }
+    final tokens = AppTokens.of(context);
+    final l10n = AppLocalizations.of(context);
+    final shell = StudioShellScope.maybeOf(context);
+    final topSafe = MediaQuery.paddingOf(context).top;
+    final isMac = !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+    final topSpacer = topSafe + (isMac ? 30.0 : 0.0);
+
+    return ColoredBox(
+      color: tokens.card,
+      child: Column(
+        children: [
+          if (path == '/')
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                12,
+                topSafe + (isMac ? 44 : 14),
+                12,
+                4,
+              ),
+              child: Row(
+                children: [
+                  InkWell(
+                    key: const ValueKey('mobile-drawer-trigger'),
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => shell?.openDrawer(),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          DiceNextLogo(size: 28),
+                          SizedBox(width: 9),
+                          BrandWordmark(fontSize: 20),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  _RailIconButton(
+                    icon: LucideIcons.search,
+                    tooltip: l10n.t('header.search_placeholder'),
+                    onPressed: () => shell?.openCommandPalette(),
+                  ),
+                ],
+              ),
+            )
+          else if (topSpacer > 0)
+            SizedBox(height: topSpacer),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+}
+
+/// Persistent mobile shell for the 4 primary bottom-tab destinations (`/`,
+/// `/chat`, `/runtime-logs`, `/extensions`).
+///
+/// Keeping the floating 4-tab bottom bar and [_MobilePersistentDrawerHost]
+/// mounted across all 4 tabs guarantees:
+/// 1. Switching between the 4 main tabs NEVER hides, blinks, or blanks the
+///    bottom tab bar.
+/// 2. Pushed secondary routes (`/settings`, `/decks`, `/adapters`, etc.) still
+///    slide 100% opaquely OVER both the bottom bar and any open Drawer.
+/// 3. Route-level [PopScope] intercepts Android system edge-swipe (`<-`) so
+///    in-page N+2 views (like Chat room / settings) and an open Drawer are
+///    always popped first instead of exiting the app or skipping levels.
+class StudioMobilePrimaryShell extends StatelessWidget {
+  const StudioMobilePrimaryShell({
+    super.key,
+    required this.currentPath,
+    required this.child,
+  });
+
+  final String currentPath;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    if (width >= 860) {
+      return StudioRouteChromeScope(showInlineBack: false, child: child);
+    }
+
+    final tokens = AppTokens.of(context);
+    final l10n = AppLocalizations.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final shell = StudioShellScope.maybeOf(context);
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
+    final pageBg = tokens.card;
+    final activeTab = _effectivePrimaryTab(currentPath);
+
+    final Widget tabContent = ColoredBox(
+      color: pageBg,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 74),
+            child: child,
+          ),
+          // Persistent floating 4-tab bar: stays rock-steady across tab switches!
+          Positioned(
+            key: const ValueKey('mobile-persistent-bottom-bar'),
+            left: 16,
+            right: 16,
+            bottom: bottomSafe + 10,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(tokens.r(24)),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                child: Container(
+                  height: 60,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: tokens.glass,
+                    borderRadius: BorderRadius.circular(tokens.r(24)),
+                    border: Border.all(color: tokens.hairline),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black
+                            .withValues(alpha: isDark ? 0.45 : 0.10),
+                        blurRadius: 24,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      for (final item in _primaryNavItems)
+                        Expanded(
+                          child: _MobileTabItem(
+                            icon: item.icon,
+                            label: l10n.t(item.shortKey ?? item.labelKey),
+                            selected: activeTab == item.path,
+                            onTap: () => shell?.selectBottomTab(item.path),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (shell == null) {
+      return StudioRouteChromeScope(showInlineBack: false, child: tabContent);
+    }
+
+    return StudioRouteChromeScope(
+      showInlineBack: false,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([
+          shell.backRevision,
+          shell.drawerOpenNotifier,
+        ]),
+        builder: (ctx, c) {
+          final hasLocal = shell.checkHasLocalBack();
+          final drawerIsOpen = shell.drawerOpenNotifier.value;
+          return PopScope(
+            canPop: !hasLocal && !drawerIsOpen,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop &&
+                  (shell.checkHasLocalBack() ||
+                      shell.drawerOpenNotifier.value)) {
+                shell.goBack();
+              }
+            },
+            child: _MobilePersistentDrawerHost(
+              drawerOpen: shell.drawerOpenNotifier,
+              canSwipeOpen: !hasLocal,
+              drawerBuilder: shell.mobileDrawerBuilder,
+              child: c!,
+            ),
+          );
+        },
+        child: tabContent,
+      ),
+    );
+  }
+}
+
+/// Hosts the mobile side Drawer INSIDE the primary tabs shell (UNDER pushed
+/// routes!), so opening Settings/Adapters/etc. from the Drawer keeps the Drawer
+/// open underneath: swiping right to return directly uncovers the ALREADY-OPEN
+/// Drawer with zero flash, and opening the Drawer NEVER scales or lifts the
+/// bottom bar!
+class _MobilePersistentDrawerHost extends StatefulWidget {
+  const _MobilePersistentDrawerHost({
+    required this.drawerOpen,
+    required this.canSwipeOpen,
+    required this.drawerBuilder,
+    required this.child,
+  });
+
+  final ValueNotifier<bool> drawerOpen;
+  final bool canSwipeOpen;
+  final WidgetBuilder drawerBuilder;
+  final Widget child;
+
+  @override
+  State<_MobilePersistentDrawerHost> createState() =>
+      _MobilePersistentDrawerHostState();
+}
+
+class _MobilePersistentDrawerHostState extends State<_MobilePersistentDrawerHost>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  bool _dragging = false;
+  bool _dragEligible = false;
+  bool _startedOpen = false;
+  double _hostWidth = 390.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 230),
+      value: widget.drawerOpen.value ? 1.0 : 0.0,
+    );
+    widget.drawerOpen.addListener(_syncFromNotifier);
+  }
+
+  @override
+  void didUpdateWidget(covariant _MobilePersistentDrawerHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.drawerOpen != widget.drawerOpen) {
+      oldWidget.drawerOpen.removeListener(_syncFromNotifier);
+      widget.drawerOpen.addListener(_syncFromNotifier);
+      _syncFromNotifier();
+    }
+  }
+
+  void _syncFromNotifier() {
+    if (!mounted || _dragging) return;
+    if (widget.drawerOpen.value) {
+      _ctrl.animateTo(1.0, curve: Curves.easeOutCubic);
+    } else {
+      _ctrl.animateTo(0.0, curve: Curves.easeOutCubic);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.drawerOpen.removeListener(_syncFromNotifier);
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  double get _drawerWidth => (_hostWidth - 48.0).clamp(240.0, 320.0);
+
+  void _onDragStart(DragStartDetails details) {
+    final isOpen = _ctrl.value > 0.5;
+    _startedOpen = isOpen;
+    if (isOpen) {
+      _dragEligible = true;
+    } else if (widget.canSwipeOpen &&
+        details.localPosition.dx <= _hostWidth * 0.50) {
+      _dragEligible = true;
+    } else {
+      _dragEligible = false;
+    }
+    if (_dragEligible) {
+      _dragging = true;
+      _ctrl.stop();
+    }
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    if (!_dragEligible || !_dragging) return;
+    _ctrl.value =
+        (_ctrl.value + details.delta.dx / _drawerWidth).clamp(0.0, 1.0);
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    if (!_dragEligible || !_dragging) return;
+    _dragging = false;
+    _dragEligible = false;
+    final vx = details.velocity.pixelsPerSecond.dx;
+    // Symmetric tactile thresholds:
+    // - Opening: drag >= 25% right OR gentle rightward flick (vx >= 260)
+    // - Closing: drag >= 22% left (_ctrl.value <= 0.78) OR gentle leftward flick (vx <= -240)
+    final bool shouldOpen;
+    if (_startedOpen) {
+      shouldOpen = !(_ctrl.value <= 0.78 || vx <= -240);
+    } else {
+      shouldOpen = _ctrl.value >= 0.25 || vx >= 260;
+    }
+    widget.drawerOpen.value = shouldOpen;
+    _ctrl.animateTo(
+      shouldOpen ? 1.0 : 0.0,
+      duration: const Duration(milliseconds: 210),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _onDragCancel() {
+    if (!_dragging) return;
+    _dragging = false;
+    _dragEligible = false;
+    final shouldOpen = _ctrl.value >= 0.5;
+    widget.drawerOpen.value = shouldOpen;
+    _ctrl.animateTo(
+      shouldOpen ? 1.0 : 0.0,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (ctx, box) {
+        if (box.maxWidth.isFinite && box.maxWidth > 0) {
+          _hostWidth = box.maxWidth;
+        }
+        final drawerW = _drawerWidth;
+        return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onHorizontalDragStart:
+              (widget.canSwipeOpen || _ctrl.value > 0.01) ? _onDragStart : null,
+          onHorizontalDragUpdate:
+              (widget.canSwipeOpen || _ctrl.value > 0.01) ? _onDragUpdate : null,
+          onHorizontalDragEnd:
+              (widget.canSwipeOpen || _ctrl.value > 0.01) ? _onDragEnd : null,
+          onHorizontalDragCancel:
+              (widget.canSwipeOpen || _ctrl.value > 0.01) ? _onDragCancel : null,
+          child: AnimatedBuilder(
+            animation: _ctrl,
+            child: widget.child,
+            builder: (context, tabChild) {
+              final v = _ctrl.value;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Keep underlying page & 4-tab bottom bar 100% anchored (ZERO scale/lift!)
+                  IgnorePointer(
+                    ignoring: v > 0.1,
+                    child: tabChild,
+                  ),
+                  if (v > 0.001)
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => widget.drawerOpen.value = false,
+                      child: ColoredBox(
+                        color: Colors.black.withValues(alpha: 0.42 * v),
+                      ),
+                    ),
+                  if (v > 0.001)
+                    Positioned(
+                      left: -drawerW * (1.0 - v),
+                      top: 0,
+                      bottom: 0,
+                      width: drawerW,
+                      child: widget.drawerBuilder(context),
+                    ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}

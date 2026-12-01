@@ -1,0 +1,907 @@
+import 'package:flutter/foundation.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../layout/app_shell.dart';
+import '../theme/app_tokens.dart';
+import 'v2_ui.dart';
+
+/// A pushed page in a multi-level drill-down stack.
+class StudioSubPage {
+  const StudioSubPage({
+    required this.id,
+    required this.title,
+    required this.builder,
+    this.trailingBuilder,
+    this.scrollable = true,
+  });
+
+  final String id;
+  final String title;
+  final WidgetBuilder builder;
+  final WidgetBuilder? trailingBuilder;
+  final bool scrollable;
+}
+
+/// Controller for pushing & popping multi-level drill-down pages inside
+/// [StudioDrillDownScaffold] or [StudioSettingsPageShell].
+class StudioDrillController extends ChangeNotifier {
+  final List<StudioSubPage> _stack = [];
+  bool _forward = true;
+  int _seq = 0;
+
+  List<StudioSubPage> get stack => List.unmodifiable(_stack);
+  bool get isEmpty => _stack.isEmpty;
+  bool get isNotEmpty => _stack.isNotEmpty;
+  bool get forward => _forward;
+  int get depth => _stack.length;
+
+  void push({
+    required String title,
+    required WidgetBuilder builder,
+    WidgetBuilder? trailingBuilder,
+    bool scrollable = true,
+  }) {
+    _forward = true;
+    _stack.add(StudioSubPage(
+      id: 'sub-${++_seq}',
+      title: title,
+      builder: builder,
+      trailingBuilder: trailingBuilder,
+      scrollable: scrollable,
+    ));
+    notifyListeners();
+  }
+
+  bool pop() {
+    if (_stack.isEmpty) return false;
+    _forward = false;
+    _stack.removeLast();
+    notifyListeners();
+    return true;
+  }
+
+  void clear() {
+    if (_stack.isEmpty) return;
+    _forward = false;
+    _stack.clear();
+    notifyListeners();
+  }
+}
+
+/// Unified QQ-NT / Settings-style centered title header bar with crisp `<`
+/// back button and optional trailing action button.
+class StudioSubPageBar extends StatelessWidget {
+  const StudioSubPageBar({
+    super.key,
+    required this.title,
+    required this.onBack,
+    this.trailing,
+    this.showBack = true,
+    this.centered = true,
+  });
+
+  final String title;
+  final VoidCallback? onBack;
+  final Widget? trailing;
+  final bool showBack;
+  final bool centered;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return SizedBox(
+      height: 52,
+      child: Row(
+        children: [
+          if (showBack && onBack != null) ...[
+            const SizedBox(width: 4),
+            InkWell(
+              borderRadius: BorderRadius.circular(tokens.r(10)),
+              onTap: onBack,
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Center(
+                  child: Icon(
+                    LucideIcons.chevronLeft,
+                    size: 22,
+                    color: tokens.foreground,
+                  ),
+                ),
+              ),
+            ),
+          ] else
+            SizedBox(width: centered ? 48 : 20),
+          Expanded(
+            child: Text(
+              title,
+              textAlign: centered ? TextAlign.center : TextAlign.start,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                color: tokens.foreground,
+              ),
+            ),
+          ),
+          if (trailing != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: trailing!,
+            )
+          else
+            const SizedBox(width: 48),
+        ],
+      ),
+    );
+  }
+}
+
+/// Multi-level drill-down container for Extension & Data pages:
+/// - Level 0: caller's root list/overview (`rootBuilder`)
+/// - Level 1..N: QQ-NT grouped-sheet detail & editor sub-pages with centered
+///   max-width container, `<` back bar, 1:1 finger swipe-back, and automatic
+///   [StudioShellScope] / Android system `PopScope` registration!
+class StudioDrillDownScaffold extends StatefulWidget {
+  const StudioDrillDownScaffold({
+    super.key,
+    required this.controller,
+    required this.rootBuilder,
+    this.detailMaxWidth = 760,
+    this.surfaceColor,
+    this.fullBleedTop = false,
+  });
+
+  final StudioDrillController controller;
+  final WidgetBuilder rootBuilder;
+  final double detailMaxWidth;
+  final Color? surfaceColor;
+  final bool fullBleedTop;
+
+  @override
+  State<StudioDrillDownScaffold> createState() =>
+      _StudioDrillDownScaffoldState();
+}
+
+class _StudioDrillDownScaffoldState extends State<StudioDrillDownScaffold> {
+  StudioShellScope? _shell;
+
+  late final StudioBackRegistration _backReg = StudioBackRegistration(
+    canBack: () => mounted && widget.controller.isNotEmpty,
+    onBack: () {
+      widget.controller.pop();
+      _shell?.notifyBackStateChanged();
+    },
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onStackChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant StudioDrillDownScaffold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onStackChanged);
+      widget.controller.addListener(_onStackChanged);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = StudioShellScope.maybeOf(context);
+    if (next != _shell) {
+      _shell?.unregisterBackHandler(_backReg);
+      _shell = next;
+      _shell?.registerBackHandler(_backReg);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onStackChanged);
+    _shell?.unregisterBackHandler(_backReg);
+    super.dispose();
+  }
+
+  void _onStackChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _shell?.notifyBackStateChanged();
+  }
+
+  Widget _buildSubPageView(
+    BuildContext context,
+    StudioSubPage page,
+    Color canvasBg,
+  ) {
+    final isMobile = MediaQuery.sizeOf(context).width < 860;
+    final topSafe = widget.fullBleedTop && isMobile
+        ? MediaQuery.paddingOf(context).top +
+            (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS
+                ? 30.0
+                : 0.0)
+        : 0.0;
+    final hPad = isMobile ? 16.0 : 28.0;
+
+    return StudioGroupedStyleScope(
+      groupedSheet: true,
+      child: ColoredBox(
+        color: canvasBg,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (topSafe > 0) SizedBox(height: topSafe),
+            StudioSubPageBar(
+              title: page.title,
+              onBack: () => widget.controller.pop(),
+              trailing: page.trailingBuilder?.call(context),
+            ),
+            Expanded(
+              child: page.scrollable
+                  ? SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints:
+                              BoxConstraints(maxWidth: widget.detailMaxWidth),
+                          child: page.builder(context),
+                        ),
+                      ),
+                    )
+                  : Center(
+                      child: ConstrainedBox(
+                        constraints:
+                            BoxConstraints(maxWidth: widget.detailMaxWidth),
+                        child: page.builder(context),
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canvasBg = widget.surfaceColor ??
+        (isDark ? const Color(0xFF111216) : const Color(0xFFF2F3F5));
+    final stack = widget.controller.stack;
+
+    final Widget activeChild;
+    Widget? underlying;
+    if (stack.isEmpty) {
+      activeChild = KeyedSubtree(
+        key: const ValueKey('drill-root'),
+        child: widget.rootBuilder(context),
+      );
+    } else {
+      final top = stack.last;
+      activeChild = KeyedSubtree(
+        key: ValueKey('drill-${top.id}'),
+        child: _buildSubPageView(context, top, canvasBg),
+      );
+      if (stack.length >= 2) {
+        final prev = stack[stack.length - 2];
+        underlying = _buildSubPageView(context, prev, canvasBg);
+      } else {
+        underlying = widget.rootBuilder(context);
+      }
+    }
+
+    return StudioDirectionalSwitcher(
+      forward: widget.controller.forward,
+      surfaceColor: canvasBg,
+      canSwipeBack: stack.isNotEmpty,
+      underlyingChild: underlying,
+      onSwipeBack: () => widget.controller.pop(),
+      child: activeChild,
+    );
+  }
+}
+
+/// Settings-style category metadata for [StudioSettingsPageShell].
+class StudioSettingsCategory {
+  const StudioSettingsCategory({
+    required this.id,
+    required this.group,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.value,
+    this.badgeDot = false,
+  });
+
+  final String id;
+  final String group;
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final String? value;
+  final bool badgeDot;
+}
+
+/// Authentic QQ-NT / Settings-style two-pane (Desktop) & multi-level grouped
+/// sheet (Mobile) shell for settings-heavy modules like `/ai` and `/replies`.
+///
+/// - Desktop (`width >= 760`): pure-white neutral left sidebar with grouped
+///   categories + right centered (`maxWidth: 680`) grouped-sheet pane with
+///   full N-level push stack (`StudioDrillController`).
+/// - Mobile (`width < 760`): clean QQ-NT grouped menu index (optional top
+///   header section + categorized rows with `>`) -> pushes level-1 section ->
+///   level-2..N sub-pages with `<` back bar, 1:1 finger swipe-back, and
+///   automatic Android system back (`PopScope`)!
+class StudioSettingsPageShell extends StatefulWidget {
+  const StudioSettingsPageShell({
+    super.key,
+    required this.pageTitle,
+    required this.categories,
+    required this.activeCategoryId,
+    required this.onSelectCategory,
+    required this.drillController,
+    required this.sectionBuilder,
+    this.mobileIndexTopBuilder,
+    this.headerTrailing,
+    this.fullBleedTop = true,
+  });
+
+  final String pageTitle;
+  final List<StudioSettingsCategory> categories;
+  final String activeCategoryId;
+  final ValueChanged<String> onSelectCategory;
+  final StudioDrillController drillController;
+  final Widget Function(BuildContext context, String categoryId) sectionBuilder;
+  final WidgetBuilder? mobileIndexTopBuilder;
+  final Widget? headerTrailing;
+  final bool fullBleedTop;
+
+  @override
+  State<StudioSettingsPageShell> createState() =>
+      _StudioSettingsPageShellState();
+}
+
+class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
+  bool _mobileInDetail = false;
+  bool _navForward = true;
+  StudioShellScope? _shell;
+
+  late final StudioBackRegistration _backReg = StudioBackRegistration(
+    canBack: () =>
+        mounted && (widget.drillController.isNotEmpty || _mobileInDetail),
+    onBack: _handleBack,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    widget.drillController.addListener(_onDrillChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant StudioSettingsPageShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.drillController != widget.drillController) {
+      oldWidget.drillController.removeListener(_onDrillChanged);
+      widget.drillController.addListener(_onDrillChanged);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = StudioShellScope.maybeOf(context);
+    if (next != _shell) {
+      _shell?.unregisterBackHandler(_backReg);
+      _shell = next;
+      _shell?.registerBackHandler(_backReg);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.drillController.removeListener(_onDrillChanged);
+    _shell?.unregisterBackHandler(_backReg);
+    super.dispose();
+  }
+
+  void _onDrillChanged() {
+    if (!mounted) return;
+    setState(() {
+      _navForward = widget.drillController.forward;
+    });
+    _shell?.notifyBackStateChanged();
+  }
+
+  void _openMobileCategory(String id) {
+    widget.drillController.clear();
+    widget.onSelectCategory(id);
+    setState(() {
+      _navForward = true;
+      _mobileInDetail = true;
+    });
+    _shell?.notifyBackStateChanged();
+  }
+
+  void _handleBack() {
+    if (widget.drillController.isNotEmpty) {
+      _navForward = false;
+      widget.drillController.pop();
+      _shell?.notifyBackStateChanged();
+      return;
+    }
+    if (_mobileInDetail) {
+      setState(() {
+        _navForward = false;
+        _mobileInDetail = false;
+      });
+      _shell?.notifyBackStateChanged();
+      return;
+    }
+    _shell?.goBack();
+  }
+
+  StudioSettingsCategory get _activeCategory => widget.categories.firstWhere(
+        (c) => c.id == widget.activeCategoryId,
+        orElse: () => widget.categories.first,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canvasBg = isDark ? const Color(0xFF111216) : const Color(0xFFF2F3F5);
+    final sidebarBg = isDark ? const Color(0xFF181A20) : const Color(0xFFFFFFFF);
+    final iconInk = tokens.foreground.withValues(alpha: 0.82);
+
+    // Group categories in insertion order
+    final groupOrder = <String>[];
+    final grouped = <String, List<StudioSettingsCategory>>{};
+    for (final c in widget.categories) {
+      if (!grouped.containsKey(c.group)) {
+        groupOrder.add(c.group);
+        grouped[c.group] = [];
+      }
+      grouped[c.group]!.add(c);
+    }
+
+    return StudioGroupedStyleScope(
+      groupedSheet: true,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isNarrow = constraints.maxWidth < 760;
+          final stack = widget.drillController.stack;
+
+          if (isNarrow) {
+            final topSafe = widget.fullBleedTop
+                ? MediaQuery.paddingOf(context).top +
+                    (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS
+                        ? 30.0
+                        : 0.0)
+                : 0.0;
+
+            Widget buildIndex() {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (topSafe > 0) SizedBox(height: topSafe),
+                  StudioSubPageBar(
+                    title: widget.pageTitle,
+                    onBack: () => _shell?.goBack(),
+                    trailing: widget.headerTrailing,
+                  ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 36),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (widget.mobileIndexTopBuilder != null) ...[
+                            widget.mobileIndexTopBuilder!(context),
+                            const SizedBox(height: 16),
+                          ],
+                          for (var gi = 0; gi < groupOrder.length; gi++) ...[
+                            if (gi > 0) const SizedBox(height: 16),
+                            StudioGroupedSection(
+                              title: groupOrder[gi],
+                              children: [
+                                for (final item in grouped[groupOrder[gi]]!)
+                                  StudioGroupedRow(
+                                    leading: Icon(
+                                      item.icon,
+                                      size: 19,
+                                      color: iconInk,
+                                    ),
+                                    title: item.title,
+                                    subtitle: item.subtitle,
+                                    value: item.value,
+                                    showChevron: true,
+                                    onTap: () => _openMobileCategory(item.id),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            Widget buildSectionRoot(String catId, String title) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (topSafe > 0) SizedBox(height: topSafe),
+                  StudioSubPageBar(
+                    title: title,
+                    onBack: _handleBack,
+                  ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 36),
+                      child: widget.sectionBuilder(context, catId),
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            Widget buildSub(StudioSubPage sub) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (topSafe > 0) SizedBox(height: topSafe),
+                  StudioSubPageBar(
+                    title: sub.title,
+                    onBack: _handleBack,
+                    trailing: sub.trailingBuilder?.call(context),
+                  ),
+                  Expanded(
+                    child: sub.scrollable
+                        ? SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(16, 6, 16, 36),
+                            child: sub.builder(context),
+                          )
+                        : sub.builder(context),
+                  ),
+                ],
+              );
+            }
+
+            final Widget activeChild;
+            Widget? underlying;
+            if (!_mobileInDetail) {
+              activeChild = KeyedSubtree(
+                key: const ValueKey('settings-shell-index'),
+                child: buildIndex(),
+              );
+            } else if (stack.isEmpty) {
+              final cat = _activeCategory;
+              activeChild = KeyedSubtree(
+                key: ValueKey('settings-shell-cat:${cat.id}'),
+                child: buildSectionRoot(cat.id, cat.title),
+              );
+              underlying = buildIndex();
+            } else {
+              final top = stack.last;
+              activeChild = KeyedSubtree(
+                key: ValueKey('settings-shell-sub:${top.id}'),
+                child: buildSub(top),
+              );
+              if (stack.length >= 2) {
+                underlying = buildSub(stack[stack.length - 2]);
+              } else {
+                final cat = _activeCategory;
+                underlying = buildSectionRoot(cat.id, cat.title);
+              }
+            }
+
+            return ColoredBox(
+              color: canvasBg,
+              child: StudioDirectionalSwitcher(
+                forward: _navForward,
+                surfaceColor: canvasBg,
+                canSwipeBack: _mobileInDetail || stack.isNotEmpty,
+                underlyingChild: underlying,
+                onSwipeBack: _handleBack,
+                child: activeChild,
+              ),
+            );
+          }
+
+          // Desktop Two-Pane Settings Layout (100% consistent with SettingsPage!)
+          final activeCat = _activeCategory;
+          final currentTitle =
+              stack.isNotEmpty ? stack.last.title : activeCat.title;
+          final currentTrailing = stack.isNotEmpty
+              ? stack.last.trailingBuilder?.call(context)
+              : widget.headerTrailing;
+
+          Widget buildDesktopPane(Widget body, {bool scrollable = true}) {
+            if (!scrollable) {
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: body,
+                ),
+              );
+            }
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(28, 18, 28, 36),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: body,
+                ),
+              ),
+            );
+          }
+
+          final Widget rightChild = stack.isEmpty
+              ? KeyedSubtree(
+                  key: ValueKey('desk-cat:${activeCat.id}'),
+                  child: buildDesktopPane(
+                    widget.sectionBuilder(context, activeCat.id),
+                  ),
+                )
+              : KeyedSubtree(
+                  key: ValueKey('desk-sub:${stack.last.id}'),
+                  child: buildDesktopPane(
+                    stack.last.builder(context),
+                    scrollable: stack.last.scrollable,
+                  ),
+                );
+
+          final Widget? rightUnderlying = stack.isEmpty
+              ? null
+              : (stack.length >= 2
+                  ? buildDesktopPane(
+                      stack[stack.length - 2].builder(context),
+                      scrollable: stack[stack.length - 2].scrollable,
+                    )
+                  : buildDesktopPane(
+                      widget.sectionBuilder(context, activeCat.id),
+                    ));
+
+          return ColoredBox(
+            color: canvasBg,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Left neutral category rail
+                Container(
+                  width: 224,
+                  decoration: BoxDecoration(
+                    color: sidebarBg,
+                    border: Border(
+                      right: BorderSide(
+                        color: isDark
+                            ? const Color(0xFF22252F)
+                            : const Color(0xFFE6E8EC),
+                        width: 0.5,
+                      ),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 18, 16, 10),
+                        child: Text(
+                          widget.pageTitle,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: tokens.foreground,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(10, 0, 10, 20),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final group in groupOrder) ...[
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(10, 12, 10, 5),
+                                  child: Text(
+                                    group,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: tokens.mutedForeground,
+                                    ),
+                                  ),
+                                ),
+                                for (final item in grouped[group]!)
+                                  _DesktopCategoryItem(
+                                    icon: item.icon,
+                                    label: item.title,
+                                    selected:
+                                        item.id == widget.activeCategoryId,
+                                    badgeText: item.value,
+                                    onTap: () {
+                                      widget.drillController.clear();
+                                      widget.onSelectCategory(item.id);
+                                    },
+                                  ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // Right N-level grouped-sheet content area
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        height: 54,
+                        padding: EdgeInsets.fromLTRB(
+                          stack.isNotEmpty ? 12 : 24,
+                          0,
+                          16,
+                          0,
+                        ),
+                        decoration: BoxDecoration(
+                          color: canvasBg,
+                          border: Border(
+                            bottom: BorderSide(
+                              color: isDark
+                                  ? const Color(0xFF22252F)
+                                  : const Color(0xFFE6E8EC),
+                              width: 0.5,
+                            ),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            if (stack.isNotEmpty) ...[
+                              InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: _handleBack,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(6),
+                                  child: Icon(
+                                    LucideIcons.chevronLeft,
+                                    size: 19,
+                                    color: tokens.foreground,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            Expanded(
+                              child: Text(
+                                currentTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: tokens.foreground,
+                                ),
+                              ),
+                            ),
+                            ?currentTrailing,
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: StudioDirectionalSwitcher(
+                          forward: _navForward,
+                          surfaceColor: canvasBg,
+                          canSwipeBack: stack.isNotEmpty,
+                          underlyingChild: rightUnderlying,
+                          onSwipeBack: _handleBack,
+                          child: rightChild,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _DesktopCategoryItem extends StatefulWidget {
+  const _DesktopCategoryItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    this.badgeText,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final String? badgeText;
+  final VoidCallback onTap;
+
+  @override
+  State<_DesktopCategoryItem> createState() => _DesktopCategoryItemState();
+}
+
+class _DesktopCategoryItemState extends State<_DesktopCategoryItem> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final bg = widget.selected
+        ? tokens.accent
+        : (_hovered ? tokens.surfaceHover : tokens.card.withValues(alpha: 0));
+    final fg = widget.selected ? tokens.primary : tokens.foreground;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: Container(
+          height: 36,
+          margin: const EdgeInsets.symmetric(vertical: 1.5),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(tokens.r(8)),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                widget.icon,
+                size: 16,
+                color: widget.selected
+                    ? tokens.primary
+                    : tokens.foreground.withValues(alpha: 0.72),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight:
+                        widget.selected ? FontWeight.w600 : FontWeight.w400,
+                    color: fg,
+                  ),
+                ),
+              ),
+              if (widget.badgeText != null && widget.badgeText!.isNotEmpty)
+                Text(
+                  widget.badgeText!,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: widget.selected
+                        ? tokens.primary
+                        : tokens.mutedForeground,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
