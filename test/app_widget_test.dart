@@ -1583,9 +1583,18 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
 
-    // 1. Default built-in cross-platform font is DiceNextSans
+    // 1. Default built-in cross-platform HeiTi is HarmonyOS Sans SC (DiceNextSans),
+    //    and BrandWordmark stays permanently locked to DiceNextBrand (DM Sans SemiBold 600)
+    //    even when the user switches UI font presets!
     expect(const PersonalizationConfig().fontPreset, 'builtin');
     expect(AppTheme.light().textTheme.bodyMedium?.fontFamily, kBuiltInFontFamily);
+    expect(
+      AppTheme.light(const PersonalizationConfig(fontPreset: 'mono'))
+          .textTheme
+          .bodyMedium
+          ?.fontFamily,
+      isNot(kBuiltInFontFamily),
+    );
 
     final jar = PersistentCookieJar();
     final api = CoreApiClient(
@@ -1598,6 +1607,34 @@ void main() {
     await state.initialize(autoProbe: true);
 
     await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    final wordmarkText = tester.widget<Text>(
+      find.descendant(
+        of: find.byType(BrandWordmark).first,
+        matching: find.byType(Text),
+      ),
+    );
+    expect(wordmarkText.textSpan?.style?.fontFamily, kBrandWordmarkFontFamily);
+    expect(wordmarkText.textSpan?.style?.fontWeight, FontWeight.w600);
+    expect(wordmarkText.textScaler, TextScaler.noScaling);
+    await state.updatePersonalization(
+      state.personalization.copyWith(fontPreset: 'serif'),
+    );
+    await tester.pumpAndSettle();
+    final wordmarkAfterSerif = tester.widget<Text>(
+      find.descendant(
+        of: find.byType(BrandWordmark).first,
+        matching: find.byType(Text),
+      ),
+    );
+    expect(
+      wordmarkAfterSerif.textSpan?.style?.fontFamily,
+      kBrandWordmarkFontFamily,
+    );
+    await state.updatePersonalization(
+      state.personalization.copyWith(fontPreset: 'builtin'),
+    );
     await tester.pumpAndSettle();
 
     // 2. Opening Drawer must NEVER lift or scale the floating bottom bar

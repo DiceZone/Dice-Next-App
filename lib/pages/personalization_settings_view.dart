@@ -48,7 +48,7 @@ class _PersonalizationSettingsViewState
       'system' => '跟随系统字体',
       'serif' => '衬线体 (Serif)',
       'mono' => '等宽体 (Monospace)',
-      _ => '内置思源黑体 (默认)',
+      _ => '鸿蒙黑体 (默认)',
     };
   }
 
@@ -120,8 +120,8 @@ class _PersonalizationSettingsViewState
         options: [
           const StudioChoiceOption(
             value: 'builtin',
-            label: '内置思源黑体 (默认)',
-            subtitle: '跨平台统一字形（Noto Sans SC），避免各系统默认字体风格割裂',
+            label: '鸿蒙黑体 (默认)',
+            subtitle: '内置跨平台现代黑体（HarmonyOS Sans SC 400–700），各端清晰耐看且风格统一',
           ),
           const StudioChoiceOption(
             value: 'system',
@@ -390,7 +390,7 @@ class _PersonalizationSettingsViewState
         // 3. Font Size & Font Family (with Custom Font Upload)
         StudioGroupedSection(
           title: '字号与字体',
-          footer: '支持导入本地 TrueType (.ttf) 或 OpenType (.otf) 字体文件，重启后自动保留。',
+          footer: '支持导入本地 TrueType (.ttf) 或 OpenType (.otf) 字体文件；品牌 Logo 字体固定保持统一，不受正文字体切换影响。',
           children: [
             _SliderSettingRow(
               icon: LucideIcons.aLargeSmall,

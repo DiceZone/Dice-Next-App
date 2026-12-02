@@ -101,7 +101,9 @@
 
 1. **多巴胺柔和卡片打破白底灰卡窒息感**：扩展中心与概览快捷入口等导航卡片采用 AppFlowy 浅色多巴胺无边框柔和底色（薰衣草紫 `#EBEBFF`、天空蓝 `#E5F1FE`、奶油黄 `#FEF5DE`、薄荷绿 `#E3F6EE`、丁香紫 `#F2E8FD`、樱花粉 `#FCEAF1`、暖桃橘 `#FDEEE5`，暗色模式自动对应低饱和深底）+ 磨砂白图标底块，去除画蛇添足的外描边与药丸计数徽章。
 2. **数据可视化与 WebUI 对齐**：服务器信息卡片使用纯白底、无外框 OS 标识、深色百分比数字、细水平进度条、10 分钟（600s）可见窗口锐利折线面积图（无多余网格线）。
-3. **内置跨平台统一中文字体栈（`DiceNextSans` / Noto Sans SC）**：客户端默认打包 SIL OFL 开源思源黑体（`NotoSansSC-Regular/Medium/Bold.otf`）作为默认字体 `DiceNextSans`，保证 Android / macOS / Windows / Linux 视觉观感高度一致，避免不同安卓 ROM 系统字体怪异割裂；用户仍可在「外观与语言」中自由切换「跟随系统字体 / 衬线体 / 等宽体」或导入自定义 `.ttf/.otf`。中文标题统一 `letterSpacing: 0`，禁止负字距挤压汉字笔画。
+3. **内置跨平台现代黑体（`HarmonyOS Sans SC`）与固定品牌 Logo 字体（`DM Sans SemiBold`）**：
+   - 客户端默认内置华为官方 TrueType 鸿蒙黑体（`HarmonyOS_SansSC_Regular / Medium / Semibold / Bold.ttf`，覆盖 400/500/600/700 完整字重）作为全局默认字体 `DiceNextSans`，保证 Android / macOS / Windows / Linux 视觉观感清爽精致且高度统一；用户仍可在「外观与语言」中切换「跟随系统字体 / 衬线体 / 等宽体」或导入自定义 `.ttf/.otf`。
+   - **品牌 Logo 字标 `BrandWordmark`（`Dice!Next`）必须永久锁定 `DiceNextBrand`（`DMSans-SemiBold.ttf`，字重 `600`，`letterSpacing: -0.02em`）**，严禁随用户切换正文字体或平台默认字体而变形走样。中文标题统一 `letterSpacing: 0`，禁止负字距挤压汉字笔画。
 4. **人工智能与扩展管理多级设置范式（`StudioSettingsPageShell` / `StudioDrillDownScaffold`）**：
    - 以配置为主的模块（如 `/ai` 人工智能、`/replies` 高级回复）必须复用与系统设置一致的多级分组菜单架构（桌面端双栏设置 + 手机端 QQ NT 分组索引与多级推入编辑页），禁止在首页平铺裸输入框或原始 ID 文本弹窗。
    - 列表类扩展管理页（`/modules`、`/rules`、`/decks`、`/commands`、`/help`）必须保持列表行克制整洁（主信息 + 开关 + `>`），将配置编辑、存储查看、JSON 源码、交互式抽牌/规则测试收敛到二级/三级推入页面，并全部接入路由级返回栈。

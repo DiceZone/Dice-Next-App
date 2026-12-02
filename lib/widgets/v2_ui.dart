@@ -4,11 +4,16 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../layout/app_shell.dart';
+import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
 import 'brand_icons.dart';
 import 'secret_text_field.dart';
 
 /// Brand wordmark `Dice!Next` with electric indigo exclamation mark.
+///
+/// Locked permanently to [kBrandWordmarkFontFamily] (`DM Sans SemiBold 600`)
+/// so the brand logo NEVER mutates across platforms or when the user changes
+/// UI body fonts in Personalization.
 class BrandWordmark extends StatelessWidget {
   const BrandWordmark({super.key, this.fontSize = 17});
 
@@ -20,9 +25,12 @@ class BrandWordmark extends StatelessWidget {
     return Text.rich(
       TextSpan(
         style: TextStyle(
+          fontFamily: kBrandWordmarkFontFamily,
+          fontFamilyFallback: const [kBrandWordmarkFontFamily, kBuiltInFontFamily],
           fontSize: fontSize,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.45,
+          fontWeight: FontWeight.w600,
+          fontStyle: FontStyle.normal,
+          letterSpacing: -0.02 * fontSize,
           height: 1.2,
           color: tokens.foreground,
         ),
@@ -38,6 +46,7 @@ class BrandWordmark extends StatelessWidget {
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
+      textScaler: TextScaler.noScaling,
     );
   }
 }

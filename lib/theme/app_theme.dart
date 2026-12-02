@@ -4,7 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import 'app_tokens.dart';
 import 'personalization.dart';
 
+/// Default bundled cross-platform UI HeiTi (`HarmonyOS Sans SC` 400/500/600/700).
 const String kBuiltInFontFamily = 'DiceNextSans';
+
+/// Permanently locked brand wordmark font (`DM Sans SemiBold 600`).
+const String kBrandWordmarkFontFamily = 'DiceNextBrand';
 
 const List<String> _appFontFallback = <String>[
   kBuiltInFontFamily,
