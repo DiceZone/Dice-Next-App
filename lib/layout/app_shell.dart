@@ -879,26 +879,7 @@ class _LeftNavRail extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!isDrawer)
-          SizedBox(
-            height: isMac ? 42 : 12,
-            child: (isMac && !collapsed)
-                ? Padding(
-                    padding: const EdgeInsets.only(right: 10, top: 8),
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: _RailIconButton(
-                        icon: LucideIcons.panelLeftClose,
-                        size: 15,
-                        tooltip: l10n.t('header.collapse_sidebar'),
-                        onPressed: onToggleCollapse,
-                      ),
-                    ),
-                  )
-                : null,
-          )
-        else
-          SizedBox(height: isMac ? 42 : 8),
+        SizedBox(height: isDrawer ? (isMac ? 42 : 8) : (isMac ? 32 : 12)),
 
         // Workspace switcher pill (Expanded -> popover menu; Collapsed -> tap Logo to expand!)
         Padding(
@@ -1034,7 +1015,7 @@ class _LeftNavRail extends StatelessWidget {
         ),
 
         // Bottom footer:
-        // - Collapsed: pinned System Settings gear (always visible, never scrolls away)
+        // - Collapsed: pinned Expand and System Settings buttons
         // - Expanded: Version + Language + Theme toggle + Collapse
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
@@ -1047,15 +1028,13 @@ class _LeftNavRail extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     // A fixed way back to the full menu, besides the logo.
-                    if (!isMac) ...[
-                      _RailPinnedSettingsButton(
-                        icon: LucideIcons.panelLeftOpen,
-                        tooltip: l10n.t('header.expand_sidebar'),
-                        selected: false,
-                        onPressed: onToggleCollapse,
-                      ),
-                      const SizedBox(height: 4),
-                    ],
+                    _RailPinnedSettingsButton(
+                      icon: LucideIcons.panelLeftOpen,
+                      tooltip: l10n.t('header.expand_sidebar'),
+                      selected: false,
+                      onPressed: onToggleCollapse,
+                    ),
+                    const SizedBox(height: 4),
                     _RailPinnedSettingsButton(
                       tooltip: l10n.t('nav.settings'),
                       selected: currentPath == '/settings',
@@ -1109,7 +1088,7 @@ class _LeftNavRail extends StatelessWidget {
                     ),
                     _RailLanguageMenu(app: app),
                     _ThemeSvgButton(app: app),
-                    if (!isMac && !isDrawer)
+                    if (!isDrawer)
                       _RailIconButton(
                         icon: LucideIcons.panelLeftClose,
                         size: 15,

@@ -12,6 +12,7 @@ import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../theme/dice_logo.dart';
+import '../widgets/draggable_panel.dart';
 import '../widgets/v2_ui.dart';
 
 const String _kAppVersion = String.fromEnvironment(
@@ -825,13 +826,16 @@ class _AboutSettingsViewState extends State<AboutSettingsView>
                     value: 'Flutter (Native)',
                   ),
                   StudioGroupedRow(
-                    leading:
-                        Icon(LucideIcons.atSign, size: 19, color: iconColor),
-                    title: 'DiceZone',
-                    value: 'dice.zone',
+                    leading: Icon(
+                      LucideIcons.bookMarked,
+                      size: 19,
+                      color: iconColor,
+                    ),
+                    title: context.tr('app_native.ui.about.project_docs'),
+                    value: 'docs.dice.zone',
                     showChevron: true,
                     onTap: () => launchUrl(
-                      Uri.parse('https://dice.zone'),
+                      Uri.parse('https://docs.dice.zone/'),
                       mode: LaunchMode.externalApplication,
                     ),
                   ),
@@ -948,6 +952,7 @@ class AboutScrollHost extends StatefulWidget {
     this.topSafeInset = 0,
     this.onBack,
     this.onCloseModal,
+    this.onNativeDragStart,
     this.onOpenUpdates,
   });
 
@@ -955,6 +960,7 @@ class AboutScrollHost extends StatefulWidget {
   final double topSafeInset;
   final VoidCallback? onBack;
   final VoidCallback? onCloseModal;
+  final VoidCallback? onNativeDragStart;
   final VoidCallback? onOpenUpdates;
 
   @override
@@ -1083,16 +1089,22 @@ class _AboutScrollHostState extends State<AboutScrollHost> {
                       child: Row(
                         children: [
                           Expanded(
-                            child: Opacity(
-                              opacity: t,
-                              child: Text(
-                                l10n.t('nav.about'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w600,
-                                  color: tokens.foreground,
+                            child: StudioPanelDragHandle(
+                              onNativeDragStart: widget.onNativeDragStart,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Opacity(
+                                  opacity: t,
+                                  child: Text(
+                                    l10n.t('nav.about'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w600,
+                                      color: tokens.foreground,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),

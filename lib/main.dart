@@ -5,6 +5,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +18,7 @@ import 'platform/android_bridge.dart';
 import 'platform/core_discovery.dart';
 import 'platform/desktop_shell.dart';
 import 'platform/macos_edit_bridge.dart';
+import 'platform/macos_windows.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_tokens.dart';
@@ -24,6 +26,7 @@ import 'ws/ws_client.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final windows = await MacOsWindows.initialize();
   MacOsEditBridge.initialize();
 
   final cookieJar = PersistentCookieJar();
@@ -48,7 +51,145 @@ Future<void> main() async {
   await appState.initialize(autoProbe: true);
   await DesktopShell.instance.initTray(webUrl: () => appState.coreUrl);
 
-  runApp(DiceNextApp(appState: appState));
+  if (windows == null) {
+    runApp(DiceNextApp(appState: appState));
+  } else {
+    runWidget(_MacOsAppViews(windows: windows, appState: appState));
+  }
+}
+
+final _supportedLocales = [for (final lang in supportedAppLanguages) lang.locale];
+const _localizationDelegates = [
+  AppLocalizations.delegate,
+  GlobalMaterialLocalizations.delegate,
+  GlobalWidgetsLocalizations.delegate,
+  GlobalCupertinoLocalizations.delegate,
+];
+
+class _MacOsAppViews extends StatefulWidget {
+  const _MacOsAppViews({required this.windows, required this.appState});
+
+  final MacOsWindows windows;
+  final AppState appState;
+
+  @override
+  State<_MacOsAppViews> createState() => _MacOsAppViewsState();
+}
+
+class _MacOsAppViewsState extends State<_MacOsAppViews>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeMetrics() => setState(() {});
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider.value(
+      value: widget.windows,
+      child: Consumer<MacOsWindows>(
+        child: DiceNextApp(appState: widget.appState),
+        builder: (context, windows, mainApp) {
+          final views = {
+            for (final view in WidgetsBinding.instance.platformDispatcher.views)
+              view.viewId: view,
+          };
+          final main = views[windows.mainViewId];
+          final settings = views[windows.settingsViewId];
+          return ViewCollection(
+            views: [
+              if (main != null) View(view: main, child: mainApp!),
+              if (settings != null && windows.settingsPage != null)
+                View(
+                  key: ValueKey(settings.viewId),
+                  view: settings,
+                  child: _MacOsSettingsApp(
+                    appState: widget.appState,
+                    windows: windows,
+                    page: windows.settingsPage!,
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _MacOsSettingsApp extends StatelessWidget {
+  const _MacOsSettingsApp({
+    required this.appState,
+    required this.windows,
+    required this.page,
+  });
+
+  final AppState appState;
+  final MacOsWindows windows;
+  final Widget page;
+
+  @override
+  Widget build(BuildContext context) => ChangeNotifierProvider.value(
+    value: appState,
+    child: Consumer<AppState>(
+      builder: (context, app, _) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(app.personalization),
+        darkTheme: AppTheme.dark(app.personalization),
+        themeMode: app.themeMode,
+        locale: app.locale,
+        supportedLocales: _supportedLocales,
+        localizationsDelegates: _localizationDelegates,
+        builder: (context, child) {
+          final tokens = AppTokens.of(context);
+          final corners = BorderRadius.circular(tokens.r(12));
+          return MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(app.personalization.fontScale),
+            ),
+            child: ClipRRect(
+              borderRadius: corners,
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: corners,
+                  border: Border.all(
+                    color: tokens.border,
+                    width: 1 / MediaQuery.devicePixelRatioOf(context),
+                  ),
+                ),
+                child: child!,
+              ),
+            ),
+          );
+        },
+        home: Builder(
+          builder: (context) => Scaffold(
+            backgroundColor: AppTokens.of(context).background,
+            body: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape):
+                    windows.closeSettings,
+              },
+              child: app.authPhase == AuthGatePhase.authenticated
+                  ? page
+                  : const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class DiceNextApp extends StatefulWidget {
@@ -96,15 +237,8 @@ class _DiceNextAppState extends State<DiceNextApp> {
             themeAnimationDuration: const Duration(milliseconds: 160),
             themeAnimationCurve: Curves.easeOutCubic,
             locale: app.locale,
-            supportedLocales: [
-              for (final lang in supportedAppLanguages) lang.locale,
-            ],
-            localizationsDelegates: const [
-              AppLocalizations.delegate,
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
+            supportedLocales: _supportedLocales,
+            localizationsDelegates: _localizationDelegates,
             builder: (ctx, child) {
               final mq = MediaQuery.of(ctx);
               final tokens = AppTokens.of(ctx);

@@ -9,6 +9,7 @@ import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/local_file_io.dart';
 import '../../widgets/brand_icons.dart';
+import '../../widgets/draggable_panel.dart';
 import '../../widgets/v2_ui.dart';
 import 'groups_players_pages.dart';
 import '../../l10n/app_localizations.dart';
@@ -37,99 +38,104 @@ Future<T?> showStudioDesktopModal<T>(
     barrierColor: Colors.black.withValues(alpha: isDark ? 0.56 : 0.34),
     transitionDuration: const Duration(milliseconds: 170),
     pageBuilder: (dialogCtx, _, _) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: maxWidth,
-              maxHeight: maxHeight,
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: canvasBg,
-                  borderRadius: BorderRadius.circular(tokens.r(16)),
-                  border: Border.all(
-                    color: isDark ? const Color(0xFF282C38) : tokens.hairline,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color:
-                          Colors.black.withValues(alpha: isDark ? 0.52 : 0.16),
-                      blurRadius: 34,
-                      offset: const Offset(0, 12),
-                    ),
-                  ],
+      final panel = ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: maxWidth,
+          maxHeight: maxHeight,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: Container(
+            decoration: BoxDecoration(
+              color: canvasBg,
+              borderRadius: BorderRadius.circular(tokens.r(16)),
+              border: Border.all(
+                color: isDark ? const Color(0xFF282C38) : tokens.hairline,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.16),
+                  blurRadius: 34,
+                  offset: const Offset(0, 12),
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: StudioGroupedStyleScope(
-                  groupedSheet: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Container(
-                        color: StudioGroupedStyleScope.cardColor(dialogCtx),
-                        padding: const EdgeInsets.fromLTRB(20, 14, 14, 14),
-                        child: Row(
-                          children: [
-                            if (leading != null) ...[
-                              leading,
-                              const SizedBox(width: 10),
-                            ],
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: StudioGroupedStyleScope(
+              groupedSheet: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    color: StudioGroupedStyleScope.cardColor(dialogCtx),
+                    padding: const EdgeInsets.fromLTRB(20, 14, 14, 14),
+                    child: Row(
+                      children: [
+                        if (leading != null) ...[
+                          leading,
+                          const SizedBox(width: 10),
+                        ],
+                        Expanded(
+                          child: StudioPanelDragHandle(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: tokens.foreground,
+                                  ),
+                                ),
+                                if (subtitle != null &&
+                                    subtitle.isNotEmpty) ...[
+                                  const SizedBox(height: 2),
                                   Text(
-                                    title,
+                                    subtitle,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: tokens.foreground,
+                                      fontSize: 12,
+                                      color: tokens.mutedForeground,
                                     ),
                                   ),
-                                  if (subtitle != null &&
-                                      subtitle.isNotEmpty) ...[
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      subtitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: tokens.mutedForeground,
-                                      ),
-                                    ),
-                                  ],
                                 ],
-                              ),
+                              ],
                             ),
-                            if (headerTrailing != null) ...[
-                              headerTrailing,
-                              const SizedBox(width: 6),
-                            ],
-                            V2Button(
-                              variant: V2ButtonVariant.ghost,
-                              size: V2ButtonSize.icon,
-                              icon: LucideIcons.x,
-                              onPressed: () => Navigator.of(dialogCtx).pop(),
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
-                      Divider(height: 1, color: tokens.hairline),
-                      Expanded(child: child),
-                    ],
+                        if (headerTrailing != null) ...[
+                          headerTrailing,
+                          const SizedBox(width: 6),
+                        ],
+                        V2Button(
+                          variant: V2ButtonVariant.ghost,
+                          size: V2ButtonSize.icon,
+                          icon: LucideIcons.x,
+                          onPressed: () => Navigator.of(dialogCtx).pop(),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                  Divider(height: 1, color: tokens.hairline),
+                  Expanded(child: child),
+                ],
               ),
             ),
           ),
+        ),
+      );
+      if (MediaQuery.sizeOf(dialogCtx).width >= 780) {
+        return StudioDraggablePanel(child: panel);
+      }
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: panel,
         ),
       );
     },

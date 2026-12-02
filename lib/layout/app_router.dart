@@ -592,7 +592,7 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
       ShellRoute(
         navigatorKey: authNavKey,
         builder: (context, state, child) {
-          return AuthGate(child: child);
+          return AuthGate(child: DesktopSettingsHost(child: child));
         },
         routes: [
           ShellRoute(

@@ -14,7 +14,8 @@
       "s002": "Built-in login #{p0}"
     },
     "about": {
-      "s001": "AGPL v3.0 · In tribute to the original Dice! project"
+      "s001": "AGPL v3.0 · In tribute to the original Dice! project",
+      "project_docs": "Project Documentation"
     },
     "adapters": {
       "s001": "QQ Official Bot 2.0",

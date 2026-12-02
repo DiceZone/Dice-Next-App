@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -12,8 +14,10 @@ import '../l10n/app_localizations.dart';
 import '../layout/app_shell.dart';
 import '../platform/android_bridge.dart';
 import '../platform/core_discovery.dart';
+import '../platform/macos_windows.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
+import '../widgets/draggable_panel.dart';
 import '../widgets/secret_text_field.dart';
 import '../widgets/v2_ui.dart';
 import 'about_page.dart';
@@ -37,86 +41,153 @@ enum _SysSection {
   about,
 }
 
-/// Opens System Settings in an authentic AppFlowy-style centered floating modal
-/// on Desktop (`width >= 760`), or navigates to the native multi-page drill-down
-/// `/settings` screen on narrow/mobile screens.
+/// Opens floating System Settings on desktop, or navigates to `/settings`
+/// on narrow screens.
 Future<void> showSettingsModal(
   BuildContext context, {
   String? section,
   String? scope,
   String? target,
 }) async {
-  final size = MediaQuery.sizeOf(context);
-  if (size.width < 860) {
-    final params = <String, String>{};
-    if (section != null && section.isNotEmpty) params['section'] = section;
-    if (scope != null && scope.isNotEmpty) params['scope'] = scope;
-    if (target != null && target.isNotEmpty) params['target'] = target;
-    final uri = Uri(
-      path: '/settings',
-      queryParameters: params.isEmpty ? null : params,
-    );
-    StudioShellScope.navigate(context, uri.toString());
-    return;
+  final host = context.findAncestorStateOfType<_DesktopSettingsHostState>();
+  if (MediaQuery.sizeOf(context).width >= 860 && host != null) {
+    return host.open(section: section, scope: scope, target: target);
+  }
+  host?._close();
+
+  final params = <String, String>{
+    if (section != null && section.isNotEmpty) 'section': section,
+    if (scope != null && scope.isNotEmpty) 'scope': scope,
+    if (target != null && target.isNotEmpty) 'target': target,
+  };
+  final uri = Uri(
+    path: '/settings',
+    queryParameters: params.isEmpty ? null : params,
+  );
+  StudioShellScope.navigate(context, uri.toString());
+}
+
+/// Keeps the settings panel mounted across page changes inside [AuthGate].
+class DesktopSettingsHost extends StatefulWidget {
+  const DesktopSettingsHost({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<DesktopSettingsHost> createState() => _DesktopSettingsHostState();
+}
+
+class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
+  final _portal = OverlayPortalController();
+  Completer<void>? _closed;
+  MacOsWindows? _macOsWindows;
+  ({String? section, String? scope, String? target}) _request =
+      (section: null, scope: null, target: null);
+  int _requestRevision = 0;
+
+  Future<void> open({String? section, String? scope, String? target}) async {
+    final windows = _macOsWindows = context.read<MacOsWindows?>();
+    final targeted = section != null || scope != null || target != null;
+    if (targeted || (_closed == null && windows?.settingsViewId == null)) {
+      setState(() {
+        _request = (section: section, scope: scope, target: target);
+        _requestRevision++;
+      });
+    }
+    if (windows != null) {
+      final opened = await windows.showSettings(
+        title: context.tr('nav.system'),
+        page: _buildPage(
+          onClose: () => unawaited(windows.closeSettings()),
+          onNativeDragStart: windows.beginSettingsDrag,
+        ),
+        replacePage: targeted,
+      );
+      if (!mounted) {
+        if (opened) await windows.closeSettings();
+        return;
+      }
+      if (opened) return windows.whenSettingsClosed;
+    }
+    _closed ??= Completer<void>();
+    _portal.show();
+    return _closed!.future;
   }
 
-  final modalW = (size.width * 0.84).clamp(720.0, 960.0);
-  final modalH = (size.height * 0.84).clamp(520.0, 680.0);
+  void _close() {
+    if (!_portal.isShowing) return;
+    _portal.hide();
+    _closed?.complete();
+    _closed = null;
+  }
 
-  await showGeneralDialog<void>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'Settings',
-    barrierColor: Colors.black.withValues(alpha: 0.34),
-    transitionDuration: const Duration(milliseconds: 170),
-    pageBuilder: (ctx, _, _) {
-      final tokens = AppTokens.of(ctx);
-      final isDark = Theme.of(ctx).brightness == Brightness.dark;
-      return Dialog(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        insetPadding: const EdgeInsets.all(24),
-        child: Container(
-          width: modalW,
-          height: modalH,
-          decoration: BoxDecoration(
-            color: tokens.background,
-            borderRadius: BorderRadius.circular(tokens.r(14)),
-            border: Border.all(color: tokens.border),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.16),
-                blurRadius: 36,
-                offset: const Offset(0, 14),
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: SettingsPage(
-            initialSection: section,
-            initialScope: scope,
-            initialTarget: target,
-            inModal: true,
-            onCloseModal: () => Navigator.of(ctx).pop(),
-          ),
-        ),
-      );
-    },
-    transitionBuilder: (ctx, animation, _, child) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.97, end: 1.0).animate(curved),
-          child: child,
-        ),
-      );
-    },
+  @override
+  void dispose() {
+    _closed?.complete();
+    final windows = _macOsWindows;
+    if (windows?.settingsViewId != null) unawaited(windows!.closeSettings());
+    super.dispose();
+  }
+
+  Widget _buildPage({
+    VoidCallback? onClose,
+    VoidCallback? onNativeDragStart,
+  }) => SettingsPage(
+    key: ValueKey(_requestRevision),
+    initialSection: _request.section,
+    initialScope: _request.scope,
+    initialTarget: _request.target,
+    inModal: true,
+    onCloseModal: onClose,
+    onNativeDragStart: onNativeDragStart,
   );
+
+  @override
+  Widget build(BuildContext context) {
+    return OverlayPortal(
+      controller: _portal,
+      overlayLocation: OverlayChildLocation.rootOverlay,
+      overlayChildBuilder: (context) {
+        final size = MediaQuery.sizeOf(context);
+        final tokens = AppTokens.of(context);
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return StudioDraggablePanel(
+          alignment: Alignment.centerRight,
+          child: SizedBox(
+            width: (size.width * 0.84).clamp(720.0, 960.0),
+            height: (size.height * 0.84).clamp(520.0, 680.0),
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): _close,
+              },
+              child: Dialog(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                insetPadding: EdgeInsets.zero,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: tokens.background,
+                    borderRadius: BorderRadius.circular(tokens.r(14)),
+                    border: Border.all(color: tokens.border),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.16),
+                        blurRadius: 36,
+                        offset: const Offset(0, 14),
+                      ),
+                    ],
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: _buildPage(onClose: _close),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      child: widget.child,
+    );
+  }
 }
 
 /// Multi-level hierarchical System Settings preserving ALL official WebUI major
@@ -131,6 +202,7 @@ class SettingsPage extends StatefulWidget {
     this.initialTarget,
     this.inModal = false,
     this.onCloseModal,
+    this.onNativeDragStart,
   });
 
   final String? initialSection;
@@ -138,6 +210,7 @@ class SettingsPage extends StatefulWidget {
   final String? initialTarget;
   final bool inModal;
   final VoidCallback? onCloseModal;
+  final VoidCallback? onNativeDragStart;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -836,7 +909,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   );
                 }
 
-            // Desktop Two-Pane Settings Modal with full N-level drill-down support
+            // Desktop two-pane settings with full N-level drill-down support
             // in the right pane + neutral pure-white left sidebar!
             final sidebarBg =
                 isDark ? const Color(0xFF181A20) : const Color(0xFFFFFFFF);
@@ -882,15 +955,21 @@ class _SettingsPageState extends State<SettingsPage> {
                       const SizedBox(width: 4),
                     ],
                     Expanded(
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0,
-                          color: tokens.foreground,
+                      child: StudioPanelDragHandle(
+                        onNativeDragStart: widget.onNativeDragStart,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0,
+                              color: tokens.foreground,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -911,6 +990,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ? AboutScrollHost(
                     mobileMode: false,
                     onCloseModal: widget.onCloseModal,
+                    onNativeDragStart: widget.onNativeDragStart,
                     onOpenUpdates: () => setState(() {
                       _activeSection = _SysSection.updates;
                     }),

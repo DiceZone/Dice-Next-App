@@ -24,6 +24,7 @@ import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
 import 'package:dice_next_app/theme/personalization.dart';
 import 'package:dice_next_app/theme/dice_logo.dart';
+import 'package:dice_next_app/widgets/draggable_panel.dart';
 import 'package:dice_next_app/widgets/secret_text_field.dart';
 import 'package:dice_next_app/widgets/v2_ui.dart';
 import 'package:dice_next_app/ws/ws_client.dart';
@@ -578,6 +579,56 @@ void main() {
     expect(find.text('运行概览'), findsWidgets);
 
     state.dispose();
+  });
+
+  testWidgets('Desktop settings can move and stay open during navigation',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    addTearDown(state.dispose);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('系统设置').first);
+    await tester.pumpAndSettle();
+
+    final settings = find.byType(Dialog);
+    final title = find.descendant(
+      of: settings,
+      matching: find.byType(StudioPanelDragHandle),
+    );
+    final start = tester.getTopLeft(settings);
+    await tester.drag(title, const Offset(-56, 40));
+    await tester.pumpAndSettle();
+    final moved = tester.getTopLeft(settings);
+    expect(moved.dx, lessThan(start.dx));
+    expect(moved.dy, greaterThan(start.dy));
+
+    await tester.tap(find.text('扩展管理').first);
+    await tester.pumpAndSettle();
+    expect(find.text('帮助文档'), findsWidgets);
+    expect(tester.getTopLeft(settings), moved);
+
+    await tester.tap(find.descendant(
+      of: settings,
+      matching: find.byIcon(LucideIcons.x),
+    ));
+    await tester.pumpAndSettle();
+    expect(settings, findsNothing);
+    expect(find.text('帮助文档'), findsWidgets);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('Exhaustive desktop click-through of every route, settings category, and chat modal',

@@ -14,7 +14,8 @@
       "s002": "内置登录 #{p0}"
     },
     "about": {
-      "s001": "AGPL v3.0 · 致敬原版 Dice! 项目"
+      "s001": "AGPL v3.0 · 致敬原版 Dice! 项目",
+      "project_docs": "项目文档"
     },
     "adapters": {
       "s001": "QQ 官方机器人 2.0",
