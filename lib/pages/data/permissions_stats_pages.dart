@@ -6,6 +6,7 @@ import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/brand_icons.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/v2_ui.dart';
 import 'groups_players_pages.dart';
 
@@ -88,7 +89,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
           .putJson('/api/banlist/whitelist-only', body: {'enabled': v});
       if (mounted) setState(() => _whitelistOnly = v);
     } catch (e) {
-      if (mounted) showDataToast(context, '切换失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.permissions_stats.s001', {'p0': '$e'}));
     }
   }
 
@@ -103,41 +104,41 @@ class _PermissionsPageState extends State<PermissionsPage> {
       await context.read<AppState>().api.postJson('/api/banlist', body: res);
       await _load();
     } catch (e) {
-      if (mounted) showDataToast(context, '添加失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.permissions_stats.s002', {'p0': '$e'}));
     }
   }
 
   Future<void> _addTrustedUserDialog() async {
     final vals = await showStudioFormDialog(
       context,
-      title: '添加信任用户',
-      description: '可设置信任等级 1–4，或填 256 赋予骰主 (Master) 权限。',
-      fields: const [
+      title: context.tr('app_native.ui.permissions_stats.s003'),
+      description: context.tr('app_native.ui.permissions_stats.s004'),
+      fields: [
         StudioFormFieldSpec(
           key: 'platform',
-          label: '平台标识 (onebot_v11 / qq_official / discord / kook)',
+          label: context.tr('app_native.ui.permissions_stats.s005'),
           initialValue: 'onebot_v11',
           monospace: true,
         ),
         StudioFormFieldSpec(
           key: 'userId',
-          label: '用户 ID',
+          label: context.tr('players.col_id'),
           hintText: '123456789',
           monospace: true,
           autofocus: true,
         ),
         StudioFormFieldSpec(
           key: 'trust',
-          label: '信任等级 (1–4 或 256)',
+          label: context.tr('app_native.ui.permissions_stats.s006'),
           initialValue: '1',
           keyboardType: TextInputType.number,
           monospace: true,
         ),
       ],
-      cancelLabel: '取消',
-      confirmLabel: '保存',
+      cancelLabel: context.tr('app_native.ui.permissions_stats.s007'),
+      confirmLabel: context.tr('common.save'),
       validator: (v) =>
-          (v['userId'] ?? '').trim().isEmpty ? '请输入用户 ID' : null,
+          (v['userId'] ?? '').trim().isEmpty ? context.tr('app_native.ui.permissions_stats.s008') : null,
     );
     if (vals == null || !mounted) return;
     final plat = (vals['platform'] ?? 'onebot_v11').trim();
@@ -157,7 +158,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
       }
       await _load();
     } catch (e) {
-      if (mounted) showDataToast(context, '保存失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.permissions_stats.s009', {'p0': '$e'}));
     }
   }
 
@@ -201,7 +202,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
                             V2Button(
                               size: V2ButtonSize.md,
                               icon: LucideIcons.userPlus,
-                              label: '添加信任/骰主',
+                              label: context.tr('app_native.ui.permissions_stats.s010'),
                               onPressed: _addTrustedUserDialog,
                             )
                           else
@@ -218,8 +219,8 @@ class _PermissionsPageState extends State<PermissionsPage> {
                     StudioGroupedSection(
                       children: [
                         StudioGroupedRow(
-                          title: '仅白名单模式',
-                          subtitle: '开启后仅响应显式加入白名单的群聊与用户',
+                          title: context.tr('banlist.whitelist_only'),
+                          subtitle: context.tr('app_native.ui.permissions_stats.s011'),
                           trailing: V2Switch(
                             value: _whitelistOnly,
                             onChanged: _setWhitelistOnly,
@@ -234,22 +235,22 @@ class _PermissionsPageState extends State<PermissionsPage> {
                         options: [
                           V2SelectOption(
                             value: -1,
-                            label: '全部 (${_entries.length})',
+                            label: context.tr('app_native.ui.permissions_stats.s012', {'p0': '${_entries.length}'}),
                           ),
-                          const V2SelectOption(value: 0, label: '黑名单'),
-                          const V2SelectOption(value: 1, label: '白名单'),
-                          const V2SelectOption(value: 2, label: '骰娘名单'),
+                          V2SelectOption(value: 0, label: context.tr('banlist.black')),
+                          V2SelectOption(value: 1, label: context.tr('banlist.white')),
+                          V2SelectOption(value: 2, label: context.tr('banlist.tab_dicebots')),
                           V2SelectOption(
                             value: 3,
                             label:
-                                '信任与骰主 (${_masters.length + _trustedPlayers.length})',
+                                context.tr('app_native.ui.permissions_stats.s013', {'p0': '${_masters.length + _trustedPlayers.length}'}),
                           ),
                         ],
                         onChanged: (v) => setState(() => _listFilter = v),
                       ),
                       search: StudioSearchField(
                         controller: _searchCtrl,
-                        hintText: '搜索 ID、名称或原因',
+                        hintText: context.tr('app_native.ui.permissions_stats.s014'),
                         onChanged: (_) => setState(() {}),
                       ),
                     ),
@@ -266,7 +267,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
                   )
                 else if (_listFilter == 3) ...[
                   StudioGroupedSection(
-                    title: '骰主 Master (${_masters.length})',
+                    title: context.tr('app_native.ui.permissions_stats.s015', {'p0': '${_masters.length}'}),
                     children: [
                       if (_masters.isEmpty)
                         StudioGroupedRow(title: l10n.t('common.none'))
@@ -290,6 +291,21 @@ class _PermissionsPageState extends State<PermissionsPage> {
                               destructiveText: true,
                               icon: LucideIcons.trash2,
                               onPressed: () async {
+                                final nick = '${m['nickname'] ?? ''}';
+                                final ok = await showDestructiveConfirm(
+                                  context,
+                                  title: l10n.t('app_native.master.remove_title'),
+                                  message: l10n.t(
+                                    'app_native.master.remove_confirm',
+                                    {
+                                      'name': nick.isNotEmpty
+                                          ? '$nick (${m['id']})'
+                                          : '${m['id'] ?? ''}',
+                                    },
+                                  ),
+                                  confirmLabel: l10n.t('app_native.master.remove'),
+                                );
+                                if (!ok || !context.mounted) return;
                                 final plat = Uri.encodeComponent(
                                   '${m['platform'] ?? '_'}'.isEmpty
                                       ? '_'
@@ -301,10 +317,21 @@ class _PermissionsPageState extends State<PermissionsPage> {
                                       : '${m['adapter_id']}',
                                 );
                                 final id = Uri.encodeComponent('${m['id'] ?? ''}');
-                                await context
-                                    .read<AppState>()
-                                    .api
-                                    .deleteJson('/api/masters/$plat/$aid/$id');
+                                try {
+                                  await context
+                                      .read<AppState>()
+                                      .api
+                                      .deleteJson('/api/masters/$plat/$aid/$id');
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                            '${l10n.t('common.operation_fail')}: $e'),
+                                      ),
+                                    );
+                                  }
+                                }
                                 await _load();
                               },
                             ),
@@ -313,7 +340,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
                   ),
                   const SizedBox(height: 14),
                   StudioGroupedSection(
-                    title: '信任玩家 (${_trustedPlayers.length})',
+                    title: context.tr('app_native.ui.permissions_stats.s016', {'p0': '${_trustedPlayers.length}'}),
                     children: [
                       if (_trustedPlayers.isEmpty)
                         StudioGroupedRow(title: l10n.t('common.none'))
@@ -327,7 +354,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
                             title: '${p['nickname'] ?? p['userId'] ?? ''}',
                             subtitle: '${p['userId'] ?? ''}',
                             badge: V2Badge(
-                              label: '信任 T${p['trust']}',
+                              label: context.tr('app_native.ui.permissions_stats.s017', {'p0': '${p['trust']}'}),
                               variant: V2BadgeVariant.success,
                             ),
                             trailing: V2Button(
@@ -335,7 +362,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
                               size: V2ButtonSize.icon,
                               destructiveText: true,
                               icon: LucideIcons.trash2,
-                              tooltip: '降为普通用户',
+                              tooltip: context.tr('app_native.ui.permissions_stats.s018'),
                               onPressed: () async {
                                 final plat = Uri.encodeComponent(
                                   '${p['platform'] ?? 'onebot_v11'}',
@@ -367,7 +394,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
                               ? '${e['targetName']} (${e['targetId']})'
                               : '${e['targetId'] ?? '—'}',
                           subtitle: [
-                            e['targetType'] == 1 ? '群聊' : '用户',
+                            e['targetType'] == 1 ? context.tr('playground.group') : context.tr('decks.user'),
                             if ('${e['reason'] ?? ''}'.isNotEmpty)
                               '${e['reason']}',
                             if ('${e['createdAt'] ?? ''}'.isNotEmpty)
@@ -377,23 +404,23 @@ class _PermissionsPageState extends State<PermissionsPage> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if ('${e['reason'] ?? ''}'.contains('[云黑#')) ...[
-                                const V2Badge(
-                                  label: '云黑',
+                                V2Badge(
+                                  label: context.tr('banlist.cloudban_badge'),
                                   variant: V2BadgeVariant.warning,
                                 ),
                                 const SizedBox(width: 4),
                               ],
                               switch (e['listType']) {
-                                1 => const V2Badge(
-                                    label: '白名单',
+                                1 => V2Badge(
+                                    label: context.tr('banlist.white'),
                                     variant: V2BadgeVariant.success,
                                   ),
-                                2 => const V2Badge(
-                                    label: '骰娘',
+                                2 => V2Badge(
+                                    label: context.tr('app_native.ui.permissions_stats.s019'),
                                     variant: V2BadgeVariant.info,
                                   ),
-                                _ => const V2Badge(
-                                    label: '黑名单',
+                                _ => V2Badge(
+                                    label: context.tr('banlist.black'),
                                     variant: V2BadgeVariant.danger,
                                   ),
                               },
@@ -461,19 +488,19 @@ class _AddBanlistEntryDialogState extends State<_AddBanlistEntryDialog> {
           children: [
             StudioSegmentedControl<int>(
               value: _targetType,
-              options: const [
-                V2SelectOption(value: 0, label: '用户'),
-                V2SelectOption(value: 1, label: '群聊'),
+              options: [
+                V2SelectOption(value: 0, label: context.tr('decks.user')),
+                V2SelectOption(value: 1, label: context.tr('playground.group')),
               ],
               onChanged: (v) => setState(() => _targetType = v),
             ),
             const SizedBox(height: 10),
             StudioSegmentedControl<int>(
               value: _listType,
-              options: const [
-                V2SelectOption(value: 0, label: '黑名单'),
-                V2SelectOption(value: 1, label: '白名单'),
-                V2SelectOption(value: 2, label: '骰娘'),
+              options: [
+                V2SelectOption(value: 0, label: context.tr('banlist.black')),
+                V2SelectOption(value: 1, label: context.tr('banlist.white')),
+                V2SelectOption(value: 2, label: context.tr('app_native.ui.permissions_stats.s019')),
               ],
               onChanged: (v) => setState(() => _listType = v),
             ),
@@ -481,12 +508,12 @@ class _AddBanlistEntryDialogState extends State<_AddBanlistEntryDialog> {
             TextField(
               controller: _idCtrl,
               autofocus: true,
-              decoration: const InputDecoration(labelText: '目标 ID'),
+              decoration: InputDecoration(labelText: context.tr('app_native.ui.permissions_stats.s020')),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _reasonCtrl,
-              decoration: const InputDecoration(labelText: '备注 / 原因'),
+              decoration: InputDecoration(labelText: context.tr('app_native.ui.permissions_stats.s021')),
             ),
           ],
         ),

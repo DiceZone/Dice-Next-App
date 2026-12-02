@@ -10,14 +10,16 @@ import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/secret_text_field.dart';
 import '../widgets/v2_ui.dart';
+import '../widgets/official_qr_login.dart';
 
-const List<(String, String)> _adapterTypes = [
+List<(String, String)> get _adapterTypes =>
+    [
   ('onebot_v11', 'OneBot v11'),
   ('milky', 'Milky'),
-  ('qq_official', 'QQ 官方机器人 2.0'),
+  ('qq_official', appTr('app_native.ui.adapters.s001')),
   ('discord', 'Discord'),
   ('kook', 'KOOK'),
-  ('openopq', '内置登录（实验性）'),
+  ('openopq', appTr('app_native.ui.adapters.s002')),
 ];
 
 const List<String> _onebotConnectionModes = [
@@ -48,8 +50,8 @@ String _platformLabel(String type) {
 String _modeLabel(String mode, AppLocalizations l10n) {
   final isZh = l10n.languageCode.startsWith('zh');
   return switch (mode) {
-    'forward_ws' => isZh ? '正向 WebSocket' : 'Forward WebSocket',
-    'reverse_ws' => isZh ? '反向 WebSocket' : 'Reverse WebSocket',
+    'forward_ws' => isZh ? appTr('adapters.mode_forward_ws') : 'Forward WebSocket',
+    'reverse_ws' => isZh ? appTr('adapters.openopq_transport_reverse') : 'Reverse WebSocket',
     'http' => 'HTTP',
     'webhook' => 'Webhook',
     'gateway' => 'WebSocket',
@@ -98,6 +100,9 @@ class _AdaptersPageState extends State<AdaptersPage> {
   String _qqRichReplies = 'markdown';
   String _qqInteractions = 'buttons';
   bool _showOfficialAdvanced = false;
+
+  /// Official bot: show AppID / AppSecret fields instead of the QR login.
+  bool _officialManual = false;
   bool _clearHeartApiKey = false;
   bool _formEnabled = true;
   bool _savingForm = false;
@@ -227,6 +232,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
     _tokenCtrl.clear();
     _appSecretCtrl.clear();
     _heartKeyCtrl.clear();
+    _officialManual = false;
     _formType = 'onebot_v11';
     _formMode = 'forward_ws';
     _openopqTransport = 'forward_ws';
@@ -257,6 +263,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
     _tokenCtrl.text = adapter.accessToken ?? '';
     _appSecretCtrl.clear();
     _heartKeyCtrl.clear();
+    _officialManual = true;
     _formType = adapter.type;
     _formMode = adapter.type == 'milky'
         ? 'forward_ws'
@@ -312,12 +319,12 @@ class _AdaptersPageState extends State<AdaptersPage> {
     if (_formType == 'openopq') {
       final qq = _qqNumberCtrl.text.trim();
       if (!RegExp(r'^[1-9]\d{4,11}$').hasMatch(qq)) {
-        setState(() => _formError = '请填写 5–12 位有效 QQ 号');
+        setState(() => _formError = context.tr('app_native.ui.adapters.s003'));
         return;
       }
       if ((!isEdit || heartKey.isNotEmpty) &&
           !RegExp(r'^bdc_[A-Za-z0-9_-]{8,252}$').hasMatch(heartKey)) {
-        setState(() => _formError = '内置登录（实验性）需要填写有效的 BDC 骰娘 API Key（以 bdc_ 开头）');
+        setState(() => _formError = context.tr('app_native.ui.adapters.s004'));
         return;
       }
       payload['qqNumber'] = qq;
@@ -328,13 +335,13 @@ class _AdaptersPageState extends State<AdaptersPage> {
       final endpoint = _endpointCtrl.text.trim();
       final eventEndpoint = _eventEndpointCtrl.text.trim();
       if (endpoint.isEmpty || !RegExp(r'^https?://', caseSensitive: false).hasMatch(endpoint)) {
-        setState(() => _formError = 'Milky API 地址需以 http:// 或 https:// 开头');
+        setState(() => _formError = context.tr('app_native.ui.adapters.s005'));
         return;
       }
       final normalizedEvent = _normalizeWsUrl(eventEndpoint);
       if (eventEndpoint.isEmpty ||
           !RegExp(r'^wss?://', caseSensitive: false).hasMatch(normalizedEvent)) {
-        setState(() => _formError = 'Milky 事件流地址需为有效的 ws:// 或 wss:// 地址');
+        setState(() => _formError = context.tr('app_native.ui.adapters.s006'));
         return;
       }
       payload['connectionMode'] = 'forward_ws';
@@ -345,7 +352,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
     } else if (_formType == 'discord' || _formType == 'kook') {
       final token = _tokenCtrl.text.trim();
       if (!isEdit && token.isEmpty) {
-        setState(() => _formError = '请填写 Bot Token');
+        setState(() => _formError = context.tr('app_native.ui.adapters.s007'));
         return;
       }
       payload['connectionMode'] = 'forward_ws';
@@ -355,7 +362,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
       final appId = _appIdCtrl.text.trim();
       final appSecret = _appSecretCtrl.text.trim();
       if (appId.isEmpty || (!isEdit && appSecret.isEmpty)) {
-        setState(() => _formError = 'QQ 官方机器人需要填写 AppID 和 AppSecret');
+        setState(() => _formError = context.tr('app_native.ui.adapters.s008'));
         return;
       }
       payload['connectionMode'] = 'forward_ws';
@@ -374,7 +381,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
       if (_formMode == 'reverse_ws') {
         final port = int.tryParse(raw);
         if (port == null || port < 1 || port > 65535 || !RegExp(r'^\d+$').hasMatch(raw)) {
-          setState(() => _formError = '反向 WebSocket 端口需为 1–65535 的整数');
+          setState(() => _formError = context.tr('app_native.ui.adapters.s009'));
           return;
         }
         payload['endpoint'] = '$port';
@@ -382,7 +389,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
         final normalized = _normalizeWsUrl(raw);
         final uri = Uri.tryParse(normalized);
         if (raw.isEmpty || uri == null || (uri.scheme != 'ws' && uri.scheme != 'wss') || uri.host.isEmpty) {
-          setState(() => _formError = '请填写有效的 WebSocket 地址（例如 ws://127.0.0.1:3001）');
+          setState(() => _formError = context.tr('app_native.ui.adapters.s010'));
           return;
         }
         payload['endpoint'] = normalized;
@@ -583,6 +590,17 @@ class _AdaptersPageState extends State<AdaptersPage> {
                             ? selected
                             : null,
                         onUpdate: () => setState(() {}),
+                        onSubmit: () => _submitForm(
+                          existing: _inspectorMode == _InspectorMode.edit
+                              ? selected
+                              : null,
+                          onDone: () {
+                            if (mounted) {
+                              setState(
+                                  () => _inspectorMode = _InspectorMode.none);
+                            }
+                          },
+                        ),
                       ),
                       const SizedBox(height: 16),
                       V2Button(
@@ -871,6 +889,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
             isEdit: editing != null,
             editing: editing,
             onUpdate: () => setState(() {}),
+            onSubmit: () => _submitForm(existing: editing),
           ),
         ),
       );
@@ -1076,6 +1095,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
     required bool isEdit,
     BotAdapter? editing,
     required VoidCallback onUpdate,
+    VoidCallback? onSubmit,
   }) {
     final isOneBot = _formType == 'onebot_v11';
     final isMilky = _formType == 'milky';
@@ -1087,11 +1107,11 @@ class _AdaptersPageState extends State<AdaptersPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _FieldLabel('${l10n.t('adapters.name')}（可选）'),
+        _FieldLabel(context.tr('app_native.ui.adapters.s011', {'p0': l10n.t('adapters.name')})),
         TextField(
           controller: _nameCtrl,
-          decoration: const InputDecoration(
-            hintText: '留空则登录成功后自动使用用户名或 BotID',
+          decoration: InputDecoration(
+            hintText: context.tr('app_native.ui.adapters.s012'),
           ),
         ),
         const SizedBox(height: 14),
@@ -1137,7 +1157,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
             },
           ),
           const SizedBox(height: 14),
-          _FieldLabel(isReverse ? '监听端口' : '连接地址'),
+          _FieldLabel(isReverse ? context.tr('app_native.ui.adapters.s013') : context.tr('adapters.address')),
           TextField(
             controller: _endpointCtrl,
             keyboardType: isReverse ? TextInputType.number : TextInputType.url,
@@ -1149,7 +1169,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
           if (isReverse) ...[
             const SizedBox(height: 5),
             Text(
-              '在协议端（如 NapCat / LLOneBot）反向 WebSocket 目标填写 ws://本机IP:端口',
+              context.tr('app_native.ui.adapters.s014'),
               style: TextStyle(fontSize: 11.5, color: tokens.mutedForeground),
             ),
           ],
@@ -1158,12 +1178,12 @@ class _AdaptersPageState extends State<AdaptersPage> {
           SecretTextField(
             controller: _tokenCtrl,
             asciiOnly: false,
-            hintText: isEdit ? '留空保持不变' : '若协议端未配置鉴权可留空',
+            hintText: isEdit ? context.tr('adapters.token_keep') : context.tr('app_native.ui.adapters.s015'),
           ),
         ]
         // ── Milky ─────────────────────────────────────────────────────────
         else if (isMilky) ...[
-          _FieldLabel('Milky API 地址'),
+          _FieldLabel(context.tr('adapters.milky_endpoint')),
           TextField(
             controller: _endpointCtrl,
             keyboardType: TextInputType.url,
@@ -1171,7 +1191,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
             decoration: const InputDecoration(hintText: 'http://127.0.0.1:8080'),
           ),
           const SizedBox(height: 14),
-          _FieldLabel('事件流地址 (WebSocket)'),
+          _FieldLabel(context.tr('app_native.ui.adapters.s016')),
           TextField(
             controller: _eventEndpointCtrl,
             keyboardType: TextInputType.url,
@@ -1184,7 +1204,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
           SecretTextField(
             controller: _tokenCtrl,
             asciiOnly: false,
-            hintText: isEdit ? '留空保持原 Token' : '可选鉴权 Token',
+            hintText: isEdit ? context.tr('app_native.ui.adapters.s017') : context.tr('app_native.ui.adapters.s018'),
           ),
         ]
         // ── Discord / KOOK ────────────────────────────────────────────────
@@ -1198,8 +1218,8 @@ class _AdaptersPageState extends State<AdaptersPage> {
             ),
             child: Text(
               _formType == 'discord'
-                  ? 'Discord 适配器通过官方 Gateway 长连接接入，仅需填写 Bot Token。'
-                  : 'KOOK 适配器通过官方 WebSocket 长连接接入，仅需填写 Bot Token。',
+                  ? context.tr('app_native.ui.adapters.s019')
+                  : context.tr('app_native.ui.adapters.s020'),
               style: TextStyle(
                 fontSize: 12,
                 height: 1.45,
@@ -1208,16 +1228,16 @@ class _AdaptersPageState extends State<AdaptersPage> {
             ),
           ),
           const SizedBox(height: 14),
-          _FieldLabel(isEdit ? 'Bot Token（留空保持不变）' : 'Bot Token'),
+          _FieldLabel(isEdit ? context.tr('app_native.ui.adapters.s021') : 'Bot Token'),
           SecretTextField(
             controller: _tokenCtrl,
             asciiOnly: false,
-            hintText: isEdit ? '留空保持原 Bot Token' : '粘贴平台开发者后台生成的 Bot Token',
+            hintText: isEdit ? context.tr('app_native.ui.adapters.s022') : context.tr('app_native.ui.adapters.s023'),
           ),
         ]
         // ── QQ 官方机器人 2.0 ─────────────────────────────────────────────
         else if (isOfficial) ...[
-          _FieldLabel('事件接收方式'),
+          _FieldLabel(context.tr('adapters.receive_mode')),
           V2Select<String>(
             value: _qqReceiveMode,
             options: const [
@@ -1230,23 +1250,41 @@ class _AdaptersPageState extends State<AdaptersPage> {
             },
           ),
           const SizedBox(height: 14),
-          _FieldLabel(l10n.t('adapters.app_id')),
-          TextField(
-            controller: _appIdCtrl,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-            decoration: const InputDecoration(hintText: 'QQ 开放平台机器人 AppID'),
+          Center(
+            child: OfficialQrLogin(
+              manual: _officialManual,
+              onManualChanged: (manual) {
+                _officialManual = manual;
+                onUpdate();
+              },
+              onCompleted: (appId, appSecret) {
+                _appIdCtrl.text = appId;
+                _appSecretCtrl.text = appSecret;
+                onUpdate();
+                onSubmit?.call();
+              },
+            ),
           ),
-          const SizedBox(height: 14),
-          _FieldLabel(
-            isEdit
-                ? '${l10n.t('adapters.app_secret')}（留空保持不变）'
-                : l10n.t('adapters.app_secret'),
-          ),
-          SecretTextField(
-            controller: _appSecretCtrl,
-            asciiOnly: false,
-            hintText: isEdit ? '留空保持原 AppSecret' : '机器人 AppSecret',
-          ),
+          if (_officialManual) ...[
+            const SizedBox(height: 6),
+            _FieldLabel(l10n.t('adapters.app_id')),
+            TextField(
+              controller: _appIdCtrl,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+              decoration: InputDecoration(hintText: context.tr('app_native.ui.adapters.s024')),
+            ),
+            const SizedBox(height: 14),
+            _FieldLabel(
+              isEdit
+                  ? context.tr('app_native.ui.adapters.s025', {'p0': l10n.t('adapters.app_secret')})
+                  : l10n.t('adapters.app_secret'),
+            ),
+            SecretTextField(
+              controller: _appSecretCtrl,
+              asciiOnly: false,
+              hintText: isEdit ? context.tr('app_native.ui.adapters.s026') : context.tr('app_native.ui.adapters.s027'),
+            ),
+          ],
           const SizedBox(height: 12),
           InkWell(
             borderRadius: BorderRadius.circular(8),
@@ -1259,7 +1297,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
               child: Row(
                 children: [
                   Text(
-                    '高级选项',
+                    context.tr('adapters.advanced_options'),
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
@@ -1291,7 +1329,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _SwitchFormRow(
-                    label: '强制校验图片资源',
+                    label: context.tr('app_native.ui.adapters.s028'),
                     value: _qqForceVerifyImage,
                     onChanged: (v) {
                       _qqForceVerifyImage = v;
@@ -1300,7 +1338,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
                   ),
                   const SizedBox(height: 10),
                   _SwitchFormRow(
-                    label: '订阅群成员变更事件',
+                    label: context.tr('app_native.ui.adapters.s029'),
                     value: _qqSubscribeGroupMembers,
                     onChanged: (v) {
                       _qqSubscribeGroupMembers = v;
@@ -1309,7 +1347,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
                   ),
                   const SizedBox(height: 10),
                   _SwitchFormRow(
-                    label: '自动确认交互回调',
+                    label: context.tr('app_native.ui.adapters.s030'),
                     value: _qqAutoAckInteractions,
                     onChanged: (v) {
                       _qqAutoAckInteractions = v;
@@ -1317,13 +1355,13 @@ class _AdaptersPageState extends State<AdaptersPage> {
                     },
                   ),
                   const SizedBox(height: 12),
-                  const _FieldLabel('富文本回复样式'),
+                  _FieldLabel(context.tr('app_native.ui.adapters.s031')),
                   V2Select<String>(
                     value: _qqRichReplies,
-                    options: const [
-                      V2SelectOption(value: 'off', label: '关闭（纯文本）'),
+                    options: [
+                      V2SelectOption(value: 'off', label: context.tr('app_native.ui.adapters.s032')),
                       V2SelectOption(value: 'markdown', label: 'Markdown'),
-                      V2SelectOption(value: 'math', label: 'LaTeX 公式'),
+                      V2SelectOption(value: 'math', label: context.tr('app_native.ui.adapters.s033')),
                     ],
                     onChanged: (v) {
                       _qqRichReplies = v;
@@ -1331,17 +1369,17 @@ class _AdaptersPageState extends State<AdaptersPage> {
                     },
                   ),
                   const SizedBox(height: 12),
-                  const _FieldLabel('交互组件'),
+                  _FieldLabel(context.tr('app_native.ui.adapters.s034')),
                   IgnorePointer(
                     ignoring: _qqRichReplies == 'off',
                     child: Opacity(
                       opacity: _qqRichReplies == 'off' ? 0.5 : 1.0,
                       child: V2Select<String>(
                         value: _qqInteractions,
-                        options: const [
-                          V2SelectOption(value: 'off', label: '无'),
-                          V2SelectOption(value: 'links', label: '快捷链接'),
-                          V2SelectOption(value: 'buttons', label: '交互按钮'),
+                        options: [
+                          V2SelectOption(value: 'off', label: context.tr('commands.v2_none')),
+                          V2SelectOption(value: 'links', label: context.tr('app_native.ui.adapters.s035')),
+                          V2SelectOption(value: 'buttons', label: context.tr('app_native.ui.adapters.s036')),
                         ],
                         onChanged: (v) {
                           _qqInteractions = v;
@@ -1365,7 +1403,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
               border: Border.all(color: tokens.warning.withValues(alpha: 0.30)),
             ),
             child: Text(
-              '内置登录（实验性）由核心托管协议端运行，需填写登录 QQ 号与有效的 BDC 骰娘 API Key。',
+              context.tr('app_native.ui.adapters.s037'),
               style: TextStyle(
                 fontSize: 12,
                 height: 1.45,
@@ -1374,7 +1412,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
             ),
           ),
           const SizedBox(height: 14),
-          const _FieldLabel('登录 QQ 号'),
+          _FieldLabel(context.tr('app_native.ui.adapters.s038')),
           TextField(
             controller: _qqNumberCtrl,
             keyboardType: TextInputType.number,
@@ -1382,12 +1420,12 @@ class _AdaptersPageState extends State<AdaptersPage> {
             decoration: const InputDecoration(hintText: '123456789'),
           ),
           const SizedBox(height: 14),
-          const _FieldLabel('与协议端连接方式'),
+          _FieldLabel(context.tr('app_native.ui.adapters.s039')),
           V2Select<String>(
             value: _openopqTransport,
-            options: const [
-              V2SelectOption(value: 'forward_ws', label: '正向 WebSocket'),
-              V2SelectOption(value: 'reverse_ws', label: '反向 WebSocket'),
+            options: [
+              V2SelectOption(value: 'forward_ws', label: context.tr('adapters.mode_forward_ws')),
+              V2SelectOption(value: 'reverse_ws', label: context.tr('adapters.openopq_transport_reverse')),
             ],
             onChanged: (v) {
               _openopqTransport = v;
@@ -1400,20 +1438,20 @@ class _AdaptersPageState extends State<AdaptersPage> {
         const SizedBox(height: 14),
         _FieldLabel(
           isOpenOpq && !isEdit
-              ? '骰子之心 API Key（必填）'
-              : '骰子之心 API Key（可选）',
+              ? context.tr('app_native.ui.adapters.s040')
+              : context.tr('app_native.ui.adapters.s041'),
         ),
         SecretTextField(
           controller: _heartKeyCtrl,
           asciiOnly: true,
           hintText: (editing?.heartApiKeyConfigured == true)
-              ? '已配置（尾号 ${editing?.heartApiKeyTail ?? '****'}），留空保持不变'
+              ? context.tr('app_native.ui.adapters.s042', {'p0': editing?.heartApiKeyTail ?? '****'})
               : 'bdc_...',
         ),
         if (isEdit && editing?.heartApiKeyConfigured == true && !isOpenOpq) ...[
           const SizedBox(height: 8),
           _SwitchFormRow(
-            label: '清除已保存的 API Key',
+            label: context.tr('app_native.ui.adapters.s043'),
             value: _clearHeartApiKey,
             onChanged: (v) {
               _clearHeartApiKey = v;

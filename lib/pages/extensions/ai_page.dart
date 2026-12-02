@@ -8,6 +8,8 @@ import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/local_file_io.dart';
+import '../../utils/load_tracker.dart';
+import '../../widgets/load_failure_banner.dart';
 import '../../widgets/secret_text_field.dart';
 import '../../widgets/studio_drilldown.dart';
 import '../../widgets/v2_ui.dart';
@@ -37,28 +39,31 @@ class _AiPageState extends State<AiPage> {
 
   final TextEditingController _memSearchCtrl = TextEditingController();
   bool _loading = true;
+  final LoadTracker _loads = LoadTracker();
   bool _saving = false;
 
-  static const List<(String, String, String)> _usageDefs = [
-    ('reply', '对话回复', 'reply'),
-    ('npc', 'AI NPC 扮演', 'npc'),
-    ('polish', '文案润色', 'polish'),
-    ('translate', '多语翻译', 'translate'),
-    ('memory', '记忆提取摘要', 'memory'),
-    ('summary', '群聊总结', 'summary'),
-    ('vision', '图片视觉理解', 'vision'),
-    ('speech', '语音转文字', 'speech'),
-    ('tools', '工具调用决策', 'tools'),
-    ('embed', '知识库向量化', 'embed'),
-    ('rerank', '检索重排序', 'rerank'),
+  static List<(String, String, String)> get _usageDefs =>
+      [
+    ('reply', appTr('ai.usage_reply'), 'reply'),
+    ('npc', appTr('app_native.ui.ai.s001'), 'npc'),
+    ('polish', appTr('app_native.ui.ai.s002'), 'polish'),
+    ('translate', appTr('app_native.ui.ai.s003'), 'translate'),
+    ('memory', appTr('app_native.ui.ai.s004'), 'memory'),
+    ('summary', appTr('app_native.ui.ai.s005'), 'summary'),
+    ('vision', appTr('app_native.ui.ai.s006'), 'vision'),
+    ('speech', appTr('app_native.ui.ai.s007'), 'speech'),
+    ('tools', appTr('app_native.ui.ai.s008'), 'tools'),
+    ('embed', appTr('app_native.ui.ai.s009'), 'embed'),
+    ('rerank', appTr('app_native.ui.ai.s010'), 'rerank'),
   ];
 
-  static const List<(String, String, String, IconData)> _featureDefs = [
-    ('chat', 'AI 群聊 / 私聊对话', '响应自然语言对话与群聊 @ 交互', LucideIcons.messageSquare),
-    ('npc', 'AI NPC 角色扮演', '由 AI 扮演跑团 NPC 并遵循人设提示词', LucideIcons.venetianMask),
-    ('polish', '骰娘文案智能润色', '按人设风格润色自定义回复与检定文案', LucideIcons.wandSparkles),
-    ('translate', '多语言自动翻译', '跨语种跑团与海外群消息翻译', LucideIcons.languages),
-    ('speech', '语音消息识别转写', '将群聊/私聊语音消息转写为文本', LucideIcons.mic),
+  static List<(String, String, String, IconData)> get _featureDefs =>
+      [
+    ('chat', appTr('app_native.ui.ai.s011'), appTr('app_native.ui.ai.s012'), LucideIcons.messageSquare),
+    ('npc', appTr('app_native.ui.ai.s013'), appTr('app_native.ui.ai.s014'), LucideIcons.venetianMask),
+    ('polish', appTr('app_native.ui.ai.s015'), appTr('app_native.ui.ai.s016'), LucideIcons.wandSparkles),
+    ('translate', appTr('app_native.ui.ai.s017'), appTr('app_native.ui.ai.s018'), LucideIcons.languages),
+    ('speech', appTr('app_native.ui.ai.s019'), appTr('app_native.ui.ai.s020'), LucideIcons.mic),
   ];
 
   @override
@@ -100,11 +105,12 @@ class _AiPageState extends State<AiPage> {
   Future<void> _load() async {
     if (!mounted) return;
     final api = context.read<AppState>().api;
+    _loads.reset();
     try {
       final res = await Future.wait<dynamic>([
-        api.getJson('/api/system/ai').catchError((_) => const {}),
+        _loads.track('/api/system/ai', api.getJson('/api/system/ai'), const {}),
         api.getJson('/api/knowledge/status').catchError((_) => const {}),
-        api.getJson('/api/knowledge/settings').catchError((_) => const {}),
+        _loads.track('/api/knowledge/settings', api.getJson('/api/knowledge/settings'), const {}),
         api.getJson('/api/knowledge/entries').catchError((_) => const []),
         api.getJson('/api/system/ai/memory').catchError((_) => const []),
       ]);
@@ -125,11 +131,14 @@ class _AiPageState extends State<AiPage> {
       });
       _rev.value++;
     } catch (_) {
+      _loads.failAll();
       if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<bool> _saveAi(Map<String, dynamic> patch) async {
+    // Merging into an unread (empty) config would replace the whole AI setup.
+    if (refuseUnreadSave(context, _loads, '/api/system/ai')) return false;
     final api = context.read<AppState>().api;
     setState(() => _saving = true);
     try {
@@ -144,7 +153,7 @@ class _AiPageState extends State<AiPage> {
       _rev.value++;
       return true;
     } catch (e) {
-      if (mounted) showExtToast(context, '保存 AI 配置失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.ai.s021', {'p0': '$e'}));
       return false;
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -168,17 +177,17 @@ class _AiPageState extends State<AiPage> {
         final latency = res is Map && res['latency_ms'] != null
             ? ' (${res['latency_ms']}ms)'
             : '';
-        showExtToast(context, '模型测试通过$latency');
+        showExtToast(context, context.tr('app_native.ui.ai.s022', {'p0': latency}));
       }
     } catch (e) {
-      if (mounted) showExtToast(context, '模型测试失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.ai.s023', {'p0': '$e'}));
     }
   }
 
   Future<void> _importKbJson() async {
     final picked = await pickLocalFile(
       context,
-      title: '批量导入知识库 JSON',
+      title: context.tr('app_native.ui.ai.s024'),
       extensions: const ['json'],
     );
     if (picked == null || !mounted) return;
@@ -190,15 +199,15 @@ class _AiPageState extends State<AiPage> {
         body: decoded is Map ? decoded : {'entries': decoded},
       );
       await _load();
-      if (mounted) showExtToast(context, '知识库 JSON 导入成功');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.ai.s025'));
     } catch (e) {
-      if (mounted) showExtToast(context, '导入失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.ai.s026', {'p0': '$e'}));
     }
   }
 
   void _openProviderEditor({Map<String, dynamic>? existing}) {
     _drill.push(
-      title: existing == null ? '添加模型提供商' : '编辑提供商',
+      title: existing == null ? context.tr('app_native.ui.ai.s027') : context.tr('ai.edit_provider'),
       builder: (_) => _AiProviderEditorSubPage(
         existing: existing,
         onSave: (entry) async {
@@ -228,11 +237,11 @@ class _AiPageState extends State<AiPage> {
   void _openModelEditor({Map<String, dynamic>? existing}) {
     final providers = _providers;
     if (providers.isEmpty) {
-      showExtToast(context, '请先添加至少一个模型提供商');
+      showExtToast(context, context.tr('app_native.ui.ai.s028'));
       return;
     }
     _drill.push(
-      title: existing == null ? '添加 AI 模型' : '编辑 AI 模型',
+      title: existing == null ? context.tr('app_native.ui.ai.s029') : context.tr('app_native.ui.ai.s030'),
       builder: (_) => _AiModelEditorSubPage(
         existing: existing,
         providers: providers,
@@ -300,7 +309,7 @@ class _AiPageState extends State<AiPage> {
 
   void _openKbEntryEditor({Map<String, dynamic>? existing}) {
     _drill.push(
-      title: existing == null ? '新增知识条目' : '编辑知识条目',
+      title: existing == null ? context.tr('app_native.ui.ai.s031') : context.tr('app_native.ui.ai.s032'),
       builder: (_) => _AiKbEntryEditorSubPage(
         existing: existing,
         onSave: (body) async {
@@ -314,7 +323,7 @@ class _AiPageState extends State<AiPage> {
             await _load();
             if (mounted) _drill.pop();
           } catch (e) {
-            if (mounted) showExtToast(context, '保存知识条目失败：$e');
+            if (mounted) showExtToast(context, context.tr('app_native.ui.ai.s033', {'p0': '$e'}));
           }
         },
         onDelete: existing == null || existing['id'] == null
@@ -327,7 +336,7 @@ class _AiPageState extends State<AiPage> {
                   await _load();
                   if (mounted) _drill.pop();
                 } catch (e) {
-                  if (mounted) showExtToast(context, '删除失败：$e');
+                  if (mounted) showExtToast(context, context.tr('app_native.ui.ai.s034', {'p0': '$e'}));
                 }
               },
       ),
@@ -336,10 +345,13 @@ class _AiPageState extends State<AiPage> {
 
   void _openKbSettingsEditor() {
     _drill.push(
-      title: '检索参数设置',
+      title: context.tr('app_native.ui.ai.s035'),
       builder: (_) => _AiKbSettingsSubPage(
         initial: _kbSettings,
         onSave: (next) async {
+          if (refuseUnreadSave(context, _loads, '/api/knowledge/settings')) {
+            return;
+          }
           try {
             await context
                 .read<AppState>()
@@ -350,7 +362,7 @@ class _AiPageState extends State<AiPage> {
             _rev.value++;
             _drill.pop();
           } catch (e) {
-            if (mounted) showExtToast(context, '保存检索参数失败：$e');
+            if (mounted) showExtToast(context, context.tr('app_native.ui.ai.s036', {'p0': '$e'}));
           }
         },
       ),
@@ -359,7 +371,7 @@ class _AiPageState extends State<AiPage> {
 
   void _openKbSearchTester() {
     _drill.push(
-      title: '知识库检索测试',
+      title: context.tr('app_native.ui.ai.s037'),
       builder: (_) => _AiKbSearchSubPage(settings: _kbSettings),
     );
   }
@@ -367,12 +379,12 @@ class _AiPageState extends State<AiPage> {
   Widget _buildEngineMasterCard(AppTokens tokens) {
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
     return StudioGroupedSection(
-      footer: '总开关控制所有 AI 对话、NPC 扮演、文案润色、翻译、视觉与向量知识库能力。',
+      footer: context.tr('app_native.ui.ai.s038'),
       children: [
         StudioGroupedRow(
           leading: Icon(LucideIcons.sparkles, size: 19, color: iconInk),
-          title: '启用 AI 引擎',
-          subtitle: _aiCfg['enabled'] == true ? '服务已开启' : '当前处于关闭状态',
+          title: context.tr('app_native.ui.ai.s039'),
+          subtitle: _aiCfg['enabled'] == true ? context.tr('app_native.ui.ai.s040') : context.tr('app_native.ui.ai.s041'),
           trailing: V2Switch(
             value: _aiCfg['enabled'] == true,
             onChanged: _saving ? null : (v) => _saveAi({'enabled': v}),
@@ -383,6 +395,15 @@ class _AiPageState extends State<AiPage> {
   }
 
   Widget _buildSection(BuildContext context, String catId) {
+    final body = _buildSectionBody(context, catId);
+    if (_loading || !_loads.hasFailures) return body;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [LoadFailureBanner(onRetry: _load), body],
+    );
+  }
+
+  Widget _buildSectionBody(BuildContext context, String catId) {
     final tokens = AppTokens.of(context);
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
     final isDesktop = MediaQuery.sizeOf(context).width >= 760;
@@ -402,13 +423,13 @@ class _AiPageState extends State<AiPage> {
               const SizedBox(height: 16),
             ],
             StudioGroupedSection(
-              title: '模型提供商 (${providers.length})',
-              footer: '支持 OpenAI、DeepSeek、Claude Proxy、Gemini 兼容端点及本地 Ollama。',
+              title: context.tr('app_native.ui.ai.s042', {'p0': '${providers.length}'}),
+              footer: context.tr('app_native.ui.ai.s043'),
               children: [
                 if (providers.isEmpty)
-                  const StudioGroupedRow(
-                    title: '尚未添加模型提供商',
-                    subtitle: '点击下方「添加模型提供商」接入大模型服务',
+                  StudioGroupedRow(
+                    title: context.tr('app_native.ui.ai.s044'),
+                    subtitle: context.tr('app_native.ui.ai.s045'),
                   )
                 else
                   for (final p in providers)
@@ -416,7 +437,7 @@ class _AiPageState extends State<AiPage> {
                       leading: Icon(LucideIcons.server, size: 18, color: iconInk),
                       title: p['name']?.toString() ?? 'Provider',
                       subtitle: p['base_url']?.toString(),
-                      value: p['enabled'] == false ? '已停用' : '已启用',
+                      value: p['enabled'] == false ? context.tr('replies.filter_disabled') : context.tr('common.enabled'),
                       showChevron: true,
                       onTap: () => _openProviderEditor(existing: p),
                     ),
@@ -426,7 +447,7 @@ class _AiPageState extends State<AiPage> {
                     size: 18,
                     color: tokens.primary,
                   ),
-                  title: '添加模型提供商',
+                  title: context.tr('app_native.ui.ai.s027'),
                   titleColor: tokens.primary,
                   showChevron: true,
                   onTap: () => _openProviderEditor(),
@@ -442,13 +463,13 @@ class _AiPageState extends State<AiPage> {
           for (final p in _providers) '${p['id']}': '${p['name'] ?? p['id']}',
         };
         return StudioGroupedSection(
-          title: '已配置模型 (${models.length})',
-          footer: '点击任意模型可编辑参数或执行连通性延迟测试。',
+          title: context.tr('app_native.ui.ai.s046', {'p0': '${models.length}'}),
+          footer: context.tr('app_native.ui.ai.s047'),
           children: [
             if (models.isEmpty)
-              const StudioGroupedRow(
-                title: '暂无已配置模型',
-                subtitle: '请先添加模型提供商，再添加对应的对话或向量模型',
+              StudioGroupedRow(
+                title: context.tr('app_native.ui.ai.s048'),
+                subtitle: context.tr('app_native.ui.ai.s049'),
               )
             else
               for (final m in models)
@@ -461,7 +482,7 @@ class _AiPageState extends State<AiPage> {
                   trailing: V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.sm,
-                    label: '测试',
+                    label: context.tr('common.test'),
                     onPressed: () => _testModel(m),
                   ),
                   showChevron: true,
@@ -469,7 +490,7 @@ class _AiPageState extends State<AiPage> {
                 ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.plus, size: 18, color: tokens.primary),
-              title: '添加 AI 模型',
+              title: context.tr('app_native.ui.ai.s029'),
               titleColor: tokens.primary,
               showChevron: true,
               onTap: () => _openModelEditor(),
@@ -480,8 +501,8 @@ class _AiPageState extends State<AiPage> {
       case 'routing':
         final usages = _usages;
         return StudioGroupedSection(
-          title: '11 场景模型路由',
-          footer: '为不同业务场景绑定一个或多个模型，并配置均衡或主备故障转移策略。',
+          title: context.tr('app_native.ui.ai.s050'),
+          footer: context.tr('app_native.ui.ai.s051'),
           children: [
             for (final (key, label, code) in _usageDefs)
               StudioGroupedRow(
@@ -491,12 +512,12 @@ class _AiPageState extends State<AiPage> {
                   final u = usages[key];
                   if (u is Map && u['models'] is List) {
                     final cnt = (u['models'] as List).length;
-                    if (cnt == 0) return '未绑定';
+                    if (cnt == 0) return context.tr('app_native.ui.ai.s052');
                     final strat =
-                        u['strategy'] == 'priority' ? '主备优先' : '负载均衡';
-                    return '$cnt 个模型 · $strat';
+                        u['strategy'] == 'priority' ? context.tr('app_native.ui.ai.s053') : context.tr('ai.strategy_balance');
+                    return context.tr('app_native.ui.ai.s054', {'p0': '$cnt', 'p1': strat});
                   }
-                  return '未绑定';
+                  return context.tr('app_native.ui.ai.s052');
                 }(),
                 showChevron: true,
                 onTap: () => _openUsageEditor(key, label),
@@ -513,8 +534,8 @@ class _AiPageState extends State<AiPage> {
 
       case 'features':
         return StudioGroupedSection(
-          title: 'AI 功能模块',
-          footer: '点击任意功能行可进入对应模块编辑 System Prompt 与详细配置。',
+          title: context.tr('app_native.ui.ai.s055'),
+          footer: context.tr('app_native.ui.ai.s056'),
           children: [
             for (final (key, label, desc, icon) in _featureDefs)
               StudioGroupedRow(
@@ -555,25 +576,25 @@ class _AiPageState extends State<AiPage> {
           children: [
             StudioSearchField(
               controller: _memSearchCtrl,
-              hintText: '搜索记忆内容或作用域…',
+              hintText: context.tr('app_native.ui.ai.s057'),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 14),
             if (filtered.isEmpty)
-              const V2EmptyState(
+              V2EmptyState(
                 icon: LucideIcons.brain,
-                title: '暂无匹配的 AI 记忆条目',
+                title: context.tr('app_native.ui.ai.s058'),
               )
             else
               StudioGroupedSection(
-                title: '长期记忆与实体别名 (${filtered.length})',
+                title: context.tr('app_native.ui.ai.s059', {'p0': '${filtered.length}'}),
                 children: [
                   for (final mem in filtered.take(80))
                     StudioGroupedRow(
                       title:
                           '${mem['content'] ?? mem['summary'] ?? mem['text'] ?? ''}',
                       subtitle:
-                          '${mem['type'] ?? 'fact'} · ${mem['scope'] ?? mem['groupId'] ?? '全局'}',
+                          '${mem['type'] ?? 'fact'} · ${mem['scope'] ?? mem['groupId'] ?? context.tr('app_native.ui.ai.f01')}',
                       trailing: mem['id'] != null
                           ? V2Button(
                               variant: V2ButtonVariant.ghost,
@@ -600,42 +621,42 @@ class _AiPageState extends State<AiPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             StudioGroupedSection(
-              title: '知识库索引状态',
+              title: context.tr('app_native.ui.ai.s061'),
               children: [
                 StudioGroupedRow(
                   leading: Icon(LucideIcons.database, size: 18, color: iconInk),
-                  title: '帮助 / 文档 / 自定义',
+                  title: context.tr('app_native.ui.ai.s062'),
                   value:
                       '${_kbStatus['help'] ?? 0} / ${_kbStatus['docs'] ?? 0} / ${_kbStatus['custom'] ?? _kbEntries.length}',
                   valueMono: true,
                 ),
                 StudioGroupedRow(
                   leading: Icon(LucideIcons.radar, size: 18, color: iconInk),
-                  title: '检索引擎',
+                  title: context.tr('app_native.ui.ai.s063'),
                   value: _kbStatus['aiEnabled'] == true
-                      ? '${_kbStatus['embedModel'] ?? '向量检索已就绪'}'
-                      : '关键词检索模式',
+                      ? '${_kbStatus['embedModel'] ?? context.tr('app_native.ui.ai.f02')}'
+                      : context.tr('app_native.ui.ai.s065'),
                 ),
                 StudioGroupedRow(
                   leading: Icon(LucideIcons.slidersHorizontal,
                       size: 18, color: iconInk),
-                  title: '检索参数设置',
+                  title: context.tr('app_native.ui.ai.s035'),
                   value:
-                      'Top-${_kbSettings['topK'] ?? _kbSettings['top_k'] ?? 5} · 阈值 ${_kbSettings['threshold'] ?? 0.5}',
+                      context.tr('app_native.ui.ai.s066', {'p0': '${_kbSettings['topK'] ?? _kbSettings['top_k'] ?? 5}', 'p1': '${_kbSettings['threshold'] ?? 0.5}'}),
                   showChevron: true,
                   onTap: _openKbSettingsEditor,
                 ),
                 StudioGroupedRow(
                   leading: Icon(LucideIcons.search, size: 18, color: iconInk),
-                  title: '检索命中测试',
-                  subtitle: '输入测试问题验证召回条目与相似度得分',
+                  title: context.tr('app_native.ui.ai.s067'),
+                  subtitle: context.tr('app_native.ui.ai.s068'),
                   showChevron: true,
                   onTap: _openKbSearchTester,
                 ),
                 StudioGroupedRow(
                   leading: Icon(LucideIcons.upload,
                       size: 18, color: tokens.primary),
-                  title: '批量导入知识库 JSON',
+                  title: context.tr('app_native.ui.ai.s024'),
                   titleColor: tokens.primary,
                   showChevron: true,
                   onTap: _importKbJson,
@@ -644,12 +665,12 @@ class _AiPageState extends State<AiPage> {
             ),
             const SizedBox(height: 16),
             StudioGroupedSection(
-              title: '自定义知识条目 (${_kbEntries.length})',
+              title: context.tr('app_native.ui.ai.s069', {'p0': '${_kbEntries.length}'}),
               children: [
                 if (_kbEntries.isEmpty)
-                  const StudioGroupedRow(
-                    title: '暂无自定义知识条目',
-                    subtitle: '点击下方「新增知识条目」补充私有设定或规则问答',
+                  StudioGroupedRow(
+                    title: context.tr('app_native.ui.ai.s070'),
+                    subtitle: context.tr('app_native.ui.ai.s071'),
                   )
                 else
                   for (final e in _kbEntries.take(80))
@@ -664,7 +685,7 @@ class _AiPageState extends State<AiPage> {
                 StudioGroupedRow(
                   leading:
                       Icon(LucideIcons.plus, size: 18, color: tokens.primary),
-                  title: '新增知识条目',
+                  title: context.tr('app_native.ui.ai.s031'),
                   titleColor: tokens.primary,
                   showChevron: true,
                   onTap: () => _openKbEntryEditor(),
@@ -698,52 +719,52 @@ class _AiPageState extends State<AiPage> {
     final categories = [
       StudioSettingsCategory(
         id: 'providers',
-        group: '模型与推理',
+        group: context.tr('app_native.ui.ai.s072'),
         icon: LucideIcons.server,
-        title: '模型提供商',
-        value: '${providers.length} 个',
+        title: context.tr('app_native.ui.ai.s073'),
+        value: context.tr('app_native.ui.ai.s074', {'p0': '${providers.length}'}),
       ),
       StudioSettingsCategory(
         id: 'models',
-        group: '模型与推理',
+        group: context.tr('app_native.ui.ai.s072'),
         icon: LucideIcons.cpu,
-        title: '已配置模型',
-        value: '${models.length} 个',
+        title: context.tr('app_native.ui.ai.s075'),
+        value: context.tr('app_native.ui.ai.s074', {'p0': '${models.length}'}),
       ),
       StudioSettingsCategory(
         id: 'routing',
-        group: '模型与推理',
+        group: context.tr('app_native.ui.ai.s072'),
         icon: LucideIcons.gitBranch,
-        title: '场景模型路由',
+        title: context.tr('app_native.ui.ai.s076'),
         value: '$boundUsages / ${_usageDefs.length}',
       ),
       StudioSettingsCategory(
         id: 'params',
-        group: '模型与推理',
+        group: context.tr('app_native.ui.ai.s072'),
         icon: LucideIcons.slidersHorizontal,
-        title: '全局生成参数',
+        title: context.tr('app_native.ui.ai.s077'),
         value: 'T=$temp',
       ),
       StudioSettingsCategory(
         id: 'features',
-        group: 'AI 能力与扮演',
+        group: context.tr('app_native.ui.ai.s078'),
         icon: LucideIcons.wandSparkles,
-        title: 'AI 功能与提示词',
+        title: context.tr('app_native.ui.ai.s079'),
         value: '$enabledFeatures / ${_featureDefs.length}',
       ),
       StudioSettingsCategory(
         id: 'memory',
-        group: '记忆与知识库',
+        group: context.tr('app_native.ui.ai.s080'),
         icon: LucideIcons.brain,
-        title: '长期记忆管理',
-        value: '${_memories.length} 条',
+        title: context.tr('app_native.ui.ai.s081'),
+        value: context.tr('app_native.ui.ai.s082', {'p0': '${_memories.length}'}),
       ),
       StudioSettingsCategory(
         id: 'knowledge',
-        group: '记忆与知识库',
+        group: context.tr('app_native.ui.ai.s080'),
         icon: LucideIcons.bookOpen,
-        title: '知识库与检索',
-        value: '${_kbEntries.length} 条',
+        title: context.tr('app_native.ui.ai.s083'),
+        value: context.tr('app_native.ui.ai.s082', {'p0': '${_kbEntries.length}'}),
       ),
     ];
 
@@ -758,7 +779,7 @@ class _AiPageState extends State<AiPage> {
           drillController: _drill,
           mobileIndexTopBuilder: (_) => _buildEngineMasterCard(tokens),
           headerTrailing: V2Badge(
-            label: _aiCfg['enabled'] == true ? '已启用' : '未启用',
+            label: _aiCfg['enabled'] == true ? context.tr('common.enabled') : context.tr('app_native.ui.ai.s084'),
             variant: _aiCfg['enabled'] == true
                 ? V2BadgeVariant.success
                 : V2BadgeVariant.neutral,
@@ -821,7 +842,7 @@ class _AiProviderEditorSubPageState extends State<_AiProviderEditorSubPage> {
     final name = _nameCtrl.text.trim();
     final url = _urlCtrl.text.trim();
     if (name.isEmpty || url.isEmpty) {
-      showExtToast(context, '请填写提供商名称与 Base URL');
+      showExtToast(context, context.tr('app_native.ui.ai.s085'));
       return;
     }
     setState(() => _saving = true);
@@ -849,8 +870,8 @@ class _AiProviderEditorSubPageState extends State<_AiProviderEditorSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '连接信息',
-          footer: '支持所有 OpenAI Chat Completions / Embeddings 兼容接口。',
+          title: context.tr('app_native.ui.ai.s086'),
+          footer: context.tr('app_native.ui.ai.s087'),
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -858,7 +879,7 @@ class _AiProviderEditorSubPageState extends State<_AiProviderEditorSubPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    '提供商名称',
+                    context.tr('app_native.ui.ai.s088'),
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w500,
@@ -868,8 +889,8 @@ class _AiProviderEditorSubPageState extends State<_AiProviderEditorSubPage> {
                   const SizedBox(height: 6),
                   TextField(
                     controller: _nameCtrl,
-                    decoration: const InputDecoration(
-                      hintText: '例如：DeepSeek / OpenAI / 本地 Ollama',
+                    decoration: InputDecoration(
+                      hintText: context.tr('app_native.ui.ai.s089'),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -901,13 +922,13 @@ class _AiProviderEditorSubPageState extends State<_AiProviderEditorSubPage> {
                   const SizedBox(height: 6),
                   SecretTextField(
                     controller: _keyCtrl,
-                    hintText: widget.existing != null ? '留空保持原密钥不变' : 'sk-...',
+                    hintText: widget.existing != null ? context.tr('app_native.ui.ai.s090') : 'sk-...',
                   ),
                 ],
               ),
             ),
             StudioGroupedRow(
-              title: '启用此提供商',
+              title: context.tr('app_native.ui.ai.s091'),
               trailing: V2Switch(
                 value: _enabled,
                 onChanged: (v) => setState(() => _enabled = v),
@@ -917,7 +938,7 @@ class _AiProviderEditorSubPageState extends State<_AiProviderEditorSubPage> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? '保存中…' : '保存提供商',
+          label: _saving ? context.tr('app_native.ui.ai.s092') : context.tr('app_native.ui.ai.s093'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,
@@ -933,7 +954,7 @@ class _AiProviderEditorSubPageState extends State<_AiProviderEditorSubPage> {
                   size: 18,
                   color: tokens.destructive,
                 ),
-                title: '删除此提供商',
+                title: context.tr('app_native.ui.ai.s094'),
                 destructive: true,
                 onTap: () => widget.onDelete!(),
               ),
@@ -973,12 +994,13 @@ class _AiModelEditorSubPageState extends State<_AiModelEditorSubPage> {
   late bool _enabled;
   bool _saving = false;
 
-  static const List<(String, String)> _kinds = [
-    ('chat', '对话生成 (chat)'),
-    ('embed', '向量嵌入 (embed)'),
-    ('vision', '视觉理解 (vision)'),
-    ('speech', '语音识别 (speech)'),
-    ('rerank', '检索重排 (rerank)'),
+  static List<(String, String)> get _kinds =>
+      [
+    ('chat', appTr('app_native.ui.ai.s095')),
+    ('embed', appTr('app_native.ui.ai.s096')),
+    ('vision', appTr('app_native.ui.ai.s097')),
+    ('speech', appTr('app_native.ui.ai.s098')),
+    ('rerank', appTr('app_native.ui.ai.s099')),
   ];
 
   @override
@@ -1007,7 +1029,7 @@ class _AiModelEditorSubPageState extends State<_AiModelEditorSubPage> {
   Future<void> _submit() async {
     final model = _modelCtrl.text.trim();
     if (model.isEmpty) {
-      showExtToast(context, '请输入模型标识 (Model ID)');
+      showExtToast(context, context.tr('app_native.ui.ai.s100'));
       return;
     }
     setState(() => _saving = true);
@@ -1037,7 +1059,7 @@ class _AiModelEditorSubPageState extends State<_AiModelEditorSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '模型标识与上限',
+          title: context.tr('app_native.ui.ai.s101'),
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -1045,7 +1067,7 @@ class _AiModelEditorSubPageState extends State<_AiModelEditorSubPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    '显示名称',
+                    context.tr('ruleed.full_name'),
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w500,
@@ -1055,11 +1077,11 @@ class _AiModelEditorSubPageState extends State<_AiModelEditorSubPage> {
                   const SizedBox(height: 6),
                   TextField(
                     controller: _nameCtrl,
-                    decoration: const InputDecoration(hintText: '例如：DeepSeek Chat'),
+                    decoration: InputDecoration(hintText: context.tr('app_native.ui.ai.s102')),
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    '模型标识 (Model ID)',
+                    context.tr('app_native.ui.ai.s103'),
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w500,
@@ -1076,7 +1098,7 @@ class _AiModelEditorSubPageState extends State<_AiModelEditorSubPage> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    '最大输出 Token',
+                    context.tr('app_native.ui.ai.s104'),
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w500,
@@ -1093,7 +1115,7 @@ class _AiModelEditorSubPageState extends State<_AiModelEditorSubPage> {
               ),
             ),
             StudioGroupedRow(
-              title: '启用此模型',
+              title: context.tr('app_native.ui.ai.s105'),
               trailing: V2Switch(
                 value: _enabled,
                 onChanged: (v) => setState(() => _enabled = v),
@@ -1103,7 +1125,7 @@ class _AiModelEditorSubPageState extends State<_AiModelEditorSubPage> {
         ),
         const SizedBox(height: 16),
         StudioGroupedSection(
-          title: '所属模型提供商',
+          title: context.tr('app_native.ui.ai.s106'),
           children: [
             for (final p in widget.providers)
               StudioGroupedRow(
@@ -1118,7 +1140,7 @@ class _AiModelEditorSubPageState extends State<_AiModelEditorSubPage> {
         ),
         const SizedBox(height: 16),
         StudioGroupedSection(
-          title: '能力类型',
+          title: context.tr('app_native.ui.ai.s107'),
           children: [
             for (final (k, label) in _kinds)
               StudioGroupedRow(
@@ -1138,7 +1160,7 @@ class _AiModelEditorSubPageState extends State<_AiModelEditorSubPage> {
                 child: V2Button(
                   variant: V2ButtonVariant.outline,
                   icon: LucideIcons.activity,
-                  label: '测试连通性',
+                  label: context.tr('app_native.ui.ai.s108'),
                   onPressed: widget.onTest,
                 ),
               ),
@@ -1146,7 +1168,7 @@ class _AiModelEditorSubPageState extends State<_AiModelEditorSubPage> {
             ],
             Expanded(
               child: V2Button(
-                label: _saving ? '保存中…' : '保存模型',
+                label: _saving ? context.tr('app_native.ui.ai.s092') : context.tr('app_native.ui.ai.s109'),
                 icon: LucideIcons.check,
                 loading: _saving,
                 onPressed: _saving ? null : _submit,
@@ -1164,7 +1186,7 @@ class _AiModelEditorSubPageState extends State<_AiModelEditorSubPage> {
                   size: 18,
                   color: tokens.destructive,
                 ),
-                title: '删除此模型',
+                title: context.tr('app_native.ui.ai.s110'),
                 destructive: true,
                 onTap: () => widget.onDelete!(),
               ),
@@ -1234,19 +1256,19 @@ class _AiUsageEditorSubPageState extends State<_AiUsageEditorSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '调度策略',
+          title: context.tr('app_native.ui.ai.s111'),
           children: [
             StudioGroupedRow(
-              title: '负载均衡 (balance)',
-              subtitle: '在多个绑定模型之间按权重轮询分配请求',
+              title: context.tr('app_native.ui.ai.s112'),
+              subtitle: context.tr('app_native.ui.ai.s113'),
               trailing: _strategy == 'balance'
                   ? Icon(LucideIcons.check, size: 18, color: tokens.primary)
                   : null,
               onTap: () => setState(() => _strategy = 'balance'),
             ),
             StudioGroupedRow(
-              title: '主备优先 (priority)',
-              subtitle: '优先调用首位模型，失败时自动故障转移到下一模型',
+              title: context.tr('app_native.ui.ai.s114'),
+              subtitle: context.tr('app_native.ui.ai.s115'),
               trailing: _strategy == 'priority'
                   ? Icon(LucideIcons.check, size: 18, color: tokens.primary)
                   : null,
@@ -1256,13 +1278,13 @@ class _AiUsageEditorSubPageState extends State<_AiUsageEditorSubPage> {
         ),
         const SizedBox(height: 16),
         StudioGroupedSection(
-          title: '绑定模型 (${_selectedIds.length})',
+          title: context.tr('app_native.ui.ai.s116', {'p0': '${_selectedIds.length}'}),
           footer: widget.models.isEmpty
-              ? '当前尚未配置任何模型，请先前往「已配置模型」添加。'
-              : '勾选参与「${widget.title}」场景调度的模型。',
+              ? context.tr('app_native.ui.ai.s117')
+              : context.tr('app_native.ui.ai.s118', {'p0': widget.title}),
           children: [
             if (widget.models.isEmpty)
-              const StudioGroupedRow(title: '暂无可选模型')
+              StudioGroupedRow(title: context.tr('app_native.ui.ai.s119'))
             else
               for (final m in widget.models)
                 StudioGroupedRow(
@@ -1296,7 +1318,7 @@ class _AiUsageEditorSubPageState extends State<_AiUsageEditorSubPage> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? '保存中…' : '保存路由配置',
+          label: _saving ? context.tr('app_native.ui.ai.s092') : context.tr('app_native.ui.ai.s120'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,
@@ -1353,8 +1375,8 @@ class _AiGlobalParamsSectionState extends State<_AiGlobalParamsSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '采样与超时参数',
-          footer: '较低的 Temperature 适合稳定指令与总结，较高值适合角色扮演与创意润色。',
+          title: context.tr('app_native.ui.ai.s121'),
+          footer: context.tr('app_native.ui.ai.s122'),
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
@@ -1363,9 +1385,9 @@ class _AiGlobalParamsSectionState extends State<_AiGlobalParamsSection> {
                 children: [
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Temperature (随机性)',
+                          context.tr('app_native.ui.ai.s123'),
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
@@ -1394,9 +1416,9 @@ class _AiGlobalParamsSectionState extends State<_AiGlobalParamsSection> {
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Top-P (核采样阈值)',
+                          context.tr('app_native.ui.ai.s124'),
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
@@ -1424,7 +1446,7 @@ class _AiGlobalParamsSectionState extends State<_AiGlobalParamsSection> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '请求超时（秒）',
+                    context.tr('app_native.ui.ai.s125'),
                     style: TextStyle(
                       fontSize: 12.5,
                       color: tokens.mutedForeground,
@@ -1443,7 +1465,7 @@ class _AiGlobalParamsSectionState extends State<_AiGlobalParamsSection> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: widget.saving ? '保存中…' : '保存生成参数',
+          label: widget.saving ? context.tr('app_native.ui.ai.s092') : context.tr('app_native.ui.ai.s126'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: widget.saving,
@@ -1511,7 +1533,7 @@ class _AiFeatureEditorSubPageState extends State<_AiFeatureEditorSubPage> {
           footer: widget.description,
           children: [
             StudioGroupedRow(
-              title: '启用 ${widget.label}',
+              title: context.tr('app_native.ui.ai.s127', {'p0': widget.label}),
               trailing: V2Switch(
                 value: _enabled,
                 onChanged: (v) => setState(() => _enabled = v),
@@ -1521,7 +1543,7 @@ class _AiFeatureEditorSubPageState extends State<_AiFeatureEditorSubPage> {
         ),
         const SizedBox(height: 16),
         StudioGroupedSection(
-          title: 'System Prompt / 角色提示词',
+          title: context.tr('app_native.ui.ai.s128'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
@@ -1530,8 +1552,8 @@ class _AiFeatureEditorSubPageState extends State<_AiFeatureEditorSubPage> {
                 minLines: 6,
                 maxLines: 14,
                 style: TextStyle(fontSize: 13.5, color: tokens.foreground),
-                decoration: const InputDecoration(
-                  hintText: '设定语气、身份背景、回复格式与约束…',
+                decoration: InputDecoration(
+                  hintText: context.tr('app_native.ui.ai.s129'),
                 ),
               ),
             ),
@@ -1539,7 +1561,7 @@ class _AiFeatureEditorSubPageState extends State<_AiFeatureEditorSubPage> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? '保存中…' : '保存模块配置',
+          label: _saving ? context.tr('app_native.ui.ai.s092') : context.tr('app_native.ui.ai.s130'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,
@@ -1605,7 +1627,7 @@ class _AiKbSettingsSubPageState extends State<_AiKbSettingsSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '召回参数',
+          title: context.tr('app_native.ui.ai.s131'),
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -1613,7 +1635,7 @@ class _AiKbSettingsSubPageState extends State<_AiKbSettingsSubPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    '返回最大条数 (Top-K)',
+                    context.tr('app_native.ui.ai.s132'),
                     style: TextStyle(
                       fontSize: 12.5,
                       color: tokens.mutedForeground,
@@ -1628,9 +1650,9 @@ class _AiKbSettingsSubPageState extends State<_AiKbSettingsSubPage> {
                   const SizedBox(height: 14),
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          '相似度阈值',
+                          context.tr('app_native.ui.ai.s133'),
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
@@ -1663,7 +1685,7 @@ class _AiKbSettingsSubPageState extends State<_AiKbSettingsSubPage> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? '保存中…' : '保存检索参数',
+          label: _saving ? context.tr('app_native.ui.ai.s092') : context.tr('app_native.ui.ai.s134'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,
@@ -1727,7 +1749,7 @@ class _AiKbSearchSubPageState extends State<_AiKbSearchSubPage> {
         _searched = true;
       });
     } catch (e) {
-      if (mounted) showExtToast(context, '检索测试失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.ai.s135', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _searching = false);
     }
@@ -1739,7 +1761,7 @@ class _AiKbSearchSubPageState extends State<_AiKbSearchSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '输入测试问题',
+          title: context.tr('app_native.ui.ai.s136'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
@@ -1748,14 +1770,14 @@ class _AiKbSearchSubPageState extends State<_AiKbSearchSubPage> {
                   Expanded(
                     child: StudioSearchField(
                       controller: _ctrl,
-                      hintText: '输入问题验证知识库命中与相似度…',
+                      hintText: context.tr('app_native.ui.ai.s137'),
                       onSubmitted: (_) => _run(),
                     ),
                   ),
                   const SizedBox(width: 8),
                   V2Button(
                     size: V2ButtonSize.sm,
-                    label: _searching ? '检索中…' : '检索',
+                    label: _searching ? context.tr('app_native.ui.ai.s138') : context.tr('knowledge.test_run'),
                     loading: _searching,
                     onPressed: _searching ? null : _run,
                   ),
@@ -1766,19 +1788,19 @@ class _AiKbSearchSubPageState extends State<_AiKbSearchSubPage> {
         ),
         const SizedBox(height: 16),
         if (_searched && _hits.isEmpty)
-          const V2EmptyState(
+          V2EmptyState(
             icon: LucideIcons.searchX,
-            title: '未命中任何知识条目',
-            description: '可尝试降低相似度阈值或补充自定义条目',
+            title: context.tr('app_native.ui.ai.s139'),
+            description: context.tr('app_native.ui.ai.s140'),
           )
         else if (_hits.isNotEmpty)
           StudioGroupedSection(
-            title: '命中结果 (${_hits.length} 命中 / ${_below.length} 低于阈值)',
+            title: context.tr('app_native.ui.ai.s141', {'p0': '${_hits.length}', 'p1': '${_below.length}'}),
             children: [
               for (final h in _hits)
                 StudioGroupedRow(
                   title:
-                      '${h['title'] ?? h['source'] ?? '命中片段'}${h['score'] != null ? ' (${(h['score'] as num).toStringAsFixed(2)})' : ''}',
+                      '${h['title'] ?? h['source'] ?? context.tr('app_native.ui.ai.f03')}${h['score'] != null ? ' (${(h['score'] as num).toStringAsFixed(2)})' : ''}',
                   subtitle: '${h['text'] ?? h['content'] ?? h['snippet'] ?? ''}',
                 ),
             ],
@@ -1841,7 +1863,7 @@ class _AiKbEntryEditorSubPageState extends State<_AiKbEntryEditorSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '条目内容',
+          title: context.tr('app_native.ui.ai.s143'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
@@ -1849,7 +1871,7 @@ class _AiKbEntryEditorSubPageState extends State<_AiKbEntryEditorSubPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    '标题 / 问题',
+                    context.tr('app_native.ui.ai.s144'),
                     style: TextStyle(
                       fontSize: 12.5,
                       color: tokens.mutedForeground,
@@ -1858,11 +1880,11 @@ class _AiKbEntryEditorSubPageState extends State<_AiKbEntryEditorSubPage> {
                   const SizedBox(height: 6),
                   TextField(
                     controller: _titleCtrl,
-                    decoration: const InputDecoration(hintText: '例如：COC7 疯狂症状表'),
+                    decoration: InputDecoration(hintText: context.tr('app_native.ui.ai.s145')),
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    '标签（逗号分隔，可选）',
+                    context.tr('app_native.ui.ai.s146'),
                     style: TextStyle(
                       fontSize: 12.5,
                       color: tokens.mutedForeground,
@@ -1871,11 +1893,11 @@ class _AiKbEntryEditorSubPageState extends State<_AiKbEntryEditorSubPage> {
                   const SizedBox(height: 6),
                   TextField(
                     controller: _tagsCtrl,
-                    decoration: const InputDecoration(hintText: 'coc, 规则, 常见问题'),
+                    decoration: InputDecoration(hintText: context.tr('app_native.ui.ai.s147')),
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    '正文内容',
+                    context.tr('app_native.ui.ai.s148'),
                     style: TextStyle(
                       fontSize: 12.5,
                       color: tokens.mutedForeground,
@@ -1886,7 +1908,7 @@ class _AiKbEntryEditorSubPageState extends State<_AiKbEntryEditorSubPage> {
                     controller: _contentCtrl,
                     minLines: 6,
                     maxLines: 14,
-                    decoration: const InputDecoration(hintText: '输入知识条目正文…'),
+                    decoration: InputDecoration(hintText: context.tr('app_native.ui.ai.s149')),
                   ),
                 ],
               ),
@@ -1895,7 +1917,7 @@ class _AiKbEntryEditorSubPageState extends State<_AiKbEntryEditorSubPage> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? '保存中…' : '保存条目',
+          label: _saving ? context.tr('app_native.ui.ai.s092') : context.tr('app_native.ui.ai.s150'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,
@@ -1903,7 +1925,7 @@ class _AiKbEntryEditorSubPageState extends State<_AiKbEntryEditorSubPage> {
               ? null
               : () async {
                   if (_contentCtrl.text.trim().isEmpty) {
-                    showExtToast(context, '请输入知识内容');
+                    showExtToast(context, context.tr('app_native.ui.ai.s151'));
                     return;
                   }
                   setState(() => _saving = true);
@@ -1935,7 +1957,7 @@ class _AiKbEntryEditorSubPageState extends State<_AiKbEntryEditorSubPage> {
                   size: 18,
                   color: tokens.destructive,
                 ),
-                title: '删除此条目',
+                title: context.tr('app_native.ui.ai.s152'),
                 destructive: true,
                 onTap: () => widget.onDelete!(),
               ),

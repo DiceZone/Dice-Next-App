@@ -1043,12 +1043,25 @@ class _LeftNavRail extends StatelessWidget {
               Divider(height: 1, color: tokens.hairline),
               const SizedBox(height: 8),
               if (collapsed)
-                Center(
-                  child: _RailPinnedSettingsButton(
-                    tooltip: l10n.t('nav.settings'),
-                    selected: currentPath == '/settings',
-                    onPressed: () => onSelect('/settings'),
-                  ),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // A fixed way back to the full menu, besides the logo.
+                    if (!isMac) ...[
+                      _RailPinnedSettingsButton(
+                        icon: LucideIcons.panelLeftOpen,
+                        tooltip: l10n.t('header.expand_sidebar'),
+                        selected: false,
+                        onPressed: onToggleCollapse,
+                      ),
+                      const SizedBox(height: 4),
+                    ],
+                    _RailPinnedSettingsButton(
+                      tooltip: l10n.t('nav.settings'),
+                      selected: currentPath == '/settings',
+                      onPressed: () => onSelect('/settings'),
+                    ),
+                  ],
                 )
               else
                 Row(
@@ -1161,15 +1174,17 @@ class _ThemeSvgButtonState extends State<_ThemeSvgButton> {
   }
 }
 
-/// Pinned System Settings gear in the collapsed desktop rail footer.
+/// Pinned button in the collapsed desktop rail footer (settings gear, expand).
 /// Stays anchored at the bottom regardless of menu list height.
 class _RailPinnedSettingsButton extends StatefulWidget {
   const _RailPinnedSettingsButton({
     required this.tooltip,
     required this.selected,
     required this.onPressed,
+    this.icon = LucideIcons.settings,
   });
 
+  final IconData icon;
   final String tooltip;
   final bool selected;
   final VoidCallback onPressed;
@@ -1205,7 +1220,7 @@ class _RailPinnedSettingsButtonState extends State<_RailPinnedSettingsButton> {
               borderRadius: BorderRadius.circular(tokens.r(10)),
             ),
             child: Icon(
-              LucideIcons.settings,
+              widget.icon,
               size: 18,
               color: widget.selected ? tokens.primary : tokens.mutedForeground,
             ),

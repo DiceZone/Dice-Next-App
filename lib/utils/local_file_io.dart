@@ -1,9 +1,11 @@
 import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/v2_ui.dart';
+import '../l10n/app_localizations.dart';
 
 class PickedLocalFile {
   const PickedLocalFile({
@@ -17,10 +19,9 @@ class PickedLocalFile {
   final Uint8List bytes;
 }
 
-/// Pure-Dart cross-platform file picker helper.
-/// Uses native macOS file chooser when available (falling back to a spacious
-/// path-input dialog on other platforms or when declined) so every upload flow
-/// works reliably across desktop & mobile without adding fragile native plugins.
+/// Opens the system file chooser (file_selector). Only when the plugin is not
+/// available falls back to the macOS AppleScript chooser and then to typing a
+/// path, so uploads keep working everywhere.
 Future<PickedLocalFile?> pickLocalFile(
   BuildContext context, {
   required String title,
@@ -28,6 +29,23 @@ Future<PickedLocalFile?> pickLocalFile(
   List<String> extensions = const [],
 }) async {
   String? selectedPath;
+
+  if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+    try {
+      final group = XTypeGroup(
+        label: title,
+        extensions: [for (final e in extensions) e.replaceAll('.', '')],
+      );
+      final file = await openFile(
+        acceptedTypeGroups: extensions.isEmpty ? const [] : [group],
+      );
+      if (file == null) return null; // cancelled in the native dialog
+      final bytes = await file.readAsBytes();
+      return PickedLocalFile(name: file.name, path: file.path, bytes: bytes);
+    } catch (_) {
+      // Plugin unavailable on this platform: use the fallbacks below.
+    }
+  }
 
   if (Platform.isMacOS && !Platform.environment.containsKey('FLUTTER_TEST')) {
     try {
@@ -58,22 +76,22 @@ Future<PickedLocalFile?> pickLocalFile(
     final vals = await showStudioFormDialog(
       context,
       title: title,
-      description: description ?? '请输入本机文件的完整路径进行导入或上传。',
+      description: description ?? appTr('app_native.ui.local_file_io.s001'),
       fields: [
         StudioFormFieldSpec(
           key: 'path',
-          label: '本地文件路径',
+          label: appTr('app_native.ui.local_file_io.s002'),
           hintText: extHint,
           monospace: true,
           autofocus: true,
         ),
       ],
-      cancelLabel: '取消',
-      confirmLabel: '读取文件',
+      cancelLabel: appTr('app_native.ui.local_file_io.s003'),
+      confirmLabel: appTr('app_native.ui.local_file_io.s004'),
       validator: (v) {
         final p = (v['path'] ?? '').trim();
-        if (p.isEmpty) return '请输入文件路径';
-        if (!File(p).existsSync()) return '文件不存在：$p';
+        if (p.isEmpty) return appTr('app_native.ui.local_file_io.s005');
+        if (!File(p).existsSync()) return appTr('app_native.ui.local_file_io.s006', {'p0': p});
         return null;
       },
     );
@@ -85,7 +103,7 @@ Future<PickedLocalFile?> pickLocalFile(
   if (!file.existsSync()) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('找不到文件：$selectedPath')),
+        SnackBar(content: Text(appTr('app_native.ui.local_file_io.s007', {'p0': selectedPath}))),
       );
     }
     return null;
@@ -95,8 +113,9 @@ Future<PickedLocalFile?> pickLocalFile(
   return PickedLocalFile(name: name, path: selectedPath, bytes: bytes);
 }
 
-/// Saves downloaded bytes cleanly into `~/Downloads` (or temp dir fallback)
-/// and notifies the user with a one-tap copy-path action.
+/// Asks where to save with the system Save dialog, then writes the bytes.
+/// Where the platform has no Save dialog (Android) it writes to Downloads,
+/// or the temp folder, as before. Returns the path, or null if cancelled.
 Future<String?> saveDownloadedBytes(
   BuildContext context, {
   required String filename,
@@ -104,6 +123,21 @@ Future<String?> saveDownloadedBytes(
 }) async {
   try {
     final safeName = filename.replaceAll(RegExp(r'[/\\:*?"<>|]'), '_');
+    if (!Platform.isAndroid &&
+        !Platform.environment.containsKey('FLUTTER_TEST')) {
+      final dot = safeName.lastIndexOf('.');
+      final ext = dot > 0 ? safeName.substring(dot + 1) : '';
+      final location = await getSaveLocation(
+        suggestedName: safeName,
+        acceptedTypeGroups: ext.isEmpty
+            ? const []
+            : [XTypeGroup(label: ext.toUpperCase(), extensions: [ext])],
+      );
+      if (location == null) return null; // cancelled
+      await File(location.path).writeAsBytes(bytes, flush: true);
+      if (context.mounted) _showSavedNotice(context, location.path);
+      return location.path;
+    }
     final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
     Directory dir;
     if (home != null && Directory('$home${Platform.pathSeparator}Downloads').existsSync()) {
@@ -120,27 +154,32 @@ Future<String?> saveDownloadedBytes(
       outFile = File('${dir.path}${Platform.pathSeparator}${stem}_$ts$ext');
     }
     await outFile.writeAsBytes(bytes, flush: true);
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('已保存到：${outFile.path}'),
-          action: SnackBarAction(
-            label: '复制路径',
-            onPressed: () =>
-                Clipboard.setData(ClipboardData(text: outFile.path)),
-          ),
-        ),
-      );
-    }
+    if (context.mounted) _showSavedNotice(context, outFile.path);
     return outFile.path;
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('保存文件失败：$e')),
+        SnackBar(content: Text(appTr('app_native.ui.local_file_io.s010', {'p0': '$e'}))),
       );
     }
     return null;
   }
+}
+
+/// "Saved to …" with a copy-path button. Action SnackBars stay on screen until
+/// dismissed by default, so this one is told to close by itself.
+void _showSavedNotice(BuildContext context, String path) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(appTr('app_native.ui.local_file_io.s008', {'p0': path})),
+      persist: false,
+      duration: const Duration(seconds: 4),
+      action: SnackBarAction(
+        label: appTr('app_native.ui.local_file_io.s009'),
+        onPressed: () => Clipboard.setData(ClipboardData(text: path)),
+      ),
+    ),
+  );
 }
 
 String formatByteSize(num? bytes) {

@@ -121,11 +121,11 @@ class _ModulesPageState extends State<ModulesPage> {
       if (mounted) {
         showExtToast(
           context,
-          '已重载全部${_tab == 'js' ? ' JS 插件' : ' Lua 模组'}',
+          context.tr('app_native.ui.modules_rules_decks.s001', {'p0': _tab == 'js' ? context.tr('app_native.ui.modules_rules_decks.f01') : context.tr('app_native.ui.modules_rules_decks.f02')}),
         );
       }
     } catch (e) {
-      if (mounted) showExtToast(context, '重载失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s002', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -135,7 +135,7 @@ class _ModulesPageState extends State<ModulesPage> {
     final isJs = _tab == 'js';
     final picked = await pickLocalFile(
       context,
-      title: isJs ? '上传 JS 插件 (.js)' : '上传 Lua 模组 (.lua)',
+      title: isJs ? context.tr('app_native.ui.modules_rules_decks.s003') : context.tr('app_native.ui.modules_rules_decks.s004'),
       extensions: isJs ? const ['js'] : const ['lua'],
     );
     if (picked == null || !mounted) return;
@@ -162,20 +162,20 @@ class _ModulesPageState extends State<ModulesPage> {
           final ok = await showDialog<bool>(
             context: context,
             builder: (ctx) => AlertDialog(
-              title: const Text('Lua 安全预检警告'),
+              title: Text(context.tr('app_native.ui.modules_rules_decks.s005')),
               content: SingleChildScrollView(
                 child: Text(
-                  '检测到以下风险调用，确认仍要安装「${picked.name}」吗？\n\n${warnings.map((w) => '• $w').join('\n')}',
+                  context.tr('app_native.ui.modules_rules_decks.s006', {'p0': picked.name, 'p1': warnings.map((w) => '• $w').join('\n')}),
                 ),
               ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(ctx).pop(false),
-                  child: const Text('取消'),
+                  child: Text(context.tr('app_native.ui.modules_rules_decks.s007')),
                 ),
                 TextButton(
                   onPressed: () => Navigator.of(ctx).pop(true),
-                  child: const Text('确认安装'),
+                  child: Text(context.tr('app_native.ui.modules_rules_decks.s008')),
                 ),
               ],
             ),
@@ -189,9 +189,9 @@ class _ModulesPageState extends State<ModulesPage> {
         });
       }
       await _load();
-      if (mounted) showExtToast(context, '已安装 ${picked.name}');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s009', {'p0': picked.name}));
     } catch (e) {
-      if (mounted) showExtToast(context, '上传失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s010', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -212,7 +212,7 @@ class _ModulesPageState extends State<ModulesPage> {
       );
       await _load();
     } catch (e) {
-      if (mounted) showExtToast(context, '切换失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s011', {'p0': '$e'}));
     }
   }
 
@@ -228,24 +228,24 @@ class _ModulesPageState extends State<ModulesPage> {
       if (!mounted) return;
       final hasUpdate = res is Map && res['hasUpdate'] == true;
       if (!hasUpdate) {
-        showExtToast(context, '「${item['name'] ?? file}」已是最新版本');
+        showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s012', {'p0': '${item['name'] ?? file}'}));
         return;
       }
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text('发现插件更新 · ${item['name'] ?? file}'),
+          title: Text(context.tr('app_native.ui.modules_rules_decks.s013', {'p0': '${item['name'] ?? file}'})),
           content: Text(
-            '最新版本：${res['latestVersion'] ?? '新版'}\n${res['changelog'] ?? ''}\n\n确认立即更新吗？',
+            context.tr('app_native.ui.modules_rules_decks.s014', {'p0': '${res['latestVersion'] ?? context.tr('app_native.ui.modules_rules_decks.f03')}', 'p1': '${res['changelog'] ?? ''}'}),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('稍后'),
+              child: Text(context.tr('app_native.ui.modules_rules_decks.s015')),
             ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('立即更新'),
+              child: Text(context.tr('app_native.ui.modules_rules_decks.s016')),
             ),
           ],
         ),
@@ -256,9 +256,9 @@ class _ModulesPageState extends State<ModulesPage> {
         body: {'file': file, 'filename': file},
       );
       await _load();
-      if (mounted) showExtToast(context, '插件更新完成');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s017'));
     } catch (e) {
-      if (mounted) showExtToast(context, '检查更新失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s018', {'p0': '$e'}));
     }
   }
 
@@ -274,7 +274,7 @@ class _ModulesPageState extends State<ModulesPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.t('common.delete')),
-        content: Text('确定删除「$name」？'),
+        content: Text(context.tr('app_native.ui.modules_rules_decks.s019', {'p0': name})),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -296,7 +296,7 @@ class _ModulesPageState extends State<ModulesPage> {
       await _load();
       return true;
     } catch (e) {
-      if (mounted) showExtToast(context, '删除失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s020', {'p0': '$e'}));
       return false;
     }
   }
@@ -305,7 +305,7 @@ class _ModulesPageState extends State<ModulesPage> {
     final itemKey =
         '${initialItem['filename'] ?? initialItem['file'] ?? initialItem['name'] ?? ''}';
     final title =
-        initialItem['name']?.toString() ?? initialItem['filename']?.toString() ?? '模块详情';
+        initialItem['name']?.toString() ?? initialItem['filename']?.toString() ?? context.tr('app_native.ui.modules_rules_decks.s021');
 
     _drill.push(
       title: title,
@@ -331,7 +331,7 @@ class _ModulesPageState extends State<ModulesPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               StudioGroupedSection(
-                title: '模块概览',
+                title: context.tr('app_native.ui.modules_rules_decks.s022'),
                 footer: desc.isEmpty ? null : desc,
                 children: [
                   StudioGroupedRow(
@@ -343,29 +343,29 @@ class _ModulesPageState extends State<ModulesPage> {
                     title: '${item['name'] ?? file}',
                     subtitle: file.isNotEmpty ? file : null,
                     badge: builtin
-                        ? const V2Badge(
-                            label: '内置',
+                        ? V2Badge(
+                            label: context.tr('decks.builtin'),
                             variant: V2BadgeVariant.info,
                           )
                         : V2Badge(
-                            label: isJs ? 'JS 插件' : 'Lua 模组',
+                            label: isJs ? context.tr('modules.tab_js') : context.tr('modules.tab_lua'),
                             variant: V2BadgeVariant.neutral,
                           ),
                   ),
                   if (version.isNotEmpty)
                     StudioGroupedRow(
-                      title: '版本',
+                      title: context.tr('ruleed.version'),
                       value: 'v$version',
                       valueMono: true,
                     ),
                   if (author.isNotEmpty)
                     StudioGroupedRow(
-                      title: '作者',
+                      title: context.tr('ruleed.author'),
                       value: author,
                     ),
                   StudioGroupedRow(
-                    title: '启用状态',
-                    subtitle: enabled ? '当前已加载并生效' : '已停用',
+                    title: context.tr('adapters.detail_enabled'),
+                    subtitle: enabled ? context.tr('app_native.ui.modules_rules_decks.s023') : context.tr('replies.filter_disabled'),
                     trailing: V2Switch(
                       value: enabled,
                       onChanged: (v) => _togglePlugin(item, v, isJs: isJs),
@@ -376,7 +376,7 @@ class _ModulesPageState extends State<ModulesPage> {
               if (isJs && file.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 StudioGroupedSection(
-                  title: '插件配置与数据',
+                  title: context.tr('app_native.ui.modules_rules_decks.s024'),
                   children: [
                     StudioGroupedRow(
                       leading: Icon(
@@ -384,8 +384,8 @@ class _ModulesPageState extends State<ModulesPage> {
                         size: 18,
                         color: iconInk,
                       ),
-                      title: '插件配置 (JSON)',
-                      subtitle: '查看并编辑该插件的运行参数',
+                      title: context.tr('app_native.ui.modules_rules_decks.s025'),
+                      subtitle: context.tr('app_native.ui.modules_rules_decks.s026'),
                       showChevron: true,
                       onTap: () => _openJsConfigSubPage(item, file),
                     ),
@@ -395,8 +395,8 @@ class _ModulesPageState extends State<ModulesPage> {
                         size: 18,
                         color: iconInk,
                       ),
-                      title: '持久化存储',
-                      subtitle: '查看或清空插件本地 KV 数据',
+                      title: context.tr('app_native.ui.modules_rules_decks.s027'),
+                      subtitle: context.tr('app_native.ui.modules_rules_decks.s028'),
                       showChevron: true,
                       onTap: () => _openJsStorageSubPage(item, file),
                     ),
@@ -409,7 +409,7 @@ class _ModulesPageState extends State<ModulesPage> {
                           size: 18,
                           color: iconInk,
                         ),
-                        title: '检查插件更新',
+                        title: context.tr('app_native.ui.modules_rules_decks.s029'),
                         showChevron: true,
                         onTap: () => _checkJsUpdate(item),
                       ),
@@ -426,7 +426,7 @@ class _ModulesPageState extends State<ModulesPage> {
                         size: 18,
                         color: tokens.destructive,
                       ),
-                      title: isJs ? '删除此 JS 插件' : '删除此 Lua 模组',
+                      title: isJs ? context.tr('app_native.ui.modules_rules_decks.s030') : context.tr('app_native.ui.modules_rules_decks.s031'),
                       destructive: true,
                       onTap: () async {
                         final deleted = await _deletePlugin(item, isJs: isJs);
@@ -445,7 +445,7 @@ class _ModulesPageState extends State<ModulesPage> {
 
   void _openJsConfigSubPage(Map<String, dynamic> item, String file) {
     _drill.push(
-      title: '插件配置 · ${item['name'] ?? file}',
+      title: context.tr('app_native.ui.modules_rules_decks.s032', {'p0': '${item['name'] ?? file}'}),
       builder: (_) => _JsonRemoteEditorSubPage(
         loadFn: () async {
           final raw = await context.read<AppState>().api.getJson(
@@ -461,18 +461,18 @@ class _ModulesPageState extends State<ModulesPage> {
           );
         },
         validateJson: true,
-        saveLabel: '保存插件配置',
+        saveLabel: context.tr('app_native.ui.modules_rules_decks.s033'),
       ),
     );
   }
 
   void _openJsStorageSubPage(Map<String, dynamic> item, String file) {
     _drill.push(
-      title: '持久化存储 · ${item['name'] ?? file}',
+      title: context.tr('app_native.ui.modules_rules_decks.s034', {'p0': '${item['name'] ?? file}'}),
       builder: (_) => _JsStorageSubPage(
         file: file,
         onCleared: () {
-          showExtToast(context, '已清空插件存储');
+          showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s035'));
         },
       ),
     );
@@ -519,7 +519,7 @@ class _ModulesPageState extends State<ModulesPage> {
                               V2Button(
                                 size: V2ButtonSize.sm,
                                 icon: LucideIcons.upload,
-                                label: _tab == 'js' ? '上传 JS' : '上传 Lua',
+                                label: _tab == 'js' ? context.tr('app_native.ui.modules_rules_decks.s036') : context.tr('app_native.ui.modules_rules_decks.s037'),
                                 onPressed: _busy ? null : _uploadModule,
                               ),
                               V2Button(
@@ -539,11 +539,11 @@ class _ModulesPageState extends State<ModulesPage> {
                             options: [
                               V2SelectOption(
                                 value: 'js',
-                                label: 'JS 插件 (${_jsPlugins.length})',
+                                label: context.tr('app_native.ui.modules_rules_decks.s038', {'p0': '${_jsPlugins.length}'}),
                               ),
                               V2SelectOption(
                                 value: 'lua',
-                                label: 'Lua 模组 (${_luaMods.length})',
+                                label: context.tr('app_native.ui.modules_rules_decks.s039', {'p0': '${_luaMods.length}'}),
                               ),
                             ],
                             onChanged: (v) => setState(() => _tab = v),
@@ -601,8 +601,8 @@ class _ModulesPageState extends State<ModulesPage> {
                                       '${item['desc'] ?? item['description']}',
                                   ].join(' · '),
                                   badge: item['builtin'] == true
-                                      ? const V2Badge(
-                                          label: '内置',
+                                      ? V2Badge(
+                                          label: context.tr('decks.builtin'),
                                           variant: V2BadgeVariant.info,
                                         )
                                       : null,
@@ -698,14 +698,14 @@ class _RulesPageState extends State<RulesPage> {
       });
       await _load();
     } catch (e) {
-      if (mounted) showExtToast(context, '切换失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s011', {'p0': '$e'}));
     }
   }
 
   Future<void> _uploadRuleJson() async {
     final picked = await pickLocalFile(
       context,
-      title: '导入规则包 JSON (.json)',
+      title: context.tr('app_native.ui.modules_rules_decks.s040'),
       extensions: const ['json'],
     );
     if (picked == null || !mounted) return;
@@ -716,16 +716,16 @@ class _RulesPageState extends State<RulesPage> {
         'content': utf8.decode(picked.bytes, allowMalformed: true),
       });
       await _load();
-      if (mounted) showExtToast(context, '已导入规则 ${picked.name}');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s041', {'p0': picked.name}));
     } catch (e) {
-      if (mounted) showExtToast(context, '导入失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s042', {'p0': '$e'}));
     }
   }
 
   Future<void> _uploadBundle() async {
     final picked = await pickLocalFile(
       context,
-      title: '导入规则整合包 (.zip / .dnpkg)',
+      title: context.tr('app_native.ui.modules_rules_decks.s043'),
       extensions: const ['zip', 'dnpkg'],
     );
     if (picked == null || !mounted) return;
@@ -737,15 +737,15 @@ class _RulesPageState extends State<RulesPage> {
             bytes: picked.bytes,
           );
       await _load();
-      if (mounted) showExtToast(context, '已导入规则整合包 ${picked.name}');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s044', {'p0': picked.name}));
     } catch (e) {
-      if (mounted) showExtToast(context, '导入整合包失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s045', {'p0': '$e'}));
     }
   }
 
   void _openPackDetail(Map<String, dynamic> initialPack) {
     final fileKey = '${initialPack['file'] ?? initialPack['name'] ?? ''}';
-    final title = '${initialPack['name'] ?? initialPack['file'] ?? '规则详情'}';
+    final title = '${initialPack['name'] ?? initialPack['file'] ?? context.tr('app_native.ui.modules_rules_decks.f04')}';
 
     _drill.push(
       title: title,
@@ -766,7 +766,7 @@ class _RulesPageState extends State<RulesPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               StudioGroupedSection(
-                title: '规则配置概览',
+                title: context.tr('app_native.ui.modules_rules_decks.s047'),
                 children: [
                   StudioGroupedRow(
                     leading: Icon(
@@ -777,26 +777,26 @@ class _RulesPageState extends State<RulesPage> {
                     title: '${p['name'] ?? file}',
                     subtitle: file.isNotEmpty ? file : null,
                     badge: builtin
-                        ? const V2Badge(
-                            label: '内置',
+                        ? V2Badge(
+                            label: context.tr('decks.builtin'),
                             variant: V2BadgeVariant.info,
                           )
                         : null,
                   ),
                   if (p['helpCount'] != null)
                     StudioGroupedRow(
-                      title: '关联帮助词条',
-                      value: '${p['helpCount']} 条',
+                      title: context.tr('app_native.ui.modules_rules_decks.s048'),
+                      value: context.tr('app_native.ui.modules_rules_decks.s049', {'p0': '${p['helpCount']}'}),
                       valueMono: true,
                     ),
                   if (p['aliasGroups'] != null)
                     StudioGroupedRow(
-                      title: '属性同义词组',
-                      value: '${p['aliasGroups']} 组',
+                      title: context.tr('app_native.ui.modules_rules_decks.s050'),
+                      value: context.tr('app_native.ui.modules_rules_decks.s051', {'p0': '${p['aliasGroups']}'}),
                       valueMono: true,
                     ),
                   StudioGroupedRow(
-                    title: '启用状态',
+                    title: context.tr('adapters.detail_enabled'),
                     trailing: V2Switch(
                       value: enabled,
                       onChanged: (v) => _togglePack(p, v),
@@ -807,7 +807,7 @@ class _RulesPageState extends State<RulesPage> {
               if (file.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 StudioGroupedSection(
-                  title: '编辑与调试',
+                  title: context.tr('app_native.ui.modules_rules_decks.s052'),
                   children: [
                     StudioGroupedRow(
                       leading: Icon(
@@ -815,8 +815,8 @@ class _RulesPageState extends State<RulesPage> {
                         size: 18,
                         color: iconInk,
                       ),
-                      title: '编辑规则 JSON 源码',
-                      subtitle: '修改检定算法、属性映射、同义词与模板定义',
+                      title: context.tr('app_native.ui.modules_rules_decks.s053'),
+                      subtitle: context.tr('app_native.ui.modules_rules_decks.s054'),
                       showChevron: true,
                       onTap: () => _openRuleJsonEditor(file),
                     ),
@@ -826,8 +826,8 @@ class _RulesPageState extends State<RulesPage> {
                         size: 18,
                         color: iconInk,
                       ),
-                      title: '规则指令沙箱测试',
-                      subtitle: '输入 .ra / .st 等指令验证本规则集响应',
+                      title: context.tr('app_native.ui.modules_rules_decks.s055'),
+                      subtitle: context.tr('app_native.ui.modules_rules_decks.s056'),
                       showChevron: true,
                       onTap: () => _openRuleTester(file),
                     ),
@@ -844,7 +844,7 @@ class _RulesPageState extends State<RulesPage> {
                         size: 18,
                         color: tokens.destructive,
                       ),
-                      title: '删除此规则配置',
+                      title: context.tr('app_native.ui.modules_rules_decks.s057'),
                       destructive: true,
                       onTap: () async {
                         await context
@@ -888,14 +888,14 @@ class _RulesPageState extends State<RulesPage> {
           await _load();
         },
         validateJson: true,
-        saveLabel: '保存规则 JSON',
+        saveLabel: context.tr('app_native.ui.modules_rules_decks.s058'),
       ),
     );
   }
 
   void _openRuleTester(String file) {
     _drill.push(
-      title: '规则测试 · $file',
+      title: context.tr('app_native.ui.modules_rules_decks.s059', {'p0': file}),
       builder: (_) => _RuleTesterSubPage(file: file),
     );
   }
@@ -917,7 +917,7 @@ class _RulesPageState extends State<RulesPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               StudioGroupedSection(
-                title: '整合包信息',
+                title: context.tr('app_native.ui.modules_rules_decks.s060'),
                 footer: desc.isEmpty ? null : desc,
                 children: [
                   StudioGroupedRow(
@@ -931,17 +931,17 @@ class _RulesPageState extends State<RulesPage> {
                   ),
                   if ('${b['version'] ?? ''}'.isNotEmpty)
                     StudioGroupedRow(
-                      title: '版本',
+                      title: context.tr('ruleed.version'),
                       value: '${b['version']}',
                       valueMono: true,
                     ),
                   if ('${b['author'] ?? ''}'.isNotEmpty)
                     StudioGroupedRow(
-                      title: '作者',
+                      title: context.tr('ruleed.author'),
                       value: '${b['author']}',
                     ),
                   StudioGroupedRow(
-                    title: '启用整合包',
+                    title: context.tr('app_native.ui.modules_rules_decks.s061'),
                     trailing: V2Switch(
                       value: b['enabled'] != false,
                       onChanged: (v) async {
@@ -964,7 +964,7 @@ class _RulesPageState extends State<RulesPage> {
                       size: 18,
                       color: tokens.destructive,
                     ),
-                    title: '卸载此规则整合包',
+                    title: context.tr('app_native.ui.modules_rules_decks.s062'),
                     destructive: true,
                     onTap: () async {
                       await context.read<AppState>().api.postJson(
@@ -1029,7 +1029,7 @@ class _RulesPageState extends State<RulesPage> {
                           actions: V2Button(
                             size: V2ButtonSize.sm,
                             icon: LucideIcons.upload,
-                            label: _tab == 'packs' ? '导入规则 JSON' : '导入整合包',
+                            label: _tab == 'packs' ? context.tr('app_native.ui.modules_rules_decks.s063') : context.tr('app_native.ui.modules_rules_decks.s064'),
                             onPressed: _tab == 'packs'
                                 ? _uploadRuleJson
                                 : _uploadBundle,
@@ -1042,18 +1042,18 @@ class _RulesPageState extends State<RulesPage> {
                             options: [
                               V2SelectOption(
                                 value: 'packs',
-                                label: '规则配置 (${_packs.length})',
+                                label: context.tr('app_native.ui.modules_rules_decks.s065', {'p0': '${_packs.length}'}),
                               ),
                               V2SelectOption(
                                 value: 'bundles',
-                                label: '规则整合包 (${_bundles.length})',
+                                label: context.tr('app_native.ui.modules_rules_decks.s066', {'p0': '${_bundles.length}'}),
                               ),
                             ],
                             onChanged: (v) => setState(() => _tab = v),
                           ),
                           search: StudioSearchField(
                             controller: _searchCtrl,
-                            hintText: '搜索规则名称或文件名',
+                            hintText: context.tr('app_native.ui.modules_rules_decks.s067'),
                             onChanged: (_) => setState(() {}),
                           ),
                         ),
@@ -1062,9 +1062,9 @@ class _RulesPageState extends State<RulesPage> {
                           const StudioDelayedSpinner()
                         else if (_tab == 'bundles')
                           filteredBundles.isEmpty
-                              ? const V2EmptyState(
+                              ? V2EmptyState(
                                   icon: LucideIcons.package,
-                                  title: '暂无规则整合包',
+                                  title: context.tr('app_native.ui.modules_rules_decks.s068'),
                                 )
                               : StudioGroupedSection(
                                   children: [
@@ -1076,7 +1076,7 @@ class _RulesPageState extends State<RulesPage> {
                                           color: tokens.primary,
                                         ),
                                         title:
-                                            '${b['name'] ?? b['id'] ?? '整合包'}',
+                                            '${b['name'] ?? b['id'] ?? context.tr('app_native.ui.modules_rules_decks.f05')}',
                                         subtitle:
                                             '${b['version'] ?? ''} · ${b['author'] ?? ''} ${b['description'] ?? ''}'
                                                 .trim(),
@@ -1122,13 +1122,13 @@ class _RulesPageState extends State<RulesPage> {
                                   subtitle: [
                                     if (p['file'] != null) p['file'].toString(),
                                     if (p['helpCount'] != null)
-                                      '帮助 ${p['helpCount']}',
+                                      context.tr('app_native.ui.modules_rules_decks.s069', {'p0': '${p['helpCount']}'}),
                                     if (p['aliasGroups'] != null)
-                                      '同义词 ${p['aliasGroups']}',
+                                      context.tr('app_native.ui.modules_rules_decks.s070', {'p0': '${p['aliasGroups']}'}),
                                   ].join(' · '),
                                   badge: p['builtin'] == true
-                                      ? const V2Badge(
-                                          label: '内置',
+                                      ? V2Badge(
+                                          label: context.tr('decks.builtin'),
                                           variant: V2BadgeVariant.info,
                                         )
                                       : null,
@@ -1208,9 +1208,9 @@ class _DecksPageState extends State<DecksPage> {
     try {
       await context.read<AppState>().api.postJson('/api/decks/reload');
       await _load();
-      if (mounted) showExtToast(context, '已重载全部牌堆');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s071'));
     } catch (e) {
-      if (mounted) showExtToast(context, '重载失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s002', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1219,7 +1219,7 @@ class _DecksPageState extends State<DecksPage> {
   Future<void> _importDeckFile() async {
     final picked = await pickLocalFile(
       context,
-      title: '导入牌堆文件 (.json 或 .deck)',
+      title: context.tr('app_native.ui.modules_rules_decks.s072'),
       extensions: const ['json', 'deck', 'zip'],
     );
     if (picked == null || !mounted) return;
@@ -1239,9 +1239,9 @@ class _DecksPageState extends State<DecksPage> {
         );
       }
       await _load();
-      if (mounted) showExtToast(context, '已导入牌堆 ${picked.name}');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s073', {'p0': picked.name}));
     } catch (e) {
-      if (mounted) showExtToast(context, '导入失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s042', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1267,7 +1267,7 @@ class _DecksPageState extends State<DecksPage> {
         );
       }
     } catch (e) {
-      if (mounted) showExtToast(context, '导出失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s074', {'p0': '$e'}));
     }
   }
 
@@ -1281,15 +1281,15 @@ class _DecksPageState extends State<DecksPage> {
         'filename': filename,
       });
       await _load();
-      if (mounted) showExtToast(context, '已复制到用户可编辑牌堆');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s075'));
     } catch (e) {
-      if (mounted) showExtToast(context, '复制失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s076', {'p0': '$e'}));
     }
   }
 
   void _openCreateDeckSubPage() {
     _drill.push(
-      title: '新建自定义牌堆',
+      title: context.tr('app_native.ui.modules_rules_decks.s077'),
       builder: (_) => _NewDeckSubPage(
         onCreated: () async {
           await _load();
@@ -1303,7 +1303,7 @@ class _DecksPageState extends State<DecksPage> {
     final title = deck['title']?.toString() ??
         deck['name']?.toString() ??
         deck['filename']?.toString() ??
-        '牌堆详情';
+        context.tr('app_native.ui.modules_rules_decks.s078');
     final filename =
         deck['filename']?.toString() ?? deck['name']?.toString() ?? '';
     final source = deck['source']?.toString() ?? '';
@@ -1326,7 +1326,7 @@ class _DecksPageState extends State<DecksPage> {
                   builder: (_) => _JsonRemoteEditorSubPage(
                     readOnly: readonly,
                     validateJson: true,
-                    saveLabel: '保存牌堆 JSON',
+                    saveLabel: context.tr('app_native.ui.modules_rules_decks.s079'),
                     loadFn: () async {
                       final raw = await context
                           .read<AppState>()
@@ -1381,10 +1381,10 @@ class _DecksPageState extends State<DecksPage> {
     final entries = d['entries'];
     if (entries is List && entries.isNotEmpty) {
       final preview = entries.take(5).map((e) => e.toString()).join(', ');
-      return '${entries.length} 个词条 · $preview${entries.length > 5 ? '…' : ''}';
+      return context.tr('app_native.ui.modules_rules_decks.s080', {'p0': '${entries.length}', 'p1': preview, 'p2': entries.length > 5 ? '…' : ''});
     }
     final cards = d['cards'];
-    if (cards is List) return '${cards.length} 张牌';
+    if (cards is List) return context.tr('app_native.ui.modules_rules_decks.s081', {'p0': '${cards.length}'});
     return d['filename']?.toString() ?? '';
   }
 
@@ -1429,7 +1429,7 @@ class _DecksPageState extends State<DecksPage> {
                               V2Button(
                                 size: V2ButtonSize.sm,
                                 icon: LucideIcons.plus,
-                                label: '新建牌堆',
+                                label: context.tr('app_native.ui.modules_rules_decks.s082'),
                                 onPressed:
                                     _busy ? null : _openCreateDeckSubPage,
                               ),
@@ -1437,14 +1437,14 @@ class _DecksPageState extends State<DecksPage> {
                                 variant: V2ButtonVariant.outline,
                                 size: V2ButtonSize.sm,
                                 icon: LucideIcons.upload,
-                                label: '导入',
+                                label: context.tr('luamod.import'),
                                 onPressed: _busy ? null : _importDeckFile,
                               ),
                               V2Button(
                                 variant: V2ButtonVariant.outline,
                                 size: V2ButtonSize.sm,
                                 icon: LucideIcons.refreshCw,
-                                label: '重载',
+                                label: context.tr('app_native.ui.modules_rules_decks.s083'),
                                 onPressed: _busy ? null : _reloadDecks,
                               ),
                             ],
@@ -1457,24 +1457,24 @@ class _DecksPageState extends State<DecksPage> {
                             options: [
                               V2SelectOption(
                                 value: 'all',
-                                label: '全部 (${_decks.length})',
+                                label: context.tr('app_native.ui.modules_rules_decks.s084', {'p0': '${_decks.length}'}),
                               ),
                               V2SelectOption(
                                 value: 'custom',
                                 label:
-                                    '自定义 (${_decks.where((d) => d['readonly'] != true).length})',
+                                    context.tr('app_native.ui.modules_rules_decks.s085', {'p0': '${_decks.where((d) => d['readonly'] != true).length}'}),
                               ),
                               V2SelectOption(
                                 value: 'builtin',
                                 label:
-                                    '内置 (${_decks.where((d) => d['readonly'] == true).length})',
+                                    context.tr('app_native.ui.modules_rules_decks.s086', {'p0': '${_decks.where((d) => d['readonly'] == true).length}'}),
                               ),
                             ],
                             onChanged: (v) => setState(() => _scope = v),
                           ),
                           search: StudioSearchField(
                             controller: _searchCtrl,
-                            hintText: '搜索牌堆名称或词条',
+                            hintText: context.tr('app_native.ui.modules_rules_decks.s087'),
                             onChanged: (_) => setState(() {}),
                           ),
                         ),
@@ -1502,12 +1502,12 @@ class _DecksPageState extends State<DecksPage> {
                                       '—',
                                   subtitle: _deckSubtitle(deck),
                                   badge: deck['readonly'] == true
-                                      ? const V2Badge(
-                                          label: '内置',
+                                      ? V2Badge(
+                                          label: context.tr('decks.builtin'),
                                           variant: V2BadgeVariant.neutral,
                                         )
-                                      : const V2Badge(
-                                          label: '自定义',
+                                      : V2Badge(
+                                          label: context.tr('settings.imghost_custom'),
                                           variant: V2BadgeVariant.primary,
                                         ),
                                   showChevron: true,
@@ -1538,14 +1538,14 @@ class _JsonRemoteEditorSubPage extends StatefulWidget {
     this.saveFn,
     this.readOnly = false,
     this.validateJson = false,
-    this.saveLabel = '保存',
+    this.saveLabel,
   });
 
   final Future<String> Function() loadFn;
   final Future<void> Function(String text)? saveFn;
   final bool readOnly;
   final bool validateJson;
-  final String saveLabel;
+  final String? saveLabel;
 
   @override
   State<_JsonRemoteEditorSubPage> createState() =>
@@ -1583,7 +1583,7 @@ class _JsonRemoteEditorSubPageState extends State<_JsonRemoteEditorSubPage> {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = '读取失败：$e';
+          _error = context.tr('app_native.ui.modules_rules_decks.s088', {'p0': '$e'});
         });
       }
     }
@@ -1595,16 +1595,16 @@ class _JsonRemoteEditorSubPageState extends State<_JsonRemoteEditorSubPage> {
       try {
         jsonDecode(_ctrl.text);
       } catch (e) {
-        showExtToast(context, 'JSON 语法错误：$e');
+        showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s089', {'p0': '$e'}));
         return;
       }
     }
     setState(() => _saving = true);
     try {
       await widget.saveFn!(_ctrl.text);
-      if (mounted) showExtToast(context, '已保存');
+      if (mounted) showExtToast(context, context.tr('common.save_success'));
     } catch (e) {
-      if (mounted) showExtToast(context, '保存失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s090', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1625,7 +1625,7 @@ class _JsonRemoteEditorSubPageState extends State<_JsonRemoteEditorSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: widget.readOnly ? '只读源码预览' : '源码编辑',
+          title: widget.readOnly ? context.tr('app_native.ui.modules_rules_decks.s091') : context.tr('app_native.ui.modules_rules_decks.s092'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
@@ -1647,7 +1647,7 @@ class _JsonRemoteEditorSubPageState extends State<_JsonRemoteEditorSubPage> {
         if (!widget.readOnly && widget.saveFn != null) ...[
           const SizedBox(height: 16),
           V2Button(
-            label: _saving ? '保存中…' : widget.saveLabel,
+            label: _saving ? context.tr('app_native.ui.modules_rules_decks.s093') : (widget.saveLabel ?? context.tr('common.save')),
             icon: LucideIcons.save,
             fullWidth: true,
             loading: _saving,
@@ -1692,7 +1692,7 @@ class _JsStorageSubPageState extends State<_JsStorageSubPage> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _pretty = '读取存储失败：$e';
+          _pretty = context.tr('app_native.ui.modules_rules_decks.s094', {'p0': '$e'});
           _loading = false;
         });
       }
@@ -1707,7 +1707,7 @@ class _JsStorageSubPageState extends State<_JsStorageSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '持久化数据快照',
+          title: context.tr('app_native.ui.modules_rules_decks.s095'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
@@ -1732,7 +1732,7 @@ class _JsStorageSubPageState extends State<_JsStorageSubPage> {
                 size: 18,
                 color: tokens.destructive,
               ),
-              title: '清空此插件持久化存储',
+              title: context.tr('app_native.ui.modules_rules_decks.s096'),
               destructive: true,
               onTap: () async {
                 await context.read<AppState>().api.postJson(
@@ -1760,8 +1760,9 @@ class _RuleTesterSubPage extends StatefulWidget {
 }
 
 class _RuleTesterSubPageState extends State<_RuleTesterSubPage> {
-  final TextEditingController _ctrl =
-      TextEditingController(text: '.ra 侦查 60');
+  TextEditingController get _ctrl =>
+      
+      TextEditingController(text: context.tr('app_native.ui.modules_rules_decks.s097'));
   String? _output;
   bool _running = false;
 
@@ -1786,7 +1787,7 @@ class _RuleTesterSubPageState extends State<_RuleTesterSubPage> {
         );
       }
     } catch (e) {
-      if (mounted) setState(() => _output = '测试失败：$e');
+      if (mounted) setState(() => _output = context.tr('app_native.ui.modules_rules_decks.s098', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _running = false);
     }
@@ -1799,7 +1800,7 @@ class _RuleTesterSubPageState extends State<_RuleTesterSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '测试指令输入',
+          title: context.tr('app_native.ui.modules_rules_decks.s099'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
@@ -1812,8 +1813,8 @@ class _RuleTesterSubPageState extends State<_RuleTesterSubPage> {
                         fontSize: 13,
                         fontFamily: 'monospace',
                       ),
-                      decoration: const InputDecoration(
-                        hintText: '输入指令，如 .ra 侦查 60',
+                      decoration: InputDecoration(
+                        hintText: context.tr('app_native.ui.modules_rules_decks.s100'),
                         isDense: true,
                       ),
                       onSubmitted: (_) => _run(),
@@ -1823,7 +1824,7 @@ class _RuleTesterSubPageState extends State<_RuleTesterSubPage> {
                   V2Button(
                     size: V2ButtonSize.sm,
                     icon: LucideIcons.play,
-                    label: _running ? '运行中…' : '执行测试',
+                    label: _running ? context.tr('app_native.ui.modules_rules_decks.s101') : context.tr('onboarding.action_labels.test'),
                     loading: _running,
                     onPressed: _running ? null : _run,
                   ),
@@ -1835,7 +1836,7 @@ class _RuleTesterSubPageState extends State<_RuleTesterSubPage> {
         if (_output != null) ...[
           const SizedBox(height: 16),
           StudioGroupedSection(
-            title: '响应结果',
+            title: context.tr('app_native.ui.modules_rules_decks.s102'),
             children: [
               Padding(
                 padding: const EdgeInsets.all(14),
@@ -1894,7 +1895,7 @@ class _DeckDetailSubPageState extends State<_DeckDetailSubPage> {
         setState(() => _drawResult = '.draw $entryName\n${res.reply}');
       }
     } catch (e) {
-      if (mounted) showExtToast(context, '抽牌测试失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s103', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _drawing = false);
     }
@@ -1916,19 +1917,19 @@ class _DeckDetailSubPageState extends State<_DeckDetailSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '牌堆信息',
+          title: context.tr('app_native.ui.modules_rules_decks.s104'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.layers, size: 18, color: tokens.primary),
               title: '${d['title'] ?? d['name'] ?? d['filename'] ?? '—'}',
               subtitle: d['filename']?.toString(),
               badge: readonly
-                  ? const V2Badge(label: '内置', variant: V2BadgeVariant.neutral)
-                  : const V2Badge(label: '自定义', variant: V2BadgeVariant.primary),
+                  ? V2Badge(label: context.tr('decks.builtin'), variant: V2BadgeVariant.neutral)
+                  : V2Badge(label: context.tr('settings.imghost_custom'), variant: V2BadgeVariant.primary),
             ),
             StudioGroupedRow(
-              title: '包含词条数',
-              value: '${entries.length} 个',
+              title: context.tr('app_native.ui.modules_rules_decks.s105'),
+              value: context.tr('app_native.ui.modules_rules_decks.s106', {'p0': '${entries.length}'}),
               valueMono: true,
             ),
           ],
@@ -1936,8 +1937,8 @@ class _DeckDetailSubPageState extends State<_DeckDetailSubPage> {
         if (entries.isNotEmpty) ...[
           const SizedBox(height: 16),
           StudioGroupedSection(
-            title: '抽牌试抽 (.draw)',
-            footer: '点击任意词条标签即可实时模拟抽牌效果。',
+            title: context.tr('app_native.ui.modules_rules_decks.s107'),
+            footer: context.tr('app_native.ui.modules_rules_decks.s108'),
             children: [
               Padding(
                 padding: const EdgeInsets.all(14),
@@ -1980,19 +1981,19 @@ class _DeckDetailSubPageState extends State<_DeckDetailSubPage> {
         ],
         const SizedBox(height: 16),
         StudioGroupedSection(
-          title: '文件与操作',
+          title: context.tr('app_native.ui.modules_rules_decks.s109'),
           children: [
             if (widget.onOpenJson != null)
               StudioGroupedRow(
                 leading:
                     Icon(LucideIcons.fileCode2, size: 18, color: iconInk),
-                title: readonly ? '查看牌堆 JSON 源码' : '编辑牌堆 JSON 源码',
+                title: readonly ? context.tr('app_native.ui.modules_rules_decks.s110') : context.tr('app_native.ui.modules_rules_decks.s111'),
                 showChevron: true,
                 onTap: widget.onOpenJson,
               ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.download, size: 18, color: iconInk),
-              title: '导出牌堆文件 (.json)',
+              title: context.tr('app_native.ui.modules_rules_decks.s112'),
               showChevron: true,
               onTap: widget.onExport,
             ),
@@ -2003,7 +2004,7 @@ class _DeckDetailSubPageState extends State<_DeckDetailSubPage> {
                   size: 18,
                   color: tokens.primary,
                 ),
-                title: '复制为可编辑自定义牌堆',
+                title: context.tr('app_native.ui.modules_rules_decks.s113'),
                 titleColor: tokens.primary,
                 showChevron: true,
                 onTap: widget.onCopyBuiltin,
@@ -2020,7 +2021,7 @@ class _DeckDetailSubPageState extends State<_DeckDetailSubPage> {
                   size: 18,
                   color: tokens.destructive,
                 ),
-                title: '删除此牌堆',
+                title: context.tr('app_native.ui.modules_rules_decks.s114'),
                 destructive: true,
                 onTap: () => widget.onDelete!(),
               ),
@@ -2056,7 +2057,7 @@ class _NewDeckSubPageState extends State<_NewDeckSubPage> {
   Future<void> _submit() async {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
-      showExtToast(context, '请输入牌堆名称');
+      showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s115'));
       return;
     }
     final cards = _cardsCtrl.text
@@ -2074,7 +2075,7 @@ class _NewDeckSubPageState extends State<_NewDeckSubPage> {
       });
       await widget.onCreated();
     } catch (e) {
-      if (mounted) showExtToast(context, '创建失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s116', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -2087,8 +2088,8 @@ class _NewDeckSubPageState extends State<_NewDeckSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '牌堆定义',
-          footer: '创建后可在牌堆详情页内继续编辑完整 JSON 权重与嵌套抽取语法。',
+          title: context.tr('app_native.ui.modules_rules_decks.s117'),
+          footer: context.tr('app_native.ui.modules_rules_decks.s118'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
@@ -2096,7 +2097,7 @@ class _NewDeckSubPageState extends State<_NewDeckSubPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    '牌堆名称',
+                    context.tr('app_native.ui.modules_rules_decks.s119'),
                     style: TextStyle(
                       fontSize: 12.5,
                       color: tokens.mutedForeground,
@@ -2105,11 +2106,11 @@ class _NewDeckSubPageState extends State<_NewDeckSubPage> {
                   const SizedBox(height: 6),
                   TextField(
                     controller: _nameCtrl,
-                    decoration: const InputDecoration(hintText: '例如：今日运势'),
+                    decoration: InputDecoration(hintText: context.tr('app_native.ui.modules_rules_decks.s120')),
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    '牌堆条目（每行一张牌）',
+                    context.tr('app_native.ui.modules_rules_decks.s121'),
                     style: TextStyle(
                       fontSize: 12.5,
                       color: tokens.mutedForeground,
@@ -2120,8 +2121,8 @@ class _NewDeckSubPageState extends State<_NewDeckSubPage> {
                     controller: _cardsCtrl,
                     minLines: 6,
                     maxLines: 14,
-                    decoration: const InputDecoration(
-                      hintText: '大吉：今天骰运爆棚！\n中吉：稳扎稳打\n小凶：小心大失败…',
+                    decoration: InputDecoration(
+                      hintText: context.tr('app_native.ui.modules_rules_decks.s122'),
                     ),
                   ),
                 ],
@@ -2131,7 +2132,7 @@ class _NewDeckSubPageState extends State<_NewDeckSubPage> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? '创建中…' : '创建牌堆',
+          label: _saving ? context.tr('app_native.ui.modules_rules_decks.s123') : context.tr('app_native.ui.modules_rules_decks.s124'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,

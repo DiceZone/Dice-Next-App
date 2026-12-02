@@ -919,7 +919,7 @@ class _AboutSettingsViewState extends State<AboutSettingsView>
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'AGPL v3.0 · 致敬原版 Dice! 项目',
+                    context.tr('app_native.ui.about.s001'),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 11.5,

@@ -187,7 +187,7 @@ class _GroupsPageState extends State<GroupsPage> {
       }
       await _load();
     } catch (e) {
-      if (mounted) showDataToast(context, '更新群设置失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.groups_players.s001', {'p0': '$e'}));
     }
   }
 
@@ -201,20 +201,20 @@ class _GroupsPageState extends State<GroupsPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(leave ? '退出群聊' : '删除本地群记录'),
+        title: Text(leave ? context.tr('app_native.ui.groups_players.s002') : context.tr('app_native.ui.groups_players.s003')),
         content: Text(
           leave
-              ? '确定让骰娘退出群聊「${g['name'] ?? gid}」？'
-              : '确定删除群聊「${g['name'] ?? gid}」的本地记录？此操作不可撤销。',
+              ? context.tr('app_native.ui.groups_players.s004', {'p0': '${g['name'] ?? gid}'})
+              : context.tr('app_native.ui.groups_players.s005', {'p0': '${g['name'] ?? gid}'}),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
+            child: Text(context.tr('app_native.ui.groups_players.s006')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(leave ? '退出' : '删除'),
+            child: Text(leave ? context.tr('onboarding.exit_page') : context.tr('common.delete')),
           ),
         ],
       ),
@@ -230,7 +230,7 @@ class _GroupsPageState extends State<GroupsPage> {
       }
       await _load();
     } catch (e) {
-      if (mounted) showDataToast(context, '操作失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.groups_players.s007', {'p0': '$e'}));
     }
   }
 
@@ -262,7 +262,7 @@ class _GroupsPageState extends State<GroupsPage> {
     if (mounted) {
       setState(() => _selectedKeys.clear());
       await _load();
-      if (mounted) showDataToast(context, '已批量处理 ${targets.length} 个群聊');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.groups_players.s008', {'p0': '${targets.length}'}));
     }
   }
 
@@ -338,11 +338,11 @@ class _GroupsPageState extends State<GroupsPage> {
                     options: [
                       V2SelectOption(
                         value: 'active',
-                        label: '在群中 ($activeCount)',
+                        label: context.tr('app_native.ui.groups_players.s009', {'p0': '$activeCount'}),
                       ),
                       V2SelectOption(
                         value: 'archived',
-                        label: '已归档 ($archivedCount)',
+                        label: context.tr('app_native.ui.groups_players.s010', {'p0': '$archivedCount'}),
                       ),
                     ],
                     onChanged: (v) => setState(() {
@@ -352,7 +352,7 @@ class _GroupsPageState extends State<GroupsPage> {
                   ),
                   search: StudioSearchField(
                     controller: _searchCtrl,
-                    hintText: '搜索群名、群号或备注',
+                    hintText: context.tr('app_native.ui.groups_players.s011'),
                     onChanged: (_) => setState(() {}),
                   ),
                   filters: [
@@ -362,7 +362,7 @@ class _GroupsPageState extends State<GroupsPage> {
                         width: 144,
                         tonal: true,
                         options: [
-                          const V2SelectOption(value: '', label: '全部平台'),
+                          V2SelectOption(value: '', label: context.tr('statistics.all_platforms')),
                           for (final p in distinctPlatforms)
                             V2SelectOption(
                               value: p,
@@ -375,9 +375,9 @@ class _GroupsPageState extends State<GroupsPage> {
                       value: _sortBy,
                       width: 126,
                       tonal: true,
-                      options: const [
-                        V2SelectOption(value: 'activity', label: '按活跃度'),
-                        V2SelectOption(value: 'name', label: '按名称'),
+                      options: [
+                        V2SelectOption(value: 'activity', label: context.tr('app_native.ui.groups_players.s012')),
+                        V2SelectOption(value: 'name', label: context.tr('app_native.ui.groups_players.s013')),
                       ],
                       onChanged: (v) => setState(() => _sortBy = v),
                     ),
@@ -397,7 +397,7 @@ class _GroupsPageState extends State<GroupsPage> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          '已选 ${_selectedKeys.length} 个群聊',
+                          context.tr('app_native.ui.groups_players.s014', {'p0': '${_selectedKeys.length}'}),
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -407,19 +407,19 @@ class _GroupsPageState extends State<GroupsPage> {
                         V2Button(
                           variant: V2ButtonVariant.outline,
                           size: V2ButtonSize.sm,
-                          label: '批量开启',
+                          label: context.tr('app_native.ui.groups_players.s015'),
                           onPressed: () => _runBatch('enable'),
                         ),
                         V2Button(
                           variant: V2ButtonVariant.outline,
                           size: V2ButtonSize.sm,
-                          label: '批量关闭',
+                          label: context.tr('app_native.ui.groups_players.s016'),
                           onPressed: () => _runBatch('disable'),
                         ),
                         V2Button(
                           variant: V2ButtonVariant.destructive,
                           size: V2ButtonSize.sm,
-                          label: _statusTab == 'active' ? '批量退群' : '批量删除',
+                          label: _statusTab == 'active' ? context.tr('app_native.ui.groups_players.s017') : context.tr('workspace.delete'),
                           onPressed: () => _runBatch(
                             _statusTab == 'active' ? 'leave' : 'delete',
                           ),
@@ -427,7 +427,7 @@ class _GroupsPageState extends State<GroupsPage> {
                         V2Button(
                           variant: V2ButtonVariant.ghost,
                           size: V2ButtonSize.sm,
-                          label: '取消选择',
+                          label: context.tr('app_native.ui.groups_players.s018'),
                           onPressed: () =>
                               setState(() => _selectedKeys.clear()),
                         ),
@@ -497,11 +497,11 @@ class _GroupsPageState extends State<GroupsPage> {
                               g['platform']?.toString() ?? '',
                             ),
                             if ('${g['remark'] ?? ''}'.isNotEmpty)
-                              '备注：${g['remark']}',
+                              context.tr('app_native.ui.groups_players.s019', {'p0': '${g['remark']}'}),
                           ].join(' · '),
                           badge: g['left'] == true
-                              ? const V2Badge(
-                                  label: '已退群',
+                              ? V2Badge(
+                                  label: context.tr('groups.tab_archived'),
                                   variant: V2BadgeVariant.neutral,
                                 )
                               : null,
@@ -512,7 +512,7 @@ class _GroupsPageState extends State<GroupsPage> {
                                 variant: V2ButtonVariant.ghost,
                                 size: V2ButtonSize.icon,
                                 icon: LucideIcons.messageCircle,
-                                tooltip: '在聊天中打开',
+                                tooltip: context.tr('app_native.ui.groups_players.s020'),
                                 onPressed: () {
                                   final plat =
                                       g['platform']?.toString() ?? 'onebot_v11';
@@ -595,12 +595,12 @@ class _GroupsPageState extends State<GroupsPage> {
                         showBack: true,
                         onBack: _closeDetail,
                         badge: g['left'] == true
-                            ? const V2Badge(
-                                label: '已退群',
+                            ? V2Badge(
+                                label: context.tr('groups.tab_archived'),
                                 variant: V2BadgeVariant.neutral,
                               )
                             : V2Badge(
-                                label: d['enabled'] != false ? '已启用' : '已停用',
+                                label: d['enabled'] != false ? context.tr('common.enabled') : context.tr('replies.filter_disabled'),
                                 variant: d['enabled'] != false
                                     ? V2BadgeVariant.success
                                     : V2BadgeVariant.neutral,
@@ -613,17 +613,17 @@ class _GroupsPageState extends State<GroupsPage> {
                               variant: V2ButtonVariant.outline,
                               size: V2ButtonSize.md,
                               icon: LucideIcons.copy,
-                              label: '复制群号',
+                              label: context.tr('app_native.ui.groups_players.s021'),
                               onPressed: () {
                                 Clipboard.setData(ClipboardData(text: gid));
-                                showDataToast(context, '已复制群号 $gid');
+                                showDataToast(context, context.tr('app_native.ui.groups_players.s022', {'p0': gid}));
                               },
                             ),
                             const SizedBox(width: 8),
                             V2Button(
                               size: V2ButtonSize.md,
                               icon: LucideIcons.messageCircle,
-                              label: '进入聊天',
+                              label: context.tr('app_native.ui.groups_players.s023'),
                               onPressed: () => StudioShellScope.navigate(
                                 context,
                                 '/chat?room=${Uri.encodeQueryComponent('group:$plat:$gid')}',
@@ -635,13 +635,13 @@ class _GroupsPageState extends State<GroupsPage> {
                       const SizedBox(height: 14),
                       StudioSegmentedControl<String>(
                         value: _detailTab,
-                        options: const [
-                          V2SelectOption(value: 'settings', label: '功能设置'),
-                          V2SelectOption(value: 'members', label: '群成员'),
-                          V2SelectOption(value: 'plugins', label: '群插件'),
-                          V2SelectOption(value: 'ai', label: 'AI 记忆'),
-                          V2SelectOption(value: 'logs', label: '跑团记录'),
-                          V2SelectOption(value: 'files', label: '群文件'),
+                        options: [
+                          V2SelectOption(value: 'settings', label: context.tr('app_native.ui.groups_players.s024')),
+                          V2SelectOption(value: 'members', label: context.tr('app_native.ui.groups_players.s025')),
+                          V2SelectOption(value: 'plugins', label: context.tr('app_native.ui.groups_players.s026')),
+                          V2SelectOption(value: 'ai', label: context.tr('app_native.ui.groups_players.s027')),
+                          V2SelectOption(value: 'logs', label: context.tr('nav.logs')),
+                          V2SelectOption(value: 'files', label: context.tr('groups.tab_files')),
                         ],
                         onChanged: (v) => setState(() => _detailTab = v),
                       ),
@@ -711,11 +711,11 @@ class _GroupsPageState extends State<GroupsPage> {
                             padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 36),
                             children: [
                               StudioGroupedSection(
-                                title: '核心功能开关',
+                                title: context.tr('app_native.ui.groups_players.s028'),
                                 children: [
                                   StudioGroupedRow(
-                                    title: '本群启用骰娘',
-                                    subtitle: '关闭后骰娘在本群静默（.bot off）',
+                                    title: context.tr('app_native.ui.groups_players.s029'),
+                                    subtitle: context.tr('app_native.ui.groups_players.s030'),
                                     trailing: V2Switch(
                                       value: d['enabled'] != false,
                                       onChanged: (v) =>
@@ -723,7 +723,7 @@ class _GroupsPageState extends State<GroupsPage> {
                                     ),
                                   ),
                                   StudioGroupedRow(
-                                    title: '掷骰与检定',
+                                    title: context.tr('app_native.ui.groups_players.s031'),
                                     trailing: V2Switch(
                                       value: features['roll_enabled'] != false,
                                       onChanged: (v) =>
@@ -731,7 +731,7 @@ class _GroupsPageState extends State<GroupsPage> {
                                     ),
                                   ),
                                   StudioGroupedRow(
-                                    title: '自定义回复',
+                                    title: context.tr('nav.custom_replies'),
                                     trailing: V2Switch(
                                       value: features['reply_enabled'] != false,
                                       onChanged: (v) =>
@@ -739,7 +739,7 @@ class _GroupsPageState extends State<GroupsPage> {
                                     ),
                                   ),
                                   StudioGroupedRow(
-                                    title: '跑团日志记录',
+                                    title: context.tr('app_native.ui.groups_players.s032'),
                                     trailing: V2Switch(
                                       value: features['log_enabled'] != false,
                                       onChanged: (v) =>
@@ -747,7 +747,7 @@ class _GroupsPageState extends State<GroupsPage> {
                                     ),
                                   ),
                                   StudioGroupedRow(
-                                    title: '扩展插件与模组',
+                                    title: context.tr('app_native.ui.groups_players.s033'),
                                     trailing: V2Switch(
                                       value:
                                           features['plugin_enabled'] != false,
@@ -756,7 +756,7 @@ class _GroupsPageState extends State<GroupsPage> {
                                     ),
                                   ),
                                   StudioGroupedRow(
-                                    title: 'AI 对话',
+                                    title: context.tr('app_native.ui.groups_players.s034'),
                                     trailing: V2Switch(
                                       value: d['ai_enabled'] == true ||
                                           features['ai_enabled'] == true,
@@ -765,7 +765,7 @@ class _GroupsPageState extends State<GroupsPage> {
                                     ),
                                   ),
                                   StudioGroupedRow(
-                                    title: '入群欢迎语',
+                                    title: context.tr('app_native.ui.groups_players.s035'),
                                     trailing: V2Switch(
                                       value: d['welcome_enabled'] == true,
                                       onChanged: (v) => _patchGroup(
@@ -778,22 +778,22 @@ class _GroupsPageState extends State<GroupsPage> {
                               ),
                               const SizedBox(height: 16),
                               StudioGroupedSection(
-                                title: '群资料、规则与人设覆盖',
+                                title: context.tr('app_native.ui.groups_players.s036'),
                                 children: [
                                   StudioGroupedRow(
-                                    title: '群聊备注',
+                                    title: context.tr('app_native.ui.groups_players.s037'),
                                     value: '${d['remark'] ?? ''}'.isEmpty
-                                        ? '未设置'
+                                        ? context.tr('app_native.ui.groups_players.s038')
                                         : '${d['remark']}',
                                     showChevron: true,
                                     onTap: () async {
                                       final next = await showStudioInputDialog(
                                         context,
-                                        title: '编辑群聊备注',
-                                        fieldLabel: '群聊备注',
+                                        title: context.tr('app_native.ui.groups_players.s039'),
+                                        fieldLabel: context.tr('app_native.ui.groups_players.s037'),
                                         initialValue: '${d['remark'] ?? ''}',
-                                        cancelLabel: '取消',
-                                        confirmLabel: '保存',
+                                        cancelLabel: context.tr('app_native.ui.groups_players.s006'),
+                                        confirmLabel: context.tr('common.save'),
                                       );
                                       if (next != null) {
                                         await _patchGroup(g, {'remark': next});
@@ -801,19 +801,19 @@ class _GroupsPageState extends State<GroupsPage> {
                                     },
                                   ),
                                   StudioGroupedRow(
-                                    title: '骰娘本群名片',
+                                    title: context.tr('app_native.ui.groups_players.s040'),
                                     value: '${d['card'] ?? ''}'.isEmpty
-                                        ? '默认昵称'
+                                        ? context.tr('app_native.ui.groups_players.s041')
                                         : '${d['card']}',
                                     showChevron: true,
                                     onTap: () async {
                                       final next = await showStudioInputDialog(
                                         context,
-                                        title: '修改骰娘本群名片',
-                                        fieldLabel: '本群名片',
+                                        title: context.tr('app_native.ui.groups_players.s042'),
+                                        fieldLabel: context.tr('app_native.ui.groups_players.s043'),
                                         initialValue: '${d['card'] ?? ''}',
-                                        cancelLabel: '取消',
-                                        confirmLabel: '保存',
+                                        cancelLabel: context.tr('app_native.ui.groups_players.s006'),
+                                        confirmLabel: context.tr('common.save'),
                                       );
                                       if (next != null) {
                                         await _patchGroup(g, {'card': next});
@@ -821,9 +821,9 @@ class _GroupsPageState extends State<GroupsPage> {
                                     },
                                   ),
                                   StudioGroupedRow(
-                                    title: '回复语言覆盖',
+                                    title: context.tr('app_native.ui.groups_players.s044'),
                                     value: '${d['locale'] ?? ''}'.isEmpty
-                                        ? '跟随全局'
+                                        ? context.tr('app_native.ui.groups_players.s045')
                                         : '${d['locale']}',
                                     showChevron: true,
                                     onTap: () async {
@@ -832,12 +832,12 @@ class _GroupsPageState extends State<GroupsPage> {
                                         context: context,
                                         minWidth: 180,
                                         entries: [
-                                          for (final (code, lbl) in const [
-                                            ('', '跟随全局'),
-                                            ('zh-CN', '简体中文 (zh-CN)'),
-                                            ('zh-TW', '繁體中文 (zh-TW)'),
+                                          for (final (code, lbl) in [
+                                            ('', context.tr('app_native.ui.groups_players.s045')),
+                                            ('zh-CN', context.tr('app_native.ui.groups_players.s046')),
+                                            ('zh-TW', context.tr('app_native.ui.groups_players.s047')),
                                             ('en-US', 'English (en-US)'),
-                                            ('ja-JP', '日本語 (ja-JP)'),
+                                            ('ja-JP', context.tr('app_native.ui.groups_players.s048')),
                                           ])
                                             StudioPopoverItem<String>(
                                               value: code,
@@ -857,33 +857,33 @@ class _GroupsPageState extends State<GroupsPage> {
                                     },
                                   ),
                                   StudioGroupedRow(
-                                    title: '人设与入群欢迎语',
+                                    title: context.tr('app_native.ui.groups_players.s049'),
                                     value: '${d['persona_id'] ?? ''}'.isEmpty
-                                        ? '全局人设'
+                                        ? context.tr('app_native.ui.groups_players.s050')
                                         : '${d['persona_id']}',
                                     showChevron: true,
                                     onTap: () async {
                                       final vals = await showStudioFormDialog(
                                         context,
-                                        title: '人设与欢迎语配置',
+                                        title: context.tr('app_native.ui.groups_players.s051'),
                                         fields: [
                                           StudioFormFieldSpec(
                                             key: 'persona_id',
-                                            label: '人设 ID（留空继承全局）',
+                                            label: context.tr('app_native.ui.groups_players.s052'),
                                             initialValue:
                                                 '${d['persona_id'] ?? ''}',
                                             monospace: true,
                                           ),
                                           StudioFormFieldSpec(
                                             key: 'welcome_msg',
-                                            label: '入群欢迎语内容',
+                                            label: context.tr('app_native.ui.groups_players.s053'),
                                             initialValue:
                                                 '${d['welcome_msg'] ?? d['welcome'] ?? ''}',
                                             maxLines: 4,
                                           ),
                                         ],
-                                        cancelLabel: '取消',
-                                        confirmLabel: '保存',
+                                        cancelLabel: context.tr('app_native.ui.groups_players.s006'),
+                                        confirmLabel: context.tr('common.save'),
                                       );
                                       if (vals != null) {
                                         await _patchGroup(g, {
@@ -899,7 +899,7 @@ class _GroupsPageState extends State<GroupsPage> {
                               ),
                               const SizedBox(height: 16),
                               StudioGroupedSection(
-                                title: '危险操作',
+                                title: context.tr('app_native.ui.groups_players.s054'),
                                 children: [
                                   StudioGroupedRow(
                                     leading: Icon(
@@ -908,7 +908,7 @@ class _GroupsPageState extends State<GroupsPage> {
                                       color: tokens.destructive,
                                     ),
                                     title:
-                                        g['left'] == true ? '删除本地群记录' : '退出群聊',
+                                        g['left'] == true ? context.tr('app_native.ui.groups_players.s003') : context.tr('app_native.ui.groups_players.s002'),
                                     destructive: true,
                                     onTap: () => _deleteOrLeaveGroup(
                                       g,
@@ -1179,14 +1179,14 @@ class _PlayersPageState extends State<PlayersPage> {
                       ),
                       V2SelectOption(
                         value: 'friends',
-                        label: '好友列表 (${_friends.length})',
+                        label: context.tr('app_native.ui.groups_players.s055', {'p0': '${_friends.length}'}),
                       ),
                     ],
                     onChanged: (v) => setState(() => _tab = v),
                   ),
                   search: StudioSearchField(
                     controller: _searchCtrl,
-                    hintText: '搜索昵称或用户 ID',
+                    hintText: context.tr('app_native.ui.groups_players.s056'),
                     onChanged: (_) => setState(() {}),
                   ),
                   filters: [
@@ -1196,7 +1196,7 @@ class _PlayersPageState extends State<PlayersPage> {
                         width: 140,
                         tonal: true,
                         options: [
-                          const V2SelectOption(value: '', label: '全部平台'),
+                          V2SelectOption(value: '', label: context.tr('statistics.all_platforms')),
                           for (final pl in platforms)
                             V2SelectOption(
                               value: pl,
@@ -1209,11 +1209,11 @@ class _PlayersPageState extends State<PlayersPage> {
                       value: _sortBy,
                       width: 126,
                       tonal: true,
-                      options: const [
-                        V2SelectOption(value: 'cmds', label: '按指令数'),
-                        V2SelectOption(value: 'trust', label: '按信任度'),
-                        V2SelectOption(value: 'favor', label: '按好感度'),
-                        V2SelectOption(value: 'name', label: '按昵称'),
+                      options: [
+                        V2SelectOption(value: 'cmds', label: context.tr('app_native.ui.groups_players.s057')),
+                        V2SelectOption(value: 'trust', label: context.tr('app_native.ui.groups_players.s058')),
+                        V2SelectOption(value: 'favor', label: context.tr('app_native.ui.groups_players.s059')),
+                        V2SelectOption(value: 'name', label: context.tr('app_native.ui.groups_players.s060')),
                       ],
                       onChanged: (v) => setState(() => _sortBy = v),
                     ),
@@ -1271,7 +1271,7 @@ class _PlayersPageState extends State<PlayersPage> {
                                   ? p['nickname'].toString()
                                   : (uid.isNotEmpty ? uid : '—'),
                               subtitle:
-                                  '$uid · ${platformDisplayName(plat)} · ${p['cmdCount'] ?? 0} 次指令 · 好感 ${p['favor'] ?? 0}',
+                                  context.tr('app_native.ui.groups_players.s061', {'p0': uid, 'p1': platformDisplayName(plat), 'p2': '${p['cmdCount'] ?? 0}', 'p3': '${p['favor'] ?? 0}'}),
                               badge: isMaster
                                   ? const V2Badge(
                                       label: 'Master',
@@ -1290,7 +1290,7 @@ class _PlayersPageState extends State<PlayersPage> {
                                     variant: V2ButtonVariant.ghost,
                                     size: V2ButtonSize.icon,
                                     icon: LucideIcons.messageCircle,
-                                    tooltip: '私聊窗口',
+                                    tooltip: context.tr('app_native.ui.groups_players.s062'),
                                     onPressed: () => StudioShellScope.navigate(
                                       context,
                                       '/chat?room=${Uri.encodeQueryComponent('player:$plat:$uid')}',
@@ -1354,7 +1354,7 @@ class _PlayersPageState extends State<PlayersPage> {
                     actions: V2Button(
                       size: V2ButtonSize.md,
                       icon: LucideIcons.messageCircle,
-                      label: '打开私聊',
+                      label: context.tr('app_native.ui.groups_players.s063'),
                       onPressed: () => StudioShellScope.navigate(
                         context,
                         '/chat?room=${Uri.encodeQueryComponent('player:$plat:$uid')}',

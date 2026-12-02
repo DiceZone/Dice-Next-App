@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_tokens.dart';
+import '../l10n/app_localizations.dart';
 
 String normalizePlatformKey(String? raw) {
   final value = (raw ?? '').trim().toLowerCase();
@@ -17,11 +18,11 @@ String platformDisplayName(String? raw) {
   return switch (normalizePlatformKey(raw)) {
     'onebot_v11' => 'QQ / OneBot',
     'milky' => 'Milky',
-    'qq_official' => 'QQ 官方机器人',
+    'qq_official' => appTr('app_native.ui.brand_icons.s001'),
     'discord' => 'Discord',
     'kook' => 'KOOK',
-    'openopq' => 'QQ 内置登录',
-    _ => (raw != null && raw.isNotEmpty) ? raw : '未知平台',
+    'openopq' => appTr('app_native.ui.brand_icons.s002'),
+    _ => (raw != null && raw.isNotEmpty) ? raw : appTr('app_native.ui.brand_icons.s003'),
   };
 }
 

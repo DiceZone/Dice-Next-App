@@ -8,7 +8,9 @@ import '../api/api_models.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
+import '../utils/load_tracker.dart';
 import '../utils/local_file_io.dart';
+import '../widgets/load_failure_banner.dart';
 import '../widgets/v2_ui.dart';
 
 /// Notice Settings (`/api/system/notice/*` + `/api/system/audit`):
@@ -123,12 +125,12 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
   String _channelSummary(Map<String, dynamic> w) {
     final ch = w['channel'] is Map ? w['channel'] as Map : const {};
     final kind = '${ch['kind'] ?? w['channel'] ?? 'chat'}';
-    if (kind == 'smtp') return '邮件 · ${ch['to'] ?? ''}';
+    if (kind == 'smtp') return context.tr('app_native.ui.settings_ops.s001', {'p0': '${ch['to'] ?? ''}'});
     if (kind == 'webhook') {
       return 'Webhook (${ch['profile'] ?? 'generic'}) · ${ch['url'] ?? ''}';
     }
     final isGroup = ch['is_group'] != false;
-    return '${isGroup ? '群聊' : '私聊'} · ${ch['platform'] ?? ''} · ${ch['chat_id'] ?? w['target'] ?? ''}';
+    return '${isGroup ? context.tr('app_native.ui.settings_ops.f01') : context.tr('app_native.ui.settings_ops.f02')} · ${ch['platform'] ?? ''} · ${ch['chat_id'] ?? w['target'] ?? ''}';
   }
 
   Future<void> _openWindowEditor(
@@ -153,7 +155,7 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
       }
       await _load();
     } catch (e) {
-      _toast('保存通知窗口失败：$e');
+      _toast(appTr('app_native.ui.settings_ops.s003', {'p0': '$e'}));
     }
   }
 
@@ -167,7 +169,7 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
           .deleteJson('/api/system/notice/windows/${Uri.encodeComponent(id)}');
       await _load();
     } catch (e) {
-      _toast('删除失败：$e');
+      _toast(appTr('app_native.ui.settings_ops.s004', {'p0': '$e'}));
     }
   }
 
@@ -179,9 +181,9 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
             '/api/system/notice/windows/${Uri.encodeComponent(id)}/test',
             body: const {},
           );
-      _toast('已发送测试通知');
+      _toast(appTr('app_native.ui.settings_ops.s005'));
     } catch (e) {
-      _toast('测试通知发送失败：$e');
+      _toast(appTr('app_native.ui.settings_ops.s006', {'p0': '$e'}));
     }
   }
 
@@ -190,7 +192,7 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
     if (nav == null) return;
     _loadSystemAudit();
     nav.pushPage(
-      title: '系统操作审计记录',
+      title: context.tr('app_native.ui.settings_ops.s007'),
       builder: (_) => ListenableBuilder(
         listenable: _rev,
         builder: (c, _) {
@@ -203,14 +205,14 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
             );
           }
           return StudioGroupedSection(
-            title: '最近审计事件 (${_auditItems.length})',
+            title: context.tr('app_native.ui.settings_ops.s008', {'p0': '${_auditItems.length}'}),
             children: [
               if (_auditItems.isEmpty)
-                const StudioGroupedRow(title: '暂无审计记录')
+                StudioGroupedRow(title: context.tr('app_native.ui.settings_ops.s009'))
               else
                 for (final it in _auditItems)
                   StudioGroupedRow(
-                    title: '${it['op'] ?? it['action'] ?? it['event'] ?? '事件'}',
+                    title: '${it['op'] ?? it['action'] ?? it['event'] ?? context.tr('app_native.ui.settings_ops.f03')}',
                     subtitle:
                         '${it['detail'] ?? it['message'] ?? ''} ${it['created_at'] ?? it['time'] ?? ''}'
                             .trim(),
@@ -246,8 +248,8 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
         StudioGroupedSection(
           title: '${l10n.t('nav.notice')} ($_total)',
           footer: smtpReady
-              ? 'SMTP 邮件发信就绪 (${_meta['smtp_host'] ?? ''})；支持群聊、私聊、邮件及企微/钉钉/飞书 Webhook 推送。'
-              : '如需邮件推送，请先在「基础设置 -> 身份验证邮箱 (SMTP)」配置发信服务器。',
+              ? context.tr('app_native.ui.settings_ops.s011', {'p0': '${_meta['smtp_host'] ?? ''}'})
+              : context.tr('app_native.ui.settings_ops.s012'),
           children: [
             if (_windows.isEmpty)
               StudioGroupedRow(title: l10n.t('common.none'))
@@ -265,7 +267,7 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
                         variant: V2ButtonVariant.ghost,
                         size: V2ButtonSize.icon,
                         icon: LucideIcons.send,
-                        tooltip: '发送测试',
+                        tooltip: context.tr('app_native.ui.settings_ops.s013'),
                         onPressed: () => _testWindow(w),
                       ),
                       V2Button(
@@ -273,7 +275,7 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
                         size: V2ButtonSize.icon,
                         destructiveText: true,
                         icon: LucideIcons.trash2,
-                        tooltip: '删除窗口',
+                        tooltip: context.tr('app_native.ui.settings_ops.s014'),
                         onPressed: () => _deleteWindow(w),
                       ),
                       V2Switch(
@@ -288,7 +290,7 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
                             );
                             await _load();
                           } catch (e) {
-                            _toast('更新失败：$e');
+                            _toast(appTr('app_native.ui.settings_ops.s015', {'p0': '$e'}));
                           }
                         },
                       ),
@@ -298,7 +300,7 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
                 ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.plus, size: 19, color: tokens.primary),
-              title: '新增通知窗口',
+              title: context.tr('app_native.ui.settings_ops.s016'),
               titleColor: tokens.primary,
               showChevron: true,
               onTap: () => _openWindowEditor(context),
@@ -307,11 +309,11 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
         ),
         const SizedBox(height: 16),
         StudioGroupedSection(
-          title: '审计日志',
+          title: context.tr('noticeset.tab_audit'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.scrollText, size: 19, color: iconInk),
-              title: '查看系统通知与操作审计记录',
+              title: context.tr('app_native.ui.settings_ops.s017'),
               showChevron: true,
               onTap: () => _openAuditSubPage(context),
             ),
@@ -389,14 +391,14 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
     if (_kind == 'smtp') {
       final to = _emailCtrl.text.trim();
       if (!to.contains('@')) {
-        setState(() => _error = '请输入有效的收件邮箱地址');
+        setState(() => _error = context.tr('app_native.ui.settings_ops.s018'));
         return;
       }
       channel = {'kind': 'smtp', 'to': to, 'transport': 'shared'};
     } else if (_kind == 'webhook') {
       final url = _webhookUrlCtrl.text.trim();
       if (!url.startsWith('http://') && !url.startsWith('https://')) {
-        setState(() => _error = 'Webhook 地址必须以 http:// 或 https:// 开头');
+        setState(() => _error = context.tr('app_native.ui.settings_ops.s019'));
         return;
       }
       Map<String, dynamic>? bodyTpl;
@@ -405,7 +407,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
           final parsed = jsonDecode(_webhookBodyCtrl.text.trim());
           if (parsed is Map<String, dynamic>) bodyTpl = parsed;
         } catch (_) {
-          setState(() => _error = '自定义 Webhook Body 必须是合法 JSON 对象');
+          setState(() => _error = context.tr('app_native.ui.settings_ops.s020'));
           return;
         }
       }
@@ -419,7 +421,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
     } else {
       final cid = _chatIdCtrl.text.trim();
       if (cid.isEmpty) {
-        setState(() => _error = '请输入目标群号或用户 ID');
+        setState(() => _error = context.tr('app_native.ui.settings_ops.s021'));
         return;
       }
       channel = {
@@ -474,7 +476,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      widget.existing == null ? '新增通知窗口' : '编辑通知窗口',
+                      widget.existing == null ? context.tr('app_native.ui.settings_ops.s016') : context.tr('app_native.ui.settings_ops.s022'),
                       style: TextStyle(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w600,
@@ -498,11 +500,11 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                     children: [
                       TextField(
                         controller: _nameCtrl,
-                        decoration: const InputDecoration(labelText: '窗口名称（可选）'),
+                        decoration: InputDecoration(labelText: context.tr('app_native.ui.settings_ops.s023')),
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        '推送通道类型',
+                        context.tr('app_native.ui.settings_ops.s024'),
                         style: TextStyle(
                           fontSize: 12.5,
                           color: tokens.mutedForeground,
@@ -512,9 +514,9 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                       Wrap(
                         spacing: 8,
                         children: [
-                          for (final (k, lbl) in const [
-                            ('chat', '群聊 / 私聊'),
-                            ('smtp', '邮件 (SMTP)'),
+                          for (final (k, lbl) in [
+                            ('chat', context.tr('app_native.ui.settings_ops.s025')),
+                            ('smtp', context.tr('app_native.ui.settings_ops.s026')),
                             ('webhook', 'Webhook'),
                           ])
                             V2Button(
@@ -531,13 +533,13 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                       if (_kind == 'chat') ...[
                         V2Select<String>(
                           value: _platform,
-                          options: const [
+                          options: [
                             V2SelectOption(value: 'onebot_v11', label: 'QQ / OneBot'),
                             V2SelectOption(value: 'milky', label: 'Milky'),
-                            V2SelectOption(value: 'qq_official', label: 'QQ 官方'),
+                            V2SelectOption(value: 'qq_official', label: context.tr('app_native.ui.settings_ops.s027')),
                             V2SelectOption(value: 'discord', label: 'Discord'),
                             V2SelectOption(value: 'kook', label: 'KOOK'),
-                            V2SelectOption(value: 'openopq', label: 'QQ 内置登录'),
+                            V2SelectOption(value: 'openopq', label: context.tr('app_native.ui.settings_ops.s028')),
                           ],
                           onChanged: (v) => setState(() => _platform = v),
                         ),
@@ -546,7 +548,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                           children: [
                             Expanded(
                               child: Text(
-                                '发送到群聊（关闭为私聊）',
+                                context.tr('app_native.ui.settings_ops.s029'),
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: tokens.foreground,
@@ -563,26 +565,26 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                         TextField(
                           controller: _chatIdCtrl,
                           decoration: InputDecoration(
-                            labelText: _isGroup ? '目标群号' : '目标用户 ID',
+                            labelText: _isGroup ? context.tr('app_native.ui.settings_ops.s030') : context.tr('app_native.ui.settings_ops.s031'),
                           ),
                         ),
                       ] else if (_kind == 'smtp') ...[
                         TextField(
                           controller: _emailCtrl,
-                          decoration: const InputDecoration(
-                            labelText: '收件人邮箱',
+                          decoration: InputDecoration(
+                            labelText: context.tr('app_native.ui.settings_ops.s032'),
                             hintText: 'admin@example.com',
                           ),
                         ),
                       ] else ...[
                         V2Select<String>(
                           value: _webhookProfile,
-                          options: const [
-                            V2SelectOption(value: 'generic', label: '通用 JSON'),
-                            V2SelectOption(value: 'wecom', label: '企业微信机器人'),
-                            V2SelectOption(value: 'dingtalk', label: '钉钉机器人'),
-                            V2SelectOption(value: 'feishu', label: '飞书机器人'),
-                            V2SelectOption(value: 'custom', label: '自定义模板'),
+                          options: [
+                            V2SelectOption(value: 'generic', label: context.tr('app_native.ui.settings_ops.s033')),
+                            V2SelectOption(value: 'wecom', label: context.tr('app_native.ui.settings_ops.s034')),
+                            V2SelectOption(value: 'dingtalk', label: context.tr('app_native.ui.settings_ops.s035')),
+                            V2SelectOption(value: 'feishu', label: context.tr('app_native.ui.settings_ops.s036')),
+                            V2SelectOption(value: 'custom', label: context.tr('app_native.ui.settings_ops.s037')),
                           ],
                           onChanged: (v) => setState(() => _webhookProfile = v),
                         ),
@@ -603,26 +605,26 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                               fontSize: 12.5,
                               fontFamily: 'monospace',
                             ),
-                            decoration: const InputDecoration(
-                              labelText: 'Body JSON 模板（支持 {{message}} 等变量）',
+                            decoration: InputDecoration(
+                              labelText: context.tr('app_native.ui.settings_ops.s038'),
                             ),
                           ),
                         ],
                       ],
                       const SizedBox(height: 14),
                       Text(
-                        '订阅通知等级',
+                        context.tr('app_native.ui.settings_ops.s039'),
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: tokens.mutedForeground,
                         ),
                       ),
-                      for (final (bit, label) in const [
-                        (1, '核心异常 / 严重告警'),
-                        (2, '审批事件（加群 / 加好友）'),
-                        (4, '风控事件（被踢 / 被禁言 / 黑名单）'),
-                        (8, '常规运维（更新 / 备份 / 连接变更）'),
+                      for (final (bit, label) in [
+                        (1, context.tr('app_native.ui.settings_ops.s040')),
+                        (2, context.tr('app_native.ui.settings_ops.s041')),
+                        (4, context.tr('app_native.ui.settings_ops.s042')),
+                        (8, context.tr('app_native.ui.settings_ops.s043')),
                       ])
                         CheckboxListTile(
                           dense: true,
@@ -655,13 +657,13 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                   V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.md,
-                    label: '取消',
+                    label: context.tr('app_native.ui.settings_ops.s044'),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                   const SizedBox(width: 8),
                   V2Button(
                     size: V2ButtonSize.md,
-                    label: '保存',
+                    label: context.tr('common.save'),
                     onPressed: _submit,
                   ),
                 ],
@@ -740,14 +742,14 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
   String _scheduleSubtitle(Map<String, dynamic> t) {
     final trigger = (t['triggerType'] ?? 'daily').toString();
     final when = switch (trigger) {
-      'interval' => '每 ${t['intervalMin'] ?? 30} 分钟',
-      'once' => '单次 ${t['onceDate'] ?? ''} ${t['cronTime'] ?? ''}'.trim(),
-      _ => '每天 ${t['cronTime'] ?? '09:00'}',
+      'interval' => context.tr('app_native.ui.settings_ops.s045', {'p0': '${t['intervalMin'] ?? 30}'}),
+      'once' => context.tr('app_native.ui.settings_ops.s046', {'p0': '${t['onceDate'] ?? ''}', 'p1': '${t['cronTime'] ?? ''}'}).trim(),
+      _ => context.tr('app_native.ui.settings_ops.s047', {'p0': '${t['cronTime'] ?? '09:00'}'}),
     };
     final act = switch (t['action']?.toString()) {
-      'command' => '执行指令',
-      'leave' => '退出群聊',
-      _ => '发送消息',
+      'command' => context.tr('app_native.ui.settings_ops.s048'),
+      'leave' => context.tr('app_native.ui.settings_ops.s049'),
+      _ => context.tr('schedules.action_send'),
     };
     return '$when · $act · ${t['targetType'] ?? 'group'}:${t['targetId'] ?? ''}';
   }
@@ -773,7 +775,7 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
       }
       await _load();
     } catch (e) {
-      _toast('保存定时任务失败：$e');
+      _toast(appTr('app_native.ui.settings_ops.s050', {'p0': '$e'}));
     }
   }
 
@@ -782,16 +784,16 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('确认立即执行退群任务'),
-          content: Text('任务「${t['name'] ?? t['id']}」将执行退群操作，确定立即运行吗？'),
+          title: Text(context.tr('app_native.ui.settings_ops.s051')),
+          content: Text(context.tr('app_native.ui.settings_ops.s052', {'p0': '${t['name'] ?? t['id']}'})),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('取消'),
+              child: Text(context.tr('app_native.ui.settings_ops.s044')),
             ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('确认执行'),
+              child: Text(context.tr('app_native.ui.settings_ops.s053')),
             ),
           ],
         ),
@@ -804,13 +806,13 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
           .api
           .postJson('/api/schedules/${t['id']}/run');
       if (res is Map && res['executed'] == false) {
-        _toast('任务条件未满足，已跳过执行');
+        _toast(appTr('app_native.ui.settings_ops.s054'));
       } else {
-        _toast('定时任务已触发执行');
+        _toast(appTr('app_native.ui.settings_ops.s055'));
       }
       await _load();
     } catch (e) {
-      _toast('执行失败：$e');
+      _toast(appTr('app_native.ui.settings_ops.s056', {'p0': '$e'}));
     }
   }
 
@@ -819,7 +821,7 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
       await context.read<AppState>().api.deleteJson('/api/schedules/${t['id']}');
       await _load();
     } catch (e) {
-      _toast('删除失败：$e');
+      _toast(appTr('app_native.ui.settings_ops.s004', {'p0': '$e'}));
     }
   }
 
@@ -850,7 +852,7 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
               child: TextField(
                 controller: _searchCtrl,
                 decoration: InputDecoration(
-                  hintText: '搜索任务名称、目标群号或内容',
+                  hintText: context.tr('app_native.ui.settings_ops.s057'),
                   prefixIcon: Icon(
                     LucideIcons.search,
                     size: 16,
@@ -870,7 +872,7 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
         const SizedBox(height: 14),
         StudioGroupedSection(
           title: '${l10n.t('nav.schedules')} (${filtered.length})',
-          footer: '所有定时任务按核心服务器时区 ${_tzLabel()} 调度执行。',
+          footer: context.tr('app_native.ui.settings_ops.s058', {'p0': _tzLabel()}),
           children: [
             if (filtered.isEmpty)
               StudioGroupedRow(title: l10n.t('common.none'))
@@ -879,7 +881,7 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
                 StudioGroupedRow(
                   title: t['name']?.toString().isNotEmpty == true
                       ? t['name'].toString()
-                      : '任务 #${t['id']}',
+                      : context.tr('app_native.ui.settings_ops.s059', {'p0': '${t['id']}'}),
                   subtitle: _scheduleSubtitle(t),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -888,7 +890,7 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
                         variant: V2ButtonVariant.ghost,
                         size: V2ButtonSize.icon,
                         icon: LucideIcons.play,
-                        tooltip: '立即运行',
+                        tooltip: context.tr('app_native.ui.settings_ops.s060'),
                         onPressed: () => _runNow(t),
                       ),
                       V2Button(
@@ -896,7 +898,7 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
                         size: V2ButtonSize.icon,
                         destructiveText: true,
                         icon: LucideIcons.trash2,
-                        tooltip: '删除',
+                        tooltip: context.tr('common.delete'),
                         onPressed: () => _deleteTask(t),
                       ),
                       V2Switch(
@@ -909,7 +911,7 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
                             );
                             await _load();
                           } catch (e) {
-                            _toast('更新状态失败：$e');
+                            _toast(appTr('app_native.ui.settings_ops.s061', {'p0': '$e'}));
                           }
                         },
                       ),
@@ -919,7 +921,7 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
                 ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.plus, size: 19, color: tokens.primary),
-              title: '新建定时任务',
+              title: context.tr('app_native.ui.settings_ops.s062'),
               titleColor: tokens.primary,
               showChevron: true,
               onTap: () => _openTaskEditor(context),
@@ -991,11 +993,11 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
 
   void _submit() {
     if (_nameCtrl.text.trim().isEmpty) {
-      setState(() => _error = '请输入任务名称');
+      setState(() => _error = context.tr('app_native.ui.settings_ops.s063'));
       return;
     }
     if (_targetIdCtrl.text.trim().isEmpty) {
-      setState(() => _error = '请输入目标群号或用户 ID');
+      setState(() => _error = context.tr('app_native.ui.settings_ops.s021'));
       return;
     }
     Navigator.of(context).pop({
@@ -1036,7 +1038,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      widget.existing == null ? '新建定时任务' : '编辑定时任务',
+                      widget.existing == null ? context.tr('app_native.ui.settings_ops.s062') : context.tr('app_native.ui.settings_ops.s064'),
                       style: TextStyle(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w600,
@@ -1060,7 +1062,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                     children: [
                       TextField(
                         controller: _nameCtrl,
-                        decoration: const InputDecoration(labelText: '任务名称'),
+                        decoration: InputDecoration(labelText: context.tr('app_native.ui.settings_ops.s065')),
                       ),
                       const SizedBox(height: 10),
                       if (widget.adapters.isNotEmpty) ...[
@@ -1069,7 +1071,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                               ? _adapterId
                               : '',
                           options: [
-                            const V2SelectOption(value: '', label: '自动选择账号'),
+                            V2SelectOption(value: '', label: context.tr('app_native.ui.settings_ops.s066')),
                             for (final a in widget.adapters)
                               V2SelectOption(value: a.id, label: a.name),
                           ],
@@ -1088,13 +1090,13 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                           Expanded(
                             child: V2Select<String>(
                               value: _platform,
-                              options: const [
+                              options: [
                                 V2SelectOption(value: 'onebot_v11', label: 'QQ / OneBot'),
                                 V2SelectOption(value: 'milky', label: 'Milky'),
-                                V2SelectOption(value: 'qq_official', label: 'QQ 官方'),
+                                V2SelectOption(value: 'qq_official', label: context.tr('app_native.ui.settings_ops.s027')),
                                 V2SelectOption(value: 'discord', label: 'Discord'),
                                 V2SelectOption(value: 'kook', label: 'KOOK'),
-                                V2SelectOption(value: 'openopq', label: 'QQ 内置'),
+                                V2SelectOption(value: 'openopq', label: context.tr('app_native.ui.settings_ops.s067')),
                               ],
                               onChanged: (v) => setState(() => _platform = v),
                             ),
@@ -1103,9 +1105,9 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                           Expanded(
                             child: V2Select<String>(
                               value: _targetType,
-                              options: const [
-                                V2SelectOption(value: 'group', label: '群聊'),
-                                V2SelectOption(value: 'private', label: '私聊'),
+                              options: [
+                                V2SelectOption(value: 'group', label: context.tr('playground.group')),
+                                V2SelectOption(value: 'private', label: context.tr('playground.private')),
                               ],
                               onChanged: (v) => setState(() => _targetType = v),
                             ),
@@ -1116,7 +1118,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                       TextField(
                         controller: _targetIdCtrl,
                         decoration: InputDecoration(
-                          labelText: _targetType == 'group' ? '目标群号' : '目标用户 ID',
+                          labelText: _targetType == 'group' ? context.tr('app_native.ui.settings_ops.s030') : context.tr('app_native.ui.settings_ops.s031'),
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -1125,10 +1127,10 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                           Expanded(
                             child: V2Select<String>(
                               value: _triggerType,
-                              options: const [
-                                V2SelectOption(value: 'daily', label: '每日定时'),
-                                V2SelectOption(value: 'interval', label: '固定间隔'),
-                                V2SelectOption(value: 'once', label: '单次执行'),
+                              options: [
+                                V2SelectOption(value: 'daily', label: context.tr('backup.ui_schedule_daily')),
+                                V2SelectOption(value: 'interval', label: context.tr('app_native.ui.settings_ops.s068')),
+                                V2SelectOption(value: 'once', label: context.tr('app_native.ui.settings_ops.s069')),
                               ],
                               onChanged: (v) => setState(() => _triggerType = v),
                             ),
@@ -1137,10 +1139,10 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                           Expanded(
                             child: V2Select<String>(
                               value: _action,
-                              options: const [
-                                V2SelectOption(value: 'send', label: '发送消息'),
-                                V2SelectOption(value: 'command', label: '执行指令'),
-                                V2SelectOption(value: 'leave', label: '退出群聊'),
+                              options: [
+                                V2SelectOption(value: 'send', label: context.tr('schedules.action_send')),
+                                V2SelectOption(value: 'command', label: context.tr('app_native.ui.settings_ops.s048')),
+                                V2SelectOption(value: 'leave', label: context.tr('app_native.ui.settings_ops.s049')),
                               ],
                               onChanged: (v) => setState(() => _action = v),
                             ),
@@ -1152,13 +1154,13 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                         TextField(
                           controller: _intervalCtrl,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: '间隔分钟数'),
+                          decoration: InputDecoration(labelText: context.tr('app_native.ui.settings_ops.s070')),
                         )
                       else ...[
                         TextField(
                           controller: _cronTimeCtrl,
-                          decoration: const InputDecoration(
-                            labelText: '触发时间 (HH:MM)',
+                          decoration: InputDecoration(
+                            labelText: context.tr('app_native.ui.settings_ops.s071'),
                             hintText: '09:00',
                           ),
                         ),
@@ -1166,8 +1168,8 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                           const SizedBox(height: 10),
                           TextField(
                             controller: _onceDateCtrl,
-                            decoration: const InputDecoration(
-                              labelText: '执行日期 (YYYY-MM-DD)',
+                            decoration: InputDecoration(
+                              labelText: context.tr('app_native.ui.settings_ops.s072'),
                               hintText: '2026-12-01',
                             ),
                           ),
@@ -1179,15 +1181,15 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                           controller: _contentCtrl,
                           maxLines: 3,
                           decoration: InputDecoration(
-                            labelText: _action == 'command' ? '执行指令内容' : '发送消息内容',
+                            labelText: _action == 'command' ? context.tr('app_native.ui.settings_ops.s073') : context.tr('app_native.ui.settings_ops.s074'),
                           ),
                         ),
                       ],
                       const SizedBox(height: 10),
                       TextField(
                         controller: _conditionCtrl,
-                        decoration: const InputDecoration(
-                          labelText: '触发条件表达式（可选，如 inactive:7d）',
+                        decoration: InputDecoration(
+                          labelText: context.tr('app_native.ui.settings_ops.s075'),
                         ),
                       ),
                     ],
@@ -1208,13 +1210,13 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                   V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.md,
-                    label: '取消',
+                    label: context.tr('app_native.ui.settings_ops.s044'),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                   const SizedBox(width: 8),
                   V2Button(
                     size: V2ButtonSize.md,
-                    label: '保存',
+                    label: context.tr('common.save'),
                     onPressed: _submit,
                   ),
                 ],
@@ -1240,6 +1242,7 @@ class BackupSettingsView extends StatefulWidget {
 class _BackupSettingsViewState extends State<BackupSettingsView> {
   final ValueNotifier<int> _rev = ValueNotifier<int>(0);
   bool _loading = true;
+  final LoadTracker _loads = LoadTracker();
   bool _busy = false;
   List<Map<String, dynamic>> _backups = const [];
 
@@ -1253,24 +1256,25 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
   Map<String, bool> _manualSelection = _defaultSelection();
   Map<String, dynamic>? _upgradeReport;
 
-  static const List<(String, String)> _selectionDefs = [
-    ('config', '核心系统配置 (config)'),
-    ('coreDatabase', '主数据库 (群聊/玩家/权限/统计)'),
-    ('characterCards', '人物卡数据库'),
-    ('chatHistory', '聊天历史记录'),
-    ('gameLogs', '跑团日志记录'),
-    ('runtimeLogs', '程序运行日志'),
-    ('auditLogs', '操作审计日志'),
-    ('decks', '牌堆文件 (decks)'),
-    ('rules', '规则包文件 (rules)'),
-    ('help', '帮助文档 (help)'),
-    ('cardTemplates', '人物卡模板'),
-    ('jsPlugins', 'JS 扩展插件'),
-    ('luaMods', 'Lua 扩展模组'),
-    ('uploadedAssets', '上传素材资源'),
-    ('resourceImages', '文件管理 / 图片资源'),
-    ('gameLogImages', '跑团日志附图'),
-    ('chatMedia', '聊天媒体缓存'),
+  static List<(String, String)> get _selectionDefs =>
+      [
+    ('config', appTr('app_native.ui.settings_ops.s076')),
+    ('coreDatabase', appTr('app_native.ui.settings_ops.s077')),
+    ('characterCards', appTr('backup.sel_characterCards')),
+    ('chatHistory', appTr('app_native.ui.settings_ops.s078')),
+    ('gameLogs', appTr('app_native.ui.settings_ops.s079')),
+    ('runtimeLogs', appTr('backup.sel_runtimeLogs')),
+    ('auditLogs', appTr('app_native.ui.settings_ops.s080')),
+    ('decks', appTr('app_native.ui.settings_ops.s081')),
+    ('rules', appTr('app_native.ui.settings_ops.s082')),
+    ('help', appTr('app_native.ui.settings_ops.s083')),
+    ('cardTemplates', appTr('backup.sel_cardTemplates')),
+    ('jsPlugins', appTr('app_native.ui.settings_ops.s084')),
+    ('luaMods', appTr('app_native.ui.settings_ops.s085')),
+    ('uploadedAssets', appTr('app_native.ui.settings_ops.s086')),
+    ('resourceImages', appTr('app_native.ui.settings_ops.s087')),
+    ('gameLogImages', appTr('app_native.ui.settings_ops.s088')),
+    ('chatMedia', appTr('app_native.ui.settings_ops.s089')),
   ];
 
   static Map<String, bool> _defaultSelection() => {
@@ -1323,10 +1327,11 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
   Future<void> _load() async {
     final app = context.read<AppState>();
     setState(() => _loading = true);
+    _loads.reset();
     try {
       final res = await Future.wait<dynamic>([
         app.api.getJson('/api/backup/list').catchError((_) => const []),
-        app.api.getJson('/api/backup/config').catchError((_) => const {}),
+        _loads.track('/api/backup/config', app.api.getJson('/api/backup/config'), const {}),
         app.api
             .getJson('/api/legacy/texts/upgrade-report')
             .catchError((_) => null),
@@ -1358,11 +1363,16 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
         _loading = false;
       });
     } catch (_) {
+      _loads.failAll();
       if (mounted) _bump(() => _loading = false);
     }
   }
 
   Future<void> _saveAutoConfig() async {
+    if (refuseUnreadSave(context, _loads, '/api/backup/config')) {
+      _load();
+      return;
+    }
     final app = context.read<AppState>();
     try {
       await app.api.postJson('/api/backup/config', body: {
@@ -1374,13 +1384,13 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
         'selection': _autoSelection,
       });
     } catch (e) {
-      _toast('保存自动备份配置失败：$e');
+      _toast(appTr('app_native.ui.settings_ops.s090', {'p0': '$e'}));
     }
   }
 
   Future<bool> _createBackupWithSelection(Map<String, bool> selection) async {
     if (!selection.values.any((v) => v)) {
-      _toast('请至少选择一项要备份的数据');
+      _toast(context.tr('app_native.ui.settings_ops.s091'));
       return false;
     }
     final app = context.read<AppState>();
@@ -1389,10 +1399,10 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       await app.api
           .postJson('/api/backup/create', body: {'selection': selection});
       await _load();
-      _toast('备份已创建');
+      _toast(appTr('app_native.ui.settings_ops.s092'));
       return true;
     } catch (e) {
-      _toast('创建备份失败：$e');
+      _toast(appTr('app_native.ui.settings_ops.s093', {'p0': '$e'}));
       return false;
     } finally {
       if (mounted) _bump(() => _busy = false);
@@ -1411,7 +1421,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
         await saveDownloadedBytes(context, filename: name, bytes: bytes);
       }
     } catch (e) {
-      _toast('下载备份失败：$e');
+      _toast(appTr('app_native.ui.settings_ops.s094', {'p0': '$e'}));
     }
   }
 
@@ -1421,16 +1431,16 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('恢复历史备份'),
-        content: Text('确定从「$name」恢复数据？现有覆盖项将被替换，恢复后建议重启核心。'),
+        title: Text(context.tr('app_native.ui.settings_ops.s095')),
+        content: Text(context.tr('app_native.ui.settings_ops.s096', {'p0': name})),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
+            child: Text(context.tr('app_native.ui.settings_ops.s044')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('确认恢复'),
+            child: Text(context.tr('app_native.ui.settings_ops.s097')),
           ),
         ],
       ),
@@ -1442,9 +1452,9 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
         '/api/backup/restore-stored',
         body: {'name': name, 'automatic': b['automatic'] == true},
       );
-      _toast('备份恢复成功，请重启核心生效');
+      _toast(appTr('app_native.ui.settings_ops.s098'));
     } catch (e) {
-      _toast('恢复失败：$e');
+      _toast(appTr('app_native.ui.settings_ops.s099', {'p0': '$e'}));
     } finally {
       if (mounted) _bump(() => _busy = false);
     }
@@ -1453,7 +1463,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
   Future<void> _uploadRestoreZip() async {
     final picked = await pickLocalFile(
       context,
-      title: '选择备份压缩包 (.zip)',
+      title: context.tr('app_native.ui.settings_ops.s100'),
       extensions: const ['zip'],
     );
     if (picked == null || !mounted) return;
@@ -1464,10 +1474,10 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
             picked.bytes,
             contentType: 'application/zip',
           );
-      _toast('已上传并恢复「${picked.name}」，请重启核心生效');
+      _toast(appTr('app_native.ui.settings_ops.s101', {'p0': picked.name}));
       await _load();
     } catch (e) {
-      _toast('上传恢复失败：$e');
+      _toast(appTr('app_native.ui.settings_ops.s102', {'p0': '$e'}));
     } finally {
       if (mounted) _bump(() => _busy = false);
     }
@@ -1477,7 +1487,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
     final nav = StudioSettingsNavScope.maybeOf(ctx);
     if (nav == null) return;
     nav.pushPage(
-      title: '自动备份范围',
+      title: context.tr('app_native.ui.settings_ops.s103'),
       builder: (_) => ListenableBuilder(
         listenable: _rev,
         builder: (c, _) {
@@ -1492,7 +1502,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                   V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.sm,
-                    label: '全选',
+                    label: context.tr('app_native.ui.settings_ops.s104'),
                     onPressed: () async {
                       _bump(() => _autoSelection = _allSelection());
                       await _saveAutoConfig();
@@ -1501,7 +1511,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                   V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.sm,
-                    label: '核心数据',
+                    label: context.tr('app_native.ui.settings_ops.s105'),
                     onPressed: () async {
                       _bump(() => _autoSelection = _coreOnlySelection());
                       await _saveAutoConfig();
@@ -1510,7 +1520,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                   V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.sm,
-                    label: '默认推荐',
+                    label: context.tr('app_native.ui.settings_ops.s106'),
                     onPressed: () async {
                       _bump(() => _autoSelection = _defaultSelection());
                       await _saveAutoConfig();
@@ -1520,8 +1530,8 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
               ),
               const SizedBox(height: 14),
               StudioGroupedSection(
-                title: '定时自动备份包含的数据项 ($count / ${_selectionDefs.length})',
-                footer: '仅影响定时自动备份；手动立即备份时可单独选择本次备份范围。',
+                title: context.tr('app_native.ui.settings_ops.s107', {'p0': '$count', 'p1': '${_selectionDefs.length}'}),
+                footer: context.tr('app_native.ui.settings_ops.s108'),
                 children: [
                   for (final (k, label) in _selectionDefs)
                     StudioGroupedRow(
@@ -1552,7 +1562,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       return;
     }
     nav.pushPage(
-      title: '立即创建备份',
+      title: context.tr('app_native.ui.settings_ops.s109'),
       builder: (_) => ListenableBuilder(
         listenable: _rev,
         builder: (c, _) {
@@ -1567,21 +1577,21 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                   V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.sm,
-                    label: '全选',
+                    label: context.tr('app_native.ui.settings_ops.s104'),
                     onPressed: () =>
                         _bump(() => _manualSelection = _allSelection()),
                   ),
                   V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.sm,
-                    label: '核心数据',
+                    label: context.tr('app_native.ui.settings_ops.s105'),
                     onPressed: () =>
                         _bump(() => _manualSelection = _coreOnlySelection()),
                   ),
                   V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.sm,
-                    label: '同自动备份范围',
+                    label: context.tr('app_native.ui.settings_ops.s110'),
                     onPressed: () => _bump(
                       () => _manualSelection =
                           Map<String, bool>.from(_autoSelection),
@@ -1591,8 +1601,8 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
               ),
               const SizedBox(height: 14),
               StudioGroupedSection(
-                title: '本次手动备份范围 ($count / ${_selectionDefs.length})',
-                footer: '此处仅用于本次手动备份，不会修改定时自动备份范围配置。',
+                title: context.tr('app_native.ui.settings_ops.s111', {'p0': '$count', 'p1': '${_selectionDefs.length}'}),
+                footer: context.tr('app_native.ui.settings_ops.s112'),
                 children: [
                   for (final (k, label) in _selectionDefs)
                     StudioGroupedRow(
@@ -1611,7 +1621,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                 fullWidth: true,
                 size: V2ButtonSize.md,
                 icon: LucideIcons.archive,
-                label: _busy ? '正在创建备份…' : '开始备份（已选 $count 项）',
+                label: _busy ? context.tr('app_native.ui.settings_ops.s113') : context.tr('app_native.ui.settings_ops.s114', {'p0': '$count'}),
                 onPressed: _busy || count == 0
                     ? null
                     : () async {
@@ -1634,21 +1644,21 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
     if (nav == null) return;
     nav.openFormEditor(
       ctx,
-      title: '从旧版 Dice! V2 导入数据',
-      description: '填写旧版 Dice! 数据目录绝对路径（例如 /path/to/Dice/Public），核心将自动迁移配置、人物卡、文案与牌堆。',
-      saveLabel: '开始导入',
+      title: context.tr('app_native.ui.settings_ops.s115'),
+      description: context.tr('app_native.ui.settings_ops.s116'),
+      saveLabel: context.tr('backup.legacy_import'),
       cancelLabel: l10n.t('common.cancel'),
-      fields: const [
+      fields: [
         StudioFormFieldSpec(
           key: 'dir',
-          label: '旧版 Dice! 目录路径',
+          label: context.tr('app_native.ui.settings_ops.s117'),
           hintText: '/path/to/Dice',
           monospace: true,
           autofocus: true,
         ),
       ],
       validator: (v) =>
-          (v['dir'] ?? '').trim().isEmpty ? '请输入旧版目录路径' : null,
+          (v['dir'] ?? '').trim().isEmpty ? context.tr('app_native.ui.settings_ops.s118') : null,
       onSave: (v) async {
         final res = await context.read<AppState>().api.postJson(
           '/api/legacy/import',
@@ -1658,7 +1668,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
             'overwrite_data': false,
           },
         );
-        _toast('导入任务完成：${res is Map ? (res['summary'] ?? '成功') : '成功'}');
+        _toast(appTr('app_native.ui.settings_ops.s119', {'p0': '${res is Map ? (res['summary'] ?? appTr('app_native.ui.settings_ops.f04')) : appTr('app_native.ui.settings_ops.f04')}'}));
         await _load();
       },
     );
@@ -1681,20 +1691,21 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_loads.hasFailures) LoadFailureBanner(onRetry: _load),
         StudioGroupedSection(
-          title: '手动备份与恢复',
+          title: context.tr('app_native.ui.settings_ops.s120'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.archive, size: 19, color: tokens.primary),
-              title: _busy ? '正在处理…' : '立即创建备份',
-              value: '选择本次范围 ($manualCount/${_selectionDefs.length})',
+              title: _busy ? context.tr('app_native.ui.settings_ops.s121') : context.tr('app_native.ui.settings_ops.s109'),
+              value: context.tr('app_native.ui.settings_ops.s122', {'p0': '$manualCount', 'p1': '${_selectionDefs.length}'}),
               titleColor: tokens.primary,
               showChevron: true,
               onTap: _busy ? null : () => _openManualBackupPicker(context),
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.upload, size: 19, color: iconInk),
-              title: '上传本地 .zip 备份并恢复',
+              title: context.tr('app_native.ui.settings_ops.s123'),
               showChevron: true,
               onTap: _busy ? null : _uploadRestoreZip,
             ),
@@ -1703,11 +1714,11 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
         const SizedBox(height: 16),
 
         StudioGroupedSection(
-          title: '自动备份计划与范围',
+          title: context.tr('app_native.ui.settings_ops.s124'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.clock, size: 19, color: iconInk),
-              title: '启用定时自动备份',
+              title: context.tr('app_native.ui.settings_ops.s125'),
               trailing: V2Switch(
                 value: _autoEnabled,
                 onChanged: (v) async {
@@ -1718,41 +1729,41 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.calendarClock, size: 19, color: iconInk),
-              title: '自动备份周期与保留期',
+              title: context.tr('app_native.ui.settings_ops.s126'),
               value: _schedule == 'daily'
-                  ? '每天 $_dailyTime · 保留 $_keepDays 天'
-                  : '每 $_intervalHours 小时 · 保留 $_keepDays 天',
+                  ? context.tr('app_native.ui.settings_ops.s127', {'p0': _dailyTime, 'p1': '$_keepDays'})
+                  : context.tr('app_native.ui.settings_ops.s128', {'p0': '$_intervalHours', 'p1': '$_keepDays'}),
               showChevron: true,
               onTap: nav == null
                   ? null
                   : () => nav.openFormEditor(
                         context,
-                        title: '自动备份计划',
+                        title: context.tr('app_native.ui.settings_ops.s129'),
                         saveLabel: l10n.t('common.save'),
                         cancelLabel: l10n.t('common.cancel'),
                         fields: [
                           StudioFormFieldSpec(
                             key: 'schedule',
-                            label: '周期模式 (daily 或 interval)',
+                            label: context.tr('app_native.ui.settings_ops.s130'),
                             initialValue: _schedule,
                             monospace: true,
                           ),
                           StudioFormFieldSpec(
                             key: 'dailyTime',
-                            label: '每日执行时间 (HH:MM)',
+                            label: context.tr('app_native.ui.settings_ops.s131'),
                             initialValue: _dailyTime,
                             monospace: true,
                           ),
                           StudioFormFieldSpec(
                             key: 'intervalHours',
-                            label: '间隔小时数 (interval 模式)',
+                            label: context.tr('app_native.ui.settings_ops.s132'),
                             initialValue: '$_intervalHours',
                             keyboardType: TextInputType.number,
                             monospace: true,
                           ),
                           StudioFormFieldSpec(
                             key: 'keepDays',
-                            label: '自动备份保留天数',
+                            label: context.tr('app_native.ui.settings_ops.s133'),
                             initialValue: '$_keepDays',
                             keyboardType: TextInputType.number,
                             monospace: true,
@@ -1776,8 +1787,8 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.listChecks, size: 19, color: iconInk),
-              title: '自动备份范围',
-              value: '已选 $autoCount / ${_selectionDefs.length} 项',
+              title: context.tr('app_native.ui.settings_ops.s103'),
+              value: context.tr('app_native.ui.settings_ops.s134', {'p0': '$autoCount', 'p1': '${_selectionDefs.length}'}),
               showChevron: true,
               onTap: () => _openAutoSelectionPage(context),
             ),
@@ -1786,7 +1797,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
         const SizedBox(height: 16),
 
         StudioGroupedSection(
-          title: '已有备份归档 (${_backups.length})',
+          title: context.tr('app_native.ui.settings_ops.s135', {'p0': '${_backups.length}'}),
           children: [
             if (_backups.isEmpty)
               StudioGroupedRow(title: l10n.t('common.none'))
@@ -1795,7 +1806,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                 StudioGroupedRow(
                   title: b['name']?.toString() ?? 'backup.zip',
                   subtitle:
-                      '${b['automatic'] == true ? '自动' : '手动'} · ${formatByteSize(b['size'] as num?)} · ${b['createdAt'] ?? ''}',
+                      '${b['automatic'] == true ? context.tr('app_native.ui.settings_ops.f05') : context.tr('app_native.ui.settings_ops.f06')} · ${formatByteSize(b['size'] as num?)} · ${b['createdAt'] ?? ''}',
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -1803,14 +1814,14 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                         variant: V2ButtonVariant.ghost,
                         size: V2ButtonSize.icon,
                         icon: LucideIcons.download,
-                        tooltip: '下载到本地',
+                        tooltip: context.tr('app_native.ui.settings_ops.s136'),
                         onPressed: _busy ? null : () => _downloadBackup(b),
                       ),
                       V2Button(
                         variant: V2ButtonVariant.ghost,
                         size: V2ButtonSize.icon,
                         icon: LucideIcons.rotateCcw,
-                        tooltip: '恢复此备份',
+                        tooltip: context.tr('app_native.ui.settings_ops.s137'),
                         onPressed: _busy ? null : () => _restoreStored(b),
                       ),
                       V2Button(
@@ -1818,7 +1829,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                         size: V2ButtonSize.icon,
                         destructiveText: true,
                         icon: LucideIcons.trash2,
-                        tooltip: '删除',
+                        tooltip: context.tr('common.delete'),
                         onPressed: _busy
                             ? null
                             : () async {
@@ -1843,14 +1854,14 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
         const SizedBox(height: 16),
 
         StudioGroupedSection(
-          title: '旧版 Dice! V2 数据迁移',
+          title: context.tr('app_native.ui.settings_ops.s138'),
           footer: _upgradeReport != null
-              ? '检测到旧版文案升级报告，可在「指令与回复」查看详细变更。'
-              : '支持直接从旧版 Dice! 数据目录导入配置、自定义文案与人物卡。',
+              ? context.tr('app_native.ui.settings_ops.s139')
+              : context.tr('app_native.ui.settings_ops.s140'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.folderInput, size: 19, color: iconInk),
-              title: '从旧版 Dice! V2 目录导入',
+              title: context.tr('app_native.ui.settings_ops.s141'),
               showChevron: true,
               onTap: () => _openLegacyImportPage(context, l10n),
             ),

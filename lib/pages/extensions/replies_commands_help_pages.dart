@@ -8,7 +8,9 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
+import '../../utils/load_tracker.dart';
 import '../../utils/local_file_io.dart';
+import '../../widgets/load_failure_banner.dart';
 import '../../widgets/studio_drilldown.dart';
 import '../../widgets/v2_ui.dart';
 import 'modules_rules_decks_pages.dart';
@@ -37,6 +39,7 @@ class _RepliesPageState extends State<RepliesPage> {
   String _broadcastMsg = '';
   bool _broadcastActive = false;
   bool _loading = true;
+  final LoadTracker _loads = LoadTracker();
 
   @override
   void initState() {
@@ -54,13 +57,14 @@ class _RepliesPageState extends State<RepliesPage> {
   Future<void> _load() async {
     if (!mounted) return;
     final api = context.read<AppState>().api;
+    _loads.reset();
     try {
       final res = await Future.wait<dynamic>([
         api.getJson('/api/replies').catchError((_) => const []),
         api.getJson('/api/causal/rules').catchError((_) => const []),
         api.getJson('/api/counters').catchError((_) => const []),
-        api.getJson('/api/system/events?scope=global').catchError((_) => const {}),
-        api.getJson('/api/broadcast').catchError((_) => const {}),
+        _loads.track('/api/system/events', api.getJson('/api/system/events?scope=global'), const {}),
+        _loads.track('/api/broadcast', api.getJson('/api/broadcast'), const {}),
       ]);
       if (!mounted) return;
       final ev = res[3] is Map ? res[3] as Map : const {};
@@ -76,13 +80,14 @@ class _RepliesPageState extends State<RepliesPage> {
       });
       _rev.value++;
     } catch (_) {
+      _loads.failAll();
       if (mounted) setState(() => _loading = false);
     }
   }
 
   void _openCustomReplyEditor({Map<String, dynamic>? existing}) {
     _drill.push(
-      title: existing == null ? '新增自定义回复' : '编辑自定义回复',
+      title: existing == null ? context.tr('app_native.ui.replies_commands_help.s001') : context.tr('app_native.ui.replies_commands_help.s002'),
       builder: (_) => _CustomReplyEditorSubPage(
         existing: existing,
         onSave: (body) async {
@@ -111,7 +116,7 @@ class _RepliesPageState extends State<RepliesPage> {
 
   void _openCausalRuleEditor({Map<String, dynamic>? existing}) {
     _drill.push(
-      title: existing == null ? '新增因果规则' : '编辑因果规则',
+      title: existing == null ? context.tr('app_native.ui.replies_commands_help.s003') : context.tr('causal.ed.edit_title'),
       builder: (_) => _CausalRuleEditorSubPage(
         existing: existing,
         onSave: (body) async {
@@ -140,7 +145,7 @@ class _RepliesPageState extends State<RepliesPage> {
 
   void _openCounterEditor({Map<String, dynamic>? existing}) {
     _drill.push(
-      title: existing == null ? '新建计数器' : '编辑计数器',
+      title: existing == null ? context.tr('app_native.ui.replies_commands_help.s004') : context.tr('app_native.ui.replies_commands_help.s005'),
       builder: (_) => _CounterEditorSubPage(
         existing: existing,
         onSave: (name, val) async {
@@ -166,6 +171,15 @@ class _RepliesPageState extends State<RepliesPage> {
   }
 
   Widget _buildSection(BuildContext context, String catId) {
+    final body = _buildSectionBody(context, catId);
+    if (_loading || !_loads.hasFailures) return body;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [LoadFailureBanner(onRetry: _load), body],
+    );
+  }
+
+  Widget _buildSectionBody(BuildContext context, String catId) {
     final tokens = AppTokens.of(context);
     if (_loading) return const StudioDelayedSpinner();
 
@@ -175,13 +189,13 @@ class _RepliesPageState extends State<RepliesPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             StudioGroupedSection(
-              title: '自定义回复规则 (${_replies.length})',
-              footer: '支持关键词、前缀、精确匹配与正则表达式，每行一条随机抽取文案。',
+              title: context.tr('app_native.ui.replies_commands_help.s006', {'p0': '${_replies.length}'}),
+              footer: context.tr('app_native.ui.replies_commands_help.s007'),
               children: [
                 if (_replies.isEmpty)
-                  const StudioGroupedRow(
-                    title: '暂无自定义回复规则',
-                    subtitle: '点击下方按钮创建第一条自定义回复',
+                  StudioGroupedRow(
+                    title: context.tr('app_native.ui.replies_commands_help.s008'),
+                    subtitle: context.tr('app_native.ui.replies_commands_help.s009'),
                   )
                 else
                   for (final r in _replies)
@@ -195,7 +209,7 @@ class _RepliesPageState extends State<RepliesPage> {
                 StudioGroupedRow(
                   leading:
                       Icon(LucideIcons.plus, size: 18, color: tokens.primary),
-                  title: '新增自定义回复',
+                  title: context.tr('app_native.ui.replies_commands_help.s001'),
                   titleColor: tokens.primary,
                   showChevron: true,
                   onTap: () => _openCustomReplyEditor(),
@@ -210,20 +224,20 @@ class _RepliesPageState extends State<RepliesPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             StudioGroupedSection(
-              title: '因果触发规则 (${_causalRules.length})',
-              footer: '支持多条件串联触发、计数器联动与冷却时间控制。',
+              title: context.tr('app_native.ui.replies_commands_help.s010', {'p0': '${_causalRules.length}'}),
+              footer: context.tr('app_native.ui.replies_commands_help.s011'),
               children: [
                 if (_causalRules.isEmpty)
-                  const StudioGroupedRow(
-                    title: '暂无因果规则',
-                    subtitle: '点击下方按钮创建一条因果联动规则',
+                  StudioGroupedRow(
+                    title: context.tr('app_native.ui.replies_commands_help.s012'),
+                    subtitle: context.tr('app_native.ui.replies_commands_help.s013'),
                   )
                 else
                   for (final r in _causalRules)
                     StudioGroupedRow(
                       title: '${r['name'] ?? '#${r['id']}'}',
                       subtitle:
-                          '${r['conditions'] is List ? (r['conditions'] as List).length : 0} 个条件 · ${r['actions'] is List ? (r['actions'] as List).length : 0} 个动作',
+                          context.tr('app_native.ui.replies_commands_help.s014', {'p0': '${r['conditions'] is List ? (r['conditions'] as List).length : 0}', 'p1': '${r['actions'] is List ? (r['actions'] as List).length : 0}'}),
                       trailing: V2Switch(
                         value: r['enabled'] != false,
                         onChanged: (v) async {
@@ -240,7 +254,7 @@ class _RepliesPageState extends State<RepliesPage> {
                 StudioGroupedRow(
                   leading:
                       Icon(LucideIcons.plus, size: 18, color: tokens.primary),
-                  title: '新增因果规则',
+                  title: context.tr('app_native.ui.replies_commands_help.s003'),
                   titleColor: tokens.primary,
                   showChevron: true,
                   onTap: () => _openCausalRuleEditor(),
@@ -256,7 +270,7 @@ class _RepliesPageState extends State<RepliesPage> {
                     size: 18,
                     color: tokens.foreground.withValues(alpha: 0.8),
                   ),
-                  title: '清除全部因果规则冷却状态',
+                  title: context.tr('app_native.ui.replies_commands_help.s015'),
                   onTap: () async {
                     await context
                         .read<AppState>()
@@ -264,7 +278,7 @@ class _RepliesPageState extends State<RepliesPage> {
                         .postJson('/api/causal/cooldowns/clear')
                         .catchError((_) => null);
                     if (context.mounted) {
-                      showExtToast(context, '已清除全部因果规则冷却');
+                      showExtToast(context, context.tr('app_native.ui.replies_commands_help.s016'));
                     }
                   },
                 ),
@@ -275,11 +289,11 @@ class _RepliesPageState extends State<RepliesPage> {
 
       case 'counters':
         return StudioGroupedSection(
-          title: '因果规则计数器 (${_counters.length})',
-          footer: '计数器可供因果规则读写、累计好感度或全局事件次数。',
+          title: context.tr('app_native.ui.replies_commands_help.s017', {'p0': '${_counters.length}'}),
+          footer: context.tr('app_native.ui.replies_commands_help.s018'),
           children: [
             if (_counters.isEmpty)
-              const StudioGroupedRow(title: '暂无计数器')
+              StudioGroupedRow(title: context.tr('counter.empty'))
             else
               for (final c in _counters)
                 StudioGroupedRow(
@@ -291,7 +305,7 @@ class _RepliesPageState extends State<RepliesPage> {
                 ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.plus, size: 18, color: tokens.primary),
-              title: '新建计数器',
+              title: context.tr('app_native.ui.replies_commands_help.s004'),
               titleColor: tokens.primary,
               showChevron: true,
               onTap: () => _openCounterEditor(),
@@ -301,37 +315,39 @@ class _RepliesPageState extends State<RepliesPage> {
 
       case 'poke':
         return _SingleTextSettingSection(
-          sectionTitle: '戳一戳回复文案',
-          footer: '当群成员戳一戳骰娘时的自动回复内容，支持多行随机抽取。',
+          sectionTitle: context.tr('app_native.ui.replies_commands_help.s019'),
+          footer: context.tr('app_native.ui.replies_commands_help.s020'),
           initialText: _pokeReply,
-          hintText: '例如：别戳啦！再戳我就掷个大失败给你看~',
-          saveLabel: '保存戳一戳回复',
+          hintText: context.tr('app_native.ui.replies_commands_help.s021'),
+          saveLabel: context.tr('app_native.ui.replies_commands_help.s022'),
           onSave: (txt) async {
+            if (refuseUnreadSave(context, _loads, '/api/system/events')) return;
             await context.read<AppState>().api.putJson('/api/system/events', body: {
               'scope': 'global',
               'values': {'poke_reply': txt},
             });
             await _load();
-            if (context.mounted) showExtToast(context, '戳一戳回复已保存');
+            if (context.mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s023'));
           },
         );
 
       case 'broadcast':
         return _SingleTextSettingSection(
-          sectionTitle: '全局维护广播栏',
-          footer: '开启后广播文案将附加于骰娘回复中（适合停机维护通知）；清空或撤回即可关闭。',
+          sectionTitle: context.tr('app_native.ui.replies_commands_help.s024'),
+          footer: context.tr('app_native.ui.replies_commands_help.s025'),
           initialText: _broadcastMsg,
-          hintText: '输入全服公告文案…',
-          saveLabel: '发布 / 更新广播',
-          destructiveLabel: _broadcastActive ? '撤回当前广播' : null,
+          hintText: context.tr('app_native.ui.replies_commands_help.s026'),
+          saveLabel: context.tr('app_native.ui.replies_commands_help.s027'),
+          destructiveLabel: _broadcastActive ? context.tr('app_native.ui.replies_commands_help.s028') : null,
           onDestructive: _broadcastActive
               ? () async {
                   await context.read<AppState>().api.deleteJson('/api/broadcast');
                   await _load();
-                  if (context.mounted) showExtToast(context, '已撤回全局广播');
+                  if (context.mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s029'));
                 }
               : null,
           onSave: (txt) async {
+            if (refuseUnreadSave(context, _loads, '/api/broadcast')) return;
             final api = context.read<AppState>().api;
             if (txt.isEmpty) {
               await api.deleteJson('/api/broadcast');
@@ -342,7 +358,7 @@ class _RepliesPageState extends State<RepliesPage> {
               });
             }
             await _load();
-            if (context.mounted) showExtToast(context, '广播状态已更新');
+            if (context.mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s030'));
           },
         );
 
@@ -358,44 +374,44 @@ class _RepliesPageState extends State<RepliesPage> {
     final categories = [
       StudioSettingsCategory(
         id: 'replies',
-        group: '回复与规则引擎',
+        group: context.tr('app_native.ui.replies_commands_help.s031'),
         icon: LucideIcons.messageSquareText,
-        title: '自定义回复',
-        value: '${_replies.length} 条',
+        title: context.tr('nav.custom_replies'),
+        value: context.tr('app_native.ui.replies_commands_help.s032', {'p0': '${_replies.length}'}),
       ),
       StudioSettingsCategory(
         id: 'causal',
-        group: '回复与规则引擎',
+        group: context.tr('app_native.ui.replies_commands_help.s031'),
         icon: LucideIcons.gitBranch,
-        title: '因果规则',
-        value: '${_causalRules.length} 条',
+        title: context.tr('replies.tab_causal'),
+        value: context.tr('app_native.ui.replies_commands_help.s032', {'p0': '${_causalRules.length}'}),
       ),
       StudioSettingsCategory(
         id: 'counters',
-        group: '回复与规则引擎',
+        group: context.tr('app_native.ui.replies_commands_help.s031'),
         icon: LucideIcons.hash,
-        title: '规则计数器',
-        value: '${_counters.length} 个',
+        title: context.tr('app_native.ui.replies_commands_help.s033'),
+        value: context.tr('app_native.ui.replies_commands_help.s034', {'p0': '${_counters.length}'}),
       ),
       StudioSettingsCategory(
         id: 'poke',
-        group: '全局快捷文案',
+        group: context.tr('app_native.ui.replies_commands_help.s035'),
         icon: LucideIcons.hand,
-        title: '戳一戳回复',
-        value: _pokeReply.isEmpty ? '未配置' : '已配置',
+        title: context.tr('commands.text_labels.poke'),
+        value: _pokeReply.isEmpty ? context.tr('banlist.cloudban_token_unset_ph') : context.tr('app_native.ui.replies_commands_help.s036'),
       ),
       StudioSettingsCategory(
         id: 'broadcast',
-        group: '全局快捷文案',
+        group: context.tr('app_native.ui.replies_commands_help.s035'),
         icon: LucideIcons.megaphone,
-        title: '全局维护广播',
-        value: _broadcastActive ? '广播中' : '未开启',
+        title: context.tr('app_native.ui.replies_commands_help.s037'),
+        value: _broadcastActive ? context.tr('app_native.ui.replies_commands_help.s038') : context.tr('app_native.ui.replies_commands_help.s039'),
       ),
-      const StudioSettingsCategory(
+      StudioSettingsCategory(
         id: 'tester',
-        group: '调试工具',
+        group: context.tr('app_native.ui.replies_commands_help.s040'),
         icon: LucideIcons.play,
-        title: '触发匹配测试器',
+        title: context.tr('app_native.ui.replies_commands_help.s041'),
       ),
     ];
 
@@ -443,11 +459,12 @@ class _CustomReplyEditorSubPageState extends State<_CustomReplyEditorSubPage> {
   late bool _enabled;
   bool _saving = false;
 
-  static const List<(String, String)> _matchTypes = [
-    ('keyword', '包含关键词 (keyword)'),
-    ('prefix', '前缀匹配 (prefix)'),
-    ('exact', '完全匹配 (exact)'),
-    ('regex', '正则表达式 (regex)'),
+  static List<(String, String)> get _matchTypes =>
+      [
+    ('keyword', appTr('app_native.ui.replies_commands_help.s042')),
+    ('prefix', appTr('app_native.ui.replies_commands_help.s043')),
+    ('exact', appTr('app_native.ui.replies_commands_help.s044')),
+    ('regex', appTr('app_native.ui.replies_commands_help.s045')),
   ];
 
   @override
@@ -489,7 +506,7 @@ class _CustomReplyEditorSubPageState extends State<_CustomReplyEditorSubPage> {
         .where((s) => s.isNotEmpty)
         .toList();
     if (pattern.isEmpty || lines.isEmpty) {
-      showExtToast(context, '请填写触发表达式和至少一条回复文案');
+      showExtToast(context, context.tr('app_native.ui.replies_commands_help.s046'));
       return;
     }
     setState(() => _saving = true);
@@ -505,7 +522,7 @@ class _CustomReplyEditorSubPageState extends State<_CustomReplyEditorSubPage> {
         'enabled': _enabled,
       });
     } catch (e) {
-      if (mounted) showExtToast(context, '保存失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s047', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -518,35 +535,35 @@ class _CustomReplyEditorSubPageState extends State<_CustomReplyEditorSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '触发条件',
+          title: context.tr('replies.cond_label'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('规则名称',
+                  Text(context.tr('causal.ed.name'),
                       style: TextStyle(
                           fontSize: 12.5, color: tokens.mutedForeground)),
                   const SizedBox(height: 6),
                   TextField(
                     controller: _nameCtrl,
-                    decoration: const InputDecoration(hintText: '可选，默认取关键词'),
+                    decoration: InputDecoration(hintText: context.tr('app_native.ui.replies_commands_help.s048')),
                   ),
                   const SizedBox(height: 12),
-                  Text('触发关键词 / 表达式',
+                  Text(context.tr('app_native.ui.replies_commands_help.s049'),
                       style: TextStyle(
                           fontSize: 12.5, color: tokens.mutedForeground)),
                   const SizedBox(height: 6),
                   TextField(
                     controller: _patternCtrl,
-                    decoration: const InputDecoration(hintText: '例如：早安 / ^你好'),
+                    decoration: InputDecoration(hintText: context.tr('app_native.ui.replies_commands_help.s050')),
                   ),
                 ],
               ),
             ),
             StudioGroupedRow(
-              title: '启用此规则',
+              title: context.tr('app_native.ui.replies_commands_help.s051'),
               trailing: V2Switch(
                 value: _enabled,
                 onChanged: (v) => setState(() => _enabled = v),
@@ -556,7 +573,7 @@ class _CustomReplyEditorSubPageState extends State<_CustomReplyEditorSubPage> {
         ),
         const SizedBox(height: 16),
         StudioGroupedSection(
-          title: '匹配方式',
+          title: context.tr('app_native.ui.replies_commands_help.s052'),
           children: [
             for (final (v, label) in _matchTypes)
               StudioGroupedRow(
@@ -570,8 +587,8 @@ class _CustomReplyEditorSubPageState extends State<_CustomReplyEditorSubPage> {
         ),
         const SizedBox(height: 16),
         StudioGroupedSection(
-          title: '回复文案与概率',
-          footer: '每行一条候选文案，支持 {nick}、{roll:1d100} 等变量。',
+          title: context.tr('app_native.ui.replies_commands_help.s053'),
+          footer: context.tr('app_native.ui.replies_commands_help.s054'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
@@ -582,8 +599,8 @@ class _CustomReplyEditorSubPageState extends State<_CustomReplyEditorSubPage> {
                     controller: _repliesCtrl,
                     minLines: 5,
                     maxLines: 12,
-                    decoration: const InputDecoration(
-                      hintText: '早安 {nick}！今天运势 {roll:1d100}',
+                    decoration: InputDecoration(
+                      hintText: context.tr('app_native.ui.replies_commands_help.s055'),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -593,7 +610,7 @@ class _CustomReplyEditorSubPageState extends State<_CustomReplyEditorSubPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('触发概率 (%)',
+                            Text(context.tr('app_native.ui.replies_commands_help.s056'),
                                 style: TextStyle(
                                     fontSize: 12,
                                     color: tokens.mutedForeground)),
@@ -611,7 +628,7 @@ class _CustomReplyEditorSubPageState extends State<_CustomReplyEditorSubPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('冷却秒数',
+                            Text(context.tr('app_native.ui.replies_commands_help.s057'),
                                 style: TextStyle(
                                     fontSize: 12,
                                     color: tokens.mutedForeground)),
@@ -633,7 +650,7 @@ class _CustomReplyEditorSubPageState extends State<_CustomReplyEditorSubPage> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? '保存中…' : '保存回复规则',
+          label: _saving ? context.tr('app_native.ui.replies_commands_help.s058') : context.tr('app_native.ui.replies_commands_help.s059'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,
@@ -649,7 +666,7 @@ class _CustomReplyEditorSubPageState extends State<_CustomReplyEditorSubPage> {
                   size: 18,
                   color: tokens.destructive,
                 ),
-                title: '删除此回复规则',
+                title: context.tr('app_native.ui.replies_commands_help.s060'),
                 destructive: true,
                 onTap: () => widget.onDelete!(),
               ),
@@ -685,11 +702,12 @@ class _CausalRuleEditorSubPageState extends State<_CausalRuleEditorSubPage> {
   late bool _enabled;
   bool _saving = false;
 
-  static const List<(String, String)> _condTypes = [
-    ('search', '模糊包含 (search)'),
-    ('keyword', '关键词 (keyword)'),
-    ('prefix', '前缀匹配 (prefix)'),
-    ('regex', '正则匹配 (regex)'),
+  static List<(String, String)> get _condTypes =>
+      [
+    ('search', appTr('app_native.ui.replies_commands_help.s061')),
+    ('keyword', appTr('app_native.ui.replies_commands_help.s062')),
+    ('prefix', appTr('app_native.ui.replies_commands_help.s043')),
+    ('regex', appTr('app_native.ui.replies_commands_help.s063')),
   ];
 
   @override
@@ -726,7 +744,7 @@ class _CausalRuleEditorSubPageState extends State<_CausalRuleEditorSubPage> {
   Future<void> _submit() async {
     final cond = _condCtrl.text.trim();
     if (cond.isEmpty) {
-      showExtToast(context, '请输入条件匹配内容');
+      showExtToast(context, context.tr('app_native.ui.replies_commands_help.s064'));
       return;
     }
     final replyLines = _repliesCtrl.text
@@ -752,7 +770,7 @@ class _CausalRuleEditorSubPageState extends State<_CausalRuleEditorSubPage> {
         ],
       });
     } catch (e) {
-      if (mounted) showExtToast(context, '保存失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s047', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -765,35 +783,35 @@ class _CausalRuleEditorSubPageState extends State<_CausalRuleEditorSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '规则基础',
+          title: context.tr('app_native.ui.replies_commands_help.s065'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('规则名称',
+                  Text(context.tr('causal.ed.name'),
                       style: TextStyle(
                           fontSize: 12.5, color: tokens.mutedForeground)),
                   const SizedBox(height: 6),
                   TextField(
                     controller: _nameCtrl,
-                    decoration: const InputDecoration(hintText: '因果规则显示名'),
+                    decoration: InputDecoration(hintText: context.tr('app_native.ui.replies_commands_help.s066')),
                   ),
                   const SizedBox(height: 12),
-                  Text('条件匹配内容',
+                  Text(context.tr('app_native.ui.replies_commands_help.s067'),
                       style: TextStyle(
                           fontSize: 12.5, color: tokens.mutedForeground)),
                   const SizedBox(height: 6),
                   TextField(
                     controller: _condCtrl,
-                    decoration: const InputDecoration(hintText: '触发文本或正则'),
+                    decoration: InputDecoration(hintText: context.tr('app_native.ui.replies_commands_help.s068')),
                   ),
                 ],
               ),
             ),
             StudioGroupedRow(
-              title: '启用因果规则',
+              title: context.tr('app_native.ui.replies_commands_help.s069'),
               trailing: V2Switch(
                 value: _enabled,
                 onChanged: (v) => setState(() => _enabled = v),
@@ -803,7 +821,7 @@ class _CausalRuleEditorSubPageState extends State<_CausalRuleEditorSubPage> {
         ),
         const SizedBox(height: 16),
         StudioGroupedSection(
-          title: '条件类型',
+          title: context.tr('app_native.ui.replies_commands_help.s070'),
           children: [
             for (final (v, label) in _condTypes)
               StudioGroupedRow(
@@ -817,7 +835,7 @@ class _CausalRuleEditorSubPageState extends State<_CausalRuleEditorSubPage> {
         ),
         const SizedBox(height: 16),
         StudioGroupedSection(
-          title: '回复动作文案（每行一条）',
+          title: context.tr('app_native.ui.replies_commands_help.s071'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
@@ -825,14 +843,14 @@ class _CausalRuleEditorSubPageState extends State<_CausalRuleEditorSubPage> {
                 controller: _repliesCtrl,
                 minLines: 4,
                 maxLines: 10,
-                decoration: const InputDecoration(hintText: '触发后回复的内容…'),
+                decoration: InputDecoration(hintText: context.tr('app_native.ui.replies_commands_help.s072')),
               ),
             ),
           ],
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? '保存中…' : '保存因果规则',
+          label: _saving ? context.tr('app_native.ui.replies_commands_help.s058') : context.tr('app_native.ui.replies_commands_help.s073'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,
@@ -848,7 +866,7 @@ class _CausalRuleEditorSubPageState extends State<_CausalRuleEditorSubPage> {
                   size: 18,
                   color: tokens.destructive,
                 ),
-                title: '删除此因果规则',
+                title: context.tr('app_native.ui.replies_commands_help.s074'),
                 destructive: true,
                 onTap: () => widget.onDelete!(),
               ),
@@ -903,14 +921,14 @@ class _CounterEditorSubPageState extends State<_CounterEditorSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '计数器属性',
+          title: context.tr('app_native.ui.replies_commands_help.s075'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('计数器键名',
+                  Text(context.tr('app_native.ui.replies_commands_help.s076'),
                       style: TextStyle(
                           fontSize: 12.5, color: tokens.mutedForeground)),
                   const SizedBox(height: 6),
@@ -918,10 +936,10 @@ class _CounterEditorSubPageState extends State<_CounterEditorSubPage> {
                     controller: _nameCtrl,
                     readOnly: widget.existing != null,
                     style: const TextStyle(fontFamily: 'monospace'),
-                    decoration: const InputDecoration(hintText: '例如：favor_count'),
+                    decoration: InputDecoration(hintText: context.tr('app_native.ui.replies_commands_help.s077')),
                   ),
                   const SizedBox(height: 12),
-                  Text('当前数值',
+                  Text(context.tr('app_native.ui.replies_commands_help.s078'),
                       style: TextStyle(
                           fontSize: 12.5, color: tokens.mutedForeground)),
                   const SizedBox(height: 6),
@@ -937,7 +955,7 @@ class _CounterEditorSubPageState extends State<_CounterEditorSubPage> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? '保存中…' : '保存计数器',
+          label: _saving ? context.tr('app_native.ui.replies_commands_help.s058') : context.tr('app_native.ui.replies_commands_help.s079'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,
@@ -946,7 +964,7 @@ class _CounterEditorSubPageState extends State<_CounterEditorSubPage> {
               : () async {
                   final name = _nameCtrl.text.trim();
                   if (name.isEmpty) {
-                    showExtToast(context, '请输入计数器名称');
+                    showExtToast(context, context.tr('app_native.ui.replies_commands_help.s080'));
                     return;
                   }
                   setState(() => _saving = true);
@@ -970,7 +988,7 @@ class _CounterEditorSubPageState extends State<_CounterEditorSubPage> {
                   size: 18,
                   color: tokens.destructive,
                 ),
-                title: '删除此计数器',
+                title: context.tr('app_native.ui.replies_commands_help.s081'),
                 destructive: true,
                 onTap: () => widget.onDelete!(),
               ),
@@ -1056,7 +1074,7 @@ class _SingleTextSettingSectionState extends State<_SingleTextSettingSection> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? '保存中…' : widget.saveLabel,
+          label: _saving ? context.tr('app_native.ui.replies_commands_help.s058') : widget.saveLabel,
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,
@@ -1139,7 +1157,7 @@ class _ReplyMatchTesterSectionState extends State<_ReplyMatchTesterSection> {
         );
       }
     } catch (e) {
-      if (mounted) setState(() => _output = '测试失败：$e');
+      if (mounted) setState(() => _output = context.tr('app_native.ui.replies_commands_help.s082', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _running = false);
     }
@@ -1152,17 +1170,17 @@ class _ReplyMatchTesterSectionState extends State<_ReplyMatchTesterSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '测试引擎选择',
+          title: context.tr('app_native.ui.replies_commands_help.s083'),
           children: [
             StudioGroupedRow(
-              title: '自定义回复匹配',
+              title: context.tr('app_native.ui.replies_commands_help.s084'),
               trailing: _mode == 'replies'
                   ? Icon(LucideIcons.check, size: 18, color: tokens.primary)
                   : null,
               onTap: () => setState(() => _mode = 'replies'),
             ),
             StudioGroupedRow(
-              title: '因果规则条件与动作测试',
+              title: context.tr('app_native.ui.replies_commands_help.s085'),
               trailing: _mode == 'causal'
                   ? Icon(LucideIcons.check, size: 18, color: tokens.primary)
                   : null,
@@ -1172,7 +1190,7 @@ class _ReplyMatchTesterSectionState extends State<_ReplyMatchTesterSection> {
         ),
         const SizedBox(height: 16),
         StudioGroupedSection(
-          title: '模拟消息输入',
+          title: context.tr('app_native.ui.replies_commands_help.s086'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
@@ -1181,8 +1199,8 @@ class _ReplyMatchTesterSectionState extends State<_ReplyMatchTesterSection> {
                   Expanded(
                     child: TextField(
                       controller: _ctrl,
-                      decoration: const InputDecoration(
-                        hintText: '输入一条模拟消息文本…',
+                      decoration: InputDecoration(
+                        hintText: context.tr('app_native.ui.replies_commands_help.s087'),
                         isDense: true,
                       ),
                       onSubmitted: (_) => _run(),
@@ -1192,7 +1210,7 @@ class _ReplyMatchTesterSectionState extends State<_ReplyMatchTesterSection> {
                   V2Button(
                     size: V2ButtonSize.sm,
                     icon: LucideIcons.play,
-                    label: _running ? '测试中…' : '测试匹配',
+                    label: _running ? context.tr('settings.heartbeat_testing') : context.tr('settings.censor_test_title'),
                     loading: _running,
                     onPressed: _running ? null : _run,
                   ),
@@ -1204,7 +1222,7 @@ class _ReplyMatchTesterSectionState extends State<_ReplyMatchTesterSection> {
         if (_output != null) ...[
           const SizedBox(height: 16),
           StudioGroupedSection(
-            title: '匹配结果',
+            title: context.tr('app_native.ui.replies_commands_help.s088'),
             children: [
               Padding(
                 padding: const EdgeInsets.all(14),
@@ -1249,6 +1267,7 @@ class _CommandsPageState extends State<CommandsPage> {
   String? _activePersonaId;
   Set<String> _personaPool = const {};
   bool _loading = true;
+  final LoadTracker _loads = LoadTracker();
 
   @override
   void initState() {
@@ -1267,13 +1286,14 @@ class _CommandsPageState extends State<CommandsPage> {
   Future<void> _load() async {
     if (!mounted) return;
     final api = context.read<AppState>().api;
+    _loads.reset();
     try {
       final encLang = Uri.encodeQueryComponent(_lang);
       final res = await Future.wait<dynamic>([
         api.getJson('/api/commands?lang=$encLang').catchError((_) => const []),
-        api.getJson('/api/i18n/all?lang=$encLang').catchError((_) => const {}),
+        _loads.track('/api/i18n/all', api.getJson('/api/i18n/all?lang=$encLang'), const {}),
         api.getJson('/api/personas').catchError((_) => const []),
-        api.getJson('/api/personas/active').catchError((_) => const {}),
+        _loads.track('/api/personas/active', api.getJson('/api/personas/active'), const {}),
       ]);
       if (!mounted) return;
       final activeMap = res[3] is Map<String, dynamic>
@@ -1296,11 +1316,14 @@ class _CommandsPageState extends State<CommandsPage> {
       });
       _rev.value++;
     } catch (_) {
+      _loads.failAll();
       if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _togglePool(String pid) async {
+    // The whole pool is written back; an unread pool would drop every entry.
+    if (refuseUnreadSave(context, _loads, '/api/personas/active')) return;
     final next = Set<String>.from(_personaPool);
     if (next.contains(pid)) {
       next.remove(pid);
@@ -1314,13 +1337,14 @@ class _CommandsPageState extends State<CommandsPage> {
           .putJson('/api/personas/pool', body: {'pool': next.toList()});
       await _load();
     } catch (e) {
-      if (mounted) showExtToast(context, '更新随机人设池失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s089', {'p0': '$e'}));
     }
   }
 
   void _openTemplateEditorSubPage(String key, String currentText) {
+    if (refuseUnreadSave(context, _loads, '/api/i18n/all')) return;
     _drill.push(
-      title: '编辑回复文案',
+      title: context.tr('app_native.ui.replies_commands_help.s090'),
       builder: (_) => _TemplateKeyEditorSubPage(
         templateKey: key,
         lang: _lang,
@@ -1365,7 +1389,7 @@ class _CommandsPageState extends State<CommandsPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               StudioGroupedSection(
-                title: '指令说明',
+                title: context.tr('app_native.ui.replies_commands_help.s091'),
                 footer: desc.isEmpty ? null : desc,
                 children: [
                   StudioGroupedRow(
@@ -1385,16 +1409,16 @@ class _CommandsPageState extends State<CommandsPage> {
                         size: 18,
                         color: tokens.primary,
                       ),
-                      title: '使用示例',
+                      title: context.tr('app_native.ui.replies_commands_help.s092'),
                       subtitle: example,
                       trailing: V2Button(
                         variant: V2ButtonVariant.outline,
                         size: V2ButtonSize.sm,
                         icon: LucideIcons.copy,
-                        label: '复制',
+                        label: context.tr('about.update_error_copy'),
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: example));
-                          showExtToast(c, '已复制示例指令');
+                          showExtToast(c, context.tr('app_native.ui.replies_commands_help.s093'));
                         },
                       ),
                     ),
@@ -1403,8 +1427,8 @@ class _CommandsPageState extends State<CommandsPage> {
               if (replyKeys.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 StudioGroupedSection(
-                  title: '关联回复文案 (${replyKeys.length})',
-                  footer: '点击任意文案键即可自定义覆盖该指令的输出文本。',
+                  title: context.tr('app_native.ui.replies_commands_help.s094', {'p0': '${replyKeys.length}'}),
+                  footer: context.tr('app_native.ui.replies_commands_help.s095'),
                   children: [
                     for (final (k, lbl) in replyKeys)
                       StudioGroupedRow(
@@ -1429,7 +1453,7 @@ class _CommandsPageState extends State<CommandsPage> {
   void _openPersonaDetail(Map<String, dynamic> initialPersona) {
     final pid = '${initialPersona['id'] ?? ''}';
     _drill.push(
-      title: initialPersona['name']?.toString() ?? '人设详情',
+      title: initialPersona['name']?.toString() ?? context.tr('app_native.ui.replies_commands_help.s096'),
       builder: (_) => ListenableBuilder(
         listenable: _rev,
         builder: (c, _) {
@@ -1447,7 +1471,7 @@ class _CommandsPageState extends State<CommandsPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               StudioGroupedSection(
-                title: '人设信息',
+                title: context.tr('app_native.ui.replies_commands_help.s097'),
                 footer: p['description']?.toString(),
                 children: [
                   StudioGroupedRow(
@@ -1459,16 +1483,16 @@ class _CommandsPageState extends State<CommandsPage> {
                     title: p['name']?.toString() ?? '#$pid',
                     subtitle: p['author']?.toString(),
                     badge: isActive
-                        ? const V2Badge(
-                            label: '当前启用',
+                        ? V2Badge(
+                            label: context.tr('app_native.ui.replies_commands_help.s098'),
                             variant: V2BadgeVariant.success,
                             dot: true,
                           )
                         : null,
                   ),
                   StudioGroupedRow(
-                    title: '加入随机轮换人设池',
-                    subtitle: '开启后可参与骰娘随机人设切换',
+                    title: context.tr('app_native.ui.replies_commands_help.s099'),
+                    subtitle: context.tr('app_native.ui.replies_commands_help.s100'),
                     trailing: V2Switch(
                       value: inPool,
                       onChanged: (_) => _togglePool(pid),
@@ -1479,7 +1503,7 @@ class _CommandsPageState extends State<CommandsPage> {
               const SizedBox(height: 16),
               if (!isActive)
                 V2Button(
-                  label: '立即启用此人设',
+                  label: context.tr('app_native.ui.replies_commands_help.s101'),
                   icon: LucideIcons.check,
                   fullWidth: true,
                   onPressed: () async {
@@ -1500,7 +1524,7 @@ class _CommandsPageState extends State<CommandsPage> {
                         size: 18,
                         color: tokens.destructive,
                       ),
-                      title: '删除此人设',
+                      title: context.tr('app_native.ui.replies_commands_help.s102'),
                       destructive: true,
                       onTap: () async {
                         await context
@@ -1523,7 +1547,7 @@ class _CommandsPageState extends State<CommandsPage> {
 
   void _openCreatePersonaSubPage() {
     _drill.push(
-      title: '新建骰娘人设',
+      title: context.tr('app_native.ui.replies_commands_help.s103'),
       builder: (_) => _CreatePersonaSubPage(
         onCreated: () async {
           await _load();
@@ -1577,14 +1601,14 @@ class _CommandsPageState extends State<CommandsPage> {
                               ? V2Button(
                                   size: V2ButtonSize.sm,
                                   icon: LucideIcons.plus,
-                                  label: '新建人设',
+                                  label: context.tr('app_native.ui.replies_commands_help.s104'),
                                   onPressed: _openCreatePersonaSubPage,
                                 )
                               : V2Button(
                                   variant: V2ButtonVariant.outline,
                                   size: V2ButtonSize.sm,
                                   icon: LucideIcons.download,
-                                  label: '导出文案',
+                                  label: context.tr('app_native.ui.replies_commands_help.s105'),
                                   onPressed: () async {
                                     try {
                                       final bytes = await context
@@ -1600,7 +1624,7 @@ class _CommandsPageState extends State<CommandsPage> {
                                       }
                                     } catch (e) {
                                       if (context.mounted) {
-                                        showExtToast(context, '导出失败：$e');
+                                        showExtToast(context, context.tr('app_native.ui.replies_commands_help.s106', {'p0': '$e'}));
                                       }
                                     }
                                   },
@@ -1613,15 +1637,15 @@ class _CommandsPageState extends State<CommandsPage> {
                             options: [
                               V2SelectOption(
                                 value: 'commands',
-                                label: '指令表 (${_commands.length})',
+                                label: context.tr('app_native.ui.replies_commands_help.s107', {'p0': '${_commands.length}'}),
                               ),
                               V2SelectOption(
                                 value: 'texts',
-                                label: '全部文案 (${_allTexts.length})',
+                                label: context.tr('app_native.ui.replies_commands_help.s108', {'p0': '${_allTexts.length}'}),
                               ),
                               V2SelectOption(
                                 value: 'personas',
-                                label: '人设库 (${_personas.length})',
+                                label: context.tr('app_native.ui.replies_commands_help.s109', {'p0': '${_personas.length}'}),
                               ),
                             ],
                             onChanged: (v) => setState(() => _tab = v),
@@ -1639,15 +1663,15 @@ class _CommandsPageState extends State<CommandsPage> {
                                     value: _lang,
                                     width: 120,
                                     height: 36,
-                                    options: const [
+                                    options: [
                                       V2SelectOption(
-                                          value: 'zh-CN', label: '简体中文'),
+                                          value: 'zh-CN', label: context.tr('language.zh-Hans')),
                                       V2SelectOption(
-                                          value: 'zh-TW', label: '繁體中文'),
+                                          value: 'zh-TW', label: context.tr('language.zh-Hant')),
                                       V2SelectOption(
                                           value: 'en-US', label: 'English'),
                                       V2SelectOption(
-                                          value: 'ja-JP', label: '日本語'),
+                                          value: 'ja-JP', label: context.tr('language.ja')),
                                     ],
                                     onChanged: (v) {
                                       setState(() => _lang = v);
@@ -1658,6 +1682,8 @@ class _CommandsPageState extends State<CommandsPage> {
                               : const [],
                         ),
                         const SizedBox(height: 16),
+                        if (!_loading && _loads.hasFailures)
+                          LoadFailureBanner(onRetry: _load),
                         if (_loading)
                           const StudioDelayedSpinner()
                         else if (_tab == 'commands')
@@ -1676,7 +1702,7 @@ class _CommandsPageState extends State<CommandsPage> {
                                           if ('${c['desc'] ?? ''}'.isNotEmpty)
                                             '${c['desc']}',
                                           if ('${c['example'] ?? ''}'.isNotEmpty)
-                                            '示例：${c['example']}',
+                                            context.tr('app_native.ui.replies_commands_help.s110', {'p0': '${c['example']}'}),
                                         ].join(' · '),
                                         badge: c['category'] != null
                                             ? V2Badge(
@@ -1696,7 +1722,7 @@ class _CommandsPageState extends State<CommandsPage> {
                                   title: l10n.t('common.none'),
                                 )
                               : StudioGroupedSection(
-                                  title: '点击任一文案键可进入编辑页自定义覆盖或恢复默认',
+                                  title: context.tr('app_native.ui.replies_commands_help.s111'),
                                   children: [
                                     for (final e in textEntries.take(150))
                                       StudioGroupedRow(
@@ -1717,7 +1743,7 @@ class _CommandsPageState extends State<CommandsPage> {
                           )
                         else
                           StudioGroupedSection(
-                            title: '人设列表（随机轮换池已选 ${_personaPool.length} 个）',
+                            title: context.tr('app_native.ui.replies_commands_help.s112', {'p0': '${_personaPool.length}'}),
                             children: [
                               for (final p in _personas)
                                 StudioGroupedRow(
@@ -1727,14 +1753,14 @@ class _CommandsPageState extends State<CommandsPage> {
                                   badge: p['id']?.toString() ==
                                               _activePersonaId ||
                                           p['active'] == true
-                                      ? const V2Badge(
-                                          label: '当前启用',
+                                      ? V2Badge(
+                                          label: context.tr('app_native.ui.replies_commands_help.s098'),
                                           variant: V2BadgeVariant.success,
                                           dot: true,
                                         )
                                       : (_personaPool.contains('${p['id']}')
-                                          ? const V2Badge(
-                                              label: '随机池',
+                                          ? V2Badge(
+                                              label: context.tr('app_native.ui.replies_commands_help.s113'),
                                               variant: V2BadgeVariant.info,
                                             )
                                           : null),
@@ -1797,8 +1823,8 @@ class _TemplateKeyEditorSubPageState extends State<_TemplateKeyEditorSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '模板键与回复候选',
-          footer: '每行一条随机候选文案；点击下方「恢复内置默认」将清除当前自定义覆盖。',
+          title: context.tr('app_native.ui.replies_commands_help.s114'),
+          footer: context.tr('app_native.ui.replies_commands_help.s115'),
           children: [
             StudioGroupedRow(
               title: 'Template Key',
@@ -1818,7 +1844,7 @@ class _TemplateKeyEditorSubPageState extends State<_TemplateKeyEditorSubPage> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? '保存中…' : '保存文案模板',
+          label: _saving ? context.tr('app_native.ui.replies_commands_help.s058') : context.tr('app_native.ui.replies_commands_help.s116'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,
@@ -1845,7 +1871,7 @@ class _TemplateKeyEditorSubPageState extends State<_TemplateKeyEditorSubPage> {
                     );
                     await widget.onSaved();
                   } catch (e) {
-                    if (context.mounted) showExtToast(context, '保存失败：$e');
+                    if (context.mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s047', {'p0': '$e'}));
                   } finally {
                     if (mounted) setState(() => _saving = false);
                   }
@@ -1860,7 +1886,7 @@ class _TemplateKeyEditorSubPageState extends State<_TemplateKeyEditorSubPage> {
                 size: 18,
                 color: tokens.destructive,
               ),
-              title: '恢复内置默认文案',
+              title: context.tr('app_native.ui.replies_commands_help.s117'),
               destructive: true,
               onTap: () async {
                 await context.read<AppState>().api.deleteJson(
@@ -1906,29 +1932,29 @@ class _CreatePersonaSubPageState extends State<_CreatePersonaSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '人设档案',
+          title: context.tr('app_native.ui.replies_commands_help.s118'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('人设名称',
+                  Text(context.tr('app_native.ui.replies_commands_help.s119'),
                       style: TextStyle(
                           fontSize: 12.5, color: tokens.mutedForeground)),
                   const SizedBox(height: 6),
                   TextField(
                     controller: _nameCtrl,
-                    decoration: const InputDecoration(hintText: '例如：元气猫娘骰'),
+                    decoration: InputDecoration(hintText: context.tr('app_native.ui.replies_commands_help.s120')),
                   ),
                   const SizedBox(height: 12),
-                  Text('作者（可选）',
+                  Text(context.tr('app_native.ui.replies_commands_help.s121'),
                       style: TextStyle(
                           fontSize: 12.5, color: tokens.mutedForeground)),
                   const SizedBox(height: 6),
                   TextField(controller: _authorCtrl),
                   const SizedBox(height: 12),
-                  Text('简介（可选）',
+                  Text(context.tr('app_native.ui.replies_commands_help.s122'),
                       style: TextStyle(
                           fontSize: 12.5, color: tokens.mutedForeground)),
                   const SizedBox(height: 6),
@@ -1940,7 +1966,7 @@ class _CreatePersonaSubPageState extends State<_CreatePersonaSubPage> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? '创建中…' : '创建人设',
+          label: _saving ? context.tr('app_native.ui.replies_commands_help.s123') : context.tr('app_native.ui.replies_commands_help.s124'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,
@@ -1948,7 +1974,7 @@ class _CreatePersonaSubPageState extends State<_CreatePersonaSubPage> {
               ? null
               : () async {
                   if (_nameCtrl.text.trim().isEmpty) {
-                    showExtToast(context, '请输入人设名称');
+                    showExtToast(context, context.tr('app_native.ui.replies_commands_help.s125'));
                     return;
                   }
                   setState(() => _saving = true);
@@ -1963,7 +1989,7 @@ class _CreatePersonaSubPageState extends State<_CreatePersonaSubPage> {
                     });
                     await widget.onCreated();
                   } catch (e) {
-                    if (context.mounted) showExtToast(context, '创建失败：$e');
+                    if (context.mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s126', {'p0': '$e'}));
                   } finally {
                     if (mounted) setState(() => _saving = false);
                   }
@@ -2045,7 +2071,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
 
   void _openCatalogItemDetail(Map<String, dynamic> item) {
     final title =
-        '${item['title'] ?? item['topic'] ?? item['key'] ?? '帮助词条'}';
+        '${item['title'] ?? item['topic'] ?? item['key'] ?? context.tr('app_native.ui.replies_commands_help.f01')}';
     final tKey = item['templateKey']?.toString();
     _drill.push(
       title: title,
@@ -2093,7 +2119,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
 
   void _openCreateFileSubPage() {
     _drill.push(
-      title: '新建自定义帮助文件',
+      title: context.tr('app_native.ui.replies_commands_help.s128'),
       builder: (_) => _CreateHelpFileSubPage(
         onCreated: () async {
           await _load();
@@ -2131,7 +2157,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
                           actions: V2Button(
                             size: V2ButtonSize.sm,
                             icon: LucideIcons.plus,
-                            label: '新建帮助文件',
+                            label: context.tr('app_native.ui.replies_commands_help.s129'),
                             onPressed: _openCreateFileSubPage,
                           ),
                         ),
@@ -2142,18 +2168,18 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
                             options: [
                               V2SelectOption(
                                 value: 'catalog',
-                                label: '帮助词条目录 (${_catalog.length})',
+                                label: context.tr('app_native.ui.replies_commands_help.s130', {'p0': '${_catalog.length}'}),
                               ),
                               V2SelectOption(
                                 value: 'files',
-                                label: '帮助文档文件 (${_files.length})',
+                                label: context.tr('app_native.ui.replies_commands_help.s131', {'p0': '${_files.length}'}),
                               ),
                             ],
                             onChanged: (v) => setState(() => _tab = v),
                           ),
                           search: StudioSearchField(
                             controller: _searchCtrl,
-                            hintText: '搜索词条或关键词',
+                            hintText: context.tr('app_native.ui.replies_commands_help.s132'),
                             onSubmitted: (_) => _load(),
                             onClear: _load,
                           ),
@@ -2205,8 +2231,8 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
                                       f['file']?.toString() ??
                                       '—',
                                   badge: f['builtin'] == true
-                                      ? const V2Badge(
-                                          label: '内置',
+                                      ? V2Badge(
+                                          label: context.tr('decks.builtin'),
                                           variant: V2BadgeVariant.info,
                                         )
                                       : null,
@@ -2270,13 +2296,13 @@ class _HelpCatalogDetailSubPageState extends State<_HelpCatalogDetailSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '词条详情',
+          title: context.tr('app_native.ui.replies_commands_help.s133'),
           children: [
             if (group.isNotEmpty)
-              StudioGroupedRow(title: '所属分组', value: group),
+              StudioGroupedRow(title: context.tr('app_native.ui.replies_commands_help.s134'), value: group),
             if ('${widget.item['templateKey'] ?? ''}'.isNotEmpty)
               StudioGroupedRow(
-                title: '模板键',
+                title: context.tr('app_native.ui.replies_commands_help.s135'),
                 value: '${widget.item['templateKey']}',
                 valueMono: true,
               ),
@@ -2290,7 +2316,7 @@ class _HelpCatalogDetailSubPageState extends State<_HelpCatalogDetailSubPage> {
                       style: TextStyle(fontSize: 13.5, color: tokens.foreground),
                     )
                   : SelectableText(
-                      _ctrl.text.isEmpty ? '（无正文）' : _ctrl.text,
+                      _ctrl.text.isEmpty ? context.tr('app_native.ui.replies_commands_help.s136') : _ctrl.text,
                       style: TextStyle(
                         fontSize: 13.5,
                         height: 1.55,
@@ -2303,7 +2329,7 @@ class _HelpCatalogDetailSubPageState extends State<_HelpCatalogDetailSubPage> {
         if (editable) ...[
           const SizedBox(height: 16),
           V2Button(
-            label: _saving ? '保存中…' : '保存自定义词条',
+            label: _saving ? context.tr('app_native.ui.replies_commands_help.s058') : context.tr('app_native.ui.replies_commands_help.s137'),
             icon: LucideIcons.check,
             fullWidth: true,
             loading: _saving,
@@ -2344,6 +2370,7 @@ class _HelpFileEditorSubPage extends StatefulWidget {
 class _HelpFileEditorSubPageState extends State<_HelpFileEditorSubPage> {
   final TextEditingController _ctrl = TextEditingController();
   bool _loading = true;
+  final LoadTracker _loads = LoadTracker();
   bool _saving = false;
 
   @override
@@ -2369,14 +2396,18 @@ class _HelpFileEditorSubPageState extends State<_HelpFileEditorSubPage> {
           : raw.toString();
       setState(() => _loading = false);
     } catch (e) {
+      _loads.failAll();
       if (mounted) {
-        showExtToast(context, '加载文件失败：$e');
+        showExtToast(context, context.tr('app_native.ui.replies_commands_help.s138', {'p0': '$e'}));
         setState(() => _loading = false);
       }
     }
   }
 
   Future<void> _save() async {
+    // Saving an editor that never received the file would replace it with
+    // whatever was typed into the empty box.
+    if (refuseUnreadSave(context, _loads, '/api/help/file')) return;
     setState(() => _saving = true);
     try {
       await context.read<AppState>().api.postJson('/api/help/file', body: {
@@ -2384,9 +2415,9 @@ class _HelpFileEditorSubPageState extends State<_HelpFileEditorSubPage> {
         'content': _ctrl.text,
       });
       await widget.onSaved();
-      if (mounted) showExtToast(context, '帮助文档已保存');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s139'));
     } catch (e) {
-      if (mounted) showExtToast(context, '保存失败：$e');
+      if (mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s047', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -2400,8 +2431,18 @@ class _HelpFileEditorSubPageState extends State<_HelpFileEditorSubPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_loads.hasFailures)
+          LoadFailureBanner(
+            onRetry: () {
+              setState(() {
+                _loading = true;
+                _loads.reset();
+              });
+              _load();
+            },
+          ),
         StudioGroupedSection(
-          title: '帮助文档内容',
+          title: context.tr('app_native.ui.replies_commands_help.s140'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
@@ -2421,7 +2462,7 @@ class _HelpFileEditorSubPageState extends State<_HelpFileEditorSubPage> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? '保存中…' : '保存帮助文档',
+          label: _saving ? context.tr('app_native.ui.replies_commands_help.s058') : context.tr('app_native.ui.replies_commands_help.s141'),
           icon: LucideIcons.save,
           fullWidth: true,
           loading: _saving,
@@ -2437,7 +2478,7 @@ class _HelpFileEditorSubPageState extends State<_HelpFileEditorSubPage> {
                   size: 18,
                   color: tokens.destructive,
                 ),
-                title: '删除此帮助文档',
+                title: context.tr('app_native.ui.replies_commands_help.s142'),
                 destructive: true,
                 onTap: () => widget.onDeleted!(),
               ),
@@ -2477,14 +2518,14 @@ class _CreateHelpFileSubPageState extends State<_CreateHelpFileSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '文件定义',
+          title: context.tr('app_native.ui.replies_commands_help.s143'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('文件名（如 my_help.json 或 guide.md）',
+                  Text(context.tr('app_native.ui.replies_commands_help.s144'),
                       style: TextStyle(
                           fontSize: 12.5, color: tokens.mutedForeground)),
                   const SizedBox(height: 6),
@@ -2494,7 +2535,7 @@ class _CreateHelpFileSubPageState extends State<_CreateHelpFileSubPage> {
                     decoration: const InputDecoration(hintText: 'my_help.json'),
                   ),
                   const SizedBox(height: 12),
-                  Text('初始内容',
+                  Text(context.tr('app_native.ui.replies_commands_help.s145'),
                       style: TextStyle(
                           fontSize: 12.5, color: tokens.mutedForeground)),
                   const SizedBox(height: 6),
@@ -2511,7 +2552,7 @@ class _CreateHelpFileSubPageState extends State<_CreateHelpFileSubPage> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? '创建中…' : '创建帮助文档',
+          label: _saving ? context.tr('app_native.ui.replies_commands_help.s123') : context.tr('app_native.ui.replies_commands_help.s146'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,
@@ -2520,7 +2561,7 @@ class _CreateHelpFileSubPageState extends State<_CreateHelpFileSubPage> {
               : () async {
                   final name = _nameCtrl.text.trim();
                   if (name.isEmpty) {
-                    showExtToast(context, '请输入文件名');
+                    showExtToast(context, context.tr('app_native.ui.replies_commands_help.s147'));
                     return;
                   }
                   setState(() => _saving = true);
@@ -2534,7 +2575,7 @@ class _CreateHelpFileSubPageState extends State<_CreateHelpFileSubPage> {
                     });
                     await widget.onCreated();
                   } catch (e) {
-                    if (context.mounted) showExtToast(context, '创建失败：$e');
+                    if (context.mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s126', {'p0': '$e'}));
                   } finally {
                     if (mounted) setState(() => _saving = false);
                   }

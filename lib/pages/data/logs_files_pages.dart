@@ -124,7 +124,7 @@ class _GameLogsPageState extends State<GameLogsPage> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _previewContent = '导出预览失败：$e';
+          _previewContent = context.tr('app_native.ui.logs_files.s001', {'p0': '$e'});
           _loadingPreview = false;
         });
       }
@@ -159,12 +159,12 @@ class _GameLogsPageState extends State<GameLogsPage> {
       final url = res is Map<String, dynamic> ? res['url']?.toString() : null;
       if (url != null && url.isNotEmpty) {
         await Clipboard.setData(ClipboardData(text: url));
-        if (mounted) showDataToast(context, '已上传并复制链接：$url');
+        if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s002', {'p0': url}));
       } else {
-        showDataToast(context, '已上传到日志站');
+        showDataToast(context, context.tr('app_native.ui.logs_files.s003'));
       }
     } catch (e) {
-      if (mounted) showDataToast(context, '上传失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s004', {'p0': '$e'}));
     }
   }
 
@@ -177,9 +177,9 @@ class _GameLogsPageState extends State<GameLogsPage> {
           .api
           .postJson('/api/game-sessions/${Uri.encodeComponent(code)}/end');
       await _load();
-      if (mounted) showDataToast(context, '会话已结束');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s005'));
     } catch (e) {
-      if (mounted) showDataToast(context, '结束会话失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s006', {'p0': '$e'}));
     }
   }
 
@@ -194,16 +194,16 @@ class _GameLogsPageState extends State<GameLogsPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(isSession ? '删除跨群会话' : '删除跑团记录'),
-        content: Text('确定删除「${item['name'] ?? item['code'] ?? '#$id'}」？此操作不可撤销。'),
+        title: Text(isSession ? context.tr('app_native.ui.logs_files.s007') : context.tr('app_native.ui.logs_files.s008')),
+        content: Text(context.tr('app_native.ui.logs_files.s009', {'p0': '${item['name'] ?? item['code'] ?? '#$id'}'})),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
+            child: Text(context.tr('app_native.ui.logs_files.s010')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('删除'),
+            child: Text(context.tr('common.delete')),
           ),
         ],
       ),
@@ -221,7 +221,7 @@ class _GameLogsPageState extends State<GameLogsPage> {
       }
       await _load();
     } catch (e) {
-      if (mounted) showDataToast(context, '删除失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s011', {'p0': '$e'}));
     }
   }
 
@@ -260,11 +260,11 @@ class _GameLogsPageState extends State<GameLogsPage> {
                         options: [
                           V2SelectOption(
                             value: 'logs',
-                            label: '跑团记录 (${_logs.length})',
+                            label: context.tr('app_native.ui.logs_files.s012', {'p0': '${_logs.length}'}),
                           ),
                           V2SelectOption(
                             value: 'sessions',
-                            label: '跨群会话 (${_sessions.length})',
+                            label: context.tr('app_native.ui.logs_files.s013', {'p0': '${_sessions.length}'}),
                           ),
                         ],
                         onChanged: (v) {
@@ -277,7 +277,7 @@ class _GameLogsPageState extends State<GameLogsPage> {
                       ),
                       search: StudioSearchField(
                         controller: _searchCtrl,
-                        hintText: '搜索记录名、群号或会话码',
+                        hintText: context.tr('app_native.ui.logs_files.s014'),
                         onSubmitted: (_) => _load(page: 1),
                         onClear: () => _load(page: 1),
                       ),
@@ -286,10 +286,10 @@ class _GameLogsPageState extends State<GameLogsPage> {
                           value: _sort,
                           width: 132,
                           tonal: true,
-                          options: const [
-                            V2SelectOption(value: 'updatedAt', label: '按更新时间'),
-                            V2SelectOption(value: 'createdAt', label: '按创建时间'),
-                            V2SelectOption(value: 'name', label: '按名称'),
+                          options: [
+                            V2SelectOption(value: 'updatedAt', label: context.tr('app_native.ui.logs_files.s015')),
+                            V2SelectOption(value: 'createdAt', label: context.tr('app_native.ui.logs_files.s016')),
+                            V2SelectOption(value: 'name', label: context.tr('app_native.ui.logs_files.s017')),
                           ],
                           onChanged: (v) {
                             setState(() => _sort = v);
@@ -325,7 +325,7 @@ class _GameLogsPageState extends State<GameLogsPage> {
                                   variant: V2ButtonVariant.outline,
                                   size: V2ButtonSize.md,
                                   icon: LucideIcons.download,
-                                  label: '保存文件',
+                                  label: context.tr('app_native.ui.logs_files.s018'),
                                   onPressed: _loadingPreview
                                       ? null
                                       : _downloadPreview,
@@ -334,7 +334,7 @@ class _GameLogsPageState extends State<GameLogsPage> {
                                   variant: V2ButtonVariant.outline,
                                   size: V2ButtonSize.md,
                                   icon: LucideIcons.cloudUpload,
-                                  label: '上传日志站',
+                                  label: context.tr('app_native.ui.logs_files.s019'),
                                   onPressed: () => _uploadTarget(
                                     _previewItem!,
                                     isSession:
@@ -345,7 +345,7 @@ class _GameLogsPageState extends State<GameLogsPage> {
                                   variant: V2ButtonVariant.ghost,
                                   size: V2ButtonSize.icon,
                                   icon: LucideIcons.x,
-                                  tooltip: '关闭预览',
+                                  tooltip: context.tr('app_native.ui.logs_files.s020'),
                                   onPressed: () =>
                                       setState(() => _previewItem = null),
                                 ),
@@ -381,9 +381,9 @@ class _GameLogsPageState extends State<GameLogsPage> {
                                   : SingleChildScrollView(
                                       child: SelectableText(
                                         _previewContent.isEmpty
-                                            ? '（空记录）'
+                                            ? context.tr('app_native.ui.logs_files.s021')
                                             : (_previewContent.length > 24000
-                                                ? '${_previewContent.substring(0, 24000)}\n...（内容过长，请点击「保存文件」查看完整导出）'
+                                                ? context.tr('app_native.ui.logs_files.s022', {'p0': _previewContent.substring(0, 24000)})
                                                 : _previewContent),
                                         style: TextStyle(
                                           fontSize: 12.5,
@@ -441,13 +441,13 @@ class _GameLogsPageState extends State<GameLogsPage> {
                                       '#${item['id']}'),
                               subtitle: [
                                 if (_tab == 'sessions' && item['code'] != null)
-                                  '会话码 ${item['code']}',
+                                  context.tr('app_native.ui.logs_files.s023', {'p0': '${item['code']}'}),
                                 if (item['groupName'] != null ||
                                     item['groupId'] != null)
                                   '${item['groupName'] ?? item['groupId']}',
                                 if (item['count'] != null ||
                                     item['messageCount'] != null)
-                                  '${item['count'] ?? item['messageCount']} 条消息',
+                                  context.tr('app_native.ui.logs_files.s024', {'p0': '${item['count'] ?? item['messageCount']}'}),
                                 if (item['size'] != null ||
                                     item['storageSize'] != null)
                                   formatByteSize(
@@ -457,8 +457,8 @@ class _GameLogsPageState extends State<GameLogsPage> {
                               ].join(' · '),
                               badge: item['active'] == true ||
                                       item['recording'] == true
-                                  ? const V2Badge(
-                                      label: '记录中',
+                                  ? V2Badge(
+                                      label: context.tr('groups.recording'),
                                       variant: V2BadgeVariant.success,
                                       dot: true,
                                     )
@@ -473,14 +473,14 @@ class _GameLogsPageState extends State<GameLogsPage> {
                                       variant: V2ButtonVariant.ghost,
                                       size: V2ButtonSize.icon,
                                       icon: LucideIcons.square,
-                                      tooltip: '结束会话',
+                                      tooltip: context.tr('app_native.ui.logs_files.s025'),
                                       onPressed: () => _endSession(item),
                                     ),
                                   V2Button(
                                     variant: V2ButtonVariant.ghost,
                                     size: V2ButtonSize.icon,
                                     icon: LucideIcons.cloudUpload,
-                                    tooltip: '上传到日志站',
+                                    tooltip: context.tr('app_native.ui.logs_files.s026'),
                                     onPressed: () => _uploadTarget(
                                       item,
                                       isSession: _tab == 'sessions',
@@ -514,12 +514,12 @@ class _GameLogsPageState extends State<GameLogsPage> {
                           V2Button(
                             variant: V2ButtonVariant.outline,
                             size: V2ButtonSize.sm,
-                            label: '上一页',
+                            label: context.tr('app_native.ui.logs_files.s027'),
                             onPressed:
                                 _page > 1 ? () => _load(page: _page - 1) : null,
                           ),
                           Text(
-                            '第 $_page 页 · 共 $_total 条',
+                            context.tr('app_native.ui.logs_files.s028', {'p0': '$_page', 'p1': '$_total'}),
                             style: TextStyle(
                               fontSize: 12.5,
                               color: tokens.mutedForeground,
@@ -528,7 +528,7 @@ class _GameLogsPageState extends State<GameLogsPage> {
                           V2Button(
                             variant: V2ButtonVariant.outline,
                             size: V2ButtonSize.sm,
-                            label: '下一页',
+                            label: context.tr('app_native.ui.logs_files.s029'),
                             onPressed: _page * 20 < _total
                                 ? () => _load(page: _page + 1)
                                 : null,
@@ -723,11 +723,11 @@ class _FilesPageState extends State<FilesPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
+            child: Text(context.tr('app_native.ui.logs_files.s010')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('替换'),
+            child: Text(context.tr('broadcast.replace')),
           ),
         ],
       ),
@@ -760,8 +760,8 @@ class _FilesPageState extends State<FilesPage> {
     } on ApiException catch (e) {
       if (e.code == 409 && !overwrite && mounted) {
         final replace = await _confirmOverwrite(
-          '替换同名文件？',
-          '目标位置已存在同名文件，是否替换其内容？文件夹内的其他文件仍会保留。',
+          context.tr('app_native.ui.logs_files.s030'),
+          context.tr('app_native.ui.logs_files.s031'),
         );
         if (replace && mounted) {
           setState(() => _busy = false);
@@ -769,10 +769,10 @@ class _FilesPageState extends State<FilesPage> {
           return;
         }
       } else if (mounted) {
-        showDataToast(context, '操作失败：${e.message}');
+        showDataToast(context, context.tr('app_native.ui.logs_files.s032', {'p0': e.message}));
       }
     } catch (e) {
-      if (mounted) showDataToast(context, '操作失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s032', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -782,7 +782,7 @@ class _FilesPageState extends State<FilesPage> {
     final picked = retry ??
         await pickLocalFile(
           context,
-          title: '上传文件到 ${_directory.isEmpty ? 'data/images' : 'data/images/$_directory'}',
+          title: context.tr('app_native.ui.logs_files.s033', {'p0': _directory.isEmpty ? 'data/images' : 'data/images/$_directory'}),
           extensions: const ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif'],
         );
     if (picked == null || !mounted) return;
@@ -802,12 +802,12 @@ class _FilesPageState extends State<FilesPage> {
             timeout: const Duration(seconds: 90),
           );
       await _load();
-      if (mounted) showDataToast(context, '已上传 ${picked.name}');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s034', {'p0': picked.name}));
     } on ApiException catch (e) {
       if (e.code == 409 && !overwrite && mounted) {
         final replace = await _confirmOverwrite(
-          '替换同名文件？',
-          '「${picked.name}」已存在，是否覆盖原文件？',
+          context.tr('app_native.ui.logs_files.s030'),
+          context.tr('app_native.ui.logs_files.s035', {'p0': picked.name}),
         );
         if (replace && mounted) {
           setState(() => _busy = false);
@@ -815,10 +815,10 @@ class _FilesPageState extends State<FilesPage> {
           return;
         }
       } else if (mounted) {
-        showDataToast(context, '上传失败：${e.message}');
+        showDataToast(context, context.tr('app_native.ui.logs_files.s004', {'p0': e.message}));
       }
     } catch (e) {
-      if (mounted) showDataToast(context, '上传失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s004', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -828,7 +828,7 @@ class _FilesPageState extends State<FilesPage> {
     final picked = retry ??
         await pickLocalFile(
           context,
-          title: '导入 ZIP 压缩包到当前目录',
+          title: context.tr('app_native.ui.logs_files.s036'),
           extensions: const ['zip'],
         );
     if (picked == null || !mounted) return;
@@ -847,12 +847,12 @@ class _FilesPageState extends State<FilesPage> {
             timeout: const Duration(seconds: 120),
           );
       await _load();
-      if (mounted) showDataToast(context, '已解压导入 ${picked.name}');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s037', {'p0': picked.name}));
     } on ApiException catch (e) {
       if (e.code == 409 && !overwrite && mounted) {
         final replace = await _confirmOverwrite(
-          '替换同名文件？',
-          '压缩包内包含已存在的同名文件，是否替换？',
+          context.tr('app_native.ui.logs_files.s030'),
+          context.tr('app_native.ui.logs_files.s038'),
         );
         if (replace && mounted) {
           setState(() => _busy = false);
@@ -860,10 +860,10 @@ class _FilesPageState extends State<FilesPage> {
           return;
         }
       } else if (mounted) {
-        showDataToast(context, '导入失败：${e.message}');
+        showDataToast(context, context.tr('app_native.ui.logs_files.s039', {'p0': e.message}));
       }
     } catch (e) {
-      if (mounted) showDataToast(context, '导入失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s039', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -887,7 +887,7 @@ class _FilesPageState extends State<FilesPage> {
         );
       }
     } catch (e) {
-      if (mounted) showDataToast(context, '打包下载失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s040', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -904,18 +904,18 @@ class _FilesPageState extends State<FilesPage> {
         await saveDownloadedBytes(context, filename: name, bytes: bytes);
       }
     } catch (e) {
-      if (mounted) showDataToast(context, '下载失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s041', {'p0': '$e'}));
     }
   }
 
   Future<void> _createFolder() async {
     final name = await showStudioInputDialog(
       context,
-      title: '新建文件夹',
-      fieldLabel: '文件夹名称',
-      hintText: '例如：stickers 或 deck-assets',
-      cancelLabel: '取消',
-      confirmLabel: '创建',
+      title: context.tr('app_native.ui.logs_files.s042'),
+      fieldLabel: context.tr('app_native.ui.logs_files.s043'),
+      hintText: context.tr('app_native.ui.logs_files.s044'),
+      cancelLabel: context.tr('app_native.ui.logs_files.s010'),
+      confirmLabel: context.tr('persona.create'),
     );
     if (name == null || name.trim().isEmpty || !mounted) return;
     setState(() => _busy = true);
@@ -926,7 +926,7 @@ class _FilesPageState extends State<FilesPage> {
       );
       await _load();
     } catch (e) {
-      if (mounted) showDataToast(context, '新建文件夹失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s045', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -937,11 +937,11 @@ class _FilesPageState extends State<FilesPage> {
     final currentName = '${item['name'] ?? path.split('/').last}';
     final nextName = await showStudioInputDialog(
       context,
-      title: _isDir(item) ? '重命名文件夹' : '重命名文件',
-      fieldLabel: '新名称',
+      title: _isDir(item) ? context.tr('app_native.ui.logs_files.s046') : context.tr('app_native.ui.logs_files.s047'),
+      fieldLabel: context.tr('app_native.ui.logs_files.s048'),
       initialValue: currentName,
-      cancelLabel: '取消',
-      confirmLabel: '保存',
+      cancelLabel: context.tr('app_native.ui.logs_files.s010'),
+      confirmLabel: context.tr('common.save'),
     );
     if (nextName == null ||
         nextName.trim().isEmpty ||
@@ -962,20 +962,20 @@ class _FilesPageState extends State<FilesPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(purge ? '永久删除所选 ${paths.length} 项？' : '将所选 ${paths.length} 项移入回收站？'),
+        title: Text(purge ? context.tr('app_native.ui.logs_files.s049', {'p0': '${paths.length}'}) : context.tr('app_native.ui.logs_files.s050', {'p0': '${paths.length}'})),
         content: Text(
           purge
-              ? '永久删除后无法从回收站恢复。'
-              : '已识别为仍被引用的文件不能删除；移入回收站后可随时恢复。',
+              ? context.tr('app_native.ui.logs_files.s051')
+              : context.tr('app_native.ui.logs_files.s052'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
+            child: Text(context.tr('app_native.ui.logs_files.s010')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(purge ? '永久删除' : '移入回收站'),
+            child: Text(purge ? context.tr('app_native.ui.logs_files.s053') : context.tr('app_native.ui.logs_files.s054')),
           ),
         ],
       ),
@@ -990,9 +990,9 @@ class _FilesPageState extends State<FilesPage> {
     try {
       await context.read<AppState>().api.postJson('/api/resources/images/scan');
       await _load();
-      if (mounted) showDataToast(context, '引用扫描完成');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s055'));
     } catch (e) {
-      if (mounted) showDataToast(context, '扫描失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s056', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1006,9 +1006,9 @@ class _FilesPageState extends State<FilesPage> {
           .api
           .postJson('/api/resources/images/migration');
       await _load();
-      if (mounted) showDataToast(context, '旧图片迁移已在后台开始');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s057'));
     } catch (e) {
-      if (mounted) showDataToast(context, '启动迁移失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s058', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1017,13 +1017,13 @@ class _FilesPageState extends State<FilesPage> {
   Future<void> _jumpToPathDialog() async {
     final next = await showStudioInputDialog(
       context,
-      title: '前往路径',
-      description: '输入相对于 data/images 的子目录路径，留空返回根目录。',
-      fieldLabel: '目录路径',
+      title: context.tr('app_native.ui.logs_files.s059'),
+      description: context.tr('app_native.ui.logs_files.s060'),
+      fieldLabel: context.tr('app_native.ui.logs_files.s061'),
       initialValue: _directory,
       monospace: true,
-      cancelLabel: '取消',
-      confirmLabel: '前往',
+      cancelLabel: context.tr('app_native.ui.logs_files.s010'),
+      confirmLabel: context.tr('app_native.ui.logs_files.s062'),
     );
     if (next == null || !mounted) return;
     final clean = next.trim().replaceAll(RegExp(r'^/+|/+$'), '');
@@ -1072,74 +1072,74 @@ class _FilesPageState extends State<FilesPage> {
       alignRight: true,
       minWidth: 168,
       entries: _trash
-          ? const [
+          ? [
               StudioPopoverItem(
                 value: 'restore',
-                label: '恢复到原位置',
+                label: context.tr('app_native.ui.logs_files.s063'),
                 icon: LucideIcons.rotateCcw,
               ),
               StudioPopoverItem(
                 value: 'purge',
-                label: '永久删除',
+                label: context.tr('app_native.ui.logs_files.s053'),
                 icon: LucideIcons.trash2,
                 destructive: true,
               ),
             ]
           : [
               if (isDir)
-                const StudioPopoverItem(
+                StudioPopoverItem(
                   value: 'open',
-                  label: '打开文件夹',
+                  label: context.tr('app_native.ui.logs_files.s064'),
                   icon: LucideIcons.folderOpen,
                 )
               else ...[
-                const StudioPopoverItem(
+                StudioPopoverItem(
                   value: 'preview',
-                  label: '预览与引用',
+                  label: context.tr('app_native.ui.logs_files.s065'),
                   icon: LucideIcons.eye,
                 ),
-                const StudioPopoverItem(
+                StudioPopoverItem(
                   value: 'copy_code',
-                  label: '复制图片代码',
+                  label: context.tr('app_native.ui.logs_files.s066'),
                   icon: LucideIcons.code,
                 ),
-                const StudioPopoverItem(
+                StudioPopoverItem(
                   value: 'download',
-                  label: '下载文件',
+                  label: context.tr('app_native.ui.logs_files.s067'),
                   icon: LucideIcons.download,
                 ),
               ],
-              const StudioPopoverItem(
+              StudioPopoverItem(
                 value: 'copy_path',
-                label: '复制路径',
+                label: context.tr('app_native.ui.logs_files.s068'),
                 icon: LucideIcons.link2,
               ),
-              const StudioPopoverItem(
+              StudioPopoverItem(
                 value: 'zip',
-                label: '打包下载 (.zip)',
+                label: context.tr('app_native.ui.logs_files.s069'),
                 icon: LucideIcons.archive,
               ),
               const StudioPopoverDivider(),
-              const StudioPopoverItem(
+              StudioPopoverItem(
                 value: 'copy',
-                label: '复制',
+                label: context.tr('about.update_error_copy'),
                 icon: LucideIcons.copy,
               ),
-              const StudioPopoverItem(
+              StudioPopoverItem(
                 value: 'cut',
-                label: '剪切',
+                label: context.tr('app_native.ui.logs_files.s070'),
                 icon: LucideIcons.scissors,
               ),
               if (item['protected'] != true) ...[
-                const StudioPopoverItem(
+                StudioPopoverItem(
                   value: 'rename',
-                  label: '重命名',
+                  label: context.tr('app_native.ui.logs_files.s071'),
                   icon: LucideIcons.pencil,
                 ),
                 const StudioPopoverDivider(),
-                const StudioPopoverItem(
+                StudioPopoverItem(
                   value: 'delete',
-                  label: '移入回收站',
+                  label: context.tr('app_native.ui.logs_files.s054'),
                   icon: LucideIcons.trash2,
                   destructive: true,
                 ),
@@ -1154,10 +1154,10 @@ class _FilesPageState extends State<FilesPage> {
         await _openPreviewAndUsages(item);
       case 'copy_code':
         await Clipboard.setData(ClipboardData(text: code));
-        if (mounted) showDataToast(context, '已复制图片代码');
+        if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s072'));
       case 'copy_path':
         await Clipboard.setData(ClipboardData(text: 'data/images/$path'));
-        if (mounted) showDataToast(context, '已复制路径');
+        if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s073'));
       case 'download':
         await _downloadSingleFile(item);
       case 'zip':
@@ -1207,7 +1207,7 @@ class _FilesPageState extends State<FilesPage> {
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
-        showDataToast(context, '加载官机图床失败：$e');
+        showDataToast(context, context.tr('app_native.ui.logs_files.s074', {'p0': '$e'}));
       }
     }
   }
@@ -1216,7 +1216,7 @@ class _FilesPageState extends State<FilesPage> {
     if (_selectedQqAdapterId.isEmpty) return;
     final picked = await pickLocalFile(
       context,
-      title: '上传图片到官机图床',
+      title: context.tr('app_native.ui.logs_files.s075'),
       extensions: const ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'],
     );
     if (picked == null || !mounted) return;
@@ -1235,9 +1235,9 @@ class _FilesPageState extends State<FilesPage> {
         timeout: const Duration(seconds: 120),
       );
       await _loadQqMaterials(_selectedQqAdapterId, cursors: _qqCursors);
-      if (mounted) showDataToast(context, '已上传 ${picked.name}');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s034', {'p0': picked.name}));
     } catch (e) {
-      if (mounted) showDataToast(context, '上传失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s004', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1272,7 +1272,7 @@ class _FilesPageState extends State<FilesPage> {
               child: Row(
                 children: [
                   _BreadcrumbChip(
-                    label: _trash ? '回收站' : 'data/images',
+                    label: _trash ? context.tr('app_native.ui.logs_files.s076') : 'data/images',
                     active: segments.isEmpty,
                     onTap: () => _load(directory: '', page: 1),
                   ),
@@ -1303,14 +1303,14 @@ class _FilesPageState extends State<FilesPage> {
               variant: V2ButtonVariant.ghost,
               size: V2ButtonSize.icon,
               icon: LucideIcons.cornerLeftUp,
-              tooltip: '返回上级目录',
+              tooltip: context.tr('app_native.ui.logs_files.s077'),
               onPressed: () => _load(directory: _parentDir(_directory), page: 1),
             ),
           V2Button(
             variant: V2ButtonVariant.ghost,
             size: V2ButtonSize.icon,
             icon: LucideIcons.folderSearch,
-            tooltip: '输入路径跳转',
+            tooltip: context.tr('app_native.ui.logs_files.s078'),
             onPressed: _jumpToPathDialog,
           ),
         ],
@@ -1330,10 +1330,10 @@ class _FilesPageState extends State<FilesPage> {
     final selected = _selectedPaths.contains(path);
 
     final subtitleParts = <String>[
-      if (isDir) '文件夹' else formatByteSize(item['size'] as num?),
+      if (isDir) context.tr('app_native.ui.logs_files.s079') else formatByteSize(item['size'] as num?),
       if (item['modified'] != null) _formatModified(item['modified']),
-      if (!isDir && refs != null && refs > 0) '$refs 处引用',
-      if (item['protected'] == true) '系统目录',
+      if (!isDir && refs != null && refs > 0) context.tr('app_native.ui.logs_files.s080', {'p0': '$refs'}),
+      if (item['protected'] == true) context.tr('app_native.ui.logs_files.s081'),
     ].where((e) => e.isNotEmpty).join(' · ');
 
     return Builder(
@@ -1380,20 +1380,20 @@ class _FilesPageState extends State<FilesPage> {
                 variant: V2ButtonVariant.ghost,
                 size: V2ButtonSize.icon,
                 icon: LucideIcons.copy,
-                tooltip: '复制图片代码',
+                tooltip: context.tr('app_native.ui.logs_files.s066'),
                 onPressed: () {
                   final code = '${item['code'] ?? ''}'.isNotEmpty
                       ? '${item['code']}'
                       : _imageCodeForPath(path);
                   Clipboard.setData(ClipboardData(text: code));
-                  showDataToast(context, '已复制图片代码');
+                  showDataToast(context, context.tr('app_native.ui.logs_files.s072'));
                 },
               ),
             V2Button(
               variant: V2ButtonVariant.ghost,
               size: V2ButtonSize.icon,
               icon: LucideIcons.ellipsis,
-              tooltip: '更多操作',
+              tooltip: context.tr('common.more_actions'),
               onPressed: () => _openItemMenu(rowCtx, item),
             ),
             if (isDir) ...[
@@ -1433,7 +1433,7 @@ class _FilesPageState extends State<FilesPage> {
       builder: (tileCtx) => _FileGridTile(
         isDir: isDir,
         name: name,
-        sizeLabel: isDir ? '文件夹' : formatByteSize(item['size'] as num?),
+        sizeLabel: isDir ? context.tr('app_native.ui.logs_files.s079') : formatByteSize(item['size'] as num?),
         selected: selected,
         onToggleSelect: (checked) => setState(() {
           if (checked) {
@@ -1498,7 +1498,7 @@ class _FilesPageState extends State<FilesPage> {
                                   V2Button(
                                     size: V2ButtonSize.md,
                                     icon: LucideIcons.upload,
-                                    label: '上传文件',
+                                    label: context.tr('app_native.ui.logs_files.s082'),
                                     onPressed: _busy ? null : _uploadFile,
                                   ),
                                   const SizedBox(width: 8),
@@ -1506,7 +1506,7 @@ class _FilesPageState extends State<FilesPage> {
                                     variant: V2ButtonVariant.outline,
                                     size: V2ButtonSize.md,
                                     icon: LucideIcons.folderPlus,
-                                    label: '新建文件夹',
+                                    label: context.tr('app_native.ui.logs_files.s042'),
                                     onPressed: _busy ? null : _createFolder,
                                   ),
                                   const SizedBox(width: 8),
@@ -1516,7 +1516,7 @@ class _FilesPageState extends State<FilesPage> {
                                     variant: V2ButtonVariant.outline,
                                     size: V2ButtonSize.md,
                                     icon: LucideIcons.ellipsis,
-                                    tooltip: '更多文件工具',
+                                    tooltip: context.tr('app_native.ui.logs_files.s083'),
                                     onPressed: _busy
                                         ? null
                                         : () async {
@@ -1528,30 +1528,30 @@ class _FilesPageState extends State<FilesPage> {
                                               minWidth: 184,
                                               entries: [
                                                 if (!_trash)
-                                                  const StudioPopoverItem(
+                                                  StudioPopoverItem(
                                                     value: 'import_zip',
-                                                    label: '导入 ZIP 到当前目录',
+                                                    label: context.tr('app_native.ui.logs_files.s084'),
                                                     icon:
                                                         LucideIcons.folderInput,
                                                   ),
                                                 StudioPopoverItem(
                                                   value: 'trash',
                                                   label: _trash
-                                                      ? '返回文件目录'
-                                                      : '打开回收站',
+                                                      ? context.tr('app_native.ui.logs_files.s085')
+                                                      : context.tr('app_native.ui.logs_files.s086'),
                                                   icon: _trash
                                                       ? LucideIcons.folderOpen
                                                       : LucideIcons.trash2,
                                                 ),
                                                 const StudioPopoverDivider(),
-                                                const StudioPopoverItem(
+                                                StudioPopoverItem(
                                                   value: 'scan',
-                                                  label: '扫描资源引用',
+                                                  label: context.tr('app_native.ui.logs_files.s087'),
                                                   icon: LucideIcons.scanSearch,
                                                 ),
-                                                const StudioPopoverItem(
+                                                StudioPopoverItem(
                                                   value: 'migrate',
-                                                  label: '迁移旧图片目录',
+                                                  label: context.tr('app_native.ui.logs_files.s088'),
                                                   icon: LucideIcons.arrowRightLeft,
                                                 ),
                                               ],
@@ -1579,7 +1579,7 @@ class _FilesPageState extends State<FilesPage> {
                               ? V2Button(
                                   size: V2ButtonSize.md,
                                   icon: LucideIcons.upload,
-                                  label: '上传到官机图床',
+                                  label: context.tr('app_native.ui.logs_files.s089'),
                                   onPressed: _busy ? null : _uploadQqMaterial,
                                 )
                               : null),
@@ -1611,7 +1611,7 @@ class _FilesPageState extends State<FilesPage> {
                       search: _tab == 'images'
                           ? StudioSearchField(
                               controller: _searchCtrl,
-                              hintText: '搜索文件名或路径',
+                              hintText: context.tr('app_native.ui.logs_files.s090'),
                               onSubmitted: (_) => _load(page: 1),
                               onClear: () => _load(page: 1),
                             )
@@ -1622,14 +1622,14 @@ class _FilesPageState extends State<FilesPage> {
                                 value: _sort,
                                 width: 122,
                                 tonal: true,
-                                options: const [
-                                  V2SelectOption(value: 'name', label: '按名称'),
+                                options: [
+                                  V2SelectOption(value: 'name', label: context.tr('app_native.ui.logs_files.s017')),
                                   V2SelectOption(
                                     value: 'modified',
-                                    label: '按修改时间',
+                                    label: context.tr('app_native.ui.logs_files.s091'),
                                   ),
-                                  V2SelectOption(value: 'size', label: '按大小'),
-                                  V2SelectOption(value: 'path', label: '按路径'),
+                                  V2SelectOption(value: 'size', label: context.tr('app_native.ui.logs_files.s092')),
+                                  V2SelectOption(value: 'path', label: context.tr('app_native.ui.logs_files.s093')),
                                 ],
                                 onChanged: (v) {
                                   setState(() => _sort = v);
@@ -1665,7 +1665,7 @@ class _FilesPageState extends State<FilesPage> {
                                 icon: _descending
                                     ? LucideIcons.arrowDownWideNarrow
                                     : LucideIcons.arrowUpNarrowWide,
-                                tooltip: _descending ? '降序' : '升序',
+                                tooltip: _descending ? context.tr('workspace.descending') : context.tr('workspace.ascending'),
                                 onPressed: () {
                                   setState(() => _descending = !_descending);
                                   _load(page: 1);
@@ -1677,7 +1677,7 @@ class _FilesPageState extends State<FilesPage> {
                                 icon: _gridView
                                     ? LucideIcons.list
                                     : LucideIcons.layoutGrid,
-                                tooltip: _gridView ? '切换列表视图' : '切换网格视图',
+                                tooltip: _gridView ? context.tr('app_native.ui.logs_files.s094') : context.tr('app_native.ui.logs_files.s095'),
                                 onPressed: () =>
                                     setState(() => _gridView = !_gridView),
                               ),
@@ -1709,7 +1709,7 @@ class _FilesPageState extends State<FilesPage> {
                               ),
                               const SizedBox(width: 10),
                               Text(
-                                '正在后台迁移旧图片目录（已复制 ${_migration!['copied'] ?? 0} 个文件）…',
+                                context.tr('app_native.ui.logs_files.s096', {'p0': '${_migration!['copied'] ?? 0}'}),
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: tokens.foreground,
@@ -1756,7 +1756,7 @@ class _FilesPageState extends State<FilesPage> {
                                 color: tokens.primary,
                               ),
                               Text(
-                                '已${_clipboard!.action == 'move' ? '剪切' : '复制'} ${_clipboard!.paths.length} 项',
+                                context.tr('app_native.ui.logs_files.s097', {'p0': _clipboard!.action == 'move' ? context.tr('app_native.ui.logs_files.f01') : context.tr('app_native.ui.logs_files.f02'), 'p1': '${_clipboard!.paths.length}'}),
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
@@ -1766,7 +1766,7 @@ class _FilesPageState extends State<FilesPage> {
                               V2Button(
                                 size: V2ButtonSize.sm,
                                 icon: LucideIcons.clipboardPaste,
-                                label: '粘贴到当前目录',
+                                label: context.tr('app_native.ui.logs_files.s098'),
                                 onPressed: _busy
                                     ? null
                                     : () => _runOperation(
@@ -1778,7 +1778,7 @@ class _FilesPageState extends State<FilesPage> {
                               V2Button(
                                 variant: V2ButtonVariant.ghost,
                                 size: V2ButtonSize.sm,
-                                label: '取消',
+                                label: context.tr('app_native.ui.logs_files.s010'),
                                 onPressed: () =>
                                     setState(() => _clipboard = null),
                               ),
@@ -1802,7 +1802,7 @@ class _FilesPageState extends State<FilesPage> {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
-                                '已选择 ${_selectedPaths.length} 项',
+                                context.tr('app_native.ui.logs_files.s099', {'p0': '${_selectedPaths.length}'}),
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
@@ -1814,7 +1814,7 @@ class _FilesPageState extends State<FilesPage> {
                                   variant: V2ButtonVariant.outline,
                                   size: V2ButtonSize.sm,
                                   icon: LucideIcons.copy,
-                                  label: '复制',
+                                  label: context.tr('about.update_error_copy'),
                                   onPressed: () => setState(() {
                                     _clipboard = _FileClipboard(
                                       action: 'copy',
@@ -1827,7 +1827,7 @@ class _FilesPageState extends State<FilesPage> {
                                   variant: V2ButtonVariant.outline,
                                   size: V2ButtonSize.sm,
                                   icon: LucideIcons.scissors,
-                                  label: '剪切',
+                                  label: context.tr('app_native.ui.logs_files.s070'),
                                   onPressed: () => setState(() {
                                     _clipboard = _FileClipboard(
                                       action: 'move',
@@ -1840,7 +1840,7 @@ class _FilesPageState extends State<FilesPage> {
                                   variant: V2ButtonVariant.outline,
                                   size: V2ButtonSize.sm,
                                   icon: LucideIcons.archive,
-                                  label: '打包下载',
+                                  label: context.tr('app_native.ui.logs_files.s100'),
                                   onPressed: _busy
                                       ? null
                                       : () =>
@@ -1850,7 +1850,7 @@ class _FilesPageState extends State<FilesPage> {
                                   variant: V2ButtonVariant.destructive,
                                   size: V2ButtonSize.sm,
                                   icon: LucideIcons.trash2,
-                                  label: '移入回收站',
+                                  label: context.tr('app_native.ui.logs_files.s054'),
                                   onPressed: _busy
                                       ? null
                                       : () => _confirmDeleteOrPurge(
@@ -1863,7 +1863,7 @@ class _FilesPageState extends State<FilesPage> {
                                   variant: V2ButtonVariant.outline,
                                   size: V2ButtonSize.sm,
                                   icon: LucideIcons.rotateCcw,
-                                  label: '批量恢复',
+                                  label: context.tr('app_native.ui.logs_files.s101'),
                                   onPressed: _busy
                                       ? null
                                       : () => _runOperation(
@@ -1875,7 +1875,7 @@ class _FilesPageState extends State<FilesPage> {
                                   variant: V2ButtonVariant.destructive,
                                   size: V2ButtonSize.sm,
                                   icon: LucideIcons.trash2,
-                                  label: '彻底删除',
+                                  label: context.tr('app_native.ui.logs_files.s102'),
                                   onPressed: _busy
                                       ? null
                                       : () => _confirmDeleteOrPurge(
@@ -1887,7 +1887,7 @@ class _FilesPageState extends State<FilesPage> {
                               V2Button(
                                 variant: V2ButtonVariant.ghost,
                                 size: V2ButtonSize.sm,
-                                label: allSelected ? '取消全选' : '全选本页',
+                                label: allSelected ? context.tr('app_native.ui.logs_files.s103') : context.tr('app_native.ui.logs_files.s104'),
                                 onPressed: () => setState(() {
                                   if (allSelected) {
                                     _selectedPaths.clear();
@@ -1916,22 +1916,22 @@ class _FilesPageState extends State<FilesPage> {
                       )
                     else if (_tab == 'official') ...[
                       if (_qqAdapters.isEmpty)
-                        const V2EmptyState(
+                        V2EmptyState(
                           icon: LucideIcons.cloud,
-                          title: '请先添加 QQ 官方机器人适配器',
+                          title: context.tr('app_native.ui.logs_files.s105'),
                           description:
-                              'QQ 官方机器人为每个机器人提供最多 100 张平台图片缓存，添加官机适配器后可在此上传、置顶或清理。',
+                              context.tr('app_native.ui.logs_files.s106'),
                         )
                       else if (_qqMaterials.isEmpty)
-                        const V2EmptyState(
+                        V2EmptyState(
                           icon: LucideIcons.image,
-                          title: '这个机器人还没有平台图片',
-                          description: '点击右上角「上传到官机图床」即可添加图片并获取 Markdown 链接。',
+                          title: context.tr('app_native.ui.logs_files.s107'),
+                          description: context.tr('app_native.ui.logs_files.s108'),
                         )
                       else ...[
                         StudioGroupedSection(
                           title:
-                              '官机图床 (${_qqTotal ?? _qqMaterials.length} / 100)',
+                              context.tr('app_native.ui.logs_files.s109', {'p0': '${_qqTotal ?? _qqMaterials.length}'}),
                           children: [
                             for (final m in _qqMaterials)
                               StudioGroupedRow(
@@ -1950,13 +1950,13 @@ class _FilesPageState extends State<FilesPage> {
                                   ),
                                 ),
                                 title:
-                                    '${m['file_name'] ?? m['name'] ?? m['image_id'] ?? '未命名'}',
+                                    '${m['file_name'] ?? m['name'] ?? m['image_id'] ?? context.tr('app_native.ui.logs_files.f03')}',
                                 subtitle: [
                                   m['source'] == 'manual'
-                                      ? '手动保留'
+                                      ? context.tr('app_native.ui.logs_files.s111')
                                       : (m['source'] == 'cache'
-                                          ? '自动缓存'
-                                          : '平台托管'),
+                                          ? context.tr('app_native.ui.logs_files.s112')
+                                          : context.tr('app_native.ui.logs_files.s113')),
                                   '${m['image_id'] ?? ''}',
                                 ].join(' · '),
                                 trailing: Row(
@@ -1967,7 +1967,7 @@ class _FilesPageState extends State<FilesPage> {
                                         variant: V2ButtonVariant.ghost,
                                         size: V2ButtonSize.icon,
                                         icon: LucideIcons.pin,
-                                        tooltip: '保留（不自动淘汰）',
+                                        tooltip: context.tr('app_native.ui.logs_files.s114'),
                                         onPressed: () async {
                                           await context
                                               .read<AppState>()
@@ -1993,7 +1993,7 @@ class _FilesPageState extends State<FilesPage> {
                                       variant: V2ButtonVariant.ghost,
                                       size: V2ButtonSize.icon,
                                       icon: LucideIcons.copy,
-                                      tooltip: '复制 Markdown 图片语法',
+                                      tooltip: context.tr('app_native.ui.logs_files.s115'),
                                       onPressed: () {
                                         final url = '${m['url'] ?? ''}';
                                         Clipboard.setData(
@@ -2001,7 +2001,7 @@ class _FilesPageState extends State<FilesPage> {
                                             text: '![image]($url)',
                                           ),
                                         );
-                                        showDataToast(context, '已复制 Markdown 图片');
+                                        showDataToast(context, context.tr('app_native.ui.logs_files.s116'));
                                       },
                                     ),
                                     V2Button(
@@ -2009,7 +2009,7 @@ class _FilesPageState extends State<FilesPage> {
                                       size: V2ButtonSize.icon,
                                       destructiveText: true,
                                       icon: LucideIcons.trash2,
-                                      tooltip: '删除',
+                                      tooltip: context.tr('common.delete'),
                                       onPressed: () async {
                                         await context
                                             .read<AppState>()
@@ -2041,7 +2041,7 @@ class _FilesPageState extends State<FilesPage> {
                               V2Button(
                                 variant: V2ButtonVariant.outline,
                                 size: V2ButtonSize.sm,
-                                label: '上一页',
+                                label: context.tr('app_native.ui.logs_files.s027'),
                                 onPressed: !_busy && _qqCursors.length > 1
                                     ? () => _loadQqMaterials(
                                           _selectedQqAdapterId,
@@ -2056,7 +2056,7 @@ class _FilesPageState extends State<FilesPage> {
                               V2Button(
                                 variant: V2ButtonVariant.outline,
                                 size: V2ButtonSize.sm,
-                                label: '下一页',
+                                label: context.tr('app_native.ui.logs_files.s029'),
                                 onPressed: !_busy && _qqNextCursor.isNotEmpty
                                     ? () => _loadQqMaterials(
                                           _selectedQqAdapterId,
@@ -2077,19 +2077,19 @@ class _FilesPageState extends State<FilesPage> {
                             ? LucideIcons.trash2
                             : LucideIcons.folderOpen,
                         title: _trash
-                            ? '回收站为空'
+                            ? context.tr('app_native.ui.logs_files.s117')
                             : (_searchCtrl.text.trim().isNotEmpty
-                                ? '没有匹配的文件'
-                                : '这个文件夹是空的'),
+                                ? context.tr('app_native.ui.logs_files.s118')
+                                : context.tr('app_native.ui.logs_files.s119')),
                         description: _trash
-                            ? '移入回收站的文件会保留在这里，随时可以恢复。'
-                            : '支持上传文件、创建子文件夹或导入 ZIP 资源包。',
+                            ? context.tr('app_native.ui.logs_files.s120')
+                            : context.tr('app_native.ui.logs_files.s121'),
                         action: _directory.isNotEmpty
                             ? V2Button(
                                 variant: V2ButtonVariant.outline,
                                 size: V2ButtonSize.sm,
                                 icon: LucideIcons.cornerLeftUp,
-                                label: '返回上级目录',
+                                label: context.tr('app_native.ui.logs_files.s077'),
                                 onPressed: () => _load(
                                   directory: _parentDir(_directory),
                                   page: 1,
@@ -2131,7 +2131,7 @@ class _FilesPageState extends State<FilesPage> {
                                 ),
                               ),
                               title: '..',
-                              subtitle: '返回上级目录',
+                              subtitle: context.tr('app_native.ui.logs_files.s077'),
                               onTap: () => _load(
                                 directory: _parentDir(_directory),
                                 page: 1,
@@ -2150,12 +2150,12 @@ class _FilesPageState extends State<FilesPage> {
                           V2Button(
                             variant: V2ButtonVariant.outline,
                             size: V2ButtonSize.sm,
-                            label: '上一页',
+                            label: context.tr('app_native.ui.logs_files.s027'),
                             onPressed:
                                 _page > 1 ? () => _load(page: _page - 1) : null,
                           ),
                           Text(
-                            '第 $_page 页 · 共 $_total 项',
+                            context.tr('app_native.ui.logs_files.s122', {'p0': '$_page', 'p1': '$_total'}),
                             style: TextStyle(
                               fontSize: 12.5,
                               color: tokens.mutedForeground,
@@ -2164,7 +2164,7 @@ class _FilesPageState extends State<FilesPage> {
                           V2Button(
                             variant: V2ButtonVariant.outline,
                             size: V2ButtonSize.sm,
-                            label: '下一页',
+                            label: context.tr('app_native.ui.logs_files.s029'),
                             onPressed: _page * _pageSize < _total
                                 ? () => _load(page: _page + 1)
                                 : null,
@@ -2313,20 +2313,20 @@ class _AuthenticatedFilePreviewBodyState
         ),
         const SizedBox(height: 14),
         StudioGroupedSection(
-          title: '快捷操作与引用',
+          title: context.tr('app_native.ui.logs_files.s123'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.code, size: 17, color: tokens.primary),
-              title: '图片引用代码',
+              title: context.tr('app_native.ui.logs_files.s124'),
               subtitle: widget.code,
               trailing: V2Button(
                 variant: V2ButtonVariant.outline,
                 size: V2ButtonSize.sm,
                 icon: LucideIcons.copy,
-                label: '复制',
+                label: context.tr('about.update_error_copy'),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: widget.code));
-                  showDataToast(context, '已复制图片代码');
+                  showDataToast(context, context.tr('app_native.ui.logs_files.s072'));
                 },
               ),
             ),
@@ -2336,7 +2336,7 @@ class _AuthenticatedFilePreviewBodyState
                 size: 17,
                 color: tokens.foreground.withValues(alpha: 0.78),
               ),
-              title: '下载原文件',
+              title: context.tr('app_native.ui.logs_files.s125'),
               value: formatByteSize(widget.item['size'] as num?),
               showChevron: true,
               onTap: widget.onDownload,
@@ -2345,9 +2345,9 @@ class _AuthenticatedFilePreviewBodyState
         ),
         const SizedBox(height: 14),
         StudioGroupedSection(
-          title: '引用位置 (${_usages.length})',
+          title: context.tr('app_native.ui.logs_files.s126', {'p0': '${_usages.length}'}),
           footer: _dynamicUncertain
-              ? '插件动态生成的路径可能无法识别；未发现引用不代表一定未使用。'
+              ? context.tr('app_native.ui.logs_files.s127')
               : null,
           children: [
             if (_loadingUsages)
@@ -2356,11 +2356,11 @@ class _AuthenticatedFilePreviewBodyState
                 child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
               )
             else if (_usages.isEmpty)
-              const StudioGroupedRow(title: '未发现已识别的引用')
+              StudioGroupedRow(title: context.tr('app_native.ui.logs_files.s128'))
             else
               for (final u in _usages)
                 StudioGroupedRow(
-                  title: '${u['label'] ?? u['id'] ?? '未知引用'}',
+                  title: '${u['label'] ?? u['id'] ?? context.tr('app_native.ui.logs_files.f04')}',
                   subtitle: '${u['type'] ?? ''} · ${u['path'] ?? ''}',
                 ),
           ],
@@ -2380,7 +2380,7 @@ class _AuthenticatedFilePreviewBodyState
         ),
         const SizedBox(height: 8),
         Text(
-          _byteError != null ? '无法预览此文件（非图像或加载失败）' : '暂无预览',
+          _byteError != null ? context.tr('app_native.ui.logs_files.s129') : context.tr('app_native.ui.logs_files.s130'),
           style: TextStyle(fontSize: 12.5, color: tokens.mutedForeground),
         ),
       ],

@@ -1595,7 +1595,7 @@ class _SettingsPageState extends State<SettingsPage> {
       children: [
         StudioGroupedSection(
           title: l10n.t('settings.android_keepalive_section'),
-          footer: '前台服务会常驻通知栏并由 12 分钟定时守护进程与活跃网络保活维持长连接；建议同时开启下方四项权限防止厂商省电冻结。',
+          footer: context.tr('app_native.ui.settings.s001'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.cpu, size: 19, color: iconInk),
@@ -1621,7 +1621,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     V2Button(
                       variant: V2ButtonVariant.outline,
                       size: V2ButtonSize.sm,
-                      label: '启动服务',
+                      label: context.tr('app_native.ui.settings.s002'),
                       onPressed: () async {
                         await AndroidBridge.ensureCoreStarted();
                         await Future<void>.delayed(
@@ -1636,10 +1636,10 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.bellRing, size: 19, color: iconInk),
-              title: '常驻通知栏服务提示',
+              title: context.tr('app_native.ui.settings.s003'),
               subtitle: notifOk
-                  ? '通知权限已启用，若任务栏未显示可检查系统通知通道设置'
-                  : '未开启通知权限，任务栏无法显示前台保活常驻通知',
+                  ? context.tr('app_native.ui.settings.s004')
+                  : context.tr('app_native.ui.settings.s005'),
               trailing: notifOk
                   ? Row(
                       mainAxisSize: MainAxisSize.min,
@@ -1651,7 +1651,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          '通道设置',
+                          context.tr('app_native.ui.settings.s006'),
                           style: TextStyle(
                             fontSize: 12.5,
                             color: tokens.mutedForeground,
@@ -1662,7 +1662,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   : V2Button(
                       variant: V2ButtonVariant.primary,
                       size: V2ButtonSize.sm,
-                      label: '去开启',
+                      label: context.tr('app_native.ui.settings.s007'),
                       onPressed: () async {
                         await AndroidBridge.requestNotificationPermission();
                         await AndroidBridge.ensureCoreStarted();
@@ -1684,12 +1684,12 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         const SizedBox(height: 16),
         StudioGroupedSection(
-          title: '系统防杀与省电策略',
-          footer: '在小米 / HyperOS、华为、OPPO、vivo 等系统上，开启自启动与后台无限制可大幅减少夜间断连。',
+          title: context.tr('app_native.ui.settings.s008'),
+          footer: context.tr('app_native.ui.settings.s009'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.batteryCharging, size: 19, color: iconInk),
-              title: '忽略电池优化',
+              title: context.tr('about.keep_alive_battery'),
               subtitle: batteryOk
                   ? l10n.t('settings.android_battery_ignored')
                   : l10n.t('settings.android_battery_not_ignored'),
@@ -1713,12 +1713,12 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.rocket, size: 19, color: iconInk),
-              title: '允许应用自启动',
+              title: context.tr('app_native.ui.settings.s010'),
               subtitle: autostartOk
-                  ? '已允许开机与后台自启动'
+                  ? context.tr('app_native.ui.settings.s011')
                   : (autostartDetectable
-                      ? '未开启自启动，进程被回收后无法自动拉起'
-                      : '系统未开放状态读取，请点击前往系统自启动页确认'),
+                      ? context.tr('app_native.ui.settings.s012')
+                      : context.tr('app_native.ui.settings.s013')),
               trailing: autostartOk
                   ? Icon(LucideIcons.circleCheck, size: 18, color: tokens.success)
                   : null,
@@ -1730,12 +1730,12 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.shieldCheck, size: 19, color: iconInk),
-              title: '后台省电无限制',
+              title: context.tr('app_native.ui.settings.s014'),
               subtitle: bgOk
-                  ? '已设为后台无限制'
+                  ? context.tr('app_native.ui.settings.s015')
                   : (bgDetectable
-                      ? '当前受厂商后台省电策略限制，建议改为「无限制」'
-                      : '点击前往系统后台省电策略页设为「无限制」'),
+                      ? context.tr('app_native.ui.settings.s016')
+                      : context.tr('app_native.ui.settings.s017')),
               trailing: bgOk
                   ? Icon(LucideIcons.circleCheck, size: 18, color: tokens.success)
                   : null,

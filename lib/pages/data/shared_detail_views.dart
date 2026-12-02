@@ -11,6 +11,7 @@ import '../../utils/local_file_io.dart';
 import '../../widgets/brand_icons.dart';
 import '../../widgets/v2_ui.dart';
 import 'groups_players_pages.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Opens a clean QQ NT / AppFlowy desktop modal dialog (soft neutral canvas,
 /// crisp white grouped cards, smooth fade+scale entry) for in-chat management
@@ -242,7 +243,7 @@ class _GroupPluginsManagerViewState extends State<GroupPluginsManagerView> {
     } catch (e) {
       if (mounted) {
         setState(() => _plugins = prev);
-        showDataToast(context, '切换插件失败：$e');
+        showDataToast(context, context.tr('app_native.ui.shared_detail.s001', {'p0': '$e'}));
       }
     }
   }
@@ -267,12 +268,12 @@ class _GroupPluginsManagerViewState extends State<GroupPluginsManagerView> {
         StudioFilterToolbar(
           search: StudioSearchField(
             controller: _searchCtrl,
-            hintText: '搜索插件名称或 ID',
+            hintText: context.tr('app_native.ui.shared_detail.s002'),
             onChanged: (_) => setState(() {}),
           ),
           trailing: [
             V2Badge(
-              label: offCount > 0 ? '已停用 $offCount' : '共 ${_plugins.length} 项',
+              label: offCount > 0 ? context.tr('app_native.ui.shared_detail.s003', {'p0': '$offCount'}) : context.tr('app_native.ui.shared_detail.s004', {'p0': '${_plugins.length}'}),
               variant: offCount > 0
                   ? V2BadgeVariant.warning
                   : V2BadgeVariant.neutral,
@@ -288,10 +289,10 @@ class _GroupPluginsManagerViewState extends State<GroupPluginsManagerView> {
             ),
           )
         else if (filtered.isEmpty)
-          const V2EmptyState(
+          V2EmptyState(
             icon: LucideIcons.puzzle,
-            title: '暂无可配置的群插件',
-            description: '在「扩展管理」启用 JS 或 Lua 插件后，可在此按群单独启停。',
+            title: context.tr('app_native.ui.shared_detail.s005'),
+            description: context.tr('app_native.ui.shared_detail.s006'),
           )
         else
           StudioGroupedSection(
@@ -306,8 +307,8 @@ class _GroupPluginsManagerViewState extends State<GroupPluginsManagerView> {
                   title: '${p['name'] ?? p['id'] ?? 'Plugin'}',
                   subtitle: '${p['id'] ?? ''}',
                   badge: p['enabledGlobal'] == false
-                      ? const V2Badge(
-                          label: '全局已停用',
+                      ? V2Badge(
+                          label: context.tr('groups.plugins_global_off'),
                           variant: V2BadgeVariant.neutral,
                         )
                       : null,
@@ -402,18 +403,18 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('清空本群 AI 记忆'),
+        title: Text(context.tr('app_native.ui.shared_detail.s007')),
         content: Text(
-          '确定清空「${widget.groupName.isNotEmpty ? widget.groupName : widget.groupId}」的所有对话摘要与事实记忆？此操作不可恢复。',
+          context.tr('app_native.ui.shared_detail.s008', {'p0': widget.groupName.isNotEmpty ? widget.groupName : widget.groupId}),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
+            child: Text(context.tr('app_native.ui.shared_detail.s009')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('清空'),
+            child: Text(context.tr('ai.mem_clear')),
           ),
         ],
       ),
@@ -434,7 +435,7 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
     } catch (e) {
       if (mounted) {
         setState(() => _clearing = false);
-        showDataToast(context, '清空失败：$e');
+        showDataToast(context, context.tr('app_native.ui.shared_detail.s010', {'p0': '$e'}));
       }
     }
   }
@@ -449,7 +450,7 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
       children: [
         if (widget.onToggleAi != null) ...[
           StudioGroupedSection(
-            title: 'AI 对话开关',
+            title: context.tr('app_native.ui.shared_detail.s011'),
             children: [
               StudioGroupedRow(
                 leading: Icon(
@@ -457,8 +458,8 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
                   size: 18,
                   color: tokens.primary,
                 ),
-                title: '本群启用 AI 对话',
-                subtitle: '关闭后本群不再触发 AI 闲聊与工具调用',
+                title: context.tr('app_native.ui.shared_detail.s012'),
+                subtitle: context.tr('app_native.ui.shared_detail.s013'),
                 trailing: V2Switch(
                   value: _aiOn,
                   onChanged: (v) {
@@ -479,15 +480,15 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
             ),
           )
         else if (!hasAny)
-          const V2EmptyState(
+          V2EmptyState(
             icon: LucideIcons.brain,
-            title: '本群暂无 AI 记忆',
-            description: 'AI 在群内对话积累上下文摘要和长期事实后，会展示在此处。',
+            title: context.tr('app_native.ui.shared_detail.s014'),
+            description: context.tr('app_native.ui.shared_detail.s015'),
           )
         else ...[
           if (_summaries.isNotEmpty) ...[
             StudioGroupedSection(
-              title: '对话摘要 (${_summaries.length})',
+              title: context.tr('app_native.ui.shared_detail.s016', {'p0': '${_summaries.length}'}),
               children: [
                 for (final s in _summaries)
                   StudioGroupedRow(
@@ -496,7 +497,7 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
                       Clipboard.setData(
                         ClipboardData(text: '${s['content'] ?? ''}'),
                       );
-                      showDataToast(context, '已复制摘要');
+                      showDataToast(context, context.tr('app_native.ui.shared_detail.s017'));
                     },
                   ),
               ],
@@ -505,7 +506,7 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
           ],
           if (_facts.isNotEmpty) ...[
             StudioGroupedSection(
-              title: '长期事实 (${_facts.length})',
+              title: context.tr('app_native.ui.shared_detail.s018', {'p0': '${_facts.length}'}),
               children: [
                 for (final f in _facts)
                   StudioGroupedRow(
@@ -519,7 +520,7 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
                       Clipboard.setData(
                         ClipboardData(text: '${f['content'] ?? ''}'),
                       );
-                      showDataToast(context, '已复制条目');
+                      showDataToast(context, context.tr('app_native.ui.shared_detail.s019'));
                     },
                   ),
               ],
@@ -534,7 +535,7 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
                   size: 17,
                   color: tokens.destructive,
                 ),
-                title: _clearing ? '正在清空…' : '清空本群全部 AI 记忆',
+                title: _clearing ? context.tr('app_native.ui.shared_detail.s020') : context.tr('app_native.ui.shared_detail.s021'),
                 destructive: true,
                 onTap: _clearing ? null : _clear,
               ),
@@ -613,7 +614,7 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _previewText = '加载导出内容失败：$e';
+          _previewText = context.tr('app_native.ui.shared_detail.s022', {'p0': '$e'});
           _loadingPreview = false;
         });
       }
@@ -632,12 +633,12 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
       final url = res is Map ? res['url']?.toString() : null;
       if (url != null && url.isNotEmpty) {
         await Clipboard.setData(ClipboardData(text: url));
-        if (mounted) showDataToast(context, '已上传并复制链接：$url');
+        if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s023', {'p0': url}));
       } else {
-        showDataToast(context, '已上传到日志站');
+        showDataToast(context, context.tr('app_native.ui.shared_detail.s024'));
       }
     } catch (e) {
-      if (mounted) showDataToast(context, '上传失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s025', {'p0': '$e'}));
     }
   }
 
@@ -647,16 +648,16 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('删除跑团记录'),
-        content: Text('确定删除「${item['name'] ?? '#$id'}」？此操作不可撤销。'),
+        title: Text(context.tr('app_native.ui.shared_detail.s026')),
+        content: Text(context.tr('app_native.ui.shared_detail.s027', {'p0': '${item['name'] ?? '#$id'}'})),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
+            child: Text(context.tr('app_native.ui.shared_detail.s009')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('删除'),
+            child: Text(context.tr('common.delete')),
           ),
         ],
       ),
@@ -672,7 +673,7 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
       }
       await _load();
     } catch (e) {
-      if (mounted) showDataToast(context, '删除失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s028', {'p0': '$e'}));
     }
   }
 
@@ -703,7 +704,7 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
                       variant: V2ButtonVariant.outline,
                       size: V2ButtonSize.md,
                       icon: LucideIcons.download,
-                      label: '保存',
+                      label: context.tr('common.save'),
                       onPressed: _loadingPreview || _previewText.isEmpty
                           ? null
                           : () => saveDownloadedBytes(
@@ -736,9 +737,9 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
                       : SingleChildScrollView(
                           child: SelectableText(
                             _previewText.isEmpty
-                                ? '（空记录）'
+                                ? context.tr('app_native.ui.shared_detail.s029')
                                 : (_previewText.length > 18000
-                                    ? '${_previewText.substring(0, 18000)}\n…（内容过长，请保存查看完整文件）'
+                                    ? context.tr('app_native.ui.shared_detail.s030', {'p0': _previewText.substring(0, 18000)})
                                     : _previewText),
                             style: TextStyle(
                               fontSize: 12,
@@ -762,14 +763,14 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
             ),
           )
         else if (_logs.isEmpty)
-          const V2EmptyState(
+          V2EmptyState(
             icon: LucideIcons.scrollText,
-            title: '本群暂无跑团记录',
-            description: '在群内使用 .log new / .log on 开始记录后，可在此导出或上传。',
+            title: context.tr('app_native.ui.shared_detail.s031'),
+            description: context.tr('app_native.ui.shared_detail.s032'),
           )
         else
           StudioGroupedSection(
-            title: '本群跑团记录 (${_logs.length})',
+            title: context.tr('app_native.ui.shared_detail.s033', {'p0': '${_logs.length}'}),
             children: [
               for (final lg in _logs)
                 StudioGroupedRow(
@@ -780,14 +781,14 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
                   ),
                   title: '${lg['name'] ?? '#${lg['id']}'}',
                   subtitle: [
-                    '${lg['count'] ?? lg['messageCount'] ?? 0} 条消息',
-                    if ('${lg['gmId'] ?? ''}'.isNotEmpty) '创建者 ${lg['gmId']}',
+                    context.tr('app_native.ui.shared_detail.s034', {'p0': '${lg['count'] ?? lg['messageCount'] ?? 0}'}),
+                    if ('${lg['gmId'] ?? ''}'.isNotEmpty) context.tr('app_native.ui.shared_detail.s035', {'p0': '${lg['gmId']}'}),
                     if ('${lg['lastAt'] ?? lg['updatedAt'] ?? ''}'.isNotEmpty)
                       '${lg['lastAt'] ?? lg['updatedAt']}',
                   ].join(' · '),
                   badge: lg['status'] == 1 || lg['active'] == true
-                      ? const V2Badge(
-                          label: '记录中',
+                      ? V2Badge(
+                          label: context.tr('groups.recording'),
                           variant: V2BadgeVariant.success,
                           dot: true,
                         )
@@ -799,7 +800,7 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
                         variant: V2ButtonVariant.ghost,
                         size: V2ButtonSize.icon,
                         icon: LucideIcons.cloudUpload,
-                        tooltip: '上传日志站',
+                        tooltip: context.tr('app_native.ui.shared_detail.s036'),
                         onPressed: () => _upload(lg),
                       ),
                       V2Button(
@@ -807,7 +808,7 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
                         size: V2ButtonSize.icon,
                         destructiveText: true,
                         icon: LucideIcons.trash2,
-                        tooltip: '删除记录',
+                        tooltip: context.tr('players.del_record'),
                         onPressed: () => _delete(lg),
                       ),
                     ],
@@ -875,7 +876,7 @@ class _GroupFilesManagerViewState extends State<GroupFilesManagerView> {
   }
 
   Future<void> _upload() async {
-    final picked = await pickLocalFile(context, title: '上传群文件');
+    final picked = await pickLocalFile(context, title: context.tr('groups.chat_send_file'));
     if (picked == null || !mounted) return;
     setState(() => _uploading = true);
     try {
@@ -887,10 +888,10 @@ class _GroupFilesManagerViewState extends State<GroupFilesManagerView> {
           'content': 'data:application/octet-stream;base64,$b64',
         },
       );
-      if (mounted) showDataToast(context, '已提交上传：${picked.name}');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s037', {'p0': picked.name}));
       await _load();
     } catch (e) {
-      if (mounted) showDataToast(context, '上传失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s025', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
@@ -909,7 +910,7 @@ class _GroupFilesManagerViewState extends State<GroupFilesManagerView> {
         await saveDownloadedBytes(context, filename: name, bytes: bytes);
       }
     } catch (e) {
-      if (mounted) showDataToast(context, '下载失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s038', {'p0': '$e'}));
     }
   }
 
@@ -928,14 +929,14 @@ class _GroupFilesManagerViewState extends State<GroupFilesManagerView> {
         StudioFilterToolbar(
           search: StudioSearchField(
             controller: _searchCtrl,
-            hintText: '搜索群文件名',
+            hintText: context.tr('app_native.ui.shared_detail.s039'),
             onChanged: (_) => setState(() {}),
           ),
           trailing: [
             V2Button(
               size: V2ButtonSize.md,
               icon: LucideIcons.upload,
-              label: _uploading ? '上传中…' : '上传群文件',
+              label: _uploading ? context.tr('app_native.ui.shared_detail.s040') : context.tr('groups.chat_send_file'),
               onPressed: _uploading ? null : _upload,
             ),
           ],
@@ -949,14 +950,14 @@ class _GroupFilesManagerViewState extends State<GroupFilesManagerView> {
             ),
           )
         else if (filtered.isEmpty)
-          const V2EmptyState(
+          V2EmptyState(
             icon: LucideIcons.folderOpen,
-            title: '暂无群文件',
-            description: '支持在当前群直接上传或下载群文件。',
+            title: context.tr('app_native.ui.shared_detail.s041'),
+            description: context.tr('app_native.ui.shared_detail.s042'),
           )
         else
           StudioGroupedSection(
-            title: '群文件 (${filtered.length})',
+            title: context.tr('app_native.ui.shared_detail.s043', {'p0': '${filtered.length}'}),
             children: [
               for (final f in filtered)
                 StudioGroupedRow(
@@ -965,17 +966,17 @@ class _GroupFilesManagerViewState extends State<GroupFilesManagerView> {
                     size: 17,
                     color: tokens.primary,
                   ),
-                  title: '${f['name'] ?? f['fileName'] ?? '未命名文件'}',
+                  title: '${f['name'] ?? f['fileName'] ?? context.tr('app_native.ui.shared_detail.f01')}',
                   subtitle: [
                     if (f['size'] != null) formatByteSize(f['size'] as num?),
                     if ('${f['uploaderName'] ?? f['uploader'] ?? ''}'.isNotEmpty)
-                      '上传者 ${f['uploaderName'] ?? f['uploader']}',
+                      context.tr('app_native.ui.shared_detail.s045', {'p0': '${f['uploaderName'] ?? f['uploader']}'}),
                   ].join(' · '),
                   trailing: V2Button(
                     variant: V2ButtonVariant.ghost,
                     size: V2ButtonSize.icon,
                     icon: LucideIcons.download,
-                    tooltip: '下载',
+                    tooltip: context.tr('common.download'),
                     onPressed: () => _download(f),
                   ),
                   onTap: () => _download(f),
@@ -1086,7 +1087,7 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
       );
       await _load();
     } catch (e) {
-      if (mounted) showDataToast(context, '操作失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s046', {'p0': '$e'}));
     }
   }
 
@@ -1101,42 +1102,42 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
       alignRight: true,
       minWidth: 168,
       entries: [
-        const StudioPopoverItem(
+        StudioPopoverItem(
           value: 'profile',
-          label: '查看玩家资料与人物卡',
+          label: context.tr('app_native.ui.shared_detail.s047'),
           icon: LucideIcons.userCog,
         ),
         if (widget.onSendDm != null)
-          const StudioPopoverItem(
+          StudioPopoverItem(
             value: 'dm',
-            label: '发送私聊消息',
+            label: context.tr('app_native.ui.shared_detail.s048'),
             icon: LucideIcons.messageCircle,
           ),
-        const StudioPopoverItem(
+        StudioPopoverItem(
           value: 'poke',
-          label: '戳一戳',
+          label: context.tr('replies.poke_title'),
           icon: LucideIcons.hand,
         ),
         if (canManage && !isOwner) ...[
           const StudioPopoverDivider(),
-          const StudioPopoverItem(
+          StudioPopoverItem(
             value: 'card',
-            label: '修改群名片',
+            label: context.tr('app_native.ui.shared_detail.s049'),
             icon: LucideIcons.pencil,
           ),
-          const StudioPopoverItem(
+          StudioPopoverItem(
             value: 'ban',
-            label: '禁言 10 分钟',
+            label: context.tr('app_native.ui.shared_detail.s050'),
             icon: LucideIcons.volumeX,
           ),
-          const StudioPopoverItem(
+          StudioPopoverItem(
             value: 'unban',
-            label: '解除禁言',
+            label: context.tr('app_native.ui.shared_detail.s051'),
             icon: LucideIcons.volume2,
           ),
-          const StudioPopoverItem(
+          StudioPopoverItem(
             value: 'kick',
-            label: '移出群聊',
+            label: context.tr('app_native.ui.shared_detail.s052'),
             icon: LucideIcons.userMinus,
             destructive: true,
           ),
@@ -1171,18 +1172,18 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
             .read<AppState>()
             .api
             .postJson('$_base/poke', body: {'userId': uid});
-        if (mounted) showDataToast(context, '已戳一戳');
+        if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s053'));
       } catch (e) {
-        if (mounted) showDataToast(context, '操作失败：$e');
+        if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s046', {'p0': '$e'}));
       }
     } else if (choice == 'card') {
       final next = await showStudioInputDialog(
         context,
-        title: '修改群名片',
-        fieldLabel: '群名片',
+        title: context.tr('app_native.ui.shared_detail.s049'),
+        fieldLabel: context.tr('app_native.ui.shared_detail.s054'),
         initialValue: '${m['card'] ?? m['nickname'] ?? ''}',
-        cancelLabel: '取消',
-        confirmLabel: '保存',
+        cancelLabel: context.tr('app_native.ui.shared_detail.s009'),
+        confirmLabel: context.tr('common.save'),
       );
       if (next != null) {
         await _memberAction(m, 'card', extra: {'card': next});
@@ -1195,18 +1196,18 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('移出群聊'),
+          title: Text(context.tr('app_native.ui.shared_detail.s052')),
           content: Text(
-            '确定将「${m['card'] ?? m['nickname'] ?? uid}」移出本群？',
+            context.tr('app_native.ui.shared_detail.s055', {'p0': '${m['card'] ?? m['nickname'] ?? uid}'}),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('取消'),
+              child: Text(context.tr('app_native.ui.shared_detail.s009')),
             ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('移出'),
+              child: Text(context.tr('app_native.ui.shared_detail.s056')),
             ),
           ],
         ),
@@ -1232,12 +1233,12 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
         StudioFilterToolbar(
           search: StudioSearchField(
             controller: _searchCtrl,
-            hintText: '搜索成员群名片、昵称或 ID',
+            hintText: context.tr('app_native.ui.shared_detail.s057'),
             onChanged: (_) => setState(() {}),
           ),
           trailing: [
             V2Badge(
-              label: '${filtered.length} 人',
+              label: context.tr('app_native.ui.shared_detail.s058', {'p0': '${filtered.length}'}),
               variant: V2BadgeVariant.neutral,
             ),
           ],
@@ -1251,9 +1252,9 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
             ),
           )
         else if (filtered.isEmpty)
-          const V2EmptyState(
+          V2EmptyState(
             icon: LucideIcons.users,
-            title: '暂无群成员数据',
+            title: context.tr('app_native.ui.shared_detail.s059'),
           )
         else
           StudioGroupedSection(
@@ -1288,13 +1289,13 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
                       title: displayName,
                       subtitle: '${m['userId'] ?? ''}',
                       badge: role == 'owner'
-                          ? const V2Badge(
-                              label: '群主',
+                          ? V2Badge(
+                              label: context.tr('groups.role_owner'),
                               variant: V2BadgeVariant.warning,
                             )
                           : (role == 'admin'
-                              ? const V2Badge(
-                                  label: '管理',
+                              ? V2Badge(
+                                  label: context.tr('groups.manage'),
                                   variant: V2BadgeVariant.success,
                                 )
                               : null),
@@ -1302,7 +1303,7 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
                         variant: V2ButtonVariant.ghost,
                         size: V2ButtonSize.icon,
                         icon: LucideIcons.ellipsis,
-                        tooltip: '成员操作',
+                        tooltip: context.tr('app_native.ui.shared_detail.s060'),
                         onPressed: () => _openMemberMenu(rowCtx, m),
                       ),
                       onTap: () {
@@ -1479,7 +1480,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
         widget.onChanged?.call();
       }
     } catch (e) {
-      if (mounted) showDataToast(context, '保存失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s061', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1498,20 +1499,20 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
 
     final vals = await showStudioFormDialog(
       context,
-      title: '编辑人物卡 · ${cardName.isEmpty ? '默认人物卡' : cardName}',
-      description: '每行一项属性，格式：属性名: 数值或表达式（如 力量: 70）',
+      title: context.tr('app_native.ui.shared_detail.s062', {'p0': cardName.isEmpty ? context.tr('app_native.ui.shared_detail.f02') : cardName}),
+      description: context.tr('app_native.ui.shared_detail.s063'),
       fields: [
         StudioFormFieldSpec(
           key: 'attrs',
-          label: '人物卡属性',
+          label: context.tr('app_native.ui.shared_detail.s064'),
           initialValue: initial,
           monospace: true,
           maxLines: 10,
           autofocus: true,
         ),
       ],
-      cancelLabel: '取消',
-      confirmLabel: '保存修改',
+      cancelLabel: context.tr('app_native.ui.shared_detail.s009'),
+      confirmLabel: context.tr('onboarding.action_labels.save'),
     );
     if (vals == null || !mounted) return;
 
@@ -1545,7 +1546,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
       await _load();
       widget.onChanged?.call();
     } catch (e) {
-      if (mounted) showDataToast(context, '保存人物卡失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s065', {'p0': '$e'}));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1556,16 +1557,16 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('删除人物卡'),
-        content: Text('确定删除「${name.isEmpty ? '默认人物卡' : name}」？此操作不可撤销。'),
+        title: Text(context.tr('players.del_card')),
+        content: Text(context.tr('app_native.ui.shared_detail.s027', {'p0': name.isEmpty ? context.tr('app_native.ui.shared_detail.f02') : name})),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
+            child: Text(context.tr('app_native.ui.shared_detail.s009')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('删除'),
+            child: Text(context.tr('common.delete')),
           ),
         ],
       ),
@@ -1579,20 +1580,20 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
       await _load();
       widget.onChanged?.call();
     } catch (e) {
-      if (mounted) showDataToast(context, '删除人物卡失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s066', {'p0': '$e'}));
     }
   }
 
   Future<void> _editSetting(Map<String, dynamic> s) async {
     final id = s['id'];
-    final key = '${s['key'] ?? s['scope'] ?? '设置'}';
+    final key = '${s['key'] ?? s['scope'] ?? context.tr('app_native.ui.shared_detail.f03')}';
     final next = await showStudioInputDialog(
       context,
-      title: '编辑玩家设置 · $key',
-      fieldLabel: '值',
+      title: context.tr('app_native.ui.shared_detail.s067', {'p0': key}),
+      fieldLabel: context.tr('players.col_value'),
       initialValue: '${s['value'] ?? ''}',
-      cancelLabel: '取消',
-      confirmLabel: '保存',
+      cancelLabel: context.tr('app_native.ui.shared_detail.s009'),
+      confirmLabel: context.tr('common.save'),
     );
     if (next == null || !mounted || id == null) return;
     try {
@@ -1602,7 +1603,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
       );
       await _load();
     } catch (e) {
-      if (mounted) showDataToast(context, '保存失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s061', {'p0': '$e'}));
     }
   }
 
@@ -1611,12 +1612,12 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
     if (key.isEmpty) return;
     final next = await showStudioInputDialog(
       context,
-      title: '编辑 Lua 变量 · $key',
-      fieldLabel: '变量值',
+      title: context.tr('app_native.ui.shared_detail.s068', {'p0': key}),
+      fieldLabel: context.tr('app_native.ui.shared_detail.s069'),
       initialValue: '${v['value'] ?? ''}',
       monospace: true,
-      cancelLabel: '取消',
-      confirmLabel: '保存',
+      cancelLabel: context.tr('app_native.ui.shared_detail.s009'),
+      confirmLabel: context.tr('common.save'),
     );
     if (next == null || !mounted) return;
     try {
@@ -1626,7 +1627,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
       );
       await _load();
     } catch (e) {
-      if (mounted) showDataToast(context, '保存失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s061', {'p0': '$e'}));
     }
   }
 
@@ -1634,20 +1635,20 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(deleteFriend ? '删除平台好友' : '删除玩家本地记录'),
+        title: Text(deleteFriend ? context.tr('app_native.ui.shared_detail.s070') : context.tr('app_native.ui.shared_detail.s071')),
         content: Text(
           deleteFriend
-              ? '确定将「$_nickname」从平台好友列表移除？'
-              : '确定删除「$_nickname」的本地记录与数据？此操作不可撤销。',
+              ? context.tr('app_native.ui.shared_detail.s072', {'p0': _nickname})
+              : context.tr('app_native.ui.shared_detail.s073', {'p0': _nickname}),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
+            child: Text(context.tr('app_native.ui.shared_detail.s009')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('确认'),
+            child: Text(context.tr('app_native.ui.shared_detail.s074')),
           ),
         ],
       ),
@@ -1656,24 +1657,24 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
     try {
       if (deleteFriend) {
         await context.read<AppState>().api.postJson('$_base/delete-friend');
-        if (mounted) showDataToast(context, '已删除平台好友');
+        if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s075'));
         widget.onChanged?.call();
       } else {
         await context.read<AppState>().api.deleteJson(_base);
         widget.onDeleted?.call();
       }
     } catch (e) {
-      if (mounted) showDataToast(context, '操作失败：$e');
+      if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s046', {'p0': '$e'}));
     }
   }
 
   String _trustLabel(int lv) => switch (lv) {
-        >= 256 => '骰主 Master (256)',
-        4 => '信任 T4',
-        3 => '信任 T3',
-        2 => '信任 T2',
-        1 => '信任 T1',
-        _ => '普通用户 (0)',
+        >= 256 => context.tr('app_native.ui.shared_detail.s076'),
+        4 => context.tr('app_native.ui.shared_detail.s077'),
+        3 => context.tr('app_native.ui.shared_detail.s078'),
+        2 => context.tr('app_native.ui.shared_detail.s079'),
+        1 => context.tr('app_native.ui.shared_detail.s080'),
+        _ => context.tr('app_native.ui.shared_detail.s081'),
       };
 
   @override
@@ -1780,7 +1781,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
-                            '${widget.userId} · 指令 $cmdCount · 好感 $_favor',
+                            context.tr('app_native.ui.shared_detail.s082', {'p0': widget.userId, 'p1': '$cmdCount', 'p2': '$_favor'}),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -1799,10 +1800,10 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                 variant: V2ButtonVariant.ghost,
                 size: V2ButtonSize.icon,
                 icon: LucideIcons.copy,
-                tooltip: '复制用户 ID',
+                tooltip: context.tr('app_native.ui.shared_detail.s083'),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: widget.userId));
-                  showDataToast(context, '已复制 ${widget.userId}');
+                  showDataToast(context, context.tr('app_native.ui.shared_detail.s084', {'p0': widget.userId}));
                 },
               ),
             ],
@@ -1814,15 +1815,15 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
           StudioSegmentedControl<String>(
             value: _tab,
             options: [
-              const V2SelectOption(value: 'overview', label: '资料与权限'),
-              V2SelectOption(value: 'cards', label: '人物卡 (${cards.length})'),
+              V2SelectOption(value: 'overview', label: context.tr('app_native.ui.shared_detail.s085')),
+              V2SelectOption(value: 'cards', label: context.tr('app_native.ui.shared_detail.s086', {'p0': '${cards.length}'})),
               V2SelectOption(
                 value: 'settings',
-                label: '设置 (${settings.length})',
+                label: context.tr('app_native.ui.shared_detail.s087', {'p0': '${settings.length}'}),
               ),
               V2SelectOption(
                 value: 'lua',
-                label: '插件数据 (${luaVars.length + luaCards.length})',
+                label: context.tr('app_native.ui.shared_detail.s088', {'p0': '${luaVars.length + luaCards.length}'}),
               ),
             ],
             onChanged: (v) => setState(() => _tab = v),
@@ -1841,7 +1842,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
           ..._buildOverviewSections(tokens, cmdCount),
           const SizedBox(height: 14),
           StudioGroupedSection(
-            title: '玩家数据',
+            title: context.tr('app_native.ui.shared_detail.s089'),
             children: [
               StudioGroupedRow(
                 leading: Icon(
@@ -1849,8 +1850,8 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                   size: 18,
                   color: tokens.foreground.withValues(alpha: 0.78),
                 ),
-                title: '人物卡',
-                value: '${cards.length} 张',
+                title: context.tr('players.detail_cards'),
+                value: context.tr('app_native.ui.shared_detail.s090', {'p0': '${cards.length}'}),
                 showChevron: true,
                 onTap: () => widget.onOpenSection?.call('cards'),
               ),
@@ -1860,8 +1861,8 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                   size: 18,
                   color: tokens.foreground.withValues(alpha: 0.78),
                 ),
-                title: '玩家偏好 (.nn / .set)',
-                value: '${settings.length} 项',
+                title: context.tr('app_native.ui.shared_detail.s091'),
+                value: context.tr('app_native.ui.shared_detail.s092', {'p0': '${settings.length}'}),
                 showChevron: true,
                 onTap: () => widget.onOpenSection?.call('settings'),
               ),
@@ -1871,8 +1872,8 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                   size: 18,
                   color: tokens.foreground.withValues(alpha: 0.78),
                 ),
-                title: '插件与 Lua 数据',
-                value: '${luaVars.length + luaCards.length} 项',
+                title: context.tr('app_native.ui.shared_detail.s093'),
+                value: context.tr('app_native.ui.shared_detail.s092', {'p0': '${luaVars.length + luaCards.length}'}),
                 showChevron: true,
                 onTap: () => widget.onOpenSection?.call('lua'),
               ),
@@ -1897,7 +1898,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
 
   List<Widget> _buildOverviewSections(AppTokens tokens, Object cmdCount) => [
         StudioGroupedSection(
-          title: '权限与关系',
+          title: context.tr('app_native.ui.shared_detail.s094'),
           children: [
             StudioGroupedRow(
               leading: Icon(
@@ -1905,7 +1906,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                 size: 18,
                 color: tokens.foreground.withValues(alpha: 0.78),
               ),
-              title: '信任等级',
+              title: context.tr('banlist.perm_col_trust'),
               value: _trustLabel(_trust),
               showChevron: true,
               onTap: _saving
@@ -1934,7 +1935,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                 size: 18,
                 color: tokens.foreground.withValues(alpha: 0.78),
               ),
-              title: '好感度',
+              title: context.tr('players.col_favor'),
               value: '$_favor',
               valueMono: true,
               showChevron: true,
@@ -1943,13 +1944,13 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                   : () async {
                       final v = await showStudioInputDialog(
                         context,
-                        title: '修改好感度',
-                        fieldLabel: '好感度数值',
+                        title: context.tr('app_native.ui.shared_detail.s095'),
+                        fieldLabel: context.tr('app_native.ui.shared_detail.s096'),
                         initialValue: '$_favor',
                         keyboardType: TextInputType.number,
                         monospace: true,
-                        cancelLabel: '取消',
-                        confirmLabel: '保存',
+                        cancelLabel: context.tr('app_native.ui.shared_detail.s009'),
+                        confirmLabel: context.tr('common.save'),
                       );
                       final parsed = int.tryParse(v?.trim() ?? '');
                       if (parsed != null) {
@@ -1963,7 +1964,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                 size: 18,
                 color: tokens.foreground.withValues(alpha: 0.78),
               ),
-              title: '累计指令数',
+              title: context.tr('app_native.ui.shared_detail.s097'),
               value: '$cmdCount',
               valueMono: true,
             ),
@@ -1972,7 +1973,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
       ];
 
   Widget _buildActionSection(AppTokens tokens) => StudioGroupedSection(
-        title: '操作',
+        title: context.tr('common.actions'),
         children: [
           if (widget.showOpenChatButton && widget.onOpenChat != null)
             StudioGroupedRow(
@@ -1981,7 +1982,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                 size: 18,
                 color: tokens.primary,
               ),
-              title: '打开私聊会话',
+              title: context.tr('app_native.ui.shared_detail.s098'),
               titleColor: tokens.primary,
               showChevron: true,
               onTap: widget.onOpenChat,
@@ -1993,7 +1994,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                 size: 18,
                 color: tokens.destructive,
               ),
-              title: '删除平台好友',
+              title: context.tr('app_native.ui.shared_detail.s070'),
               destructive: true,
               onTap: () => _deleteFriendOrRecord(deleteFriend: true),
             ),
@@ -2003,7 +2004,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
               size: 18,
               color: tokens.destructive,
             ),
-            title: '删除本地玩家记录',
+            title: context.tr('app_native.ui.shared_detail.s099'),
             destructive: true,
             onTap: () => _deleteFriendOrRecord(deleteFriend: false),
           ),
@@ -2016,14 +2017,14 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
   ) =>
       [
         if (cards.isEmpty)
-          const V2EmptyState(
+          V2EmptyState(
             icon: LucideIcons.idCard,
-            title: '暂无人物卡',
-            description: '玩家使用 .st 录入人物卡后，可在此直接查看、修改属性或导出 .st 指令。',
+            title: context.tr('app_native.ui.shared_detail.s100'),
+            description: context.tr('app_native.ui.shared_detail.s101'),
           )
         else
           StudioGroupedSection(
-            title: '人物卡 (${cards.length})',
+            title: context.tr('app_native.ui.shared_detail.s086', {'p0': '${cards.length}'}),
             children: [
               for (final c in cards)
                 Builder(
@@ -2045,11 +2046,11 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                         color: tokens.primary,
                       ),
                       title: '${c['name'] ?? ''}'.isEmpty
-                          ? '默认人物卡'
+                          ? context.tr('app_native.ui.shared_detail.s102')
                           : '${c['name']}',
                       subtitle: preview.isEmpty
-                          ? '${attrs.length} 项属性'
-                          : '$preview${attrs.length > 5 ? ' …（共 ${attrs.length} 项）' : ''}',
+                          ? context.tr('app_native.ui.shared_detail.s103', {'p0': '${attrs.length}'})
+                          : '$preview${attrs.length > 5 ? context.tr('app_native.ui.shared_detail.f04', {'p0': '${attrs.length}'}) : ''}',
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -2057,7 +2058,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                             variant: V2ButtonVariant.ghost,
                             size: V2ButtonSize.icon,
                             icon: LucideIcons.copy,
-                            tooltip: '复制 .st 导入指令',
+                            tooltip: context.tr('app_native.ui.shared_detail.s105'),
                             onPressed: () {
                               final parts = <String>[];
                               for (final e in attrs) {
@@ -2069,7 +2070,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                               }
                               final cmd = '.st ${parts.join(' ')}';
                               Clipboard.setData(ClipboardData(text: cmd));
-                              showDataToast(context, '已复制 .st 导入指令');
+                              showDataToast(context, context.tr('app_native.ui.shared_detail.s106'));
                             },
                           ),
                           V2Button(
@@ -2077,7 +2078,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                             size: V2ButtonSize.icon,
                             destructiveText: true,
                             icon: LucideIcons.trash2,
-                            tooltip: '删除人物卡',
+                            tooltip: context.tr('players.del_card'),
                             onPressed: () => _deleteCard(c),
                           ),
                         ],
@@ -2092,20 +2093,20 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
 
   List<Widget> _buildSettingsSection(List<Map<String, dynamic>> settings) => [
         if (settings.isEmpty)
-          const V2EmptyState(
+          V2EmptyState(
             icon: LucideIcons.slidersHorizontal,
-            title: '暂无玩家偏好设置',
-            description: '使用 .nn / .set 设置的昵称与规则偏好会显示在此处。',
+            title: context.tr('app_native.ui.shared_detail.s107'),
+            description: context.tr('app_native.ui.shared_detail.s108'),
           )
         else
           StudioGroupedSection(
-            title: '玩家偏好 (.nn / .set)',
+            title: context.tr('app_native.ui.shared_detail.s091'),
             children: [
               for (final s in settings)
                 StudioGroupedRow(
                   title: '${s['key'] ?? s['name'] ?? '#${s['id']}'}',
                   subtitle: '${s['scope'] ?? ''}'.isNotEmpty
-                      ? '作用域：${s['scope']}'
+                      ? context.tr('app_native.ui.shared_detail.s109', {'p0': '${s['scope']}'})
                       : null,
                   value: '${s['value'] ?? ''}',
                   valueMono: true,
@@ -2122,14 +2123,14 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
   ) =>
       [
         if (luaVars.isEmpty && luaCards.isEmpty)
-          const V2EmptyState(
+          V2EmptyState(
             icon: LucideIcons.moon,
-            title: '暂无 Lua 扩展数据',
+            title: context.tr('app_native.ui.shared_detail.s110'),
           )
         else ...[
           if (luaVars.isNotEmpty)
             StudioGroupedSection(
-              title: 'Lua 扩展变量 (${luaVars.length})',
+              title: context.tr('app_native.ui.shared_detail.s111', {'p0': '${luaVars.length}'}),
               children: [
                 for (final v in luaVars)
                   StudioGroupedRow(
@@ -2145,7 +2146,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
             const SizedBox(height: 14),
           if (luaCards.isNotEmpty)
             StudioGroupedSection(
-              title: 'Lua 人物卡数据 (${luaCards.length})',
+              title: context.tr('app_native.ui.shared_detail.s112', {'p0': '${luaCards.length}'}),
               children: [
                 for (final lc in luaCards)
                   StudioGroupedRow(

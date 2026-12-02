@@ -9,7 +9,9 @@ import '../api/api_models.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
+import '../utils/load_tracker.dart';
 import '../widgets/brand_icons.dart';
+import '../widgets/load_failure_banner.dart';
 import '../widgets/v2_ui.dart';
 
 /// Cloud Services (`cloud.title`):
@@ -27,6 +29,7 @@ class CloudSettingsView extends StatefulWidget {
 class _CloudSettingsViewState extends State<CloudSettingsView> {
   final ValueNotifier<int> _rev = ValueNotifier<int>(0);
   bool _loading = true;
+  final LoadTracker _loads = LoadTracker();
 
   // Adapters (for BDC Cloud Keys)
   List<BotAdapter> _adapters = const [];
@@ -89,11 +92,12 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
   Future<void> _load() async {
     final app = context.read<AppState>();
     setState(() => _loading = true);
+    _loads.reset();
     try {
       final res = await Future.wait<dynamic>([
-        app.api.getJson('/api/system/heartbeat').catchError((_) => const {}),
-        app.api.getJson('/api/system/logsite').catchError((_) => const {}),
-        app.api.getJson('/api/system/cloudban').catchError((_) => const {}),
+        _loads.track('/api/system/heartbeat', app.api.getJson('/api/system/heartbeat'), const {}),
+        _loads.track('/api/system/logsite', app.api.getJson('/api/system/logsite'), const {}),
+        _loads.track('/api/system/cloudban', app.api.getJson('/api/system/cloudban'), const {}),
         app.api.fetchAdapters().catchError((_) => const <BotAdapter>[]),
       ]);
       if (!mounted) return;
@@ -133,11 +137,16 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
         _loading = false;
       });
     } catch (_) {
+      _loads.failAll();
       if (mounted) _bump(() => _loading = false);
     }
   }
 
   Future<void> _saveCloudBan({String token = ''}) async {
+    if (refuseUnreadSave(context, _loads, '/api/system/cloudban')) {
+      _load();
+      return;
+    }
     final app = context.read<AppState>();
     try {
       await app.api.putJson('/api/system/cloudban', body: {
@@ -150,7 +159,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
       });
       await _load();
     } catch (e) {
-      _toast('云黑保存失败：$e');
+      _toast(appTr('app_native.ui.settings_cloud_mcp.s001', {'p0': '$e'}));
     }
   }
 
@@ -161,16 +170,20 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
       final d = await app.api.postJson('/api/system/cloudban/sync');
       final added = (d is Map ? d['added'] : null) ?? 0;
       final removed = (d is Map ? d['removed'] : null) ?? 0;
-      _toast('云黑同步完成：新增 $added 条，移除 $removed 条');
+      _toast(appTr('app_native.ui.settings_cloud_mcp.s002', {'p0': '$added', 'p1': '$removed'}));
       await _load();
     } catch (e) {
-      _toast('云黑同步失败：$e');
+      _toast(appTr('app_native.ui.settings_cloud_mcp.s003', {'p0': '$e'}));
     } finally {
       if (mounted) _bump(() => _cbSyncing = false);
     }
   }
 
   Future<void> _saveHeartbeat() async {
+    if (refuseUnreadSave(context, _loads, '/api/system/heartbeat')) {
+      _load();
+      return;
+    }
     final app = context.read<AppState>();
     final clamped = _hbInterval.clamp(180, 480);
     _bump(() {
@@ -186,7 +199,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
         'master_nickname': _hbMasterNick.trim(),
       });
     } catch (e) {
-      _toast('心跳配置保存失败：$e');
+      _toast(appTr('app_native.ui.settings_cloud_mcp.s004', {'p0': '$e'}));
     }
   }
 
@@ -195,7 +208,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
     _bump(() => _hbTesting = true);
     try {
       final r = await app.api.postJson('/api/system/heartbeat/test');
-      String summary = '心跳测试成功';
+      String summary = appTr('app_native.ui.settings_cloud_mcp.s005');
       if (r is Map) {
         final rawBody = r['body'];
         Map? parsed;
@@ -215,20 +228,24 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                   '${it['adapter_name'] ?? 'Bot'}: HTTP ${it['http'] ?? 200}')
               .join(' · ');
         } else if (r['status'] != null) {
-          summary = '状态：${r['status']}';
+          summary = appTr('app_native.ui.settings_cloud_mcp.s006', {'p0': '${r['status']}'});
         }
       }
       _bump(() => _hbTestStatus = summary);
       _toast(summary);
     } catch (e) {
-      _bump(() => _hbTestStatus = '测试失败：$e');
-      _toast('心跳测试失败：$e');
+      _bump(() => _hbTestStatus = context.tr('app_native.ui.settings_cloud_mcp.s007', {'p0': '$e'}));
+      _toast(appTr('app_native.ui.settings_cloud_mcp.s008', {'p0': '$e'}));
     } finally {
       if (mounted) _bump(() => _hbTesting = false);
     }
   }
 
   Future<void> _saveLogsite(String url, String format) async {
+    if (refuseUnreadSave(context, _loads, '/api/system/logsite')) {
+      _load();
+      return;
+    }
     final app = context.read<AppState>();
     _bump(() {
       _logsiteUrl = url.trim();
@@ -240,7 +257,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
         'format': _logsiteFormat,
       });
     } catch (e) {
-      _toast('日志站配置保存失败：$e');
+      _toast(appTr('app_native.ui.settings_cloud_mcp.s009', {'p0': '$e'}));
     }
   }
 
@@ -248,27 +265,27 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
     final nav = StudioSettingsNavScope.maybeOf(ctx);
     if (nav == null) return;
     nav.pushPage(
-      title: '云黑名单同步',
+      title: context.tr('app_native.ui.settings_cloud_mcp.s010'),
       builder: (_) => ListenableBuilder(
         listenable: _rev,
         builder: (c, _) {
           final tokens = AppTokens.of(c);
           final iconInk = tokens.foreground.withValues(alpha: 0.82);
           final syncDesc = _cbLastError.isNotEmpty
-              ? '最近错误：$_cbLastError'
+              ? context.tr('app_native.ui.settings_cloud_mcp.s011', {'p0': _cbLastError})
               : (_cbLastSyncAt.isNotEmpty
-                  ? '上次同步：${_cbLastSyncAt.replaceAll('T', ' ').substring(0, _cbLastSyncAt.length.clamp(0, 19))} (+$_cbLastAdded / -$_cbLastRemoved)'
-                  : '尚未执行过同步');
+                  ? context.tr('app_native.ui.settings_cloud_mcp.s012', {'p0': _cbLastSyncAt.replaceAll('T', ' ').substring(0, _cbLastSyncAt.length.clamp(0, 19)), 'p1': '$_cbLastAdded', 'p2': '$_cbLastRemoved'})
+                  : context.tr('app_native.ui.settings_cloud_mcp.s013'));
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               StudioGroupedSection(
-                title: '云黑服务配置',
+                title: context.tr('app_native.ui.settings_cloud_mcp.s014'),
                 footer: syncDesc,
                 children: [
                   StudioGroupedRow(
                     leading: Icon(LucideIcons.cloud, size: 19, color: iconInk),
-                    title: '启用云端黑名单同步',
+                    title: context.tr('app_native.ui.settings_cloud_mcp.s015'),
                     trailing: V2Switch(
                       value: _cbEnabled,
                       onChanged: (v) async {
@@ -279,7 +296,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                   ),
                   StudioGroupedRow(
                     leading: Icon(LucideIcons.share2, size: 19, color: iconInk),
-                    title: '允许上报本地高危黑名单',
+                    title: context.tr('app_native.ui.settings_cloud_mcp.s016'),
                     trailing: V2Switch(
                       value: _cbShare,
                       onChanged: (v) async {
@@ -290,22 +307,22 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                   ),
                   StudioGroupedRow(
                     leading: Icon(LucideIcons.link2, size: 19, color: iconInk),
-                    title: '云黑服务地址与密钥',
-                    value: _cbUrl.isEmpty ? '默认官方服务' : _cbUrl,
+                    title: context.tr('app_native.ui.settings_cloud_mcp.s017'),
+                    value: _cbUrl.isEmpty ? context.tr('app_native.ui.settings_cloud_mcp.s018') : _cbUrl,
                     valueMono: _cbUrl.isNotEmpty,
                     showChevron: true,
                     onTap: () => nav.openFormEditor(
                       c,
-                      title: '云黑服务地址与密钥',
+                      title: context.tr('app_native.ui.settings_cloud_mcp.s017'),
                       description: _cbTokenSet
-                          ? '当前密钥尾号：$_cbTokenTail（留空不修改）'
-                          : '填写自建或官方云黑地址与访问令牌。',
+                          ? context.tr('app_native.ui.settings_cloud_mcp.s019', {'p0': _cbTokenTail})
+                          : context.tr('app_native.ui.settings_cloud_mcp.s020'),
                       saveLabel: l10n.t('common.save'),
                       cancelLabel: l10n.t('common.cancel'),
                       fields: [
                         StudioFormFieldSpec(
                           key: 'url',
-                          label: '云黑服务 URL',
+                          label: context.tr('app_native.ui.settings_cloud_mcp.s021'),
                           initialValue: _cbUrl,
                           hintText: 'https://...',
                           monospace: true,
@@ -314,7 +331,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                         StudioFormFieldSpec(
                           key: 'token',
                           label: 'API Token',
-                          hintText: _cbTokenSet ? '已配置（留空不修改）' : '输入访问令牌',
+                          hintText: _cbTokenSet ? context.tr('app_native.ui.settings_cloud_mcp.s022') : context.tr('app_native.ui.settings_cloud_mcp.s023'),
                           isSecret: true,
                         ),
                       ],
@@ -326,19 +343,19 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                   ),
                   StudioGroupedRow(
                     leading: Icon(LucideIcons.gauge, size: 19, color: iconInk),
-                    title: '最低风险同步等级',
-                    value: '等级 ≥ $_cbMinDanger',
+                    title: context.tr('app_native.ui.settings_cloud_mcp.s024'),
+                    value: context.tr('app_native.ui.settings_cloud_mcp.s025', {'p0': '$_cbMinDanger'}),
                     showChevron: true,
                     onTap: () => nav.pushPage(
-                      title: '最低风险同步等级',
+                      title: context.tr('app_native.ui.settings_cloud_mcp.s024'),
                       builder: (_) => StudioSettingsChoicePage<int>(
                         selectedValue: _cbMinDanger,
-                        options: const [
-                          StudioChoiceOption(value: 1, label: '1 · 观察 / 轻微'),
-                          StudioChoiceOption(value: 2, label: '2 · 警告（推荐）'),
-                          StudioChoiceOption(value: 3, label: '3 · 危险'),
-                          StudioChoiceOption(value: 4, label: '4 · 严重'),
-                          StudioChoiceOption(value: 5, label: '5 · 极危'),
+                        options: [
+                          StudioChoiceOption(value: 1, label: context.tr('app_native.ui.settings_cloud_mcp.s026')),
+                          StudioChoiceOption(value: 2, label: context.tr('app_native.ui.settings_cloud_mcp.s027')),
+                          StudioChoiceOption(value: 3, label: context.tr('app_native.ui.settings_cloud_mcp.s028')),
+                          StudioChoiceOption(value: 4, label: context.tr('app_native.ui.settings_cloud_mcp.s029')),
+                          StudioChoiceOption(value: 5, label: context.tr('app_native.ui.settings_cloud_mcp.s030')),
                         ],
                         onSelected: (v) async {
                           _bump(() => _cbMinDanger = v);
@@ -349,18 +366,18 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                   ),
                   StudioGroupedRow(
                     leading: Icon(LucideIcons.timer, size: 19, color: iconInk),
-                    title: '自动同步间隔',
-                    value: '${(_cbSyncInterval / 3600).toStringAsFixed(1)} 小时',
+                    title: context.tr('app_native.ui.settings_cloud_mcp.s031'),
+                    value: context.tr('app_native.ui.settings_cloud_mcp.s032', {'p0': (_cbSyncInterval / 3600).toStringAsFixed(1)}),
                     showChevron: true,
                     onTap: () => nav.openFormEditor(
                       c,
-                      title: '自动同步间隔（秒）',
+                      title: context.tr('app_native.ui.settings_cloud_mcp.s033'),
                       saveLabel: l10n.t('common.save'),
                       cancelLabel: l10n.t('common.cancel'),
                       fields: [
                         StudioFormFieldSpec(
                           key: 'sec',
-                          label: '间隔秒数（如 21600 = 6 小时）',
+                          label: context.tr('app_native.ui.settings_cloud_mcp.s034'),
                           initialValue: '$_cbSyncInterval',
                           keyboardType: TextInputType.number,
                           monospace: true,
@@ -381,7 +398,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                       size: 19,
                       color: tokens.primary,
                     ),
-                    title: _cbSyncing ? '正在同步云黑...' : '立即同步云端黑名单',
+                    title: _cbSyncing ? context.tr('app_native.ui.settings_cloud_mcp.s035') : context.tr('app_native.ui.settings_cloud_mcp.s036'),
                     titleColor: tokens.primary,
                     onTap: _cbSyncing ? null : _syncCloudBan,
                   ),
@@ -412,10 +429,11 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_loads.hasFailures) LoadFailureBanner(onRetry: _load),
         // 1. BDC Cloud Keys per adapter (now fully editable!)
         StudioGroupedSection(
           title: l10n.t('cloud.keys_title'),
-          footer: '${l10n.t('cloud.keys_desc')} 点击任一账号可设置或清除 BDC 云端密钥（同时支撑云端人物卡与心跳上报）。',
+          footer: context.tr('app_native.ui.settings_cloud_mcp.s037', {'p0': l10n.t('cloud.keys_desc')}),
           children: [
             if (_adapters.isEmpty)
               StudioGroupedRow(
@@ -452,23 +470,23 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                       ? null
                       : () => nav.openFormEditor(
                             context,
-                            title: '云端密钥 · ${a.name}',
+                            title: context.tr('app_native.ui.settings_cloud_mcp.s038', {'p0': a.name}),
                             description: a.heartApiKeyConfigured
-                                ? '该账号已配置 BDC API Key；输入新密钥以替换，或点击底部清除密钥。'
-                                : '请输入在 DiceZone 后台生成的 BDC API Key。',
+                                ? context.tr('app_native.ui.settings_cloud_mcp.s039')
+                                : context.tr('app_native.ui.settings_cloud_mcp.s040'),
                             saveLabel: l10n.t('common.save'),
                             cancelLabel: l10n.t('common.cancel'),
-                            fields: const [
+                            fields: [
                               StudioFormFieldSpec(
                                 key: 'key',
                                 label: 'BDC Heart API Key',
-                                hintText: '输入新密钥',
+                                hintText: context.tr('app_native.ui.settings_cloud_mcp.s041'),
                                 isSecret: true,
                                 autofocus: true,
                               ),
                             ],
                             destructiveActionLabel:
-                                a.heartApiKeyConfigured ? '清除已保存密钥' : null,
+                                a.heartApiKeyConfigured ? context.tr('app_native.ui.settings_cloud_mcp.s042') : null,
                             onDestructiveAction: a.heartApiKeyConfigured
                                 ? () async {
                                     await context
@@ -498,12 +516,12 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
 
         // 2. CloudBan shared banlist
         StudioGroupedSection(
-          title: '云黑名单 (CloudBan)',
+          title: context.tr('app_native.ui.settings_cloud_mcp.s043'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.shieldAlert, size: 19, color: iconInk),
-              title: '云端黑名单同步配置',
-              value: _cbEnabled ? '已启用 · 等级 ≥ $_cbMinDanger' : '未启用',
+              title: context.tr('app_native.ui.settings_cloud_mcp.s044'),
+              value: _cbEnabled ? context.tr('app_native.ui.settings_cloud_mcp.s045', {'p0': '$_cbMinDanger'}) : context.tr('app_native.ui.settings_cloud_mcp.s046'),
               showChevron: true,
               onTap: () => _openCloudBanPage(context, l10n),
             ),
@@ -513,16 +531,16 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
 
         // 3. Heartbeat reporting
         StudioGroupedSection(
-          title: '状态心跳上报 (Heartbeat)',
+          title: context.tr('app_native.ui.settings_cloud_mcp.s047'),
           footer: _hbLastError.isNotEmpty
-              ? '最近错误：$_hbLastError'
+              ? context.tr('app_native.ui.settings_cloud_mcp.s011', {'p0': _hbLastError})
               : (_hbLastReportAt.isNotEmpty
-                  ? '最近状态：${_hbLastStatus.isEmpty ? '正常' : _hbLastStatus} · $_hbLastReportAt'
-                  : '定期将骰娘在线状态上报至心跳站（间隔 180–480 秒）。'),
+                  ? context.tr('app_native.ui.settings_cloud_mcp.s048', {'p0': _hbLastStatus.isEmpty ? context.tr('app_native.ui.settings_cloud_mcp.f01') : _hbLastStatus, 'p1': _hbLastReportAt})
+                  : context.tr('app_native.ui.settings_cloud_mcp.s049')),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.heartPulse, size: 19, color: iconInk),
-              title: '启用心跳上报',
+              title: context.tr('settings.heartbeat_enable'),
               trailing: V2Switch(
                 value: _hbEnabled,
                 onChanged: (v) async {
@@ -533,7 +551,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.eye, size: 19, color: iconInk),
-              title: '在公开骰娘列表中展示',
+              title: context.tr('app_native.ui.settings_cloud_mcp.s050'),
               trailing: V2Switch(
                 value: _hbPublicShow,
                 onChanged: (v) async {
@@ -544,14 +562,14 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.link2, size: 19, color: iconInk),
-              title: '心跳站地址与间隔',
+              title: context.tr('app_native.ui.settings_cloud_mcp.s051'),
               value: '$_hbUrl · ${_hbInterval}s',
               showChevron: true,
               onTap: nav == null
                   ? null
                   : () => nav.openFormEditor(
                         context,
-                        title: '心跳站配置',
+                        title: context.tr('app_native.ui.settings_cloud_mcp.s052'),
                         saveLabel: l10n.t('common.save'),
                         cancelLabel: l10n.t('common.cancel'),
                         fields: [
@@ -565,20 +583,20 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                           ),
                           StudioFormFieldSpec(
                             key: 'interval',
-                            label: '上报间隔（180–480 秒）',
+                            label: context.tr('app_native.ui.settings_cloud_mcp.s053'),
                             initialValue: '$_hbInterval',
                             keyboardType: TextInputType.number,
                             monospace: true,
                           ),
                           StudioFormFieldSpec(
                             key: 'master_qq',
-                            label: '公开展示骰主 QQ（可选）',
+                            label: context.tr('app_native.ui.settings_cloud_mcp.s054'),
                             initialValue: _hbMasterQq,
                             monospace: true,
                           ),
                           StudioFormFieldSpec(
                             key: 'master_nick',
-                            label: '公开展示骰主昵称（可选）',
+                            label: context.tr('app_native.ui.settings_cloud_mcp.s055'),
                             initialValue: _hbMasterNick,
                           ),
                         ],
@@ -596,7 +614,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.activity, size: 19, color: iconInk),
-              title: _hbTesting ? '正在测试上报...' : '立即测试心跳上报',
+              title: _hbTesting ? context.tr('app_native.ui.settings_cloud_mcp.s056') : context.tr('app_native.ui.settings_cloud_mcp.s057'),
               subtitle: _hbTestStatus,
               showChevron: true,
               onTap: _hbTesting ? null : _testHeartbeat,
@@ -607,15 +625,15 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
 
         // 4. Logsite
         StudioGroupedSection(
-          title: '跑团日志站 (Logsite)',
+          title: context.tr('app_native.ui.settings_cloud_mcp.s058'),
           footer: isUnofficialLogsite
-              ? '当前使用的是自定义第三方日志站地址，请确认其接口兼容与隐私策略。'
-              : '用于 .log end 自动上传并生成可分享的跑团记录网页链接。',
+              ? context.tr('app_native.ui.settings_cloud_mcp.s059')
+              : context.tr('app_native.ui.settings_cloud_mcp.s060'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.globe, size: 19, color: iconInk),
-              title: '日志站地址',
-              value: _logsiteUrl.isEmpty ? '官方默认' : _logsiteUrl,
+              title: context.tr('app_native.ui.settings_cloud_mcp.s061'),
+              value: _logsiteUrl.isEmpty ? context.tr('app_native.ui.settings_cloud_mcp.s062') : _logsiteUrl,
               valueMono: _logsiteUrl.isNotEmpty,
               valueColor: isUnofficialLogsite ? tokens.warning : null,
               showChevron: true,
@@ -623,21 +641,21 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                   ? null
                   : () => nav.openFormEditor(
                         context,
-                        title: '日志站地址',
+                        title: context.tr('app_native.ui.settings_cloud_mcp.s061'),
                         saveLabel: l10n.t('common.save'),
                         cancelLabel: l10n.t('common.cancel'),
                         fields: [
                           StudioFormFieldSpec(
                             key: 'url',
-                            label: '日志站 API URL',
+                            label: context.tr('app_native.ui.settings_cloud_mcp.s063'),
                             initialValue: _logsiteUrl,
-                            hintText: '留空使用官方默认日志站',
+                            hintText: context.tr('app_native.ui.settings_cloud_mcp.s064'),
                             monospace: true,
                             autofocus: true,
                           ),
                         ],
                         destructiveActionLabel:
-                            _logsiteUrl.isNotEmpty ? '恢复官方默认日志站' : null,
+                            _logsiteUrl.isNotEmpty ? context.tr('app_native.ui.settings_cloud_mcp.s065') : null,
                         onDestructiveAction: _logsiteUrl.isNotEmpty
                             ? () => _saveLogsite('', 'dicenext')
                             : null,
@@ -647,28 +665,28 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.fileCode, size: 19, color: iconInk),
-              title: '上传协议格式',
+              title: context.tr('app_native.ui.settings_cloud_mcp.s066'),
               value: _logsiteFormat,
               valueMono: true,
               showChevron: true,
               onTap: nav == null
                   ? null
                   : () => nav.pushPage(
-                        title: '日志站上传协议',
+                        title: context.tr('app_native.ui.settings_cloud_mcp.s067'),
                         builder: (_) => StudioSettingsChoicePage<String>(
                           selectedValue: _logsiteFormat,
-                          options: const [
+                          options: [
                             StudioChoiceOption(
                               value: 'dicenext',
-                              label: 'Dice!Next 标准协议（推荐）',
+                              label: context.tr('app_native.ui.settings_cloud_mcp.s068'),
                             ),
                             StudioChoiceOption(
                               value: 'sealdice',
-                              label: '海豹日志站兼容协议 (SealDice)',
+                              label: context.tr('app_native.ui.settings_cloud_mcp.s069'),
                             ),
                             StudioChoiceOption(
                               value: 'custom',
-                              label: '自定义兼容协议',
+                              label: context.tr('app_native.ui.settings_cloud_mcp.s070'),
                             ),
                           ],
                           onSelected: (f) => _saveLogsite(_logsiteUrl, f),
@@ -694,6 +712,7 @@ class McpSettingsView extends StatefulWidget {
 class _McpSettingsViewState extends State<McpSettingsView> {
   final ValueNotifier<int> _rev = ValueNotifier<int>(0);
   bool _loading = true;
+  final LoadTracker _loads = LoadTracker();
   bool _saving = false;
 
   bool _enabled = false;
@@ -714,11 +733,12 @@ class _McpSettingsViewState extends State<McpSettingsView> {
   String _auditOutcome = '';
   bool _loadingAudit = false;
 
-  static const List<(String, String)> _mcpTools = [
-    ('roll_dice', '掷骰与检定 (roll_dice)'),
-    ('search_help', '检索帮助文档 (search_help)'),
-    ('get_status', '查询核心状态 (get_status)'),
-    ('get_character_card', '读取授权人物卡 (get_character_card)'),
+  static List<(String, String)> get _mcpTools =>
+      [
+    ('roll_dice', appTr('app_native.ui.settings_cloud_mcp.s071')),
+    ('search_help', appTr('app_native.ui.settings_cloud_mcp.s072')),
+    ('get_status', appTr('app_native.ui.settings_cloud_mcp.s073')),
+    ('get_character_card', appTr('app_native.ui.settings_cloud_mcp.s074')),
   ];
 
   @override
@@ -747,6 +767,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
   Future<void> _load() async {
     final app = context.read<AppState>();
     setState(() => _loading = true);
+    _loads.reset();
     try {
       final raw = await app.api.getJson('/api/system/mcp');
       if (!mounted) return;
@@ -772,9 +793,10 @@ class _McpSettingsViewState extends State<McpSettingsView> {
         _loading = false;
       });
     } catch (e) {
+      _loads.failAll();
       if (mounted) {
         _bump(() => _loading = false);
-        _toast('加载 MCP 配置失败：$e');
+        _toast(context.tr('app_native.ui.settings_cloud_mcp.s075', {'p0': '$e'}));
       }
     }
   }
@@ -785,6 +807,10 @@ class _McpSettingsViewState extends State<McpSettingsView> {
     List<String>? allowedHosts,
     List<String>? allowedOrigins,
   }) async {
+    if (refuseUnreadSave(context, _loads, '/api/system/mcp')) {
+      _load();
+      return;
+    }
     final app = context.read<AppState>();
     final nextEn = enabled ?? _enabled;
     final nextRem = allowRemote ?? _allowRemote;
@@ -810,7 +836,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
       );
       await _load();
     } catch (e) {
-      _toast('保存 MCP 配置失败：$e');
+      _toast(appTr('app_native.ui.settings_cloud_mcp.s076', {'p0': '$e'}));
       await _load();
     } finally {
       if (mounted) _bump(() => _saving = false);
@@ -830,7 +856,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
         _bump(() => _selfCheckData = res);
       }
     } catch (e) {
-      _toast('MCP 自检失败：$e');
+      _toast(appTr('app_native.ui.settings_cloud_mcp.s077', {'p0': '$e'}));
     } finally {
       if (mounted) _bump(() => _checking = false);
     }
@@ -890,7 +916,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  '新凭证已签发 · $grantName',
+                  context.tr('app_native.ui.settings_cloud_mcp.s078', {'p0': grantName}),
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
@@ -899,7 +925,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Token 仅在此时展示一次，关闭后无法再次查看，请立即复制保存。',
+                  context.tr('app_native.ui.settings_cloud_mcp.s079'),
                   style: TextStyle(fontSize: 13, color: tokens.warning),
                 ),
                 const SizedBox(height: 12),
@@ -922,21 +948,21 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                       variant: V2ButtonVariant.outline,
                       size: V2ButtonSize.md,
                       icon: LucideIcons.code,
-                      label: '复制连接 JSON',
+                      label: context.tr('app_native.ui.settings_cloud_mcp.s080'),
                       onPressed: () {
                         Clipboard.setData(ClipboardData(text: snippet));
-                        _toast('已复制 MCP 客户端连接配置');
+                        _toast(context.tr('app_native.ui.settings_cloud_mcp.s081'));
                       },
                     ),
                     const SizedBox(width: 8),
                     V2Button(
                       size: V2ButtonSize.md,
                       icon: LucideIcons.copy,
-                      label: '复制 Token',
+                      label: context.tr('app_native.ui.settings_cloud_mcp.s082'),
                       onPressed: () {
                         Clipboard.setData(ClipboardData(text: token));
                         Navigator.of(ctx).pop();
-                        _toast('已复制 MCP Token');
+                        _toast(context.tr('app_native.ui.settings_cloud_mcp.s083'));
                       },
                     ),
                   ],
@@ -997,7 +1023,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
         await _showOneTimeTokenDialog('${res['name']}', issuedToken);
       }
     } catch (e) {
-      _toast('保存授权失败：$e');
+      _toast(appTr('app_native.ui.settings_cloud_mcp.s084', {'p0': '$e'}));
     }
   }
 
@@ -1017,7 +1043,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
         await _showOneTimeTokenDialog('${g['name'] ?? g['id']}', token);
       }
     } catch (e) {
-      _toast('轮换密钥失败：$e');
+      _toast(appTr('app_native.ui.settings_cloud_mcp.s085', {'p0': '$e'}));
     }
   }
 
@@ -1031,7 +1057,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
       );
       await _load();
     } catch (e) {
-      _toast('删除授权失败：$e');
+      _toast(appTr('app_native.ui.settings_cloud_mcp.s086', {'p0': '$e'}));
     }
   }
 
@@ -1071,14 +1097,14 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                 ),
               StudioGroupedRow(
                 leading: Icon(LucideIcons.plus, size: 18, color: tokens.primary),
-                title: '添加一项',
+                title: context.tr('app_native.ui.settings_cloud_mcp.s087'),
                 titleColor: tokens.primary,
                 showChevron: true,
                 onTap: () => nav.openFormEditor(
                   c,
-                  title: '添加到 $title',
-                  saveLabel: '添加',
-                  cancelLabel: '取消',
+                  title: context.tr('app_native.ui.settings_cloud_mcp.s088', {'p0': title}),
+                  saveLabel: context.tr('common.add'),
+                  cancelLabel: context.tr('app_native.ui.settings_cloud_mcp.s089'),
                   fields: [
                     StudioFormFieldSpec(
                       key: 'val',
@@ -1107,7 +1133,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
     if (nav == null) return;
     _loadAudit(page: 1, outcome: '');
     nav.pushPage(
-      title: 'MCP 调用审计日志',
+      title: context.tr('app_native.ui.settings_cloud_mcp.s090'),
       builder: (_) => ListenableBuilder(
         listenable: _rev,
         builder: (c, _) {
@@ -1116,7 +1142,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               StudioGroupedSection(
-                title: '筛选结果（共 $_auditTotal 条）',
+                title: context.tr('app_native.ui.settings_cloud_mcp.s091', {'p0': '$_auditTotal'}),
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(12),
@@ -1124,11 +1150,11 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        for (final (k, lbl) in const [
-                          ('', '全部'),
-                          ('success', '成功'),
-                          ('denied', '已拒绝'),
-                          ('error', '错误'),
+                        for (final (k, lbl) in [
+                          ('', context.tr('app_native.ui.settings_cloud_mcp.s092')),
+                          ('success', context.tr('statistics.result_regular')),
+                          ('denied', context.tr('app_native.ui.settings_cloud_mcp.s093')),
+                          ('error', context.tr('adapters.conn_error')),
                         ])
                           V2Button(
                             variant: _auditOutcome == k
@@ -1155,7 +1181,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                 StudioGroupedSection(
                   children: [
                     if (_auditItems.isEmpty)
-                      const StudioGroupedRow(title: '暂无审计记录')
+                      StudioGroupedRow(title: context.tr('app_native.ui.settings_cloud_mcp.s094'))
                     else
                       for (final it in _auditItems)
                         StudioGroupedRow(
@@ -1181,13 +1207,13 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                     V2Button(
                       variant: V2ButtonVariant.outline,
                       size: V2ButtonSize.sm,
-                      label: '上一页',
+                      label: context.tr('app_native.ui.settings_cloud_mcp.s095'),
                       onPressed: _auditPage > 1
                           ? () => _loadAudit(page: _auditPage - 1)
                           : null,
                     ),
                     Text(
-                      '第 $_auditPage 页',
+                      context.tr('app_native.ui.settings_cloud_mcp.s096', {'p0': '$_auditPage'}),
                       style: TextStyle(
                         fontSize: 12.5,
                         color: tokens.mutedForeground,
@@ -1196,7 +1222,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                     V2Button(
                       variant: V2ButtonVariant.outline,
                       size: V2ButtonSize.sm,
-                      label: '下一页',
+                      label: context.tr('app_native.ui.settings_cloud_mcp.s097'),
                       onPressed: _auditPage * 20 < _auditTotal
                           ? () => _loadAudit(page: _auditPage + 1)
                           : null,
@@ -1238,15 +1264,16 @@ class _McpSettingsViewState extends State<McpSettingsView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_loads.hasFailures) LoadFailureBanner(onRetry: _load),
         StudioGroupedSection(
           title: l10n.t('mcp.title'),
           footer: _protocolVersions.isNotEmpty
-              ? '支持协议版本：${_protocolVersions.join(', ')}${_auditRetention > 0 ? ' · 审计保留 $_auditRetention 天' : ''}'
-              : '通过 Streamable HTTP 向外部 AI 客户端安全暴露掷骰、帮助检索与人物卡工具。',
+              ? context.tr('app_native.ui.settings_cloud_mcp.s098', {'p0': _protocolVersions.join(', '), 'p1': _auditRetention > 0 ? context.tr('app_native.ui.settings_cloud_mcp.f02', {'p0': '$_auditRetention'}) : ''})
+              : context.tr('app_native.ui.settings_cloud_mcp.s099'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.plugZap, size: 19, color: iconInk),
-              title: '启用 MCP 服务',
+              title: context.tr('app_native.ui.settings_cloud_mcp.s100'),
               trailing: V2Switch(
                 value: _enabled,
                 onChanged: _saving ? null : (v) => _saveConfig(enabled: v),
@@ -1254,7 +1281,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.globe, size: 19, color: iconInk),
-              title: '允许非本机远程访问',
+              title: context.tr('app_native.ui.settings_cloud_mcp.s101'),
               trailing: V2Switch(
                 value: _allowRemote,
                 onChanged: _saving ? null : (v) => _saveConfig(allowRemote: v),
@@ -1262,24 +1289,24 @@ class _McpSettingsViewState extends State<McpSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.link2, size: 19, color: iconInk),
-              title: 'MCP 接入端点',
+              title: context.tr('app_native.ui.settings_cloud_mcp.s102'),
               value: _localEndpoint,
               valueMono: true,
               trailingIcon: LucideIcons.copy,
               onTap: () {
                 Clipboard.setData(ClipboardData(text: _localEndpoint));
-                _toast('已复制 MCP 端点地址');
+                _toast(context.tr('app_native.ui.settings_cloud_mcp.s103'));
               },
             ),
             if (_allowRemote) ...[
               StudioGroupedRow(
                 leading: Icon(LucideIcons.server, size: 19, color: iconInk),
-                title: '允许的 Host 白名单',
-                value: _allowedHosts.isEmpty ? '无' : '${_allowedHosts.length} 项',
+                title: context.tr('app_native.ui.settings_cloud_mcp.s104'),
+                value: _allowedHosts.isEmpty ? context.tr('commands.v2_none') : context.tr('app_native.ui.settings_cloud_mcp.s105', {'p0': '${_allowedHosts.length}'}),
                 showChevron: true,
                 onTap: () => _openStringListEditor(
                   context,
-                  title: '允许的 Host 白名单',
+                  title: context.tr('app_native.ui.settings_cloud_mcp.s104'),
                   hint: 'example.com:18088',
                   read: () => _allowedHosts,
                   save: (next) => _saveConfig(allowedHosts: next),
@@ -1287,13 +1314,13 @@ class _McpSettingsViewState extends State<McpSettingsView> {
               ),
               StudioGroupedRow(
                 leading: Icon(LucideIcons.shield, size: 19, color: iconInk),
-                title: '允许的 Origin 白名单',
+                title: context.tr('app_native.ui.settings_cloud_mcp.s106'),
                 value:
-                    _allowedOrigins.isEmpty ? '无' : '${_allowedOrigins.length} 项',
+                    _allowedOrigins.isEmpty ? context.tr('commands.v2_none') : context.tr('app_native.ui.settings_cloud_mcp.s105', {'p0': '${_allowedOrigins.length}'}),
                 showChevron: true,
                 onTap: () => _openStringListEditor(
                   context,
-                  title: '允许的 Origin 白名单',
+                  title: context.tr('app_native.ui.settings_cloud_mcp.s106'),
                   hint: 'https://client.example.com',
                   read: () => _allowedOrigins,
                   save: (next) => _saveConfig(allowedOrigins: next),
@@ -1302,16 +1329,16 @@ class _McpSettingsViewState extends State<McpSettingsView> {
             ],
             StudioGroupedRow(
               leading: Icon(LucideIcons.activity, size: 19, color: iconInk),
-              title: _checking ? '正在执行自检...' : '运行协议自检',
+              title: _checking ? context.tr('app_native.ui.settings_cloud_mcp.s107') : context.tr('app_native.ui.settings_cloud_mcp.s108'),
               value: checks.isEmpty
                   ? null
-                  : '${checks.where((c) => c['state'] == 'pass').length}/${checks.length} 通过',
+                  : context.tr('app_native.ui.settings_cloud_mcp.s109', {'p0': '${checks.where((c) => c['state'] == 'pass').length}', 'p1': '${checks.length}'}),
               showChevron: true,
               onTap: _checking ? null : _runSelfCheck,
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.scrollText, size: 19, color: iconInk),
-              title: '查看调用审计日志',
+              title: context.tr('app_native.ui.settings_cloud_mcp.s110'),
               showChevron: true,
               onTap: () => _openAuditPage(context),
             ),
@@ -1320,7 +1347,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
         if (checks.isNotEmpty) ...[
           const SizedBox(height: 12),
           StudioGroupedSection(
-            title: '最近自检结果',
+            title: context.tr('app_native.ui.settings_cloud_mcp.s111'),
             children: [
               for (final ch in checks)
                 StudioGroupedRow(
@@ -1341,7 +1368,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
         const SizedBox(height: 16),
 
         StudioGroupedSection(
-          title: '访问授权凭证 (${_grants.length})',
+          title: context.tr('app_native.ui.settings_cloud_mcp.s112', {'p0': '${_grants.length}'}),
           children: [
             if (_grants.isEmpty)
               StudioGroupedRow(title: l10n.t('common.none'))
@@ -1350,13 +1377,13 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                 StudioGroupedRow(
                   title: g['name']?.toString() ?? g['id']?.toString() ?? 'Grant',
                   subtitle:
-                      '工具：${(g['tools'] is List ? (g['tools'] as List).join(', ') : '—')} · 到期：${_formatEpoch(g['expires_at'])}',
+                      context.tr('app_native.ui.settings_cloud_mcp.s113', {'p0': (g['tools'] is List ? (g['tools'] as List).join(', ') : '—'), 'p1': _formatEpoch(g['expires_at'])}),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (g['requires_rotation'] == true) ...[
-                        const V2Badge(
-                          label: '需轮换',
+                        V2Badge(
+                          label: context.tr('app_native.ui.settings_cloud_mcp.s114'),
                           variant: V2BadgeVariant.warning,
                         ),
                         const SizedBox(width: 6),
@@ -1365,7 +1392,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                         variant: V2ButtonVariant.ghost,
                         size: V2ButtonSize.icon,
                         icon: LucideIcons.refreshCw,
-                        tooltip: '轮换 Token',
+                        tooltip: context.tr('app_native.ui.settings_cloud_mcp.s115'),
                         onPressed: () => _rotateGrant(g),
                       ),
                       V2Button(
@@ -1373,7 +1400,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                         size: V2ButtonSize.icon,
                         destructiveText: true,
                         icon: LucideIcons.trash2,
-                        tooltip: '删除授权',
+                        tooltip: context.tr('app_native.ui.settings_cloud_mcp.s116'),
                         onPressed: () => _deleteGrant(g),
                       ),
                     ],
@@ -1382,7 +1409,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                 ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.plus, size: 19, color: tokens.primary),
-              title: '签发新的访问授权',
+              title: context.tr('app_native.ui.settings_cloud_mcp.s117'),
               titleColor: tokens.primary,
               showChevron: true,
               onTap: () => _openGrantEditor(context),
@@ -1445,20 +1472,20 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
   void _submit() {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
-      setState(() => _error = '请输入授权名称');
+      setState(() => _error = context.tr('app_native.ui.settings_cloud_mcp.s118'));
       return;
     }
     if (_tools.isEmpty) {
-      setState(() => _error = '请至少选择一个 MCP 工具');
+      setState(() => _error = context.tr('app_native.ui.settings_cloud_mcp.s119'));
       return;
     }
     if (_tools.contains('get_character_card') && _cardIds.isEmpty) {
-      setState(() => _error = '启用读取人物卡时请至少选择 1 张授权人物卡');
+      setState(() => _error = context.tr('app_native.ui.settings_cloud_mcp.s120'));
       return;
     }
     final days = int.tryParse(_daysCtrl.text.trim()) ?? 30;
     if (widget.existing == null && (days < 1 || days > 365)) {
-      setState(() => _error = '有效期须为 1–365 天');
+      setState(() => _error = context.tr('app_native.ui.settings_cloud_mcp.s121'));
       return;
     }
     Navigator.of(context).pop({
@@ -1492,7 +1519,7 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      widget.existing == null ? '签发 MCP 访问授权' : '编辑 MCP 访问授权',
+                      widget.existing == null ? context.tr('app_native.ui.settings_cloud_mcp.s122') : context.tr('app_native.ui.settings_cloud_mcp.s123'),
                       style: TextStyle(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w600,
@@ -1516,8 +1543,8 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
                     children: [
                       TextField(
                         controller: _nameCtrl,
-                        decoration: const InputDecoration(
-                          labelText: '授权名称（如 Claude Desktop）',
+                        decoration: InputDecoration(
+                          labelText: context.tr('app_native.ui.settings_cloud_mcp.s124'),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -1525,7 +1552,7 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
                         children: [
                           Expanded(
                             child: Text(
-                              '启用此授权',
+                              context.tr('app_native.ui.settings_cloud_mcp.s125'),
                               style: TextStyle(
                                 fontSize: 13.5,
                                 color: tokens.foreground,
@@ -1543,14 +1570,14 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
                         TextField(
                           controller: _daysCtrl,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: '有效期（1–365 天）',
+                          decoration: InputDecoration(
+                            labelText: context.tr('app_native.ui.settings_cloud_mcp.s126'),
                           ),
                         ),
                       ],
                       const SizedBox(height: 14),
                       Text(
-                        '允许调用的工具',
+                        context.tr('app_native.ui.settings_cloud_mcp.s127'),
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -1575,7 +1602,7 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
                       if (_tools.contains('get_character_card')) ...[
                         const SizedBox(height: 10),
                         Text(
-                          '授权读取的人物卡 (${_cardIds.length} 已选)',
+                          context.tr('app_native.ui.settings_cloud_mcp.s128', {'p0': '${_cardIds.length}'}),
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -1585,7 +1612,7 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
                         const SizedBox(height: 6),
                         if (widget.cardOptions.isEmpty)
                           Text(
-                            '核心暂无可授权人物卡',
+                            context.tr('app_native.ui.settings_cloud_mcp.s129'),
                             style: TextStyle(
                               fontSize: 12.5,
                               color: tokens.mutedForeground,
@@ -1634,13 +1661,13 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
                   V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.md,
-                    label: '取消',
+                    label: context.tr('app_native.ui.settings_cloud_mcp.s089'),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                   const SizedBox(width: 8),
                   V2Button(
                     size: V2ButtonSize.md,
-                    label: '保存',
+                    label: context.tr('common.save'),
                     onPressed: _submit,
                   ),
                 ],

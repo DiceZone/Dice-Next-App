@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import '../l10n/app_localizations.dart';
 
 /// Curated accent color swatches for the Personalization palette.
 class AccentSwatch {
@@ -15,17 +16,17 @@ class AccentSwatch {
   Color get color => Color(colorValue);
 }
 
-const List<AccentSwatch> presetAccentSwatches = [
-  AccentSwatch('电光靛', 0xFF5652E5),
-  AccentSwatch('晴空蓝', 0xFF2563EB),
-  AccentSwatch('青瓷蓝', 0xFF0891B2),
-  AccentSwatch('翡翠绿', 0xFF10B981),
-  AccentSwatch('琥珀橘', 0xFFF59E0B),
-  AccentSwatch('珊瑚红', 0xFFEF4444),
-  AccentSwatch('玫瑰粉', 0xFFEC4899),
-  AccentSwatch('樱花粉', 0xFFF472B6),
-  AccentSwatch('丁香紫', 0xFF8B5CF6),
-  AccentSwatch('石墨灰', 0xFF475569),
+final List<AccentSwatch> presetAccentSwatches = [
+  AccentSwatch(appTr('app_native.ui.personalization.s001'), 0xFF5652E5),
+  AccentSwatch(appTr('app_native.ui.personalization.s002'), 0xFF2563EB),
+  AccentSwatch(appTr('app_native.ui.personalization.s003'), 0xFF0891B2),
+  AccentSwatch(appTr('app_native.ui.personalization.s004'), 0xFF10B981),
+  AccentSwatch(appTr('app_native.ui.personalization.s005'), 0xFFF59E0B),
+  AccentSwatch(appTr('app_native.ui.personalization.s006'), 0xFFEF4444),
+  AccentSwatch(appTr('app_native.ui.personalization.s007'), 0xFFEC4899),
+  AccentSwatch(appTr('app_native.ui.personalization.s008'), 0xFFF472B6),
+  AccentSwatch(appTr('app_native.ui.personalization.s009'), 0xFF8B5CF6),
+  AccentSwatch(appTr('app_native.ui.personalization.s010'), 0xFF475569),
 ];
 
 /// Full user personalization configuration persisted locally in SharedPreferences.

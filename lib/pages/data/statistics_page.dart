@@ -66,15 +66,15 @@ class _StatisticsPageState extends State<StatisticsPage> {
   }
 
   String get _rangeSubtitle => switch (_rangeKey) {
-        '1' => '今天',
-        'yesterday' => '昨天',
+        '1' => context.tr('statistics.today'),
+        'yesterday' => context.tr('statistics.yesterday'),
         'custom' => '${_fmtYmd(_customFrom)} ~ ${_fmtYmd(_customTo)}',
-        _ => '近 $_effectiveDays 天',
+        _ => context.tr('app_native.ui.statistics.s001', {'p0': '$_effectiveDays'}),
       };
 
   String get _tzLabel {
     final m = _tzOffsetMinutes;
-    if (m == null) return '服务端默认时区';
+    if (m == null) return context.tr('app_native.ui.statistics.s002');
     final sign = m >= 0 ? '+' : '-';
     final absM = m.abs();
     final h = absM ~/ 60;
@@ -193,10 +193,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
       return str.length > 10 ? str.substring(5, 10) : str;
     }
     final diff = DateTime.now().difference(dt.toLocal());
-    if (diff.inMinutes < 1) return '刚刚';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}分前';
-    if (diff.inHours < 24) return '${diff.inHours}小时前';
-    if (diff.inDays < 30) return '${diff.inDays}天前';
+    if (diff.inMinutes < 1) return context.tr('app_native.ui.statistics.s003');
+    if (diff.inMinutes < 60) return context.tr('app_native.ui.statistics.s004', {'p0': '${diff.inMinutes}'});
+    if (diff.inHours < 24) return context.tr('app_native.ui.statistics.s005', {'p0': '${diff.inHours}'});
+    if (diff.inDays < 30) return context.tr('app_native.ui.statistics.s006', {'p0': '${diff.inDays}'});
     return '${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
   }
 
@@ -446,23 +446,23 @@ class _StatisticsPageState extends State<StatisticsPage> {
             crossAxisAlignment: WrapCrossAlignment.end,
             children: [
               _FilterField(
-                label: '日期范围',
+                label: context.tr('app_native.ui.statistics.s007'),
                 child: V2Select<String>(
                   value: _rangeKey,
                   width: 168,
                   tonal: true,
-                  options: const [
-                    V2SelectOption(value: '1', label: '今天'),
-                    V2SelectOption(value: 'yesterday', label: '昨天'),
-                    V2SelectOption(value: '3', label: '近 3 天'),
-                    V2SelectOption(value: '7', label: '近 7 天'),
-                    V2SelectOption(value: '14', label: '近 14 天'),
-                    V2SelectOption(value: '30', label: '近 30 天'),
-                    V2SelectOption(value: '60', label: '近 60 天'),
-                    V2SelectOption(value: '90', label: '近 90 天'),
-                    V2SelectOption(value: '180', label: '近 180 天'),
-                    V2SelectOption(value: '365', label: '近 365 天'),
-                    V2SelectOption(value: 'custom', label: '自定义日期范围'),
+                  options: [
+                    V2SelectOption(value: '1', label: context.tr('statistics.today')),
+                    V2SelectOption(value: 'yesterday', label: context.tr('statistics.yesterday')),
+                    V2SelectOption(value: '3', label: context.tr('app_native.ui.statistics.s008')),
+                    V2SelectOption(value: '7', label: context.tr('app_native.ui.statistics.s009')),
+                    V2SelectOption(value: '14', label: context.tr('app_native.ui.statistics.s010')),
+                    V2SelectOption(value: '30', label: context.tr('app_native.ui.statistics.s011')),
+                    V2SelectOption(value: '60', label: context.tr('app_native.ui.statistics.s012')),
+                    V2SelectOption(value: '90', label: context.tr('app_native.ui.statistics.s013')),
+                    V2SelectOption(value: '180', label: context.tr('app_native.ui.statistics.s014')),
+                    V2SelectOption(value: '365', label: context.tr('app_native.ui.statistics.s015')),
+                    V2SelectOption(value: 'custom', label: context.tr('app_native.ui.statistics.s016')),
                   ],
                   onChanged: (v) {
                     setState(() => _rangeKey = v);
@@ -471,13 +471,13 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 ),
               ),
               _FilterField(
-                label: '平台筛选',
+                label: context.tr('statistics.platform_filter'),
                 child: V2Select<String>(
                   value: _platformFilter,
                   width: 162,
                   tonal: true,
                   options: [
-                    const V2SelectOption(value: '', label: '全部平台'),
+                    V2SelectOption(value: '', label: context.tr('statistics.all_platforms')),
                     for (final p in platforms)
                       V2SelectOption(
                         value: p,
@@ -495,13 +495,13 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 ),
               ),
               _FilterField(
-                label: '账号筛选',
+                label: context.tr('app_native.ui.statistics.s017'),
                 child: V2Select<String>(
                   value: selectedAdapter,
                   width: 184,
                   tonal: true,
                   options: [
-                    const V2SelectOption(value: '', label: '全部账号'),
+                    V2SelectOption(value: '', label: context.tr('app_native.ui.statistics.s018')),
                     for (final a in adapters)
                       V2SelectOption(
                         value: a.id,
@@ -519,7 +519,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
               ),
               if (_rangeKey == 'custom') ...[
                 _FilterField(
-                  label: '开始日期',
+                  label: context.tr('statistics.from'),
                   child: V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.md,
@@ -529,7 +529,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   ),
                 ),
                 _FilterField(
-                  label: '结束日期',
+                  label: context.tr('statistics.to'),
                   child: V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.md,
@@ -554,7 +554,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  '统计口径：按 $_tzLabel 聚合已记录的指令、掷骰、活跃实体与在线可用性采样。',
+                  context.tr('app_native.ui.statistics.s019', {'p0': _tzLabel}),
                   style: TextStyle(
                     fontSize: 12,
                     color: tokens.mutedForeground,
@@ -592,33 +592,33 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
     final metrics = [
       (
-        label: '指令总数',
+        label: context.tr('app_native.ui.statistics.s020'),
         value: _formatCount(totalCmds),
         sub: _rangeSubtitle,
         accent: tokens.primary,
       ),
       (
-        label: '掷骰次数',
+        label: context.tr('app_native.ui.statistics.s021'),
         value: _formatCount(totalRolls),
-        sub: '掷骰占比 ${rollPct.toStringAsFixed(1)}%',
+        sub: context.tr('app_native.ui.statistics.s022', {'p0': rollPct.toStringAsFixed(1)}),
         accent: const Color(0xFF06B6D4),
       ),
       (
-        label: '活跃玩家',
+        label: context.tr('app_native.ui.statistics.s023'),
         value: _formatCount(activeUsers),
-        sub: '时段内活跃',
+        sub: context.tr('app_native.ui.statistics.s024'),
         accent: const Color(0xFF8B5CF6),
       ),
       (
-        label: '活跃群聊',
+        label: context.tr('app_native.ui.statistics.s025'),
         value: _formatCount(activeGroups),
-        sub: '时段内活跃',
+        sub: context.tr('app_native.ui.statistics.s024'),
         accent: const Color(0xFFF59E0B),
       ),
       (
-        label: '在线可用率',
+        label: context.tr('app_native.ui.statistics.s026'),
         value: '${uptime.toStringAsFixed(1)}%',
-        sub: '$onlineAdapters / $totalAdapters 在线',
+        sub: context.tr('app_native.ui.statistics.s027', {'p0': '$onlineAdapters', 'p1': '$totalAdapters'}),
         accent: uptime >= 99
             ? const Color(0xFF10B981)
             : (uptime >= 90
@@ -732,7 +732,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '每日使用趋势',
+                      context.tr('statistics.daily_trend'),
                       style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,
@@ -742,8 +742,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
                     const SizedBox(height: 2),
                     Text(
                       hovered != null
-                          ? '${hovered['date'] ?? hovered['day'] ?? ''} · 指令 ${hovered['commands'] ?? 0} · 掷骰 ${hovered['rolls'] ?? 0}'
-                          : '共 ${daily.length} 天趋势（悬停曲线查看明细）',
+                          ? context.tr('app_native.ui.statistics.s028', {'p0': '${hovered['date'] ?? hovered['day'] ?? ''}', 'p1': '${hovered['commands'] ?? 0}', 'p2': '${hovered['rolls'] ?? 0}'})
+                          : context.tr('app_native.ui.statistics.s029', {'p0': '${daily.length}'}),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -756,9 +756,9 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 ),
               ),
               const SizedBox(width: 10),
-              _LegendDot(color: tokens.primary, label: '指令数'),
+              _LegendDot(color: tokens.primary, label: context.tr('players.col_count')),
               const SizedBox(width: 12),
-              const _LegendDot(color: cyanColor, label: '掷骰数'),
+              _LegendDot(color: cyanColor, label: context.tr('app_native.ui.statistics.s030')),
             ],
           ),
           const SizedBox(height: 16),
@@ -767,7 +767,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
             child: daily.isEmpty
                 ? Center(
                     child: Text(
-                      '所选时段暂无使用记录',
+                      context.tr('app_native.ui.statistics.s031'),
                       style: TextStyle(
                         fontSize: 12.5,
                         color: tokens.mutedForeground,
@@ -854,7 +854,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '24 小时活跃时段分布',
+            context.tr('app_native.ui.statistics.s032'),
             style: TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w600,
@@ -864,8 +864,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
           const SizedBox(height: 2),
           Text(
             hovered != null
-                ? '${hovered['hour'].toString().padLeft(2, '0')}:00 · 指令 ${hovered['commands'] ?? 0} · 掷骰 ${hovered['rolls'] ?? 0}'
-                : '各整点指令与掷骰频次',
+                ? context.tr('app_native.ui.statistics.s033', {'p0': hovered['hour'].toString().padLeft(2, '0'), 'p1': '${hovered['commands'] ?? 0}', 'p2': '${hovered['rolls'] ?? 0}'})
+                : context.tr('app_native.ui.statistics.s034'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -880,7 +880,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
             child: hourly.isEmpty
                 ? Center(
                     child: Text(
-                      '暂无分时段数据',
+                      context.tr('app_native.ui.statistics.s035'),
                       style: TextStyle(
                         fontSize: 12.5,
                         color: tokens.mutedForeground,
@@ -960,10 +960,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
       };
 
   String _availabilityStateLabel(String state) => switch (state) {
-        'online' => '全部在线',
-        'partial' || 'degraded' => '部分在线',
-        'offline' => '全部离线',
-        _ => '无采样数据',
+        'online' => context.tr('statistics.online'),
+        'partial' || 'degraded' => context.tr('statistics.partial'),
+        'offline' => context.tr('statistics.offline'),
+        _ => context.tr('app_native.ui.statistics.s036'),
       };
 
   String _deriveStatus(Map<String, dynamic> item) {
@@ -1108,7 +1108,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '在线历史',
+                      context.tr('app_native.ui.statistics.s037'),
                       style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,
@@ -1117,7 +1117,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '点击上方日期条切换单日明细，悬停或点击时段查看在线详情',
+                      context.tr('app_native.ui.statistics.s038'),
                       style: TextStyle(
                         fontSize: 12,
                         color: tokens.mutedForeground,
@@ -1135,10 +1135,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 tonal: true,
                 options: [
                   if (_effectiveDays <= 7)
-                    const V2SelectOption(value: '5m', label: '5 分钟'),
-                  const V2SelectOption(value: '1h', label: '1 小时'),
-                  const V2SelectOption(value: '6h', label: '6 小时'),
-                  const V2SelectOption(value: '1d', label: '1 天'),
+                    V2SelectOption(value: '5m', label: context.tr('app_native.ui.statistics.s039')),
+                  V2SelectOption(value: '1h', label: context.tr('app_native.ui.statistics.s040')),
+                  V2SelectOption(value: '6h', label: context.tr('app_native.ui.statistics.s041')),
+                  V2SelectOption(value: '1d', label: context.tr('app_native.ui.statistics.s042')),
                 ],
                 onChanged: (v) {
                   setState(() => _granularity = v);
@@ -1158,7 +1158,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 borderRadius: BorderRadius.circular(tokens.r(10)),
               ),
               child: Text(
-                '暂无在线可用性采样记录',
+                context.tr('app_native.ui.statistics.s043'),
                 style: TextStyle(
                   fontSize: 12.5,
                   color: tokens.mutedForeground,
@@ -1230,7 +1230,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                     ),
                   ),
                   Text(
-                    '共 ${daySummaries.length} 天',
+                    context.tr('app_native.ui.statistics.s044', {'p0': '${daySummaries.length}'}),
                     style: TextStyle(
                       fontSize: 11,
                       color: tokens.mutedForeground,
@@ -1302,7 +1302,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 6),
                               child: Text(
-                                activeDay.isEmpty ? '当前时段' : activeDay,
+                                activeDay.isEmpty ? context.tr('app_native.ui.statistics.s045') : activeDay,
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontFamily: 'monospace',
@@ -1372,7 +1372,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                     child: activeSlots.isEmpty
                         ? Center(
                             child: Text(
-                              '当日无细分时段数据',
+                              context.tr('app_native.ui.statistics.s046'),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: tokens.mutedForeground,
@@ -1456,10 +1456,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
             spacing: 16,
             runSpacing: 6,
             children: [
-              const _LegendDot(color: Color(0xFF10B981), label: '全部在线'),
-              const _LegendDot(color: Color(0xFFF59E0B), label: '部分在线'),
-              const _LegendDot(color: Color(0xFFF43F5E), label: '全部离线'),
-              _LegendDot(color: tokens.tonalHover, label: '无采样数据'),
+              _LegendDot(color: Color(0xFF10B981), label: context.tr('statistics.online')),
+              _LegendDot(color: Color(0xFFF59E0B), label: context.tr('statistics.partial')),
+              _LegendDot(color: Color(0xFFF43F5E), label: context.tr('statistics.offline')),
+              _LegendDot(color: tokens.tonalHover, label: context.tr('app_native.ui.statistics.s036')),
             ],
           ),
         ],
@@ -1487,7 +1487,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '平台 / 账号对比',
+            context.tr('app_native.ui.statistics.s047'),
             style: TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w600,
@@ -1496,7 +1496,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
           ),
           const SizedBox(height: 14),
           if (items.isEmpty)
-            _emptyBlock(tokens, '暂无对比数据')
+            _emptyBlock(tokens, context.tr('app_native.ui.statistics.s048'))
           else
             for (var i = 0; i < items.take(8).length; i++) ...[
               if (i > 0) const SizedBox(height: 11),
@@ -1516,7 +1516,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                         : null,
                     label: label,
                     valueText: _formatCount(cmds),
-                    subText: '掷骰 ${_formatCount(rolls)}',
+                    subText: context.tr('app_native.ui.statistics.s049', {'p0': _formatCount(rolls)}),
                     ratio: (cmds / maxCmds).clamp(0.0, 1.0),
                     barColor: tokens.primary,
                   );
@@ -1553,7 +1553,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '指令类型分布',
+            context.tr('app_native.ui.statistics.s050'),
             style: TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w600,
@@ -1562,7 +1562,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
           ),
           const SizedBox(height: 14),
           if (items.isEmpty)
-            _emptyBlock(tokens, '暂无指令统计')
+            _emptyBlock(tokens, context.tr('app_native.ui.statistics.s051'))
           else
             for (var i = 0; i < items.take(8).length; i++) ...[
               if (i > 0) const SizedBox(height: 11),
@@ -1600,7 +1600,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '账号在线可用率',
+            context.tr('app_native.ui.statistics.s052'),
             style: TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w600,
@@ -1609,7 +1609,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
           ),
           const SizedBox(height: 14),
           if (items.isEmpty)
-            _emptyBlock(tokens, '暂无账号在线率记录')
+            _emptyBlock(tokens, context.tr('app_native.ui.statistics.s053'))
           else
             for (var i = 0; i < items.take(8).length; i++) ...[
               if (i > 0) const SizedBox(height: 11),
@@ -1643,7 +1643,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                     ),
                     label: name,
                     valueText: '${pct.toStringAsFixed(1)}%',
-                    subText: samples != null ? '$samples 次采样' : null,
+                    subText: samples != null ? context.tr('app_native.ui.statistics.s054', {'p0': '$samples'}) : null,
                     ratio: (pct / 100.0).clamp(0.0, 1.0),
                     barColor: barColor,
                   );
@@ -1661,13 +1661,13 @@ class _StatisticsPageState extends State<StatisticsPage> {
     AppTokens tokens,
     Map<String, dynamic> checkResults,
   ) {
-    const tiers = [
-      ('crit', '大成功', Color(0xFF10B981)),
-      ('extreme', '极难成功', Color(0xFF14B8A6)),
-      ('hard', '困难成功', Color(0xFF3B82F6)),
-      ('regular', '常规成功', Color(0xFF6366F1)),
-      ('fail', '失败', Color(0xFFF59E0B)),
-      ('fumble', '大失败', Color(0xFFF43F5E)),
+    final tiers = [
+      ('crit', context.tr('statistics.result_crit'), Color(0xFF10B981)),
+      ('extreme', context.tr('statistics.result_extreme'), Color(0xFF14B8A6)),
+      ('hard', context.tr('statistics.result_hard'), Color(0xFF3B82F6)),
+      ('regular', context.tr('app_native.ui.statistics.s055'), Color(0xFF6366F1)),
+      ('fail', context.tr('statistics.result_fail'), Color(0xFFF59E0B)),
+      ('fumble', context.tr('statistics.result_fumble'), Color(0xFFF43F5E)),
     ];
     final total = tiers.fold<num>(
       0,
@@ -1682,7 +1682,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
           Row(
             children: [
               Text(
-                '检定结果分布',
+                context.tr('statistics.check_results'),
                 style: TextStyle(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w600,
@@ -1691,7 +1691,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
               ),
               const Spacer(),
               Text(
-                '共 ${_formatCount(total)} 次',
+                context.tr('app_native.ui.statistics.s056', {'p0': _formatCount(total)}),
                 style: TextStyle(
                   fontSize: 12,
                   fontFamily: 'monospace',
@@ -1702,7 +1702,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
           ),
           const SizedBox(height: 14),
           if (total == 0)
-            _emptyBlock(tokens, '所选时段暂无检定数据')
+            _emptyBlock(tokens, context.tr('app_native.ui.statistics.s057'))
           else
             for (var i = 0; i < tiers.length; i++) ...[
               if (i > 0) const SizedBox(height: 10),
@@ -1746,7 +1746,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '骰面出目分布',
+            context.tr('app_native.ui.statistics.s058'),
             style: TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w600,
@@ -1755,7 +1755,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
           ),
           const SizedBox(height: 14),
           if (diceFaces.isEmpty)
-            _emptyBlock(tokens, '所选时段暂无骰面统计')
+            _emptyBlock(tokens, context.tr('app_native.ui.statistics.s059'))
           else
             LayoutBuilder(
               builder: (ctx, box) {
@@ -1803,7 +1803,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
             child: Row(
               children: [
                 Text(
-                  '活跃群聊排行',
+                  context.tr('app_native.ui.statistics.s060'),
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
@@ -1826,7 +1826,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
           if (groups.isEmpty)
             Padding(
               padding: const EdgeInsets.all(24),
-              child: _emptyBlock(tokens, '暂无活跃群聊数据'),
+              child: _emptyBlock(tokens, context.tr('app_native.ui.statistics.s061')),
             )
           else ...[
             Container(
@@ -1835,19 +1835,19 @@ class _StatisticsPageState extends State<StatisticsPage> {
               child: Row(
                 children: [
                   SizedBox(width: 24, child: _th('#', tokens)),
-                  Expanded(flex: 4, child: _th('群聊', tokens)),
-                  SizedBox(width: 68, child: _th('平台', tokens)),
+                  Expanded(flex: 4, child: _th(context.tr('playground.group'), tokens)),
+                  SizedBox(width: 68, child: _th(context.tr('playground.platform'), tokens)),
                   SizedBox(
                     width: 44,
-                    child: _th('玩家', tokens, align: TextAlign.right),
+                    child: _th(context.tr('statistics.user'), tokens, align: TextAlign.right),
                   ),
                   SizedBox(
                     width: 58,
-                    child: _th('指令', tokens, align: TextAlign.right),
+                    child: _th(context.tr('luamod.kind_cmd'), tokens, align: TextAlign.right),
                   ),
                   SizedBox(
                     width: 58,
-                    child: _th('最近', tokens, align: TextAlign.right),
+                    child: _th(context.tr('app_native.ui.statistics.s062'), tokens, align: TextAlign.right),
                   ),
                 ],
               ),
@@ -1998,7 +1998,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
             child: Row(
               children: [
                 Text(
-                  '活跃玩家排行',
+                  context.tr('app_native.ui.statistics.s063'),
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
@@ -2021,7 +2021,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
           if (users.isEmpty)
             Padding(
               padding: const EdgeInsets.all(24),
-              child: _emptyBlock(tokens, '暂无活跃玩家数据'),
+              child: _emptyBlock(tokens, context.tr('app_native.ui.statistics.s064')),
             )
           else ...[
             Container(
@@ -2030,19 +2030,19 @@ class _StatisticsPageState extends State<StatisticsPage> {
               child: Row(
                 children: [
                   SizedBox(width: 24, child: _th('#', tokens)),
-                  Expanded(flex: 4, child: _th('玩家', tokens)),
-                  SizedBox(width: 68, child: _th('平台', tokens)),
+                  Expanded(flex: 4, child: _th(context.tr('statistics.user'), tokens)),
+                  SizedBox(width: 68, child: _th(context.tr('playground.platform'), tokens)),
                   SizedBox(
                     width: 56,
-                    child: _th('指令', tokens, align: TextAlign.right),
+                    child: _th(context.tr('luamod.kind_cmd'), tokens, align: TextAlign.right),
                   ),
                   SizedBox(
                     width: 52,
-                    child: _th('掷骰', tokens, align: TextAlign.right),
+                    child: _th(context.tr('commands.categories.掷骰'), tokens, align: TextAlign.right),
                   ),
                   SizedBox(
                     width: 58,
-                    child: _th('最近', tokens, align: TextAlign.right),
+                    child: _th(context.tr('app_native.ui.statistics.s062'), tokens, align: TextAlign.right),
                   ),
                 ],
               ),
@@ -2485,7 +2485,7 @@ class _DiceFaceHistogramCard extends StatelessWidget {
               ),
               const Spacer(),
               Text(
-                '$total 次',
+                context.tr('app_native.ui.statistics.s065', {'p0': '$total'}),
                 style: TextStyle(
                   fontSize: 11.5,
                   fontFamily: 'monospace',
@@ -2511,7 +2511,7 @@ class _DiceFaceHistogramCard extends StatelessWidget {
                         if (i > 0) const SizedBox(width: 2),
                         Expanded(
                           child: Tooltip(
-                            message: '出目 ${bins[i].label}：${bins[i].count} 次',
+                            message: context.tr('app_native.ui.statistics.s066', {'p0': bins[i].label, 'p1': '${bins[i].count}'}),
                             child: FractionallySizedBox(
                               heightFactor: (bins[i].count / maxCount)
                                   .clamp(0.06, 1.0),

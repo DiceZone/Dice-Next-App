@@ -731,10 +731,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
 
-    // Test desktop sidebar collapse & Logo-click expand (zero panelLeftOpen icon!)
+    // Collapsing leaves a fixed expand button above the settings gear
+    // (Windows / Linux); the Logo still expands the sidebar too.
     await tester.tap(find.byIcon(LucideIcons.panelLeftClose).first);
     await tester.pumpAndSettle();
-    expect(find.byIcon(LucideIcons.panelLeftOpen), findsNothing);
+    expect(find.byIcon(LucideIcons.panelLeftOpen), findsOneWidget);
     // Clicking Logo expands sidebar cleanly without opening popover menu!
     await tester.tap(find.byType(DiceNextLogo).first);
     await tester.pumpAndSettle();
@@ -751,6 +752,9 @@ void main() {
 
     // Chat: open top-right Room Settings (`...`) AND top-left Bot Switcher modal
     await tester.tap(find.text('聊天').first);
+    await tester.pumpAndSettle();
+    // The chat list opens on Active; the test rooms are listed under All.
+    await tester.tap(find.text('全部').first);
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(LucideIcons.ellipsis).first);
     await tester.pumpAndSettle();
@@ -1196,6 +1200,9 @@ void main() {
     // 5. Chat tab: enter room -> swipe right returns to room list (not home!)
     await tester.tap(find.text('聊天').last);
     await tester.pumpAndSettle();
+    // The chat list opens on Active; the test rooms are listed under All.
+    await tester.tap(find.text('全部').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('指令测试（群聊）').first);
     await tester.pumpAndSettle();
     expect(find.text('.r3d6+2'), findsOneWidget);
@@ -1281,6 +1288,9 @@ void main() {
 
     // Navigate to Chat
     await tester.tap(find.text('聊天').first);
+    await tester.pumpAndSettle();
+    // The chat list opens on Active; the test rooms are listed under All.
+    await tester.tap(find.text('全部').first);
     await tester.pumpAndSettle();
 
     // Group Members right rail is automatically visible at 1280px for group rooms
@@ -1550,6 +1560,9 @@ void main() {
     // 6. Chat page: no AI jump row, no quick-dice in real group room, persistent Player Info right rail, menu-based Player Settings
     await tester.tap(find.text('聊天').first);
     await tester.pumpAndSettle();
+    // The chat list opens on Active; the test rooms are listed under All.
+    await tester.tap(find.text('全部').first);
+    await tester.pumpAndSettle();
     expect(find.textContaining('NPC 扮演'), findsNothing);
     // In sim room, quick dice strip is visible
     expect(find.text('.r3d6+2'), findsOneWidget);
@@ -1723,6 +1736,9 @@ void main() {
     await tester.tap(
       find.descendant(of: bottomBarFinder, matching: find.text('聊天')),
     );
+    await tester.pumpAndSettle();
+    // The chat list opens on Active; the test rooms are listed under All.
+    await tester.tap(find.text('全部').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('CoC 跑团测试群').first);
     await tester.pumpAndSettle();

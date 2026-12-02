@@ -7,53 +7,58 @@ import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/brand_icons.dart';
+import '../utils/load_tracker.dart';
+import '../widgets/confirm_dialog.dart';
+import '../widgets/load_failure_banner.dart';
 import '../widgets/v2_ui.dart';
 
-const List<(String, String)> _scopePlatforms = [
+List<(String, String)> get _scopePlatforms =>
+    [
   ('onebot_v11', 'QQ / OneBot'),
   ('milky', 'Milky'),
-  ('qq_official', 'QQ 官方机器人'),
+  ('qq_official', appTr('app_native.ui.bot_basic_settings.s001')),
   ('discord', 'Discord'),
   ('kook', 'KOOK'),
-  ('openopq', 'QQ 内置登录'),
+  ('openopq', appTr('app_native.ui.bot_basic_settings.s002')),
 ];
 
 /// Global selectable timezone catalog with UTC offset (minutes) and representative cities.
-const List<(int, String, String)> _timezoneCatalog = [
-  (-720, 'UTC-12:00', '贝克岛 / 豪兰岛'),
-  (-660, 'UTC-11:00', '美属萨摩亚 / 帕果帕果'),
-  (-600, 'UTC-10:00', '檀香山 (夏威夷)'),
-  (-540, 'UTC-09:00', '安克雷奇 (阿拉斯加)'),
-  (-480, 'UTC-08:00', '洛杉矶 / 温哥华 / 旧金山'),
-  (-420, 'UTC-07:00', '丹佛 / 凤凰城'),
-  (-360, 'UTC-06:00', '芝加哥 / 墨西哥城'),
-  (-300, 'UTC-05:00', '纽约 / 多伦多'),
-  (-240, 'UTC-04:00', '圣地亚哥 / 哈利法克斯'),
-  (-180, 'UTC-03:00', '圣保罗 / 布宜诺斯艾利斯'),
-  (-120, 'UTC-02:00', '南乔治亚'),
-  (-60, 'UTC-01:00', '亚速尔群岛 / 佛得角'),
-  (0, 'UTC+00:00', '伦敦 / 格林威治 / 雷克雅未克'),
-  (60, 'UTC+01:00', '巴黎 / 柏林 / 马德里 / 罗马'),
-  (120, 'UTC+02:00', '开罗 / 雅典 / 赫尔辛基'),
-  (180, 'UTC+03:00', '莫斯科 / 伊斯坦布尔 / 利雅得'),
-  (210, 'UTC+03:30', '德黑兰'),
-  (240, 'UTC+04:00', '迪拜 / 巴库'),
-  (300, 'UTC+05:00', '卡拉奇 / 塔什干'),
-  (330, 'UTC+05:30', '新德里 / 孟买 / 科伦坡'),
-  (360, 'UTC+06:00', '达卡 / 阿拉木图'),
-  (420, 'UTC+07:00', '曼谷 / 雅加达 / 河内'),
-  (480, 'UTC+08:00', '北京 / 上海 / 香港 / 台北 / 新加坡'),
-  (540, 'UTC+09:00', '东京 / 首尔'),
-  (570, 'UTC+09:30', '阿德莱德 / 达尔文'),
-  (600, 'UTC+10:00', '悉尼 / 墨尔本 / 布里斯班'),
-  (660, 'UTC+11:00', '所罗门群岛 / 努美阿'),
-  (720, 'UTC+12:00', '奥克兰 / 斐济'),
-  (780, 'UTC+13:00', '努库阿洛法 / 萨摩亚'),
-  (840, 'UTC+14:00', '基里巴斯 (圣诞岛)'),
+List<(int, String, String)> get _timezoneCatalog =>
+    [
+  (-720, 'UTC-12:00', appTr('app_native.ui.bot_basic_settings.s003')),
+  (-660, 'UTC-11:00', appTr('app_native.ui.bot_basic_settings.s004')),
+  (-600, 'UTC-10:00', appTr('app_native.ui.bot_basic_settings.s005')),
+  (-540, 'UTC-09:00', appTr('app_native.ui.bot_basic_settings.s006')),
+  (-480, 'UTC-08:00', appTr('app_native.ui.bot_basic_settings.s007')),
+  (-420, 'UTC-07:00', appTr('app_native.ui.bot_basic_settings.s008')),
+  (-360, 'UTC-06:00', appTr('app_native.ui.bot_basic_settings.s009')),
+  (-300, 'UTC-05:00', appTr('app_native.ui.bot_basic_settings.s010')),
+  (-240, 'UTC-04:00', appTr('app_native.ui.bot_basic_settings.s011')),
+  (-180, 'UTC-03:00', appTr('app_native.ui.bot_basic_settings.s012')),
+  (-120, 'UTC-02:00', appTr('app_native.ui.bot_basic_settings.s013')),
+  (-60, 'UTC-01:00', appTr('app_native.ui.bot_basic_settings.s014')),
+  (0, 'UTC+00:00', appTr('app_native.ui.bot_basic_settings.s015')),
+  (60, 'UTC+01:00', appTr('app_native.ui.bot_basic_settings.s016')),
+  (120, 'UTC+02:00', appTr('app_native.ui.bot_basic_settings.s017')),
+  (180, 'UTC+03:00', appTr('app_native.ui.bot_basic_settings.s018')),
+  (210, 'UTC+03:30', appTr('app_native.ui.bot_basic_settings.s019')),
+  (240, 'UTC+04:00', appTr('app_native.ui.bot_basic_settings.s020')),
+  (300, 'UTC+05:00', appTr('app_native.ui.bot_basic_settings.s021')),
+  (330, 'UTC+05:30', appTr('app_native.ui.bot_basic_settings.s022')),
+  (360, 'UTC+06:00', appTr('app_native.ui.bot_basic_settings.s023')),
+  (420, 'UTC+07:00', appTr('app_native.ui.bot_basic_settings.s024')),
+  (480, 'UTC+08:00', appTr('app_native.ui.bot_basic_settings.s025')),
+  (540, 'UTC+09:00', appTr('app_native.ui.bot_basic_settings.s026')),
+  (570, 'UTC+09:30', appTr('app_native.ui.bot_basic_settings.s027')),
+  (600, 'UTC+10:00', appTr('app_native.ui.bot_basic_settings.s028')),
+  (660, 'UTC+11:00', appTr('app_native.ui.bot_basic_settings.s029')),
+  (720, 'UTC+12:00', appTr('app_native.ui.bot_basic_settings.s030')),
+  (780, 'UTC+13:00', appTr('app_native.ui.bot_basic_settings.s031')),
+  (840, 'UTC+14:00', appTr('app_native.ui.bot_basic_settings.s032')),
 ];
 
 String _formatTimezoneShort(int? minutes) {
-  if (minutes == null) return '跟随系统';
+  if (minutes == null) return appTr('settings.timezone_auto');
   for (final (offset, utc, cities) in _timezoneCatalog) {
     if (offset == minutes) {
       final firstCity = cities.split(' / ').first;
@@ -67,20 +72,21 @@ String _formatTimezoneShort(int? minutes) {
   return 'UTC$sign$h:$m';
 }
 
-const List<(int, String)> _censorLevels = [
-  (0, '0 · 忽略'),
-  (1, '1 · 仅记录'),
-  (2, '2 · 温和提醒'),
-  (3, '3 · 拦截回复'),
-  (4, '4 · 拦截并警告'),
-  (5, '5 · 拦截并拉黑'),
+List<(int, String)> get _censorLevels =>
+    [
+  (0, appTr('app_native.ui.bot_basic_settings.s033')),
+  (1, appTr('app_native.ui.bot_basic_settings.s034')),
+  (2, appTr('app_native.ui.bot_basic_settings.s035')),
+  (3, appTr('app_native.ui.bot_basic_settings.s036')),
+  (4, appTr('app_native.ui.bot_basic_settings.s037')),
+  (5, appTr('app_native.ui.bot_basic_settings.s038')),
 ];
 
 String _censorLevelLabel(int level) {
   for (final (lv, label) in _censorLevels) {
     if (lv == level) return label;
   }
-  return '等级 $level';
+  return appTr('app_native.ui.bot_basic_settings.s039', {'p0': '$level'});
 }
 
 /// Global System Basic Settings (`基础设置`):
@@ -133,6 +139,7 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
   bool _savingLogMode = false;
 
   bool _loading = true;
+  final LoadTracker _loads = LoadTracker();
   bool _saving = false;
 
   @override
@@ -164,26 +171,26 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
     );
   }
 
-  Future<void> _loadAll() async {
+  Future<void> _loadAll({bool silent = false}) async {
     if (!mounted) return;
     final app = context.read<AppState>();
-    setState(() => _loading = true);
+    _loads.reset();
+    if (!silent) setState(() => _loading = true);
     try {
       final results = await Future.wait<dynamic>([
-        app.api.getJson('/api/system/timezone').catchError((_) => const {}),
-        app.api.getJson('/api/system/autostart').catchError((_) => const {}),
-        app.api.getJson('/api/system/js-fetch').catchError((_) => const {}),
-        app.api.getJson('/api/system/plugin-verify').catchError((_) => const {}),
-        app.api.getJson('/api/system/censor').catchError((_) => const {}),
-        app.api.getJson('/api/system/random-source').catchError((_) => const {}),
-        app.api
-            .getJson('/api/system/identity-email')
-            .catchError((_) => const {}),
-        app.api.getJson('/api/system/tray').catchError((_) => const {}),
-        app.api
-            .fetchLogMode()
-            .then<LogModeConfig?>((v) => v)
-            .catchError((_) => null),
+        _loads.track('/api/system/timezone', app.api.getJson('/api/system/timezone'), const {}),
+        _loads.track('/api/system/autostart', app.api.getJson('/api/system/autostart'), const {}),
+        _loads.track('/api/system/js-fetch', app.api.getJson('/api/system/js-fetch'), const {}),
+        _loads.track('/api/system/plugin-verify', app.api.getJson('/api/system/plugin-verify'), const {}),
+        _loads.track('/api/system/censor', app.api.getJson('/api/system/censor'), const {}),
+        _loads.track('/api/system/random-source', app.api.getJson('/api/system/random-source'), const {}),
+        _loads.track('/api/system/identity-email', app.api.getJson('/api/system/identity-email'), const {}),
+        _loads.track('/api/system/tray', app.api.getJson('/api/system/tray'), const {}),
+        _loads.track(
+          'log-mode',
+          app.api.fetchLogMode().then<LogModeConfig?>((v) => v),
+          null,
+        ),
       ]);
       if (!mounted) return;
       final tzData = results[0] is Map<String, dynamic>
@@ -249,11 +256,13 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
         _loading = false;
       });
     } catch (_) {
+      _loads.failAll();
       if (mounted) _bump(() => _loading = false);
     }
   }
 
   Future<void> _updateLogMode({String? level, bool? raw}) async {
+    if (refuseUnreadSave(context, _loads, 'log-mode')) return;
     final app = context.read<AppState>();
     _bump(() => _savingLogMode = true);
     try {
@@ -267,12 +276,18 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
   }
 
   Future<dynamic> _savePut(String path, Map<String, dynamic> body) async {
+    // The form already shows the new value; reload so it shows what is saved.
+    if (refuseUnreadSave(context, _loads, path)) {
+      _loadAll(silent: true);
+      return null;
+    }
     final app = context.read<AppState>();
     _bump(() => _saving = true);
     try {
       return await app.api.putJson(path, body: body);
     } catch (e) {
       _errorToast(e);
+      _loadAll(silent: true);
       return null;
     } finally {
       if (mounted) _bump(() => _saving = false);
@@ -335,9 +350,9 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
   }
 
   String _randomSourceLabel(String src) => switch (src) {
-        'openssl' => 'OpenSSL 加密随机',
-        'hardware' => '硬件真随机 (RDSEED)',
-        _ => '系统安全随机 (CSPRNG)',
+        'openssl' => context.tr('app_native.ui.bot_basic_settings.s040'),
+        'hardware' => context.tr('app_native.ui.bot_basic_settings.s041'),
+        _ => context.tr('app_native.ui.bot_basic_settings.s042'),
       };
 
   void _openCensorPage(BuildContext ctx, AppLocalizations l10n) {
@@ -355,13 +370,13 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               StudioGroupedSection(
-                title: '敏感词拦截引擎',
-                footer: '开启后将按敏感词等级拦截、警告或自动拉黑触发者；支持即时输入测试文本验证命中等级。',
+                title: context.tr('app_native.ui.bot_basic_settings.s043'),
+                footer: context.tr('app_native.ui.bot_basic_settings.s044'),
                 children: [
                   StudioGroupedRow(
                     leading:
                         Icon(LucideIcons.shieldAlert, size: 19, color: iconInk),
-                    title: '启用敏感词审核',
+                    title: context.tr('app_native.ui.bot_basic_settings.s045'),
                     trailing: V2Switch(
                       value: _censorEnabled,
                       onChanged: (v) => _saveCensor(enabled: v),
@@ -370,19 +385,19 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                   StudioGroupedRow(
                     leading:
                         Icon(LucideIcons.flaskConical, size: 19, color: iconInk),
-                    title: '测试敏感词检测',
+                    title: context.tr('app_native.ui.bot_basic_settings.s046'),
                     subtitle: _censorTestResult,
                     showChevron: true,
                     onTap: () => nav.openFormEditor(
                       c,
-                      title: '测试敏感词检测',
-                      saveLabel: '立即检测',
+                      title: context.tr('app_native.ui.bot_basic_settings.s046'),
+                      saveLabel: context.tr('app_native.ui.bot_basic_settings.s047'),
                       cancelLabel: loc.t('common.cancel'),
-                      fields: const [
+                      fields: [
                         StudioFormFieldSpec(
                           key: 'text',
-                          label: '测试文本',
-                          hintText: '输入要检测的消息内容...',
+                          label: context.tr('app_native.ui.bot_basic_settings.s048'),
+                          hintText: context.tr('app_native.ui.bot_basic_settings.s049'),
                           maxLines: 3,
                           autofocus: true,
                         ),
@@ -400,7 +415,7 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                             final matched = r['matched'] ?? r['words'] ?? [];
                             _bump(() {
                               _censorTestResult =
-                                  '命中等级：$lv · 命中词：${matched is List && matched.isNotEmpty ? matched.join('、') : '无'}';
+                                  context.tr('app_native.ui.bot_basic_settings.s050', {'p0': '$lv', 'p1': matched is List && matched.isNotEmpty ? matched.join('、') : context.tr('app_native.ui.bot_basic_settings.f01')});
                             });
                           } else {
                             _bump(() => _censorTestResult = '$r');
@@ -415,7 +430,7 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
               ),
               const SizedBox(height: 16),
               StudioGroupedSection(
-                title: '敏感词规则 (${_censorRules.length})',
+                title: context.tr('app_native.ui.bot_basic_settings.s051', {'p0': '${_censorRules.length}'}),
                 children: [
                   if (_censorRules.isEmpty)
                     StudioGroupedRow(title: loc.t('common.none'))
@@ -446,28 +461,28 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                   StudioGroupedRow(
                     leading:
                         Icon(LucideIcons.plus, size: 19, color: tokens.primary),
-                    title: '添加敏感词规则',
+                    title: context.tr('app_native.ui.bot_basic_settings.s052'),
                     titleColor: tokens.primary,
                     showChevron: true,
                     onTap: _saving
                         ? null
                         : () => nav.openFormEditor(
                               c,
-                              title: '添加敏感词规则',
+                              title: context.tr('app_native.ui.bot_basic_settings.s052'),
                               description:
-                                  '等级 0=忽略，1=仅记录，2=提醒，3=拦截，4=拦截+警告，5=拦截+拉黑。',
+                                  context.tr('app_native.ui.bot_basic_settings.s053'),
                               saveLabel: loc.t('common.add'),
                               cancelLabel: loc.t('common.cancel'),
-                              fields: const [
+                              fields: [
                                 StudioFormFieldSpec(
                                   key: 'word',
-                                  label: '敏感词',
-                                  hintText: '输入关键词',
+                                  label: context.tr('app_native.ui.bot_basic_settings.s054'),
+                                  hintText: context.tr('app_native.ui.bot_basic_settings.s055'),
                                   autofocus: true,
                                 ),
                                 StudioFormFieldSpec(
                                   key: 'level',
-                                  label: '处置等级 (0–5)',
+                                  label: context.tr('app_native.ui.bot_basic_settings.s056'),
                                   initialValue: '3',
                                   keyboardType: TextInputType.number,
                                   monospace: true,
@@ -475,10 +490,10 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                               ],
                               validator: (v) {
                                 final w = (v['word'] ?? '').trim();
-                                if (w.isEmpty) return '请输入敏感词';
+                                if (w.isEmpty) return context.tr('app_native.ui.bot_basic_settings.s057');
                                 final lv = int.tryParse((v['level'] ?? '').trim());
                                 if (lv == null || lv < 0 || lv > 5) {
-                                  return '等级必须是 0–5 之间的整数';
+                                  return context.tr('app_native.ui.bot_basic_settings.s058');
                                 }
                                 return null;
                               },
@@ -507,7 +522,7 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
     final nav = StudioSettingsNavScope.maybeOf(ctx);
     if (nav == null) return;
     nav.pushPage(
-      title: '身份验证邮箱 (SMTP)',
+      title: context.tr('app_native.ui.bot_basic_settings.s059'),
       builder: (pageCtx) => ListenableBuilder(
         listenable: _rev,
         builder: (c, _) {
@@ -515,13 +530,13 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
           final loc = AppLocalizations.of(c);
           final iconInk = tokens.foreground.withValues(alpha: 0.82);
           return StudioGroupedSection(
-            title: 'SMTP 发信服务',
+            title: context.tr('app_native.ui.bot_basic_settings.s060'),
             footer:
-                '用于 QQ 邮箱身份核验与系统邮件通知。465 端口建议开启 SSL/TLS，587 端口可使用 STARTTLS。',
+                context.tr('app_native.ui.bot_basic_settings.s061'),
             children: [
               StudioGroupedRow(
                 leading: Icon(LucideIcons.mail, size: 19, color: iconInk),
-                title: '启用邮箱验证码服务',
+                title: context.tr('app_native.ui.bot_basic_settings.s062'),
                 trailing: V2Switch(
                   value: _smtpEnabled,
                   onChanged: (v) => _saveIdentityEmail(enabled: v),
@@ -529,7 +544,7 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
               ),
               StudioGroupedRow(
                 leading: Icon(LucideIcons.lock, size: 19, color: iconInk),
-                title: '启用 SSL / TLS 加密',
+                title: context.tr('app_native.ui.bot_basic_settings.s063'),
                 trailing: V2Switch(
                   value: _smtpSsl,
                   onChanged: (v) => _saveIdentityEmail(ssl: v),
@@ -537,24 +552,24 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
               ),
               StudioGroupedRow(
                 leading: Icon(LucideIcons.server, size: 19, color: iconInk),
-                title: 'SMTP 服务器与发信配置',
+                title: context.tr('app_native.ui.bot_basic_settings.s064'),
                 value: _smtpHost.isEmpty
-                    ? '未配置'
+                    ? context.tr('banlist.cloudban_token_unset_ph')
                     : '$_smtpHost:$_smtpPort',
                 valueMono: _smtpHost.isNotEmpty,
                 showChevron: true,
                 onTap: () => nav.openFormEditor(
                   c,
-                  title: 'SMTP 服务器配置',
+                  title: context.tr('app_native.ui.bot_basic_settings.s065'),
                   description: _smtpPassConfigured
-                      ? '授权码/密码已保存，密码栏留空则保持不变。'
-                      : '请输入邮箱 SMTP 服务器信息及授权码。',
+                      ? context.tr('app_native.ui.bot_basic_settings.s066')
+                      : context.tr('app_native.ui.bot_basic_settings.s067'),
                   saveLabel: loc.t('common.save'),
                   cancelLabel: loc.t('common.cancel'),
                   fields: [
                     StudioFormFieldSpec(
                       key: 'host',
-                      label: 'SMTP 主机',
+                      label: context.tr('app_native.ui.bot_basic_settings.s068'),
                       initialValue: _smtpHost,
                       hintText: 'smtp.qq.com',
                       monospace: true,
@@ -562,26 +577,26 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                     ),
                     StudioFormFieldSpec(
                       key: 'port',
-                      label: '端口',
+                      label: context.tr('identitymail.port'),
                       initialValue: '$_smtpPort',
                       keyboardType: TextInputType.number,
                       monospace: true,
                     ),
                     StudioFormFieldSpec(
                       key: 'user',
-                      label: '登录账号',
+                      label: context.tr('app_native.ui.bot_basic_settings.s069'),
                       initialValue: _smtpUser,
                       hintText: 'dice@example.com',
                     ),
                     StudioFormFieldSpec(
                       key: 'pass',
-                      label: '密码 / 授权码',
-                      hintText: _smtpPassConfigured ? '已保存（留空不修改）' : '输入授权码',
+                      label: context.tr('identitymail.password'),
+                      hintText: _smtpPassConfigured ? context.tr('app_native.ui.bot_basic_settings.s070') : context.tr('app_native.ui.bot_basic_settings.s071'),
                       isSecret: true,
                     ),
                     StudioFormFieldSpec(
                       key: 'from',
-                      label: '发件人地址 (From)',
+                      label: context.tr('app_native.ui.bot_basic_settings.s072'),
                       initialValue: _smtpFrom,
                       hintText: 'dice@example.com',
                     ),
@@ -589,7 +604,7 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                   validator: (v) {
                     final port = int.tryParse((v['port'] ?? '').trim());
                     if (port == null || port < 1 || port > 65535) {
-                      return '端口需为 1–65535 之间的整数';
+                      return context.tr('app_native.ui.bot_basic_settings.s073');
                     }
                     return null;
                   },
@@ -626,11 +641,12 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_loads.hasFailures) LoadFailureBanner(onRetry: _loadAll),
         // 1. Runtime & Maintenance (Autostart + Timezone + Random Source + Tray)
         StudioGroupedSection(
           title: l10n.t('settings.sec_runtime_maint'),
           footer: rngFellBack
-              ? '当前随机源已回退至 ${_randomSourceLabel(_randomActive!)}，请检查系统熵源或硬件支持。'
+              ? context.tr('app_native.ui.bot_basic_settings.s074', {'p0': _randomSourceLabel(_randomActive!)})
               : null,
           children: [
             StudioGroupedRow(
@@ -657,10 +673,10 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                           sectionTitle: l10n.t('settings.timezone_title'),
                           selectedValue: _tzMinutes,
                           options: [
-                            const StudioChoiceOption<int?>(
+                            StudioChoiceOption<int?>(
                               value: null,
-                              label: '跟随系统时区 (自动)',
-                              subtitle: '使用核心宿主机默认时区',
+                              label: context.tr('app_native.ui.bot_basic_settings.s075'),
+                              subtitle: context.tr('app_native.ui.bot_basic_settings.s076'),
                             ),
                             for (final (offset, utc, cities)
                                 in _timezoneCatalog)
@@ -681,40 +697,40 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.dices, size: 19, color: iconInk),
-              title: '骰子随机源',
+              title: context.tr('app_native.ui.bot_basic_settings.s077'),
               value: _randomSourceLabel(_randomSource),
               showChevron: true,
               onTap: _saving || nav == null
                   ? null
                   : () => nav.pushPage(
-                        title: '骰子随机源',
+                        title: context.tr('app_native.ui.bot_basic_settings.s077'),
                         builder: (_) => StudioSettingsChoicePage<String>(
-                          sectionTitle: '随机数生成引擎',
+                          sectionTitle: context.tr('app_native.ui.bot_basic_settings.s078'),
                           footer:
-                              '默认使用操作系统加密安全随机源 (CSPRNG)；若硬件真随机不可用时会自动安全回退。',
+                              context.tr('app_native.ui.bot_basic_settings.s079'),
                           selectedValue: _randomSource,
                           options: [
-                            const StudioChoiceOption<String>(
+                            StudioChoiceOption<String>(
                               value: 'system',
-                              label: '系统安全随机 (CSPRNG)',
-                              subtitle: '操作系统原生熵池，兼顾性能与安全（推荐）',
+                              label: context.tr('app_native.ui.bot_basic_settings.s042'),
+                              subtitle: context.tr('app_native.ui.bot_basic_settings.s080'),
                             ),
-                            const StudioChoiceOption<String>(
+                            StudioChoiceOption<String>(
                               value: 'openssl',
-                              label: 'OpenSSL 加密随机',
-                              subtitle: '由 OpenSSL RAND_bytes 提供密码学随机数',
+                              label: context.tr('app_native.ui.bot_basic_settings.s040'),
+                              subtitle: context.tr('app_native.ui.bot_basic_settings.s081'),
                             ),
                             StudioChoiceOption<String>(
                               value: 'hardware',
                               label: _randomHardwareAvail
-                                  ? '硬件真随机 (RDSEED)'
-                                  : '硬件真随机 (当前环境不可用)',
-                              subtitle: '直接读取 CPU 硬件指令熵源',
+                                  ? context.tr('app_native.ui.bot_basic_settings.s041')
+                                  : context.tr('app_native.ui.bot_basic_settings.s082'),
+                              subtitle: context.tr('app_native.ui.bot_basic_settings.s083'),
                             ),
                           ],
                           onSelected: (src) async {
                             if (src == 'hardware' && !_randomHardwareAvail) {
-                              _errorToast('当前宿主机不支持硬件 RDSEED 随机源');
+                              _errorToast(context.tr('app_native.ui.bot_basic_settings.s084'));
                               return;
                             }
                             final res = await _savePut(
@@ -737,22 +753,22 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
             if (_traySupported)
               StudioGroupedRow(
                 leading: Icon(LucideIcons.panelTop, size: 19, color: iconInk),
-                title: '系统托盘提示文本',
+                title: context.tr('app_native.ui.bot_basic_settings.s085'),
                 value: _trayText.isEmpty ? 'Dice!Next($_trayPort)' : _trayText,
                 showChevron: true,
                 onTap: _saving || nav == null
                     ? null
                     : () => nav.openFormEditor(
                           context,
-                          title: '系统托盘提示文本',
+                          title: context.tr('app_native.ui.bot_basic_settings.s085'),
                           description:
-                              '留空将显示默认文本 Dice!Next($_trayPort)，最多 48 个字符。',
+                              context.tr('app_native.ui.bot_basic_settings.s086', {'p0': '$_trayPort'}),
                           saveLabel: l10n.t('common.save'),
                           cancelLabel: l10n.t('common.cancel'),
                           fields: [
                             StudioFormFieldSpec(
                               key: 'text',
-                              label: '托盘提示文本',
+                              label: context.tr('app_native.ui.bot_basic_settings.s087'),
                               initialValue: _trayText,
                               hintText: 'Dice!Next',
                               autofocus: true,
@@ -796,17 +812,17 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
               leading: Icon(LucideIcons.shieldAlert, size: 19, color: iconInk),
               title: l10n.t('settings.censor_title'),
               value: _censorEnabled
-                  ? '已启用 · ${_censorRules.length} 条'
-                  : '未启用',
+                  ? context.tr('app_native.ui.bot_basic_settings.s088', {'p0': '${_censorRules.length}'})
+                  : context.tr('app_native.ui.bot_basic_settings.s089'),
               showChevron: true,
               onTap: () => _openCensorPage(context, l10n),
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.mail, size: 19, color: iconInk),
-              title: '身份验证邮箱 (SMTP)',
+              title: context.tr('app_native.ui.bot_basic_settings.s059'),
               value: _smtpEnabled
-                  ? (_smtpHost.isEmpty ? '已启用' : _smtpHost)
-                  : '未启用',
+                  ? (_smtpHost.isEmpty ? context.tr('common.enabled') : _smtpHost)
+                  : context.tr('app_native.ui.bot_basic_settings.s089'),
               showChevron: true,
               onTap: () => _openIdentityEmailPage(context, l10n),
             ),
@@ -944,7 +960,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
   List<Map<String, dynamic>> _masters = const [];
   bool _masterInherit = true;
   String _newMasterPlat = 'onebot_v11';
-  List<String> _prefixes = const ['.', '。', '!', '！', '/'];
+  List<String> _prefixes = ['.', '。', '!', '！', '/'];
 
   // Scoped events (Approval & Event Responses)
   String _friendPolicy = 'manual';
@@ -987,6 +1003,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
   int _cleanupMaxGroupSize = 0;
 
   bool _loading = true;
+  final LoadTracker _loads = LoadTracker();
   bool _saving = false;
 
   static const Set<String> _userGroupKeys = {
@@ -1051,23 +1068,24 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     );
   }
 
-  Future<void> _loadAll() async {
+  Future<void> _loadAll({bool silent = false}) async {
     if (!mounted) return;
     final app = context.read<AppState>();
-    setState(() => _loading = true);
+    _loads.reset();
+    if (!silent) setState(() => _loading = true);
     try {
       final results = await Future.wait<dynamic>([
         app.api.fetchAdapters().catchError((_) => const <BotAdapter>[]),
-        app.api.getJson('/api/masters').catchError((_) => const {}),
-        app.api.getJson('/api/system/prefixes').catchError((_) => const {}),
-        app.api.getJson('/api/system/quote-reply').catchError((_) => const {}),
-        app.api.getJson('/api/system/auto-card').catchError((_) => const {}),
-        app.api.getJson('/api/system/respond-self').catchError((_) => const {}),
-        app.api.getJson('/api/system/roll-reason').catchError((_) => const {}),
-        app.api.getJson('/api/system/forward-long').catchError((_) => const {}),
-        app.api.getJson('/api/system/reply-segment').catchError((_) => const {}),
-        app.api.getJson('/api/system/nick-wrap').catchError((_) => const {}),
-        app.api.getJson('/api/system/friend-clean').catchError((_) => const {}),
+        _loads.track('/api/masters', app.api.getJson('/api/masters'), const {}),
+        _loads.track('/api/system/prefixes', app.api.getJson('/api/system/prefixes'), const {}),
+        _loads.track('/api/system/quote-reply', app.api.getJson('/api/system/quote-reply'), const {}),
+        _loads.track('/api/system/auto-card', app.api.getJson('/api/system/auto-card'), const {}),
+        _loads.track('/api/system/respond-self', app.api.getJson('/api/system/respond-self'), const {}),
+        _loads.track('/api/system/roll-reason', app.api.getJson('/api/system/roll-reason'), const {}),
+        _loads.track('/api/system/forward-long', app.api.getJson('/api/system/forward-long'), const {}),
+        _loads.track('/api/system/reply-segment', app.api.getJson('/api/system/reply-segment'), const {}),
+        _loads.track('/api/system/nick-wrap', app.api.getJson('/api/system/nick-wrap'), const {}),
+        _loads.track('/api/system/friend-clean', app.api.getJson('/api/system/friend-clean'), const {}),
       ]);
       if (!mounted) return;
 
@@ -1124,6 +1142,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
       });
       await _loadScopedData();
     } catch (_) {
+      _loads.failAll();
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -1138,11 +1157,9 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     final q = _scopedQuery();
     try {
       final res = await Future.wait<dynamic>([
-        app.api.getJson('/api/system/events?$q').catchError((_) => const {}),
-        app.api
-            .getJson('/api/system/expression-engine?$q')
-            .catchError((_) => const {}),
-        app.api.getJson('/api/system/global?$q').catchError((_) => const {}),
+        _loads.track('/api/system/events?$q', app.api.getJson('/api/system/events?$q'), const {}),
+        _loads.track('/api/system/expression-engine?$q', app.api.getJson('/api/system/expression-engine?$q'), const {}),
+        _loads.track('/api/system/global?$q', app.api.getJson('/api/system/global?$q'), const {}),
       ]);
       if (!mounted) return;
       final ev = res[0] is Map<String, dynamic>
@@ -1194,6 +1211,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
         _loading = false;
       });
     } catch (_) {
+      _loads.failAll();
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -1215,12 +1233,18 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
   }
 
   Future<void> _savePut(String path, Map<String, dynamic> body) async {
+    // The form already shows the new value; reload so it shows what is saved.
+    if (refuseUnreadSave(context, _loads, path)) {
+      _loadAll(silent: true);
+      return;
+    }
     final app = context.read<AppState>();
     _bump(() => _saving = true);
     try {
       await app.api.putJson(path, body: body);
     } catch (e) {
       _errorToast(e);
+      _loadAll(silent: true);
     } finally {
       if (mounted) _bump(() => _saving = false);
     }
@@ -1265,6 +1289,16 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
   }
 
   Future<void> _deleteMaster(Map<String, dynamic> m) async {
+    final l10n = AppLocalizations.of(context);
+    final nick = m['nickname']?.toString() ?? '';
+    final shown = nick.isNotEmpty ? '$nick (${m['id']})' : '${m['id'] ?? ''}';
+    final confirmed = await showDestructiveConfirm(
+      context,
+      title: l10n.t('app_native.master.remove_title'),
+      message: l10n.t('app_native.master.remove_confirm', {'name': shown}),
+      confirmLabel: l10n.t('app_native.master.remove'),
+    );
+    if (!confirmed || !mounted) return;
     final app = context.read<AppState>();
     final plat = Uri.encodeComponent(
       (m['platform']?.toString().isNotEmpty == true)
@@ -1368,7 +1402,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             title: loc.t('settings.scope_title'),
             footer: _scope == 'global'
                 ? null
-                : '当前正在编辑「${_scopeDisplayValue(loc)}」的局部覆盖配置；返回后作用域入口将保持红色高亮提示。',
+                : context.tr('app_native.ui.bot_basic_settings.s092', {'p0': _scopeDisplayValue(loc)}),
             children: [
               StudioGroupedRow(
                 leading: Icon(LucideIcons.globe, size: 19, color: iconInk),
@@ -1473,7 +1507,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
           if (_loading) {
             return const StudioDelayedSpinner();
           }
-          return switch (id) {
+          final tab = switch (id) {
             'masters' => _buildMastersTab(c, l10n, tokens),
             'prefixes' => _buildPrefixesTab(c, l10n, tokens),
             'approval' => _buildApprovalTab(c, l10n, tokens),
@@ -1483,6 +1517,11 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             'data' => _buildDataTab(c, l10n, tokens),
             _ => _buildApprovalTab(c, l10n, tokens),
           };
+          if (!_loads.hasFailures) return tab;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [LoadFailureBanner(onRetry: _loadAll), tab],
+          );
         },
       ),
     );
@@ -1550,10 +1589,11 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_loads.hasFailures) LoadFailureBanner(onRetry: _loadAll),
         // Standalone Scope selector row: persistently highlighted in RED when non-global!
         StudioGroupedSection(
           footer: isScopedOverride
-              ? '当前为局部作用域覆盖模式，下方修改仅作用于「${_scopeDisplayValue(l10n)}」。'
+              ? context.tr('app_native.ui.bot_basic_settings.s093', {'p0': _scopeDisplayValue(l10n)})
               : null,
           children: [
             StudioGroupedRow(
@@ -1625,7 +1665,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                 ? '${m['nickname']} (${m['id']})'
                 : (m['id']?.toString() ?? ''),
             subtitle: (m['adapter_id']?.toString().isNotEmpty == true)
-                ? '仅作用于账号：${_adapters.where((a) => a.id == m['adapter_id']).map((a) => a.name).firstOrNull ?? m['adapter_id']}'
+                ? context.tr('app_native.ui.bot_basic_settings.s094', {'p0': '${_adapters.where((a) => a.id == m['adapter_id']).map((a) => a.name).firstOrNull ?? m['adapter_id']}'})
                 : null,
             leading: PlatformSvgIcon(
               platform: m['platform']?.toString(),
@@ -1662,7 +1702,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
 
     return StudioGroupedSection(
       title: l10n.t('settings.prefix_title'),
-      footer: '机器人响应消息时识别的前缀符号；支持按需逐条新增或移除。',
+      footer: context.tr('app_native.ui.bot_basic_settings.s095'),
       children: [
         for (var i = 0; i < _prefixes.length; i++)
           StudioGroupedRow(
@@ -1708,7 +1748,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                     validator: (v) {
                       final p = v['prefix']?.trim() ?? '';
                       if (p.isEmpty) return l10n.t('settings.prefix_hint');
-                      if (_prefixes.contains(p)) return '该指令前缀已存在';
+                      if (_prefixes.contains(p)) return context.tr('app_native.ui.bot_basic_settings.s096');
                       return null;
                     },
                     onSave: (v) async {
@@ -1733,7 +1773,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
   String _keywordSummary(List<String> items, AppLocalizations l10n) {
     if (items.isEmpty) return l10n.t('common.none');
     if (items.length <= 2) return items.join(' · ');
-    return '${items.length} 项';
+    return context.tr('app_native.ui.bot_basic_settings.s097', {'p0': '${items.length}'});
   }
 
   void _openKeywordListPage(
@@ -1799,8 +1839,8 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                           ],
                           validator: (v) {
                             final kw = v['kw']?.trim() ?? '';
-                            if (kw.isEmpty) return '请输入关键词';
-                            if (items.contains(kw)) return '该关键词已存在';
+                            if (kw.isEmpty) return context.tr('app_native.ui.bot_basic_settings.s098');
+                            if (items.contains(kw)) return context.tr('app_native.ui.bot_basic_settings.s099');
                             return null;
                           },
                           onSave: (v) async {
@@ -1879,17 +1919,17 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     String friendPolicyLabel(String val) => switch (val) {
           'all' || 'auto_accept' => l10n.t('settings.policy_accept'),
           'keyword' => l10n.t('settings.policy_keyword'),
-          'whitelist' => '仅白名单',
-          'group_used' => '共同群聊成员',
-          'nonblacklist' => '非黑名单自动同意',
+          'whitelist' => context.tr('app_native.ui.bot_basic_settings.s100'),
+          'group_used' => context.tr('app_native.ui.bot_basic_settings.s101'),
+          'nonblacklist' => context.tr('app_native.ui.bot_basic_settings.s102'),
           'reject' || 'auto_reject' => l10n.t('settings.policy_reject'),
           _ => l10n.t('settings.policy_manual'),
         };
 
     String groupPolicyLabel(String val) => switch (val) {
           'all' || 'auto_accept' => l10n.t('settings.policy_accept'),
-          'whitelist' => '仅白名单',
-          'ignore' => '忽略邀请',
+          'whitelist' => context.tr('app_native.ui.bot_basic_settings.s100'),
+          'ignore' => context.tr('app_native.ui.bot_basic_settings.s103'),
           'reject' || 'auto_reject' => l10n.t('settings.policy_reject'),
           _ => l10n.t('settings.policy_manual'),
         };
@@ -1957,15 +1997,15 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             if (_friendPolicy == 'keyword')
               StudioGroupedRow(
                 leading: Icon(LucideIcons.keyRound, size: 19, color: iconInk),
-                title: '好友校验关键词',
+                title: context.tr('app_native.ui.bot_basic_settings.s104'),
                 value: _keywordSummary(friendKwList, l10n),
                 showChevron: true,
                 onTap: () => _openKeywordListPage(
                   ctx,
-                  title: '好友校验关键词',
-                  footer: '好友验证消息包含任一关键词时自动通过；支持逐条新增或移除。',
-                  addLabel: '添加校验关键词',
-                  hintText: '例如：跑团、TRPG、骰娘',
+                  title: context.tr('app_native.ui.bot_basic_settings.s104'),
+                  footer: context.tr('app_native.ui.bot_basic_settings.s105'),
+                  addLabel: context.tr('app_native.ui.bot_basic_settings.s106'),
+                  hintText: context.tr('app_native.ui.bot_basic_settings.s107'),
                   readItems: () => _parseKeywordList(_friendKeyword),
                   onChanged: (next) async {
                     _bump(() => _friendKeyword = next.join(','));
@@ -2033,15 +2073,15 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.logOut, size: 19, color: iconInk),
-              title: '群名触发关键词退群',
+              title: context.tr('app_native.ui.bot_basic_settings.s108'),
               value: _keywordSummary(groupLeaveKwList, l10n),
               showChevron: true,
               onTap: () => _openKeywordListPage(
                 ctx,
-                title: '群名触发关键词退群',
-                footer: '入群后若群名称命中以下任一关键词将自动退出；支持逐条新增或移除。',
-                addLabel: '添加退群关键词',
-                hintText: '例如：广告、推广',
+                title: context.tr('app_native.ui.bot_basic_settings.s108'),
+                footer: context.tr('app_native.ui.bot_basic_settings.s109'),
+                addLabel: context.tr('app_native.ui.bot_basic_settings.s110'),
+                hintText: context.tr('app_native.ui.bot_basic_settings.s111'),
                 readItems: () => _parseKeywordList(_groupLeaveKeyword),
                 onChanged: (next) async {
                   _bump(() => _groupLeaveKeyword = next.join(','));
@@ -2055,11 +2095,11 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
 
         // Public Service / User Group
         StudioGroupedSection(
-          title: '公开服务与用户群',
+          title: context.tr('app_native.ui.bot_basic_settings.s112'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.usersRound, size: 19, color: iconInk),
-              title: '用户群号',
+              title: context.tr('app_native.ui.bot_basic_settings.s113'),
               value: userGroup.isEmpty ? l10n.t('common.none') : userGroup,
               valueMono: userGroup.isNotEmpty,
               showChevron: true,
@@ -2067,13 +2107,13 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                   ? null
                   : () => nav.openFormEditor(
                         ctx,
-                        title: '用户群号',
+                        title: context.tr('app_native.ui.bot_basic_settings.s113'),
                         saveLabel: l10n.t('common.save'),
                         cancelLabel: l10n.t('common.cancel'),
                         fields: [
                           StudioFormFieldSpec(
                             key: 'group',
-                            label: '用户群号',
+                            label: context.tr('app_native.ui.bot_basic_settings.s113'),
                             initialValue: userGroup,
                             monospace: true,
                             autofocus: true,
@@ -2086,7 +2126,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.shieldCheck, size: 19, color: iconInk),
-              title: '强制要求加入用户群',
+              title: context.tr('app_native.ui.bot_basic_settings.s114'),
               trailing: V2Switch(
                 value: userGroupEnforce,
                 onChanged: (v) =>
@@ -2095,7 +2135,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.userPlus, size: 19, color: iconInk),
-              title: '加好友后自动邀请加入用户群',
+              title: context.tr('app_native.ui.bot_basic_settings.s115'),
               trailing: V2Switch(
                 value: userGroupInvite,
                 onChanged: (v) =>
@@ -2109,7 +2149,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                   size: 18,
                   color: tokens.destructive,
                 ),
-                title: '重置用户群局部覆盖（恢复继承全局）',
+                title: context.tr('app_native.ui.bot_basic_settings.s116'),
                 destructive: true,
                 onTap: () => _resetScopedKeys(
                   '/api/system/global',
@@ -2128,7 +2168,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                   size: 18,
                   color: tokens.destructive,
                 ),
-                title: '重置添加审批局部覆盖（恢复继承全局）',
+                title: context.tr('app_native.ui.bot_basic_settings.s117'),
                 destructive: true,
                 onTap: () => _resetScopedKeys('/api/system/events', const [
                   'friend_policy',
@@ -2164,11 +2204,11 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '入群与好友事件',
+          title: context.tr('app_native.ui.bot_basic_settings.s118'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.userPlus, size: 19, color: iconInk),
-              title: '响应加群请求',
+              title: context.tr('app_native.ui.bot_basic_settings.s119'),
               trailing: V2Switch(
                 value: gBool('listen_group_request', defaultVal: true),
                 onChanged: (v) =>
@@ -2177,7 +2217,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.sparkles, size: 19, color: iconInk),
-              title: '响应入群反馈（欢迎词）',
+              title: context.tr('app_native.ui.bot_basic_settings.s120'),
               trailing: V2Switch(
                 value: gBool('listen_group_add', defaultVal: true),
                 onChanged: (v) =>
@@ -2186,7 +2226,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.userCheck, size: 19, color: iconInk),
-              title: '响应好友请求',
+              title: context.tr('app_native.ui.bot_basic_settings.s121'),
               trailing: V2Switch(
                 value: gBool('listen_friend_request', defaultVal: true),
                 onChanged: (v) =>
@@ -2195,7 +2235,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.heartHandshake, size: 19, color: iconInk),
-              title: '响应好友添加反馈',
+              title: context.tr('app_native.ui.bot_basic_settings.s122'),
               trailing: V2Switch(
                 value: gBool('listen_friend_add', defaultVal: true),
                 onChanged: (v) =>
@@ -2207,13 +2247,13 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
         const SizedBox(height: 16),
 
         StudioGroupedSection(
-          title: '风控与异常惩罚',
+          title: context.tr('app_native.ui.bot_basic_settings.s123'),
           footer:
-              '被踢 / 被禁言惩罚默认关闭，仅针对明确操作者生效；骰主、白名单与高信任用户自动豁免。连带拉黑邀请人需同时开启对应主开关。',
+              context.tr('app_native.ui.bot_basic_settings.s124'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.logOut, size: 19, color: iconInk),
-              title: '检测到黑名单用户时自动退群',
+              title: context.tr('app_native.ui.bot_basic_settings.s125'),
               trailing: V2Switch(
                 value: gBool('leave_black_qq'),
                 onChanged: (v) =>
@@ -2222,7 +2262,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.shieldAlert, size: 19, color: iconInk),
-              title: '被踢时自动拉黑操作者',
+              title: context.tr('app_native.ui.bot_basic_settings.s126'),
               trailing: V2Switch(
                 value: gBool('listen_group_kick'),
                 onChanged: (v) =>
@@ -2231,7 +2271,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.ban, size: 19, color: iconInk),
-              title: '被禁言时自动拉黑操作者并退群',
+              title: context.tr('app_native.ui.bot_basic_settings.s127'),
               trailing: V2Switch(
                 value: gBool('listen_group_ban'),
                 onChanged: (v) =>
@@ -2240,7 +2280,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.userMinus, size: 19, color: iconInk),
-              title: '被踢时连带拉黑邀请人',
+              title: context.tr('app_native.ui.bot_basic_settings.s128'),
               trailing: V2Switch(
                 value: gBool('kicked_ban_inviter'),
                 onChanged: (v) =>
@@ -2249,7 +2289,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.userX, size: 19, color: iconInk),
-              title: '被禁言时连带拉黑邀请人',
+              title: context.tr('app_native.ui.bot_basic_settings.s129'),
               trailing: V2Switch(
                 value: gBool('banned_ban_inviter'),
                 onChanged: (v) =>
@@ -2357,9 +2397,10 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     final nav = StudioSettingsNavScope.maybeOf(ctx);
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
 
-    String fmtDays(int n) => n <= 0 ? '不清理 (0)' : '$n 天';
-    String fmtCount(int n, {String zeroLabel = '不限制 (0)', String unit = ''}) =>
-        n <= 0 ? zeroLabel : '$n$unit';
+    String fmtDays(int n) => n <= 0 ? context.tr('app_native.ui.bot_basic_settings.s130') : context.tr('app_native.ui.bot_basic_settings.s131', {'p0': '$n'});
+    String fmtCount(int n, {String? zeroLabel, String unit = ''}) => n <= 0
+        ? (zeroLabel ?? context.tr('app_native.ui.bot_basic_settings.s132'))
+        : '$n$unit';
 
     void editIntField({
       required String title,
@@ -2388,7 +2429,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
         validator: (v) {
           final parsed = int.tryParse((v['val'] ?? '').trim());
           if (parsed == null || parsed < 0 || parsed > max) {
-            return '请输入 0–$max 之间的整数';
+            return context.tr('app_native.ui.bot_basic_settings.s133', {'p0': '$max'});
           }
           return null;
         },
@@ -2403,17 +2444,17 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '本地记录清理',
-          footer: '仅清理本地数据库中的不活跃好友/群聊基础记录，不影响人物卡与跑团日志；填 0 表示永久保留。',
+          title: context.tr('app_native.ui.bot_basic_settings.s134'),
+          footer: context.tr('app_native.ui.bot_basic_settings.s135'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.clock, size: 19, color: iconInk),
-              title: '不活跃玩家记录保留',
+              title: context.tr('app_native.ui.bot_basic_settings.s136'),
               value: fmtDays(_cleanupUserRecordDays),
               showChevron: true,
               onTap: () => editIntField(
-                title: '不活跃玩家记录保留（天）',
-                desc: '超过指定天数未互动的玩家基础记录将被自动清理；填 0 表示永久保留。',
+                title: context.tr('app_native.ui.bot_basic_settings.s137'),
+                desc: context.tr('app_native.ui.bot_basic_settings.s138'),
                 current: _cleanupUserRecordDays,
                 max: 3650,
                 onCommit: (v) => _saveCleanup(userRecordDays: v),
@@ -2421,12 +2462,12 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.database, size: 19, color: iconInk),
-              title: '不活跃群聊记录保留',
+              title: context.tr('app_native.ui.bot_basic_settings.s139'),
               value: fmtDays(_cleanupGroupRecordDays),
               showChevron: true,
               onTap: () => editIntField(
-                title: '不活跃群聊记录保留（天）',
-                desc: '超过指定天数未互动的群聊基础记录将被自动清理；填 0 表示永久保留。',
+                title: context.tr('app_native.ui.bot_basic_settings.s140'),
+                desc: context.tr('app_native.ui.bot_basic_settings.s141'),
                 current: _cleanupGroupRecordDays,
                 max: 3650,
                 onCommit: (v) => _saveCleanup(groupRecordDays: v),
@@ -2437,17 +2478,17 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
         const SizedBox(height: 16),
 
         StudioGroupedSection(
-          title: '平台自动清理好友与群聊',
-          footer: '按周期自动删除长期不活跃好友或退出长期不活跃群聊；填 0 表示关闭对应清理。白名单、骰主与免清群自动豁免。',
+          title: context.tr('app_native.ui.bot_basic_settings.s142'),
+          footer: context.tr('app_native.ui.bot_basic_settings.s143'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.userMinus, size: 19, color: iconInk),
-              title: '自动删除不活跃好友',
+              title: context.tr('app_native.ui.bot_basic_settings.s144'),
               value: fmtDays(_cleanupDays),
               showChevron: true,
               onTap: () => editIntField(
-                title: '自动删除不活跃好友（天）',
-                desc: '超过指定天数无互动的好友将被自动删除；填 0 表示不自动删好友。',
+                title: context.tr('app_native.ui.bot_basic_settings.s145'),
+                desc: context.tr('app_native.ui.bot_basic_settings.s146'),
                 current: _cleanupDays,
                 max: 3650,
                 onCommit: (v) => _saveCleanup(days: v),
@@ -2455,12 +2496,12 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.logOut, size: 19, color: iconInk),
-              title: '自动退出不活跃群聊',
+              title: context.tr('app_native.ui.bot_basic_settings.s147'),
               value: fmtDays(_cleanupGroupDays),
               showChevron: true,
               onTap: () => editIntField(
-                title: '自动退出不活跃群聊（天）',
-                desc: '超过指定天数无指令互动的群聊将被自动退出；填 0 表示不自动退群。',
+                title: context.tr('app_native.ui.bot_basic_settings.s148'),
+                desc: context.tr('app_native.ui.bot_basic_settings.s149'),
                 current: _cleanupGroupDays,
                 max: 3650,
                 onCommit: (v) => _saveCleanup(groupDays: v),
@@ -2468,12 +2509,12 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.users, size: 19, color: iconInk),
-              title: '大群免退人数阈值',
-              value: fmtCount(_cleanupMaxGroupSize, unit: ' 人'),
+              title: context.tr('app_native.ui.bot_basic_settings.s150'),
+              value: fmtCount(_cleanupMaxGroupSize, unit: context.tr('app_native.ui.bot_basic_settings.s151')),
               showChevron: true,
               onTap: () => editIntField(
-                title: '大群免退人数阈值',
-                desc: '群成员人数达到或超过该数值时不自动退群；填 0 表示不按人数豁免。',
+                title: context.tr('app_native.ui.bot_basic_settings.s150'),
+                desc: context.tr('app_native.ui.bot_basic_settings.s152'),
                 current: _cleanupMaxGroupSize,
                 max: 1000000,
                 onCommit: (v) => _saveCleanup(maxGroupSize: v),
@@ -2481,16 +2522,16 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.gauge, size: 19, color: iconInk),
-              title: '单次最多清理群数',
+              title: context.tr('app_native.ui.bot_basic_settings.s153'),
               value: fmtCount(
                 _cleanupGroupLimit,
-                zeroLabel: '不限制 (0)',
-                unit: ' 个',
+                zeroLabel: context.tr('app_native.ui.bot_basic_settings.s132'),
+                unit: context.tr('app_native.ui.bot_basic_settings.s154'),
               ),
               showChevron: true,
               onTap: () => editIntField(
-                title: '单次最多清理群数',
-                desc: '单轮后台任务最多自动退出的群聊数量上限（0–10000），避免短时间批量退群触发平台风控。',
+                title: context.tr('app_native.ui.bot_basic_settings.s153'),
+                desc: context.tr('app_native.ui.bot_basic_settings.s155'),
                 current: _cleanupGroupLimit,
                 max: 10000,
                 onCommit: (v) => _saveCleanup(groupLimit: v),
@@ -2510,11 +2551,11 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     final nav = StudioSettingsNavScope.maybeOf(ctx);
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
 
-    const exprModes = [
-      ('enhanced', '增强模式 (Enhanced)'),
-      ('compatible', '兼容模式 (Compatible)'),
-      ('original', '原版模式 (Original)'),
-      ('custom', '自定义引擎顺序 (Custom)'),
+    final exprModes = [
+      ('enhanced', context.tr('app_native.ui.bot_basic_settings.s156')),
+      ('compatible', context.tr('app_native.ui.bot_basic_settings.s157')),
+      ('original', context.tr('app_native.ui.bot_basic_settings.s158')),
+      ('custom', context.tr('app_native.ui.bot_basic_settings.s159')),
     ];
     String exprLabel(String m) {
       for (final (k, v) in exprModes) {
@@ -2523,10 +2564,10 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
       return m;
     }
 
-    const msgFormats = [
-      ('traditional', '传统纯文本'),
-      ('standard', '标准现代排版'),
-      ('visual', '视觉增强卡片'),
+    final msgFormats = [
+      ('traditional', context.tr('app_native.ui.bot_basic_settings.s160')),
+      ('standard', context.tr('app_native.ui.bot_basic_settings.s161')),
+      ('visual', context.tr('app_native.ui.bot_basic_settings.s162')),
     ];
     final currentFmt = _globals['message_format']?.toString() ?? 'standard';
     String msgFmtLabel(String m) {
@@ -2547,15 +2588,15 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     final apiTimeout = '${_globals['api_timeout'] ?? 10}';
     final directBind = gBool('allow_official_direct_bind');
 
-    const responseSwitchDefs = <(String, String, String)>[
-      ('silent_global', '全局静默模式', '除 Master 外不响应任何普通指令'),
-      ('disabled_jrrp', '禁用 .jrrp 今日人品', ''),
-      ('disabled_me', '禁用 .me 动作指令', ''),
-      ('disabled_deck', '禁用 .deck 牌堆列表', ''),
-      ('disabled_draw', '禁用 .draw 抽牌指令', ''),
-      ('disabled_send', '禁用 .send 留言功能', ''),
-      ('disabled_help', '禁用 .help 帮助指令', ''),
-      ('listen_at_when_off', '退群/关闭时仍响应 @ 唤醒', ''),
+    final responseSwitchDefs = <(String, String, String)>[
+      ('silent_global', context.tr('app_native.ui.bot_basic_settings.s163'), context.tr('app_native.ui.bot_basic_settings.s164')),
+      ('disabled_jrrp', context.tr('app_native.ui.bot_basic_settings.s165'), ''),
+      ('disabled_me', context.tr('app_native.ui.bot_basic_settings.s166'), ''),
+      ('disabled_deck', context.tr('app_native.ui.bot_basic_settings.s167'), ''),
+      ('disabled_draw', context.tr('app_native.ui.bot_basic_settings.s168'), ''),
+      ('disabled_send', context.tr('app_native.ui.bot_basic_settings.s169'), ''),
+      ('disabled_help', context.tr('app_native.ui.bot_basic_settings.s170'), ''),
+      ('listen_at_when_off', context.tr('app_native.ui.bot_basic_settings.s171'), ''),
     ];
     final activeSwitchCount =
         responseSwitchDefs.where((d) => gBool(d.$1)).length;
@@ -2582,7 +2623,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
       children: [
         // 1. Expression Engine & Core Reply Format
         StudioGroupedSection(
-          title: '表达式引擎与消息格式',
+          title: context.tr('app_native.ui.bot_basic_settings.s172'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.cpu, size: 19, color: iconInk),
@@ -2603,16 +2644,16 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                           listenable: _revision,
                           builder: (c, _) {
                             final tok = AppTokens.of(c);
-                            const allEngines = [
-                              ('dicenext', 'Dice!Next 引擎'),
-                              ('onedice', 'OneDice 兼容引擎'),
-                              ('dicescript', 'DiceScript 引擎'),
+                            final allEngines = [
+                              ('dicenext', context.tr('app_native.ui.bot_basic_settings.s173')),
+                              ('onedice', context.tr('app_native.ui.bot_basic_settings.s174')),
+                              ('dicescript', context.tr('app_native.ui.bot_basic_settings.s175')),
                             ];
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 StudioGroupedSection(
-                                  title: '解析模式',
+                                  title: context.tr('app_native.ui.bot_basic_settings.s176'),
                                   children: [
                                     for (final (k, v) in exprModes)
                                       StudioGroupedRow(
@@ -2631,8 +2672,8 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                 if (_exprMode == 'custom') ...[
                                   const SizedBox(height: 16),
                                   StudioGroupedSection(
-                                    title: '自定义引擎优先级（点击调整顺序）',
-                                    footer: '按从上到下顺序依次尝试解析掷骰表达式。',
+                                    title: context.tr('app_native.ui.bot_basic_settings.s177'),
+                                    footer: context.tr('app_native.ui.bot_basic_settings.s178'),
                                     children: [
                                       for (var i = 0; i < _exprOrder.length; i++)
                                         StudioGroupedRow(
@@ -2700,7 +2741,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                           size: 18,
                                           color: tok.destructive,
                                         ),
-                                        title: '恢复继承全局表达式引擎',
+                                        title: context.tr('app_native.ui.bot_basic_settings.s179'),
                                         destructive: true,
                                         onTap: () => _resetScopedKeys(
                                           '/api/system/expression-engine',
@@ -2721,7 +2762,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.layoutTemplate, size: 19, color: iconInk),
-              title: '消息排版格式',
+              title: context.tr('app_native.ui.bot_basic_settings.s180'),
               value: msgFmtLabel(currentFmt),
               valueColor: _hasAnyOverride(_globalOverrides, ['message_format'])
                   ? tokens.destructive
@@ -2730,9 +2771,9 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
               onTap: nav == null
                   ? null
                   : () => nav.pushPage(
-                        title: '消息排版格式',
+                        title: context.tr('app_native.ui.bot_basic_settings.s180'),
                         builder: (_) => StudioSettingsChoicePage<String>(
-                          sectionTitle: '默认回复消息风格',
+                          sectionTitle: context.tr('app_native.ui.bot_basic_settings.s181'),
                           selectedValue: currentFmt,
                           options: [
                             for (final (k, v) in msgFormats)
@@ -2746,27 +2787,27 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.bot, size: 19, color: iconInk),
-              title: '.bot 说明文案与抬头',
-              value: botMsg.isEmpty ? '默认文案' : botMsg,
+              title: context.tr('app_native.ui.bot_basic_settings.s182'),
+              value: botMsg.isEmpty ? context.tr('app_native.ui.bot_basic_settings.s183') : botMsg,
               showChevron: true,
               onTap: nav == null
                   ? null
                   : () => nav.openFormEditor(
                         ctx,
-                        title: '.bot 说明文案',
-                        description: '群内发送 .bot 时展示的骰娘介绍与可选头部标识。',
+                        title: context.tr('app_native.ui.bot_basic_settings.s184'),
+                        description: context.tr('app_native.ui.bot_basic_settings.s185'),
                         saveLabel: l10n.t('common.save'),
                         cancelLabel: l10n.t('common.cancel'),
                         fields: [
                           StudioFormFieldSpec(
                             key: 'bot_header',
-                            label: '抬头标识（可选）',
+                            label: context.tr('app_native.ui.bot_basic_settings.s186'),
                             initialValue: botHeader,
-                            hintText: '留空使用默认版本信息',
+                            hintText: context.tr('app_native.ui.bot_basic_settings.s187'),
                           ),
                           StudioFormFieldSpec(
                             key: 'bot_msg',
-                            label: '.bot 介绍内容',
+                            label: context.tr('app_native.ui.bot_basic_settings.s188'),
                             initialValue: botMsg,
                             maxLines: 4,
                             autofocus: true,
@@ -2780,27 +2821,27 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.code, size: 19, color: iconInk),
-              title: '昵称包裹符号',
-              value: '$_nickPre 昵称 $_nickSuf',
+              title: context.tr('app_native.ui.bot_basic_settings.s189'),
+              value: context.tr('app_native.ui.bot_basic_settings.s190', {'p0': _nickPre, 'p1': _nickSuf}),
               valueMono: true,
               showChevron: true,
               onTap: _saving || nav == null
                   ? null
                   : () => nav.openFormEditor(
                         ctx,
-                        title: '昵称包裹符号',
+                        title: context.tr('app_native.ui.bot_basic_settings.s189'),
                         saveLabel: l10n.t('common.save'),
                         cancelLabel: l10n.t('common.cancel'),
                         fields: [
                           StudioFormFieldSpec(
                             key: 'prefix',
-                            label: '前缀符号',
+                            label: context.tr('app_native.ui.bot_basic_settings.s191'),
                             initialValue: _nickPre,
                             autofocus: true,
                           ),
                           StudioFormFieldSpec(
                             key: 'suffix',
-                            label: '后缀符号',
+                            label: context.tr('app_native.ui.bot_basic_settings.s192'),
                             initialValue: _nickSuf,
                           ),
                         ],
@@ -2818,13 +2859,13 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.creditCard, size: 19, color: iconInk),
-              title: 'QQ 状态栏名片 Banner',
-              value: snBanner ? '已开启' : '未开启',
+              title: context.tr('app_native.ui.bot_basic_settings.s193'),
+              value: snBanner ? context.tr('about.keep_alive_on') : context.tr('app_native.ui.bot_basic_settings.s194'),
               showChevron: true,
               onTap: nav == null
                   ? null
                   : () => nav.pushPage(
-                        title: 'QQ 状态栏名片 Banner',
+                        title: context.tr('app_native.ui.bot_basic_settings.s193'),
                         builder: (_) => ListenableBuilder(
                           listenable: _revision,
                           builder: (c, _) {
@@ -2835,11 +2876,11 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                             final curTpl =
                                 (_globals['qq_sn_template'] ?? '').toString();
                             return StudioGroupedSection(
-                              title: '状态栏横幅渲染',
-                              footer: '开启 .sn 状态横幅后可在掷骰消息附带人物 HP/SAN 状态卡片。',
+                              title: context.tr('app_native.ui.bot_basic_settings.s195'),
+                              footer: context.tr('app_native.ui.bot_basic_settings.s196'),
                               children: [
                                 StudioGroupedRow(
-                                  title: '启用状态栏 Banner',
+                                  title: context.tr('app_native.ui.bot_basic_settings.s197'),
                                   trailing: V2Switch(
                                     value: curOn,
                                     onChanged: (v) => _saveScopedGlobalValues({
@@ -2848,26 +2889,26 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                   ),
                                 ),
                                 StudioGroupedRow(
-                                  title: '主题色与模板',
+                                  title: context.tr('app_native.ui.bot_basic_settings.s198'),
                                   value: curColor,
                                   valueMono: true,
                                   showChevron: true,
                                   onTap: () => nav.openFormEditor(
                                     c,
-                                    title: '状态栏样式设置',
+                                    title: context.tr('app_native.ui.bot_basic_settings.s199'),
                                     saveLabel: l10n.t('common.save'),
                                     cancelLabel: l10n.t('common.cancel'),
                                     fields: [
                                       StudioFormFieldSpec(
                                         key: 'color',
-                                        label: '主题强调色 (Hex)',
+                                        label: context.tr('app_native.ui.bot_basic_settings.s200'),
                                         initialValue: curColor,
                                         hintText: '#5865F2',
                                         monospace: true,
                                       ),
                                       StudioFormFieldSpec(
                                         key: 'tpl',
-                                        label: '状态条模板',
+                                        label: context.tr('app_native.ui.bot_basic_settings.s201'),
                                         initialValue: curTpl,
                                         hintText:
                                             '{name} HP:{hp}/{hpmax} SAN:{san}',
@@ -2894,7 +2935,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
 
         // 2. Reply Behavior & Long-Message Controls
         StudioGroupedSection(
-          title: '回复行为与长消息处理',
+          title: context.tr('app_native.ui.bot_basic_settings.s202'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.reply, size: 19, color: iconInk),
@@ -2957,21 +2998,21 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             if (_forwardLong)
               StudioGroupedRow(
                 leading: Icon(LucideIcons.ruler, size: 19, color: iconInk),
-                title: '长消息转发触发字数阈值',
-                value: '$_forwardThreshold 字',
+                title: context.tr('app_native.ui.bot_basic_settings.s203'),
+                value: context.tr('app_native.ui.bot_basic_settings.s204', {'p0': _forwardThreshold}),
                 valueMono: true,
                 showChevron: true,
                 onTap: _saving || nav == null
                     ? null
                     : () => nav.openFormEditor(
                           ctx,
-                          title: '长消息转发阈值',
+                          title: context.tr('app_native.ui.bot_basic_settings.s205'),
                           saveLabel: l10n.t('common.save'),
                           cancelLabel: l10n.t('common.cancel'),
                           fields: [
                             StudioFormFieldSpec(
                               key: 'threshold',
-                              label: '字数阈值',
+                              label: context.tr('app_native.ui.bot_basic_settings.s206'),
                               initialValue: _forwardThreshold,
                               keyboardType: TextInputType.number,
                               monospace: true,
@@ -3005,21 +3046,21 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             if (_segEnabled)
               StudioGroupedRow(
                 leading: Icon(LucideIcons.alignLeft, size: 19, color: iconInk),
-                title: '单段最大回复长度',
-                value: '$_segLen 字',
+                title: context.tr('app_native.ui.bot_basic_settings.s207'),
+                value: context.tr('app_native.ui.bot_basic_settings.s204', {'p0': _segLen}),
                 valueMono: true,
                 showChevron: true,
                 onTap: _saving || nav == null
                     ? null
                     : () => nav.openFormEditor(
                           ctx,
-                          title: '分段发送长度',
+                          title: context.tr('settings.seg_len'),
                           saveLabel: l10n.t('common.save'),
                           cancelLabel: l10n.t('common.cancel'),
                           fields: [
                             StudioFormFieldSpec(
                               key: 'len',
-                              label: '单段最大字数',
+                              label: context.tr('app_native.ui.bot_basic_settings.s208'),
                               initialValue: _segLen,
                               keyboardType: TextInputType.number,
                               monospace: true,
@@ -3042,23 +3083,23 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
 
         // 3. Command Switches, Deck Display, External API & Identity Binding
         StudioGroupedSection(
-          title: '指令开关与扩展能力',
+          title: context.tr('app_native.ui.bot_basic_settings.s209'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.toggleRight, size: 19, color: iconInk),
-              title: '内置指令响应开关',
+              title: context.tr('app_native.ui.bot_basic_settings.s210'),
               value: activeSwitchCount > 0
-                  ? '已开启 $activeSwitchCount 项限制'
-                  : '全部默认',
+                  ? context.tr('app_native.ui.bot_basic_settings.s211', {'p0': '$activeSwitchCount'})
+                  : context.tr('app_native.ui.bot_basic_settings.s212'),
               showChevron: true,
               onTap: nav == null
                   ? null
                   : () => nav.pushPage(
-                        title: '内置指令响应开关',
+                        title: context.tr('app_native.ui.bot_basic_settings.s210'),
                         builder: (_) => ListenableBuilder(
                           listenable: _revision,
                           builder: (c, _) => StudioGroupedSection(
-                            title: '功能静默与禁用开关',
+                            title: context.tr('app_native.ui.bot_basic_settings.s213'),
                             children: [
                               for (final (key, label, sub)
                                   in responseSwitchDefs)
@@ -3078,7 +3119,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.layers, size: 19, color: iconInk),
-              title: '隐藏牌堆 _ 元数据键',
+              title: context.tr('app_native.ui.bot_basic_settings.s214'),
               trailing: V2Switch(
                 value: deckHideUnderscore,
                 onChanged: (v) =>
@@ -3087,7 +3128,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.webhook, size: 19, color: iconInk),
-              title: '启用 {api:URL} 外部请求',
+              title: context.tr('app_native.ui.bot_basic_settings.s215'),
               trailing: V2Switch(
                 value: apiEnabled,
                 onChanged: (v) => _saveScopedGlobalValues({'api_enabled': v}),
@@ -3096,7 +3137,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             if (apiEnabled)
               StudioGroupedRow(
                 leading: Icon(LucideIcons.timer, size: 19, color: iconInk),
-                title: '外部 API 请求超时',
+                title: context.tr('app_native.ui.bot_basic_settings.s216'),
                 value: '${apiTimeout}s',
                 valueMono: true,
                 showChevron: true,
@@ -3104,13 +3145,13 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                     ? null
                     : () => nav.openFormEditor(
                           ctx,
-                          title: '外部请求超时（秒）',
+                          title: context.tr('app_native.ui.bot_basic_settings.s217'),
                           saveLabel: l10n.t('common.save'),
                           cancelLabel: l10n.t('common.cancel'),
                           fields: [
                             StudioFormFieldSpec(
                               key: 'timeout',
-                              label: '超时秒数 (1–30)',
+                              label: context.tr('app_native.ui.bot_basic_settings.s218'),
                               initialValue: apiTimeout,
                               keyboardType: TextInputType.number,
                               monospace: true,
@@ -3120,7 +3161,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                           validator: (v) {
                             final n = int.tryParse((v['timeout'] ?? '').trim());
                             if (n == null || n < 1 || n > 30) {
-                              return '请输入 1–30 之间的整数';
+                              return context.tr('app_native.ui.bot_basic_settings.s219');
                             }
                             return null;
                           },
@@ -3136,7 +3177,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                 size: 19,
                 color: directBind ? tokens.destructive : iconInk,
               ),
-              title: '允许 QQ 官方群号直绑（高风险）',
+              title: context.tr('app_native.ui.bot_basic_settings.s220'),
               trailing: V2Switch(
                 value: directBind,
                 onChanged: (v) async {
@@ -3158,7 +3199,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text(
-                                  '高风险安全提示',
+                                  context.tr('app_native.ui.bot_basic_settings.s221'),
                                   style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
@@ -3167,7 +3208,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                 ),
                                 const SizedBox(height: 10),
                                 Text(
-                                  '开启后允许未核验的 QQ 官方群号直接绑定真实 QQ 群，存在被冒认群号导致群数据错误合并的风险。确定开启吗？',
+                                  context.tr('app_native.ui.bot_basic_settings.s222'),
                                   style: TextStyle(
                                     fontSize: 13.5,
                                     height: 1.5,
@@ -3181,7 +3222,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                     V2Button(
                                       variant: V2ButtonVariant.ghost,
                                       size: V2ButtonSize.md,
-                                      label: '取消',
+                                      label: context.tr('app_native.ui.bot_basic_settings.s223'),
                                       onPressed: () =>
                                           Navigator.of(dCtx).pop(false),
                                     ),
@@ -3189,7 +3230,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                     V2Button(
                                       variant: V2ButtonVariant.destructive,
                                       size: V2ButtonSize.md,
-                                      label: '确认开启',
+                                      label: context.tr('app_native.ui.bot_basic_settings.s224'),
                                       onPressed: () =>
                                           Navigator.of(dCtx).pop(true),
                                     ),
@@ -3242,12 +3283,12 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     final perfKeep = '${_globals['performance_keep_days'] ?? 30}';
 
     String imgSendLabel(String m) =>
-        m == 'httpurl' ? 'HTTP URL 外链' : 'Base64 内联（默认）';
+        m == 'httpurl' ? context.tr('app_native.ui.bot_basic_settings.s225') : context.tr('app_native.ui.bot_basic_settings.s226');
     String imgHostLabel(String m) => switch (m) {
-          'qq' => 'QQ 原生直传',
-          'local' => '本地静态服务',
-          'generic' => '第三方图床 ($imgHostPreset)',
-          'none' => '禁用上传',
+          'qq' => context.tr('app_native.ui.bot_basic_settings.s227'),
+          'local' => context.tr('app_native.ui.bot_basic_settings.s228'),
+          'generic' => context.tr('app_native.ui.bot_basic_settings.s229', {'p0': imgHostPreset}),
+          'none' => context.tr('app_native.ui.bot_basic_settings.s230'),
           _ => m,
         };
 
@@ -3263,11 +3304,11 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '图片发送与图床',
+          title: context.tr('app_native.ui.bot_basic_settings.s231'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.image, size: 19, color: iconInk),
-              title: '跑团日志自动保存图片附件',
+              title: context.tr('app_native.ui.bot_basic_settings.s232'),
               trailing: V2Switch(
                 value: saveLogImages,
                 onChanged: (v) =>
@@ -3276,13 +3317,13 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.send, size: 19, color: iconInk),
-              title: '图片发送方式',
+              title: context.tr('settings.imgsend_title'),
               value: imgSendLabel(imgSendMode),
               showChevron: true,
               onTap: nav == null
                   ? null
                   : () => nav.pushPage(
-                        title: '图片发送方式',
+                        title: context.tr('settings.imgsend_title'),
                         builder: (_) => ListenableBuilder(
                           listenable: _revision,
                           builder: (c, _) {
@@ -3297,11 +3338,11 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 StudioGroupedSection(
-                                  title: '传输模式',
+                                  title: context.tr('app_native.ui.bot_basic_settings.s233'),
                                   children: [
-                                    for (final (k, lbl) in const [
-                                      ('base64', 'Base64 内联（默认）'),
-                                      ('httpurl', 'HTTP URL 外链'),
+                                    for (final (k, lbl) in [
+                                      ('base64', context.tr('app_native.ui.bot_basic_settings.s226')),
+                                      ('httpurl', context.tr('app_native.ui.bot_basic_settings.s225')),
                                     ])
                                       StudioGroupedRow(
                                         title: lbl,
@@ -3321,22 +3362,22 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                 if (mode == 'httpurl') ...[
                                   const SizedBox(height: 16),
                                   StudioGroupedSection(
-                                    title: '对外可访问基址',
+                                    title: context.tr('app_native.ui.bot_basic_settings.s234'),
                                     children: [
                                       StudioGroupedRow(
-                                        title: '图片服务 Host',
-                                        value: host.isEmpty ? '默认自动推断' : host,
+                                        title: context.tr('app_native.ui.bot_basic_settings.s235'),
+                                        value: host.isEmpty ? context.tr('app_native.ui.bot_basic_settings.s236') : host,
                                         valueMono: host.isNotEmpty,
                                         showChevron: true,
                                         onTap: () => nav.openFormEditor(
                                           c,
-                                          title: '图片 HTTP 基址',
+                                          title: context.tr('app_native.ui.bot_basic_settings.s237'),
                                           saveLabel: l10n.t('common.save'),
                                           cancelLabel: l10n.t('common.cancel'),
                                           fields: [
                                             StudioFormFieldSpec(
                                               key: 'host',
-                                              label: '公开基址 URL',
+                                              label: context.tr('app_native.ui.bot_basic_settings.s238'),
                                               initialValue: host,
                                               hintText:
                                                   'http://192.168.1.10:18088',
@@ -3365,13 +3406,13 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.cloudUpload, size: 19, color: iconInk),
-              title: '日志站图片图床',
+              title: context.tr('app_native.ui.bot_basic_settings.s239'),
               value: imgHostLabel(imgHostMode),
               showChevron: true,
               onTap: nav == null
                   ? null
                   : () => nav.pushPage(
-                        title: '日志站图片图床',
+                        title: context.tr('app_native.ui.bot_basic_settings.s239'),
                         builder: (_) => ListenableBuilder(
                           listenable: _revision,
                           builder: (c, _) {
@@ -3388,13 +3429,13 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 StudioGroupedSection(
-                                  title: '图床模式',
+                                  title: context.tr('app_native.ui.bot_basic_settings.s240'),
                                   children: [
-                                    for (final (k, lbl) in const [
-                                      ('qq', 'QQ 原生直传'),
-                                      ('local', '本地静态服务'),
-                                      ('generic', '第三方图床 API'),
-                                      ('none', '禁用上传'),
+                                    for (final (k, lbl) in [
+                                      ('qq', context.tr('app_native.ui.bot_basic_settings.s227')),
+                                      ('local', context.tr('app_native.ui.bot_basic_settings.s228')),
+                                      ('generic', context.tr('app_native.ui.bot_basic_settings.s241')),
+                                      ('none', context.tr('app_native.ui.bot_basic_settings.s230')),
                                     ])
                                       StudioGroupedRow(
                                         title: lbl,
@@ -3414,29 +3455,29 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                 if (mode == 'generic') ...[
                                   const SizedBox(height: 16),
                                   StudioGroupedSection(
-                                    title: '第三方图床接口配置',
+                                    title: context.tr('app_native.ui.bot_basic_settings.s242'),
                                     children: [
                                       StudioGroupedRow(
-                                        title: '图床预设与接口参数',
+                                        title: context.tr('app_native.ui.bot_basic_settings.s243'),
                                         value: url.isEmpty ? preset : url,
                                         valueMono: url.isNotEmpty,
                                         showChevron: true,
                                         onTap: () => nav.openFormEditor(
                                           c,
-                                          title: '第三方图床参数',
+                                          title: context.tr('app_native.ui.bot_basic_settings.s244'),
                                           saveLabel: l10n.t('common.save'),
                                           cancelLabel: l10n.t('common.cancel'),
                                           fields: [
                                             StudioFormFieldSpec(
                                               key: 'preset',
                                               label:
-                                                  '预设类型 (imgbb / lsky / chevereto / custom)',
+                                                  context.tr('app_native.ui.bot_basic_settings.s245'),
                                               initialValue: preset,
                                               monospace: true,
                                             ),
                                             StudioFormFieldSpec(
                                               key: 'url',
-                                              label: '上传 API 地址',
+                                              label: context.tr('app_native.ui.bot_basic_settings.s246'),
                                               initialValue: imgHostUrl,
                                               hintText:
                                                   'https://img.example.com/api/v1/upload',
@@ -3445,21 +3486,21 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                             ),
                                             StudioFormFieldSpec(
                                               key: 'api_key',
-                                              label: 'API Token / Key（可选）',
+                                              label: context.tr('app_native.ui.bot_basic_settings.s247'),
                                               initialValue:
                                                   '${cur['api_key'] ?? ''}',
                                               isSecret: true,
                                             ),
                                             StudioFormFieldSpec(
                                               key: 'file_field',
-                                              label: '文件表单字段名',
+                                              label: context.tr('app_native.ui.bot_basic_settings.s248'),
                                               initialValue:
                                                   '${cur['file_field'] ?? 'file'}',
                                               monospace: true,
                                             ),
                                             StudioFormFieldSpec(
                                               key: 'result_path',
-                                              label: '返回 URL 的 JSON 路径',
+                                              label: context.tr('app_native.ui.bot_basic_settings.s249'),
                                               initialValue:
                                                   '${cur['result_path'] ?? 'data.url'}',
                                               monospace: true,
@@ -3501,12 +3542,12 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
         const SizedBox(height: 16),
 
         StudioGroupedSection(
-          title: '聊天记录与统计数据保留期',
-          footer: '填 0 表示永久保留不自动过期；统计与性能指标保留期仅在全局作用域下生效。',
+          title: context.tr('app_native.ui.bot_basic_settings.s250'),
+          footer: context.tr('app_native.ui.bot_basic_settings.s251'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.messageSquare, size: 19, color: iconInk),
-              title: '持久化保存群/私聊消息历史',
+              title: context.tr('app_native.ui.bot_basic_settings.s252'),
               trailing: V2Switch(
                 value: chatPersist,
                 onChanged: (v) => _saveScopedGlobalValues({'chat_persist': v}),
@@ -3514,20 +3555,20 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.calendarClock, size: 19, color: iconInk),
-              title: '聊天记录保留天数',
-              value: chatKeepDays == '0' ? '永久保留' : '$chatKeepDays 天',
+              title: context.tr('app_native.ui.bot_basic_settings.s253'),
+              value: chatKeepDays == '0' ? context.tr('app_native.ui.bot_basic_settings.s254') : context.tr('app_native.ui.bot_basic_settings.s131', {'p0': chatKeepDays}),
               showChevron: true,
               onTap: nav == null
                   ? null
                   : () => nav.openFormEditor(
                         ctx,
-                        title: '聊天记录保留天数',
+                        title: context.tr('app_native.ui.bot_basic_settings.s253'),
                         saveLabel: l10n.t('common.save'),
                         cancelLabel: l10n.t('common.cancel'),
                         fields: [
                           StudioFormFieldSpec(
                             key: 'days',
-                            label: '保留天数（0 = 永久）',
+                            label: context.tr('app_native.ui.bot_basic_settings.s255'),
                             initialValue: chatKeepDays,
                             keyboardType: TextInputType.number,
                             monospace: true,
@@ -3543,20 +3584,20 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             if (_scope == 'global') ...[
               StudioGroupedRow(
                 leading: Icon(LucideIcons.barChart3, size: 19, color: iconInk),
-                title: '掷骰统计记录保留天数',
-                value: rollStatsKeep == '0' ? '永久保留' : '$rollStatsKeep 天',
+                title: context.tr('app_native.ui.bot_basic_settings.s256'),
+                value: rollStatsKeep == '0' ? context.tr('app_native.ui.bot_basic_settings.s254') : context.tr('app_native.ui.bot_basic_settings.s131', {'p0': rollStatsKeep}),
                 showChevron: true,
                 onTap: nav == null
                     ? null
                     : () => nav.openFormEditor(
                           ctx,
-                          title: '掷骰统计记录保留天数',
+                          title: context.tr('app_native.ui.bot_basic_settings.s256'),
                           saveLabel: l10n.t('common.save'),
                           cancelLabel: l10n.t('common.cancel'),
                           fields: [
                             StudioFormFieldSpec(
                               key: 'days',
-                              label: '保留天数（0 = 永久）',
+                              label: context.tr('app_native.ui.bot_basic_settings.s255'),
                               initialValue: rollStatsKeep,
                               keyboardType: TextInputType.number,
                               monospace: true,
@@ -3571,20 +3612,20 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
               ),
               StudioGroupedRow(
                 leading: Icon(LucideIcons.activity, size: 19, color: iconInk),
-                title: '系统性能采样保留天数',
-                value: perfKeep == '0' ? '永久保留' : '$perfKeep 天',
+                title: context.tr('app_native.ui.bot_basic_settings.s257'),
+                value: perfKeep == '0' ? context.tr('app_native.ui.bot_basic_settings.s254') : context.tr('app_native.ui.bot_basic_settings.s131', {'p0': perfKeep}),
                 showChevron: true,
                 onTap: nav == null
                     ? null
                     : () => nav.openFormEditor(
                           ctx,
-                          title: '系统性能采样保留天数',
+                          title: context.tr('app_native.ui.bot_basic_settings.s257'),
                           saveLabel: l10n.t('common.save'),
                           cancelLabel: l10n.t('common.cancel'),
                           fields: [
                             StudioFormFieldSpec(
                               key: 'days',
-                              label: '保留天数（0 = 永久）',
+                              label: context.tr('app_native.ui.bot_basic_settings.s255'),
                               initialValue: perfKeep,
                               keyboardType: TextInputType.number,
                               monospace: true,
@@ -3605,7 +3646,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                   size: 18,
                   color: tokens.destructive,
                 ),
-                title: '重置数据与图片局部覆盖',
+                title: context.tr('app_native.ui.bot_basic_settings.s258'),
                 destructive: true,
                 onTap: () => _resetScopedKeys('/api/system/global', const [
                   'save_log_images',
@@ -3731,7 +3772,7 @@ class _AddMasterDialogState extends State<_AddMasterDialog> {
               ),
               const SizedBox(height: 18),
               Text(
-                '所属平台',
+                context.tr('adapters.detail_platform'),
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
@@ -3797,7 +3838,7 @@ class _AddMasterDialogState extends State<_AddMasterDialog> {
               if (matchingAdapters.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 Text(
-                  '限定生效账号（可选）',
+                  context.tr('app_native.ui.bot_basic_settings.s259'),
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
@@ -3810,7 +3851,7 @@ class _AddMasterDialogState extends State<_AddMasterDialog> {
                       ? _adapterId
                       : '',
                   options: [
-                    const V2SelectOption(value: '', label: '该平台所有账号通用'),
+                    V2SelectOption(value: '', label: context.tr('app_native.ui.bot_basic_settings.s260')),
                     for (final a in matchingAdapters)
                       V2SelectOption(value: a.id, label: a.name),
                   ],
@@ -3951,7 +3992,7 @@ class _AddMasterSubPageState extends State<_AddMasterSubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: '所属平台',
+          title: context.tr('adapters.detail_platform'),
           children: [
             for (final (code, label) in _scopePlatforms)
               StudioGroupedRow(
@@ -3973,10 +4014,10 @@ class _AddMasterSubPageState extends State<_AddMasterSubPage> {
         if (matchingAdapters.isNotEmpty) ...[
           const SizedBox(height: 16),
           StudioGroupedSection(
-            title: '限定生效账号（可选）',
+            title: context.tr('app_native.ui.bot_basic_settings.s259'),
             children: [
               StudioGroupedRow(
-                title: '该平台所有账号通用',
+                title: context.tr('app_native.ui.bot_basic_settings.s260'),
                 trailing: _adapterId.isEmpty
                     ? Icon(LucideIcons.check, size: 18, color: tokens.primary)
                     : const SizedBox(width: 18),

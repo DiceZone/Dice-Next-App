@@ -193,23 +193,11 @@ class AppState extends ChangeNotifier {
     _coreUrl = activeProf.url;
 
     if (AndroidBridge.isAndroid) {
-      final discovered = await AndroidBridge.waitForPanelUrl();
-      if (discovered != null && CoreDiscovery.isValidCoreUrl(discovered)) {
-        final norm = CoreApiClient.normalizeBaseUrl(discovered);
-        _coreUrl = norm;
-        final existing = _connections.where((c) => c.url == norm).toList();
-        if (existing.isNotEmpty) {
-          _activeConnectionId = existing.first.id;
-        } else {
-          final localProf = CoreConnectionProfile(
-            id: 'android-local',
-            name: 'Android 本地核心',
-            url: norm,
-          );
-          _connections = [localProf, ..._connections];
-          _activeConnectionId = localProf.id;
-        }
-      }
+      _adoptLocalCore(
+        await AndroidBridge.waitForPanelUrl(),
+        id: 'android-local',
+        name: appTr('app_native.ui.app_state.s001'),
+      );
     }
     await _persistConnections();
     api.setBaseUrl(_coreUrl);
@@ -277,9 +265,9 @@ class AppState extends ChangeNotifier {
     final uri = Uri.tryParse(url);
     if (uri != null &&
         (uri.host == '127.0.0.1' || uri.host == 'localhost')) {
-      return '本机核心';
+      return appTr('app_native.ui.app_state.s002');
     }
-    return uri?.host.isNotEmpty == true ? uri!.host : '默认核心';
+    return uri?.host.isNotEmpty == true ? uri!.host : appTr('app_native.ui.app_state.s003');
   }
 
   Future<void> _persistConnections() async {
@@ -398,6 +386,21 @@ class AppState extends ChangeNotifier {
       await ws.disconnect();
       _wsConnected = false;
       await probeCore();
+    }
+  }
+
+  /// Makes the core started with the App the active connection.
+  void _adoptLocalCore(String? discovered, {required String id, required String name}) {
+    if (discovered == null || !CoreDiscovery.isValidCoreUrl(discovered)) return;
+    final norm = CoreApiClient.normalizeBaseUrl(discovered);
+    _coreUrl = norm;
+    final existing = _connections.where((c) => c.url == norm).toList();
+    if (existing.isNotEmpty) {
+      _activeConnectionId = existing.first.id;
+    } else {
+      final localProf = CoreConnectionProfile(id: id, name: name, url: norm);
+      _connections = [localProf, ..._connections.where((c) => c.id != id)];
+      _activeConnectionId = localProf.id;
     }
   }
 

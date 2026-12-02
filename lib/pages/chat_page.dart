@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,9 +10,11 @@ import '../api/core_api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../layout/app_shell.dart';
 import '../state/app_state.dart';
+import '../state/conversation_activity.dart';
 import '../theme/app_tokens.dart';
 import '../theme/dice_logo.dart';
 import '../widgets/brand_icons.dart';
+import '../widgets/entity_avatar.dart';
 import '../widgets/v2_ui.dart';
 import 'data/shared_detail_views.dart';
 import 'settings_page.dart';
@@ -49,6 +53,7 @@ class _ChatBubble {
     required this.text,
     required this.timeLabel,
     this.isSystem = false,
+    this.senderId = '',
   });
 
   final String id;
@@ -57,66 +62,72 @@ class _ChatBubble {
   final String text;
   final String timeLabel;
   final bool isSystem;
+
+  /// Platform user ID of the speaker (empty for simulator and local bubbles).
+  final String senderId;
 }
 
-const List<(String, String)> _simPlatforms = [
+List<(String, String)> get _simPlatforms =>
+    [
   ('onebot_v11', 'QQ / OneBot'),
-  ('qq_official', 'QQ 官方机器人'),
+  ('qq_official', appTr('app_native.ui.chat.s001')),
   ('milky', 'Milky'),
-  ('openopq', 'QQ 内置登录'),
+  ('openopq', appTr('app_native.ui.chat.s002')),
   ('discord', 'Discord'),
   ('kook', 'KOOK'),
 ];
 
-const List<String> _quickRollCommands = [
+final List<String> _quickRollCommands = [
   '.r',
   '.r3d6+2',
-  '.ra 侦查 60',
+  appTr('app_native.ui.chat.s003'),
   '.coc',
   '.dnd',
   '.help',
 ];
 
-const List<(String, String)> _composerEmojis = [
-  ('😀', '微笑'),
-  ('😄', '呲牙'),
-  ('😆', '偷笑'),
-  ('😉', '调皮'),
-  ('😍', '色'),
-  ('🤔', '疑问'),
-  ('😳', '害羞'),
-  ('😮', '惊讶'),
-  ('😭', '大哭'),
-  ('😡', '发怒'),
-  ('😴', '睡'),
-  ('🤯', '抓狂'),
-  ('🎲', '掷骰'),
-  ('⚔️', '战斗'),
-  ('🛡️', '防御'),
-  ('✨', '大成功'),
-  ('💀', '大失败'),
-  ('📜', '跑团记录'),
-  ('🔮', '占卜'),
-  ('🐾', '猫爪'),
+List<(String, String)> get _composerEmojis =>
+    [
+  ('😀', appTr('app_native.ui.chat.s004')),
+  ('😄', appTr('app_native.ui.chat.s005')),
+  ('😆', appTr('app_native.ui.chat.s006')),
+  ('😉', appTr('app_native.ui.chat.s007')),
+  ('😍', appTr('app_native.ui.chat.s008')),
+  ('🤔', appTr('app_native.ui.chat.s009')),
+  ('😳', appTr('app_native.ui.chat.s010')),
+  ('😮', appTr('app_native.ui.chat.s011')),
+  ('😭', appTr('app_native.ui.chat.s012')),
+  ('😡', appTr('app_native.ui.chat.s013')),
+  ('😴', appTr('app_native.ui.chat.s014')),
+  ('🤯', appTr('app_native.ui.chat.s015')),
+  ('🎲', appTr('commands.categories.掷骰')),
+  ('⚔️', appTr('app_native.ui.chat.s016')),
+  ('🛡️', appTr('app_native.ui.chat.s017')),
+  ('✨', appTr('statistics.result_crit')),
+  ('💀', appTr('statistics.result_fumble')),
+  ('📜', appTr('nav.logs')),
+  ('🔮', appTr('app_native.ui.chat.s018')),
+  ('🐾', appTr('app_native.ui.chat.s019')),
 ];
 
-const List<(String, String)> _composerVariables = [
-  ('{nick}', '当前发送者昵称'),
-  ('{self}', '骰娘自身称呼'),
-  ('{group}', '当前群聊名称'),
-  ('{uid}', '发送者用户 ID'),
-  ('{gid}', '当前群聊 ID'),
-  ('{date}', '当前日期'),
-  ('{time}', '当前时间'),
-  ('{roll:1d100}', '内联掷骰表达式'),
-  ('{ran:1~100}', '区间随机整数'),
-  ('{sample:A|B|C}', '随机抽取其中一项'),
-  ('{draw:牌堆名}', '从指定牌堆抽取条目'),
-  ('{at:self}', '@ 当前用户'),
-  ('{char.hp}', '当前人物卡 HP'),
-  ('{char.mp}', '当前人物卡 MP'),
-  ('{char.san}', '当前人物卡 SAN'),
-  ('{user.favor}', '用户好感度'),
+List<(String, String)> get _composerVariables =>
+    [
+  ('{nick}', appTr('app_native.ui.chat.s020')),
+  ('{self}', appTr('app_native.ui.chat.s021')),
+  ('{group}', appTr('app_native.ui.chat.s022')),
+  ('{uid}', appTr('app_native.ui.chat.s023')),
+  ('{gid}', appTr('app_native.ui.chat.s024')),
+  ('{date}', appTr('app_native.ui.chat.s025')),
+  ('{time}', appTr('app_native.ui.chat.s026')),
+  ('{roll:1d100}', appTr('app_native.ui.chat.s027')),
+  ('{ran:1~100}', appTr('app_native.ui.chat.s028')),
+  ('{sample:A|B|C}', appTr('app_native.ui.chat.s029')),
+  (appTr('app_native.ui.chat.s030'), appTr('app_native.ui.chat.s031')),
+  ('{at:self}', appTr('app_native.ui.chat.s032')),
+  ('{char.hp}', appTr('app_native.ui.chat.s033')),
+  ('{char.mp}', appTr('app_native.ui.chat.s034')),
+  ('{char.san}', appTr('app_native.ui.chat.s035')),
+  ('{user.favor}', appTr('app_native.ui.chat.s036')),
 ];
 
 /// Native QQ / CatOfficial-style Chat Hub combining:
@@ -144,7 +155,9 @@ class _ChatPageState extends State<ChatPage> {
   List<_ChatRoom> _groupRooms = const [];
   List<_ChatRoom> _playerRooms = const [];
 
-  String _filterTab = 'all'; // all | groups | private
+  String _filterTab = 'active'; // active | all | groups | private
+  final ConversationActivity _activity = ConversationActivity();
+  Timer? _recentTimer;
   String? _selectedRoomId;
   bool _mobileInRoom = false;
   bool _showRoomSettings = false;
@@ -189,6 +202,20 @@ class _ChatPageState extends State<ChatPage> {
     return null;
   }
 
+  /// Core history stores unix seconds; show HH:mm today, M/d HH:mm otherwise.
+  String _historyTimeLabel(Object? raw) {
+    final n = raw is num ? raw.toInt() : int.tryParse('${raw ?? ''}');
+    if (n == null || n <= 0) return raw?.toString() ?? '';
+    final t = DateTime.fromMillisecondsSinceEpoch(
+        n > 100000000000 ? n : n * 1000);
+    final now = DateTime.now();
+    String p2(int v) => v.toString().padLeft(2, '0');
+    final hm = '${p2(t.hour)}:${p2(t.minute)}';
+    return t.year == now.year && t.month == now.month && t.day == now.day
+        ? hm
+        : '${t.month}/${t.day} $hm';
+  }
+
   String _nowLabel() {
     final now = DateTime.now();
     String p2(int n) => n.toString().padLeft(2, '0');
@@ -231,6 +258,9 @@ class _ChatPageState extends State<ChatPage> {
       _mobileInRoom = true;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadRoster());
+    _activity.load().then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -262,6 +292,7 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   void dispose() {
+    _recentTimer?.cancel();
     _shell?.unregisterBackHandler(_backReg);
     _searchCtrl.dispose();
     _memberSearchCtrl.dispose();
@@ -338,6 +369,20 @@ class _ChatPageState extends State<ChatPage> {
         }
       }
 
+      _knownAvatars
+        ..clear()
+        ..addAll(_avatarDirectory(playerList));
+
+      // Fallback activity: the last command seen in each group / private chat.
+      for (final g in groups) {
+        _activity.note(g.id,
+            ConversationActivity.parseTime(g.rawData['lastCommandAt']) ?? 0);
+      }
+      for (final pl in players) {
+        _activity.note(pl.id,
+            ConversationActivity.parseTime(pl.rawData['lastCmdAt']) ?? 0);
+      }
+
       setState(() {
         _adapters = adapters;
         if (_activeBotId == null && adapters.isNotEmpty) {
@@ -350,9 +395,166 @@ class _ChatPageState extends State<ChatPage> {
         _playerRooms = players;
         _loadingRoster = false;
       });
+      unawaited(_refreshRecent());
     } catch (_) {
       if (mounted) setState(() => _loadingRoster = false);
     }
+  }
+
+  /// Latest message per conversation from the core, when it offers
+  /// `/api/chat/recent`; refreshed every 15 seconds so new messages move
+  /// their conversation to the top of the Active tab. Without that endpoint
+  /// the Active tab falls back to last-command times.
+  Future<void> _refreshRecent() async {
+    final app = context.read<AppState>();
+    try {
+      final bot = _activeBot;
+      final account = bot == null
+          ? ''
+          : '&adapterAccount=${Uri.encodeQueryComponent(bot.id)}';
+      final res = await app.api.getJson('/api/chat/recent?limit=200$account');
+      if (!mounted) return;
+      final items = res is List
+          ? res
+          : (res is Map && res['items'] is List ? res['items'] as List : const []);
+      for (final it in items) {
+        if (it is! Map) continue;
+        final plat = '${it['platform'] ?? ''}';
+        final id = '${it['id'] ?? it['groupId'] ?? it['userId'] ?? ''}';
+        if (plat.isEmpty || id.isEmpty) continue;
+        final roomId =
+            it['kind'] == 'private' ? 'player:$plat:$id' : 'group:$plat:$id';
+        _activity.setLatest(
+            roomId,
+            ConversationActivity.parseTime(it['time']) ?? 0,
+            _previewLine(
+              sender: '${it['sender'] ?? ''}',
+              content: '${it['preview'] ?? ''}',
+              self: it['self'] == true,
+            ));
+        final times = it['times'];
+        _activity.setIncoming(roomId, [
+          if (times is List)
+            for (final t in times)
+              if (ConversationActivity.parseTime(t) case final int v) v,
+        ]);
+        if (_isRoomOpen(roomId)) unawaited(_activity.markRead(roomId));
+      }
+      setState(() {});
+      _recentTimer ??= Timer.periodic(
+          const Duration(seconds: 15), (_) => _refreshRecent());
+    } catch (_) {
+      // Older cores have no recent-chats endpoint; keep the fallback order.
+    }
+  }
+
+  void _reloadOpenRoom() {
+    final room = _findRoom(_selectedRoomId, AppLocalizations.of(context));
+    if (room != null &&
+        (room.kind == _RoomKind.group || room.kind == _RoomKind.player)) {
+      unawaited(_loadRoomHistory(room));
+    }
+    unawaited(_refreshRecent());
+  }
+
+  /// The selected bot's picture when it serves [platform]: the avatar the
+  /// core reports (official bots), else the QQ avatar of its account.
+  String _botAvatarUrl(String platform) {
+    final bot = _activeBot;
+    if (bot == null || bot.type != platform) return '';
+    return entityAvatarUrl(
+          group: false,
+          id: bot.loginId ?? bot.qqNumber ?? '',
+          platform: platform,
+          avatarUrl: bot.avatarUrl,
+        ) ??
+        '';
+  }
+
+  /// The conversation is on screen: selected, and in the narrow layout also
+  /// entered (not just highlighted behind the list).
+  bool _isRoomOpen(String roomId) =>
+      roomId == _selectedRoomId &&
+      (MediaQuery.sizeOf(context).width >= 780 || _mobileInRoom);
+
+  /// Conversation-list preview: "sender: text", or just the text for the
+  /// bot's own messages.
+  String _previewLine({
+    required String sender,
+    required String content,
+    required bool self,
+  }) {
+    final text = _plainPreview(content);
+    final name = sender.trim();
+    return self || name.isEmpty ? text : '$name: $text';
+  }
+
+  /// CQ codes in a one-line preview: media as a short label, mentions as
+  /// @id, quotes and the rest dropped.
+  String _plainPreview(String content) {
+    final out = content.replaceAllMapped(
+      RegExp(r'\[CQ:([a-zA-Z_]+)([^\]]*)\]'),
+      (m) {
+        switch (m.group(1)) {
+          case 'image':
+          case 'mface':
+            return context.tr('app_native.chat.preview_image');
+          case 'face':
+            return context.tr('app_native.chat.preview_face');
+          case 'record':
+            return context.tr('app_native.chat.preview_voice');
+          case 'file':
+          case 'video':
+            return context.tr('app_native.chat.preview_file');
+          case 'at':
+            final qq = RegExp(r'qq=([^,\]]+)').firstMatch(m.group(2) ?? '');
+            return qq == null ? '' : '@${qq.group(1)} ';
+          default:
+            return '';
+        }
+      },
+    );
+    return out.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
+  Future<void> _openRoomMenu(
+    _ChatRoom room,
+    BuildContext anchorCtx,
+    Offset globalPosition,
+  ) async {
+    final isSim =
+        room.kind == _RoomKind.simGroup || room.kind == _RoomKind.simPrivate;
+    if (isSim) return;
+    final pinned = _activity.isPinned(room.id);
+    final chosen = await showStudioPopoverMenu<String>(
+      context: anchorCtx,
+      anchorPosition: globalPosition,
+      width: 180,
+      entries: [
+        StudioPopoverItem<String>(
+          value: 'pin',
+          icon: pinned ? LucideIcons.pinOff : LucideIcons.pin,
+          label: context.tr(pinned
+              ? 'app_native.chat.unpin'
+              : 'app_native.chat.pin'),
+        ),
+        if (_filterTab == 'active')
+          StudioPopoverItem<String>(
+            value: 'remove',
+            icon: LucideIcons.x,
+            label: context.tr('app_native.chat.remove'),
+          ),
+      ],
+    );
+    if (!mounted || chosen == null) return;
+    if (chosen == 'pin') await _activity.togglePin(room.id);
+    if (chosen == 'remove') await _activity.dismiss(room.id);
+    if (mounted) setState(() {});
+  }
+
+  String _activityTimeLabel(String roomId) {
+    final at = _activity.lastAt(roomId);
+    return at > 0 ? _historyTimeLabel(at) : '';
   }
 
   List<_ChatRoom> _visibleRooms(AppLocalizations l10n) {
@@ -374,7 +576,12 @@ class _ChatPageState extends State<ChatPage> {
       ),
     ];
 
-    final combined = <_ChatRoom>[
+    final combined = _filterTab == 'active'
+        ? ([..._groupRooms, ..._playerRooms]
+            .where((r) => _activity.isActive(r.id))
+            .toList()
+          ..sort((a, b) => _activity.compare(a.id, b.id)))
+        : <_ChatRoom>[
       if (_filterTab == 'all' || _filterTab == 'groups') builtIns[0],
       if (_filterTab == 'all' || _filterTab == 'private') builtIns[1],
       if (_filterTab == 'all' || _filterTab == 'groups') ..._groupRooms,
@@ -453,14 +660,20 @@ class _ChatPageState extends State<ChatPage> {
     final app = context.read<AppState>();
     setState(() => _loadingMessages = true);
     try {
+      // Two bots in one group both record every message; show only what the
+      // selected bot received or sent.
+      final bot = _activeBot;
+      final query = bot != null && bot.type == room.platform
+          ? '?adapterAccount=${Uri.encodeQueryComponent(bot.id)}'
+          : '';
       dynamic data;
       if (room.kind == _RoomKind.group && room.groupId != null) {
         data = await app.api.getJson(
-          '/api/groups/${Uri.encodeComponent(room.platform)}/${Uri.encodeComponent(room.groupId!)}/messages',
+          '/api/groups/${Uri.encodeComponent(room.platform)}/${Uri.encodeComponent(room.groupId!)}/messages$query',
         );
       } else if (room.kind == _RoomKind.player && room.userId != null) {
         data = await app.api.getJson(
-          '/api/players/${Uri.encodeComponent(room.platform)}/${Uri.encodeComponent(room.userId!)}/messages',
+          '/api/players/${Uri.encodeComponent(room.platform)}/${Uri.encodeComponent(room.userId!)}/messages$query',
         );
       }
       if (!mounted) return;
@@ -475,31 +688,49 @@ class _ChatPageState extends State<ChatPage> {
       for (var i = 0; i < list.length; i++) {
         final item = list[i];
         if (item is Map<String, dynamic>) {
-          final role = item['direction']?.toString() ??
-              item['sender']?.toString() ??
-              '';
-          final isBot = item['isBot'] == true ||
+          // Core rows: {sender: display name, userId, content, self, time}.
+          final role = item['direction']?.toString() ?? '';
+          final isBot = item['self'] == true ||
+              item['isBot'] == true ||
               item['is_bot'] == true ||
               role == 'out' ||
               role == 'bot';
+          final name = (item['sender'] ??
+                  item['nickname'] ??
+                  item['senderName'] ??
+                  '')
+              .toString()
+              .trim();
           parsed.add(_ChatBubble(
             id: item['id']?.toString() ?? 'm-$i',
             fromSelf: isBot,
-            senderName: item['nickname']?.toString() ??
-                item['senderName']?.toString() ??
-                (isBot ? 'Dice!Next' : room.title),
+            senderName: name.isNotEmpty
+                ? name
+                : (isBot ? (_activeBot?.name ?? 'Dice!Next') : room.title),
+            senderId: '${item['userId'] ?? ''}',
             text: item['content']?.toString() ??
                 item['text']?.toString() ??
                 item['message']?.toString() ??
                 '',
-            timeLabel: item['timestamp']?.toString() ??
-                item['time']?.toString() ??
-                '',
+            timeLabel: _historyTimeLabel(item['time'] ?? item['timestamp']),
           ));
         }
       }
+      if (_isRoomOpen(room.id)) unawaited(_activity.markRead(room.id));
       setState(() {
         _messagesByRoom[room.id] = parsed;
+        if (list.isNotEmpty && list.last is Map) {
+          final last = list.last as Map;
+          _activity.note(
+            room.id,
+            ConversationActivity.parseTime(last['time'] ?? last['timestamp']) ?? 0,
+            _previewLine(
+              sender: '${last['sender'] ?? ''}',
+              content: '${last['content'] ?? ''}',
+              self: last['self'] == true,
+            ),
+          );
+        }
         _loadingMessages = false;
       });
       _scrollToBottom();
@@ -566,7 +797,7 @@ class _ChatPageState extends State<ChatPage> {
     if (room.kind == _RoomKind.simGroup) {
       final botName = _activeBot?.name ?? 'Dice!Next';
       final userNick = _nicknameCtrl.text.trim().isEmpty
-          ? '调查员'
+          ? context.tr('app_native.ui.chat.s037')
           : _nicknameCtrl.text.trim();
       return [
         {
@@ -586,8 +817,8 @@ class _ChatPageState extends State<ChatPage> {
         },
         {
           'userId': '10002',
-          'nickname': 'KP 助手',
-          'card': 'KP 助手',
+          'nickname': context.tr('app_native.ui.chat.s038'),
+          'card': context.tr('app_native.ui.chat.s038'),
           'role': 'admin',
         },
       ];
@@ -639,62 +870,62 @@ class _ChatPageState extends State<ChatPage> {
           subtitle: uid.isNotEmpty ? 'ID: $uid' : null,
         ),
         const StudioPopoverDivider<String>(),
-        const StudioPopoverItem<String>(
+        StudioPopoverItem<String>(
           value: 'mention',
           icon: LucideIcons.atSign,
-          label: '@提及',
+          label: context.tr('groups.var_at'),
         ),
-        const StudioPopoverItem<String>(
+        StudioPopoverItem<String>(
           value: 'dm',
           icon: LucideIcons.messageCircle,
-          label: '发送消息',
+          label: context.tr('schedules.action_send'),
         ),
-        const StudioPopoverItem<String>(
+        StudioPopoverItem<String>(
           value: 'poke',
           icon: LucideIcons.hand,
-          label: '戳一戳',
+          label: context.tr('replies.poke_title'),
         ),
-        const StudioPopoverItem<String>(
+        StudioPopoverItem<String>(
           value: 'profile',
           icon: LucideIcons.userRound,
-          label: '查看资料',
+          label: context.tr('app_native.ui.chat.s039'),
         ),
         if (uid.isNotEmpty)
-          const StudioPopoverItem<String>(
+          StudioPopoverItem<String>(
             value: 'copy_id',
             icon: LucideIcons.copy,
-            label: '复制 ID',
+            label: context.tr('app_native.ui.chat.s040'),
           ),
         if (isRealGroup) ...[
           const StudioPopoverDivider<String>(),
-          const StudioPopoverItem<String>(
+          StudioPopoverItem<String>(
             value: 'card',
             icon: LucideIcons.pencil,
-            label: '修改群昵称',
+            label: context.tr('app_native.ui.chat.s041'),
           ),
           if (!isBot) ...[
             StudioPopoverItem<String>(
               value: isMuted ? 'unmute' : 'mute_10m',
               icon: isMuted ? LucideIcons.volume2 : LucideIcons.volumeX,
-              label: isMuted ? '解除禁言' : '禁言 10 分钟',
+              label: isMuted ? context.tr('app_native.ui.chat.s042') : context.tr('app_native.ui.chat.s043'),
             ),
             if (!isMuted)
-              const StudioPopoverItem<String>(
+              StudioPopoverItem<String>(
                 value: 'mute_1h',
                 icon: LucideIcons.clock,
-                label: '禁言 1 小时',
+                label: context.tr('app_native.ui.chat.s044'),
               ),
             const StudioPopoverDivider<String>(),
-            const StudioPopoverItem<String>(
+            StudioPopoverItem<String>(
               value: 'kick',
               icon: LucideIcons.userMinus,
-              label: '移出群聊',
+              label: context.tr('app_native.ui.chat.s045'),
               destructive: true,
             ),
-            const StudioPopoverItem<String>(
+            StudioPopoverItem<String>(
               value: 'blacklist',
               icon: LucideIcons.shieldBan,
-              label: '拉入黑名单',
+              label: context.tr('app_native.ui.chat.s046'),
               destructive: true,
             ),
           ],
@@ -734,13 +965,13 @@ class _ChatPageState extends State<ChatPage> {
             );
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('已戳一戳 $name')),
+                SnackBar(content: Text(context.tr('app_native.ui.chat.s047', {'p0': name}))),
               );
             }
           } catch (e) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('戳一戳失败：$e')),
+                SnackBar(content: Text(context.tr('app_native.ui.chat.s048', {'p0': '$e'}))),
               );
             }
           }
@@ -751,7 +982,7 @@ class _ChatPageState extends State<ChatPage> {
                     id: 'poke-${DateTime.now().microsecondsSinceEpoch}',
                     fromSelf: false,
                     senderName: 'System',
-                    text: '你戳了戳 $name',
+                    text: context.tr('app_native.ui.chat.s049', {'p0': name}),
                     timeLabel: _nowLabel(),
                     isSystem: true,
                   ),
@@ -767,7 +998,7 @@ class _ChatPageState extends State<ChatPage> {
         await Clipboard.setData(ClipboardData(text: uid));
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('已复制 ID：$uid')),
+            SnackBar(content: Text(context.tr('app_native.ui.chat.s050', {'p0': uid}))),
           );
         }
         return;
@@ -775,19 +1006,19 @@ class _ChatPageState extends State<ChatPage> {
         if (!isRealGroup || uid.isEmpty) return;
         final vals = await showStudioFormDialog(
           context,
-          title: '修改群昵称',
+          title: context.tr('app_native.ui.chat.s041'),
           description: '$name ($uid)',
           fields: [
             StudioFormFieldSpec(
               key: 'card',
-              label: '群名片 / 昵称',
+              label: context.tr('app_native.ui.chat.s051'),
               initialValue: (member['card']?.toString() ?? name),
-              hintText: '留空恢复默认昵称',
+              hintText: context.tr('app_native.ui.chat.s052'),
               autofocus: true,
             ),
           ],
-          cancelLabel: '取消',
-          confirmLabel: '保存',
+          cancelLabel: context.tr('app_native.ui.chat.s053'),
+          confirmLabel: context.tr('common.save'),
         );
         if (vals == null || !mounted) return;
         try {
@@ -799,7 +1030,7 @@ class _ChatPageState extends State<ChatPage> {
         } catch (e) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('修改失败：$e')),
+              SnackBar(content: Text(context.tr('app_native.ui.chat.s054', {'p0': '$e'}))),
             );
           }
         }
@@ -818,7 +1049,7 @@ class _ChatPageState extends State<ChatPage> {
         } catch (e) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('操作失败：$e')),
+              SnackBar(content: Text(context.tr('app_native.ui.chat.s055', {'p0': '$e'}))),
             );
           }
         }
@@ -826,9 +1057,9 @@ class _ChatPageState extends State<ChatPage> {
       case 'kick':
         if (!isRealGroup || uid.isEmpty) return;
         final ok = await _confirmDestructive(
-          title: '移出群聊',
-          message: '确定将「$name」($uid) 移出当前群聊？',
-          confirmLabel: '移出',
+          title: context.tr('app_native.ui.chat.s045'),
+          message: context.tr('app_native.ui.chat.s056', {'p0': name, 'p1': uid}),
+          confirmLabel: context.tr('app_native.ui.chat.s057'),
         );
         if (!ok || !mounted) return;
         try {
@@ -837,7 +1068,7 @@ class _ChatPageState extends State<ChatPage> {
         } catch (e) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('移出失败：$e')),
+              SnackBar(content: Text(context.tr('app_native.ui.chat.s058', {'p0': '$e'}))),
             );
           }
         }
@@ -845,9 +1076,9 @@ class _ChatPageState extends State<ChatPage> {
       case 'blacklist':
         if (uid.isEmpty) return;
         final ok = await _confirmDestructive(
-          title: '拉入黑名单',
-          message: '确定将「$name」($uid) 加入黑名单？骰娘将不再响应其消息。',
-          confirmLabel: '拉黑',
+          title: context.tr('app_native.ui.chat.s046'),
+          message: context.tr('app_native.ui.chat.s059', {'p0': name, 'p1': uid}),
+          confirmLabel: context.tr('app_native.ui.chat.s060'),
         );
         if (!ok || !mounted) return;
         try {
@@ -857,13 +1088,13 @@ class _ChatPageState extends State<ChatPage> {
               'type': 'user',
               'platform': room.platform,
               'id': uid,
-              'reason': '从群聊「${room.title}」添加',
+              'reason': context.tr('app_native.ui.chat.s061', {'p0': room.title}),
             },
           );
         } catch (e) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('拉黑失败：$e')),
+              SnackBar(content: Text(context.tr('app_native.ui.chat.s062', {'p0': '$e'}))),
             );
           }
         }
@@ -918,7 +1149,7 @@ class _ChatPageState extends State<ChatPage> {
                     V2Button(
                       variant: V2ButtonVariant.ghost,
                       size: V2ButtonSize.md,
-                      label: '取消',
+                      label: context.tr('app_native.ui.chat.s053'),
                       onPressed: () => Navigator.of(ctx).pop(false),
                     ),
                     const SizedBox(width: 8),
@@ -966,7 +1197,7 @@ class _ChatPageState extends State<ChatPage> {
           : platformDisplayName(room.platform),
       leading: _MemberCircleAvatar(
         name: name,
-        avatarUrl: member['avatar']?.toString() ?? '',
+        avatarUrl: _memberAvatarUrl(member, room.platform),
         size: 32,
         isBot: _isBotMember(member),
       ),
@@ -976,7 +1207,7 @@ class _ChatPageState extends State<ChatPage> {
         variant: V2ButtonVariant.outline,
         size: V2ButtonSize.sm,
         icon: LucideIcons.atSign,
-        label: '@提及',
+        label: context.tr('groups.var_at'),
         onPressed: () {
           Navigator.of(context).pop();
           _insertAtCursor('@$name ');
@@ -1041,7 +1272,7 @@ class _ChatPageState extends State<ChatPage> {
       case 'files':
         showStudioDesktopModal<void>(
           context,
-          title: '群文件 · ${room.title}',
+          title: context.tr('app_native.ui.chat.s063', {'p0': room.title}),
           subtitle: '$gid · ${platformDisplayName(room.platform)}',
           leading: const Icon(LucideIcons.folderOpen, size: 18),
           child: GroupFilesManagerView(
@@ -1052,7 +1283,7 @@ class _ChatPageState extends State<ChatPage> {
       case 'logs':
         showStudioDesktopModal<void>(
           context,
-          title: '跑团记录 · ${room.title}',
+          title: context.tr('app_native.ui.chat.s064', {'p0': room.title}),
           subtitle: '$gid · ${platformDisplayName(room.platform)}',
           leading: const Icon(LucideIcons.scrollText, size: 18),
           child: GroupLogsManagerView(groupId: gid),
@@ -1060,7 +1291,7 @@ class _ChatPageState extends State<ChatPage> {
       case 'plugins':
         showStudioDesktopModal<void>(
           context,
-          title: '群插件管理 · ${room.title}',
+          title: context.tr('app_native.ui.chat.s065', {'p0': room.title}),
           subtitle: '$gid · ${platformDisplayName(room.platform)}',
           leading: const Icon(LucideIcons.puzzle, size: 18),
           child: GroupPluginsManagerView(
@@ -1072,7 +1303,7 @@ class _ChatPageState extends State<ChatPage> {
       case 'ai':
         showStudioDesktopModal<void>(
           context,
-          title: 'AI 对话与记忆 · ${room.title}',
+          title: context.tr('app_native.ui.chat.s066', {'p0': room.title}),
           subtitle: '$gid · ${platformDisplayName(room.platform)}',
           leading: const Icon(LucideIcons.brain, size: 18),
           child: GroupAiMemoryManagerView(
@@ -1087,7 +1318,7 @@ class _ChatPageState extends State<ChatPage> {
       case 'members':
         showStudioDesktopModal<void>(
           context,
-          title: '群成员管理 · ${room.title}',
+          title: context.tr('app_native.ui.chat.s067', {'p0': room.title}),
           subtitle: '$gid · ${platformDisplayName(room.platform)}',
           leading: const Icon(LucideIcons.users, size: 18),
           child: GroupMembersManagerView(
@@ -1123,9 +1354,9 @@ class _ChatPageState extends State<ChatPage> {
   Future<void> _leaveGroupRoom(_ChatRoom room) async {
     if (room.groupId == null) return;
     final ok = await _confirmDestructive(
-      title: '退出群聊',
-      message: '确定让骰娘退出群聊「${room.title}」(${room.groupId})？退群后可随时重新拉入。',
-      confirmLabel: '退出群聊',
+      title: context.tr('app_native.ui.chat.s068'),
+      message: context.tr('app_native.ui.chat.s069', {'p0': room.title, 'p1': '${room.groupId}'}),
+      confirmLabel: context.tr('app_native.ui.chat.s068'),
     );
     if (!ok || !mounted) return;
     final app = context.read<AppState>();
@@ -1147,7 +1378,7 @@ class _ChatPageState extends State<ChatPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('退群失败：$e')),
+          SnackBar(content: Text(context.tr('app_native.ui.chat.s070', {'p0': '$e'}))),
         );
       }
     }
@@ -1234,26 +1465,32 @@ class _ChatPageState extends State<ChatPage> {
     _scrollToBottom();
 
     try {
-      // Simulator rooms (or dot commands in any room) execute via /api/test/message
+      // Real group / private rooms always send through the bot, exactly like the
+      // WebUI chat tab; only simulator rooms go to the command test bench.
       final isRealGroup = room.kind == _RoomKind.group && room.groupId != null;
       final isRealPlayer = room.kind == _RoomKind.player && room.userId != null;
 
-      if ((isRealGroup || isRealPlayer) &&
-          _activeBot != null &&
-          _activeBot!.status == 'connected' &&
-          !text.startsWith('.')) {
-        // Send real message via active connected adapter
-        if (isRealGroup) {
-          await app.api.postJson(
-            '/api/groups/${Uri.encodeComponent(room.platform)}/${Uri.encodeComponent(room.groupId!)}/messages',
-            body: {'message': text, 'adapterId': _activeBot!.id},
-          );
-        } else {
-          await app.api.postJson(
-            '/api/players/${Uri.encodeComponent(room.platform)}/${Uri.encodeComponent(room.userId!)}/messages',
-            body: {'message': text, 'adapterId': _activeBot!.id},
-          );
-        }
+      if (isRealGroup || isRealPlayer) {
+        // Empty account lets the core pick any connected adapter of the
+        // room's platform; the selected bot is only used when it matches.
+        final bot = _activeBot;
+        final account =
+            bot != null && bot.type == room.platform ? bot.id : '';
+        final base = isRealGroup
+            ? '/api/groups/${Uri.encodeComponent(room.platform)}/${Uri.encodeComponent(room.groupId!)}'
+            : '/api/players/${Uri.encodeComponent(room.platform)}/${Uri.encodeComponent(room.userId!)}';
+        await app.api.postJson(
+          '$base/messages',
+          body: {
+            'text': text,
+            'adapterAccount': account,
+            'endpointId': '${room.rawData['endpointId'] ?? ''}',
+          },
+        );
+        if (!mounted) return;
+        // Show what the platform actually recorded (the bot's own message and
+        // any reply) instead of the optimistic bubble.
+        await _loadRoomHistory(room);
       } else {
         final res = await app.api.sendPlaygroundMessage(
           text: text,
@@ -1401,7 +1638,7 @@ class _ChatPageState extends State<ChatPage> {
                 Row(
                   children: [
                     Text(
-                      '插入表情',
+                      context.tr('app_native.ui.chat.s071'),
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
@@ -1515,7 +1752,7 @@ class _ChatPageState extends State<ChatPage> {
                     Icon(LucideIcons.imagePlus, size: 17, color: tokens.primary),
                     const SizedBox(width: 8),
                     Text(
-                      '插入图片资源',
+                      context.tr('app_native.ui.chat.s072'),
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
@@ -1538,7 +1775,7 @@ class _ChatPageState extends State<ChatPage> {
                     child: Column(
                       children: [
                         Text(
-                          '暂无已上传图片，可插入标准图片占位语法或前往「文件管理」上传。',
+                          context.tr('app_native.ui.chat.s073'),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 13,
@@ -1550,7 +1787,7 @@ class _ChatPageState extends State<ChatPage> {
                           variant: V2ButtonVariant.outline,
                           size: V2ButtonSize.md,
                           icon: LucideIcons.code,
-                          label: '插入图片语法 {image:...}',
+                          label: context.tr('app_native.ui.chat.s074'),
                           onPressed: () =>
                               Navigator.of(ctx).pop('{image:example.png}'),
                         ),
@@ -1662,6 +1899,7 @@ class _ChatPageState extends State<ChatPage> {
     if (chosen == null || !mounted) return;
     if (chosen == 'bot:__default__') {
       setState(() => _activeBotId = null);
+      _reloadOpenRoom();
     } else if (chosen.startsWith('bot:')) {
       final id = chosen.substring(4);
       final matched = _adapters.where((a) => a.id == id);
@@ -1669,6 +1907,7 @@ class _ChatPageState extends State<ChatPage> {
         _activeBotId = id;
         if (matched.isNotEmpty) _simPlatform = matched.first.type;
       });
+      _reloadOpenRoom();
     } else if (chosen == 'nav:/adapters') {
       StudioShellScope.navigate(context, '/adapters');
     } else if (chosen == 'nav:scoped-settings') {
@@ -2037,6 +2276,7 @@ class _ChatPageState extends State<ChatPage> {
                 Row(
                   children: [
                     for (final (key, label) in [
+                      ('active', l10n.t('app_native.chat.tab_active')),
                       ('all', l10n.t('app.chat_all')),
                       ('groups', l10n.t('app.chat_groups')),
                       ('private', l10n.t('app.chat_private')),
@@ -2086,6 +2326,20 @@ class _ChatPageState extends State<ChatPage> {
                       color: tokens.primary,
                     ),
                   )
+                : rooms.isEmpty && _filterTab == 'active'
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        l10n.t('app_native.chat.active_empty'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: tokens.mutedForeground,
+                        ),
+                      ),
+                    ),
+                  )
                 : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(6, 2, 6, 8),
                     itemCount: rooms.length,
@@ -2094,17 +2348,29 @@ class _ChatPageState extends State<ChatPage> {
                       final selected = isSplit && _selectedRoomId == room.id;
                       final roomMsgs = _messagesByRoom[room.id];
                       final lastMsg = (roomMsgs != null && roomMsgs.isNotEmpty)
-                          ? roomMsgs.last.text
-                          : room.subtitle;
+                          ? _previewLine(
+                              sender: roomMsgs.last.senderName,
+                              content: roomMsgs.last.text,
+                              self: roomMsgs.last.fromSelf,
+                            )
+                          : (_activity.preview(room.id) ??
+                              (_filterTab == 'active' ? '' : room.subtitle));
                       final lastTime = (roomMsgs != null && roomMsgs.isNotEmpty)
                           ? roomMsgs.last.timeLabel
-                          : '';
-                      return _ConversationTile(
-                        room: room,
-                        preview: lastMsg,
-                        timeLabel: lastTime,
-                        selected: selected,
-                        onTap: () => _selectRoom(room),
+                          : _activityTimeLabel(room.id);
+                      return Builder(
+                        builder: (tileCtx) => _ConversationTile(
+                          room: room,
+                          preview: lastMsg,
+                          timeLabel: lastTime,
+                          selected: selected,
+                          pinned: _activity.isPinned(room.id),
+                          unread: _isRoomOpen(room.id)
+                              ? 0
+                              : _activity.unread(room.id),
+                          onTap: () => _selectRoom(room),
+                          onMenu: (pos) => _openRoomMenu(room, tileCtx, pos),
+                        ),
                       );
                     },
                   ),
@@ -2173,7 +2439,7 @@ class _ChatPageState extends State<ChatPage> {
           if (!isSplit) ...[
             _ChatHeaderActionButton(
               icon: LucideIcons.chevronLeft,
-              tooltip: '返回',
+              tooltip: context.tr('common.back'),
               onPressed: () {
                 if (_shell != null) {
                   _shell!.goBack();
@@ -2205,25 +2471,25 @@ class _ChatPageState extends State<ChatPage> {
             if (isSplit) ...[
               _ChatHeaderActionButton(
                 icon: LucideIcons.folderOpen,
-                tooltip: '群文件',
+                tooltip: context.tr('groups.tab_files'),
                 onPressed: () => _openGroupAppTool(room, 'files'),
               ),
               const SizedBox(width: 2),
               _ChatHeaderActionButton(
                 icon: LucideIcons.scrollText,
-                tooltip: '跑团记录',
+                tooltip: context.tr('nav.logs'),
                 onPressed: () => _openGroupAppTool(room, 'logs'),
               ),
               const SizedBox(width: 2),
               _ChatHeaderActionButton(
                 icon: LucideIcons.puzzle,
-                tooltip: '群插件',
+                tooltip: context.tr('app_native.ui.chat.s075'),
                 onPressed: () => _openGroupAppTool(room, 'plugins'),
               ),
               const SizedBox(width: 2),
               _ChatHeaderActionButton(
                 icon: LucideIcons.brain,
-                tooltip: 'AI 记忆',
+                tooltip: context.tr('app_native.ui.chat.s076'),
                 onPressed: () => _openGroupAppTool(room, 'ai'),
               ),
               const SizedBox(width: 2),
@@ -2240,7 +2506,7 @@ class _ChatPageState extends State<ChatPage> {
               room.userId != null) ...[
             _ChatHeaderActionButton(
               icon: LucideIcons.idCard,
-              tooltip: '玩家资料与人物卡',
+              tooltip: context.tr('app_native.ui.chat.s077'),
               onPressed: () => _openMemberProfileDialog(room, {
                 'userId': room.userId,
                 'nickname': room.title,
@@ -2263,7 +2529,7 @@ class _ChatPageState extends State<ChatPage> {
             const SizedBox(width: 2),
             _ChatHeaderActionButton(
               icon: isGroupRoom ? LucideIcons.users : LucideIcons.userRound,
-              tooltip: isGroupRoom ? '群聊成员' : '玩家信息',
+              tooltip: isGroupRoom ? context.tr('app_native.ui.chat.s078') : context.tr('app_native.ui.chat.s079'),
               active: _showMembersSidebar,
               onPressed: () {
                 setState(() {
@@ -2381,6 +2647,7 @@ class _ChatPageState extends State<ChatPage> {
                             msg: msg,
                             room: room,
                             showTime: showTime,
+                            botAvatarUrl: _botAvatarUrl(room.platform),
                           );
                         },
                       ),
@@ -2452,12 +2719,12 @@ class _ChatPageState extends State<ChatPage> {
                           children: [
                             _ComposerToolButton(
                               icon: LucideIcons.smile,
-                              tooltip: '插入表情',
+                              tooltip: context.tr('app_native.ui.chat.s071'),
                               onPressed: _sending ? null : _openEmojiPicker,
                             ),
                             _ComposerToolButton(
                               icon: LucideIcons.imagePlus,
-                              tooltip: '插入图片资源',
+                              tooltip: context.tr('app_native.ui.chat.s072'),
                               onPressed:
                                   _sending ? null : _openImageResourcePicker,
                             ),
@@ -2465,72 +2732,72 @@ class _ChatPageState extends State<ChatPage> {
                                 room.kind == _RoomKind.simGroup)
                               _ComposerToolButton(
                                 icon: LucideIcons.atSign,
-                                tooltip: '@全体成员',
+                                tooltip: context.tr('app_native.ui.chat.s080'),
                                 onPressed: _sending
                                     ? null
                                     : () => _insertAtCursor(
                                           room.platform == 'qq_official'
                                               ? '<qqbot-at-everyone /> '
-                                              : '@全体成员 ',
+                                              : context.tr('app_native.ui.chat.s081'),
                                         ),
                               ),
                             _ComposerToolButton(
                               icon: LucideIcons.braces,
-                              tooltip: '插入变量 / 模板',
+                              tooltip: context.tr('app_native.ui.chat.s082'),
                               onPressed: _sending ? null : _openVariablePicker,
                             ),
                             _composerToolbarDivider(tokens),
                             _ComposerToolButton(
                               icon: LucideIcons.bold,
-                              tooltip: '粗体 (**文本**)',
+                              tooltip: context.tr('app_native.ui.chat.s083'),
                               onPressed: _sending
                                   ? null
-                                  : () => _wrapSelection('**', '**', '粗体文字'),
+                                  : () => _wrapSelection('**', '**', context.tr('app_native.ui.chat.s084')),
                             ),
                             _ComposerToolButton(
                               icon: LucideIcons.italic,
-                              tooltip: '斜体 (*文本*)',
+                              tooltip: context.tr('app_native.ui.chat.s085'),
                               onPressed: _sending
                                   ? null
-                                  : () => _wrapSelection('*', '*', '斜体文字'),
+                                  : () => _wrapSelection('*', '*', context.tr('app_native.ui.chat.s086')),
                             ),
                             _ComposerToolButton(
                               icon: LucideIcons.strikethrough,
-                              tooltip: '删除线 (~~文本~~)',
+                              tooltip: context.tr('app_native.ui.chat.s087'),
                               onPressed: _sending
                                   ? null
-                                  : () => _wrapSelection('~~', '~~', '删除文字'),
+                                  : () => _wrapSelection('~~', '~~', context.tr('app_native.ui.chat.s088')),
                             ),
                             _ComposerToolButton(
                               icon: LucideIcons.code,
-                              tooltip: '行内代码 (`代码`)',
+                              tooltip: context.tr('app_native.ui.chat.s089'),
                               onPressed: _sending
                                   ? null
                                   : () => _wrapSelection('`', '`', 'code'),
                             ),
                             _ComposerToolButton(
                               icon: LucideIcons.quote,
-                              tooltip: '引用 (> )',
+                              tooltip: context.tr('app_native.ui.chat.s090'),
                               onPressed: _sending
                                   ? null
                                   : () => _insertAtCursor('> '),
                             ),
                             _ComposerToolButton(
                               icon: LucideIcons.link2,
-                              tooltip: '插入链接',
+                              tooltip: context.tr('app_native.ui.chat.s091'),
                               onPressed: _sending
                                   ? null
                                   : () => _wrapSelection(
                                         '[',
                                         '](https://)',
-                                        '链接文本',
+                                        context.tr('app_native.ui.chat.s092'),
                                       ),
                             ),
                             if (isSim) ...[
                               _composerToolbarDivider(tokens),
                               _ComposerToolButton(
                                 icon: LucideIcons.dices,
-                                tooltip: '快捷掷骰指令',
+                                tooltip: context.tr('app_native.ui.chat.s093'),
                                 active: _showQuickBar,
                                 onPressed: () => setState(
                                   () => _showQuickBar = !_showQuickBar,
@@ -2617,7 +2884,7 @@ class _ChatPageState extends State<ChatPage> {
                       if (isSplit)
                         Expanded(
                           child: Text(
-                            'Enter 发送 · Shift+Enter 换行 · 拖动顶边调整高度',
+                            context.tr('app_native.ui.chat.s094'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -2680,7 +2947,7 @@ class _ChatPageState extends State<ChatPage> {
               children: [
                 Expanded(
                   child: Text(
-                    '群聊成员 ${members.length}',
+                    context.tr('app_native.ui.chat.s095', {'p0': '${members.length}'}),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -2696,7 +2963,7 @@ class _ChatPageState extends State<ChatPage> {
                       : V2ButtonVariant.ghost,
                   size: V2ButtonSize.icon,
                   icon: _searchingMembers ? LucideIcons.x : LucideIcons.search,
-                  tooltip: _searchingMembers ? '关闭搜索' : '搜索群成员',
+                  tooltip: _searchingMembers ? context.tr('app_native.ui.chat.s096') : context.tr('app_native.ui.chat.s097'),
                   onPressed: () {
                     setState(() {
                       _searchingMembers = !_searchingMembers;
@@ -2721,7 +2988,7 @@ class _ChatPageState extends State<ChatPage> {
                   autofocus: true,
                   style: TextStyle(fontSize: 12.5, color: tokens.foreground),
                   decoration: InputDecoration(
-                    hintText: '搜索昵称或 ID',
+                    hintText: context.tr('app_native.ui.chat.s098'),
                     hintStyle: TextStyle(
                       fontSize: 12,
                       color: tokens.mutedForeground,
@@ -2743,7 +3010,7 @@ class _ChatPageState extends State<ChatPage> {
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Text(
-                        members.isEmpty ? '暂无群成员缓存' : '无匹配成员',
+                        members.isEmpty ? context.tr('app_native.ui.chat.s099') : context.tr('app_native.ui.chat.s100'),
                         style: TextStyle(
                           fontSize: 12.5,
                           color: tokens.mutedForeground,
@@ -2758,7 +3025,7 @@ class _ChatPageState extends State<ChatPage> {
                       final m = filtered[i];
                       return _GroupMemberRailTile(
                         name: _memberDisplayName(m),
-                        avatarUrl: m['avatar']?.toString() ?? '',
+                        avatarUrl: _memberAvatarUrl(m, room.platform),
                         role: m['role']?.toString(),
                         isBot: _isBotMember(m),
                         onOpenMenu: (tileCtx, pos) => _showMemberActionMenu(
@@ -2794,9 +3061,9 @@ class _ChatPageState extends State<ChatPage> {
         : const <Map<String, dynamic>>[];
 
     String trustText(int lv) => switch (lv) {
-          >= 256 => '骰主 Master',
-          > 0 => '信任 T$lv',
-          _ => '普通用户',
+          >= 256 => context.tr('app_native.ui.chat.s101'),
+          > 0 => context.tr('app_native.ui.chat.s102', {'p0': '$lv'}),
+          _ => context.tr('app_native.ui.chat.s103'),
         };
 
     return Container(
@@ -2814,7 +3081,7 @@ class _ChatPageState extends State<ChatPage> {
               children: [
                 Expanded(
                   child: Text(
-                    isSim ? '模拟私聊信息' : '玩家信息',
+                    isSim ? context.tr('app_native.ui.chat.s104') : context.tr('app_native.ui.chat.s079'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -2855,7 +3122,7 @@ class _ChatPageState extends State<ChatPage> {
                         Clipboard.setData(ClipboardData(text: uid));
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('已复制 ID：$uid'),
+                            content: Text(context.tr('app_native.ui.chat.s050', {'p0': uid})),
                             duration: const Duration(seconds: 2),
                           ),
                         );
@@ -2888,33 +3155,33 @@ class _ChatPageState extends State<ChatPage> {
                   child: Column(
                     children: [
                       _PlayerInfoStatRow(
-                        label: '平台',
+                        label: context.tr('playground.platform'),
                         value: platformDisplayName(room.platform),
                       ),
                       if (!isSim) ...[
                         const SizedBox(height: 7),
                         _PlayerInfoStatRow(
-                          label: '权限',
+                          label: context.tr('groups.perm_label'),
                           value: trustText(trust),
                         ),
                         const SizedBox(height: 7),
                         _PlayerInfoStatRow(
-                          label: '好感度',
+                          label: context.tr('players.col_favor'),
                           value: '$favor',
                           mono: true,
                         ),
                         const SizedBox(height: 7),
                         _PlayerInfoStatRow(
-                          label: '指令数',
+                          label: context.tr('players.col_count'),
                           value: '$cmdCount',
                           mono: true,
                         ),
                       ] else ...[
                         const SizedBox(height: 7),
                         _PlayerInfoStatRow(
-                          label: '发送昵称',
+                          label: context.tr('app_native.ui.chat.s105'),
                           value: _nicknameCtrl.text.trim().isEmpty
-                              ? '调查员'
+                              ? context.tr('app_native.ui.chat.s037')
                               : _nicknameCtrl.text.trim(),
                         ),
                       ],
@@ -2926,7 +3193,7 @@ class _ChatPageState extends State<ChatPage> {
                   Row(
                     children: [
                       Text(
-                        '人物卡 (${cards.length})',
+                        context.tr('app_native.ui.chat.s106', {'p0': '${cards.length}'}),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -2948,7 +3215,7 @@ class _ChatPageState extends State<ChatPage> {
                               vertical: 2,
                             ),
                             child: Text(
-                              '管理',
+                              context.tr('groups.manage'),
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
@@ -2969,7 +3236,7 @@ class _ChatPageState extends State<ChatPage> {
                         border: Border.all(color: tokens.hairline),
                       ),
                       child: Text(
-                        '暂无人物卡',
+                        context.tr('app_native.ui.chat.s107'),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 12,
@@ -3002,7 +3269,7 @@ class _ChatPageState extends State<ChatPage> {
                               Expanded(
                                 child: Text(
                                   '${c['name'] ?? ''}'.isEmpty
-                                      ? '默认人物卡'
+                                      ? context.tr('app_native.ui.chat.s108')
                                       : '${c['name']}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -3022,7 +3289,7 @@ class _ChatPageState extends State<ChatPage> {
                     size: V2ButtonSize.sm,
                     fullWidth: true,
                     icon: LucideIcons.idCard,
-                    label: '完整资料与人物卡',
+                    label: context.tr('app_native.ui.chat.s109'),
                     onPressed: uid.isEmpty
                         ? null
                         : () => _openMemberProfileDialog(room, {
@@ -3038,7 +3305,7 @@ class _ChatPageState extends State<ChatPage> {
                   size: V2ButtonSize.sm,
                   fullWidth: true,
                   icon: LucideIcons.slidersHorizontal,
-                  label: isSim ? '模拟参数设置' : '玩家设置',
+                  label: isSim ? context.tr('app_native.ui.chat.s110') : context.tr('app_native.ui.chat.s111'),
                   onPressed: () {
                     setState(() {
                       _showRoomSettings = true;
@@ -3057,20 +3324,20 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   String _roomSettingsSubPageTitle(String sub) => switch (sub) {
-        'members' => '群聊成员',
-        'welcome' => '入群欢迎语',
-        'rules' => '管理群',
-        'files' => '群文件',
-        'logs' => '跑团记录',
-        'plugins' => '群插件',
-        'ai' => 'AI 对话与记忆',
-        'player_cards' => '人物卡',
-        'player_settings' => '玩家偏好 (.nn / .set)',
-        'player_lua' => '插件与 Lua 数据',
+        'members' => context.tr('app_native.ui.chat.s078'),
+        'welcome' => context.tr('app_native.ui.chat.s112'),
+        'rules' => context.tr('app_native.ui.chat.s113'),
+        'files' => context.tr('groups.tab_files'),
+        'logs' => context.tr('nav.logs'),
+        'plugins' => context.tr('app_native.ui.chat.s075'),
+        'ai' => context.tr('app_native.ui.chat.s114'),
+        'player_cards' => context.tr('players.detail_cards'),
+        'player_settings' => context.tr('app_native.ui.chat.s115'),
+        'player_lua' => context.tr('app_native.ui.chat.s116'),
         'member_profile' => _profileMember != null
             ? _memberDisplayName(_profileMember!)
-            : '玩家资料',
-        _ => '聊天信息',
+            : context.tr('app_native.ui.chat.s117'),
+        _ => context.tr('app_native.ui.chat.s118'),
       };
 
   /// Desktop floating QQ NT-style grouped Session Settings overlay card
@@ -3198,7 +3465,7 @@ class _ChatPageState extends State<ChatPage> {
     final title = sub != null
         ? _roomSettingsSubPageTitle(sub)
         : (room.kind == _RoomKind.group || room.kind == _RoomKind.simGroup
-            ? '聊天信息'
+            ? context.tr('app_native.ui.chat.s118')
             : (room.kind == _RoomKind.player
                 ? l10n.t('app.chat_player_settings')
                 : l10n.t('app.chat_room_settings')));
@@ -3357,10 +3624,10 @@ class _ChatPageState extends State<ChatPage> {
                       value: '',
                       label: l10n.t('playground.lang_default'),
                     ),
-                    const V2SelectOption(value: 'zh-CN', label: '简体中文'),
-                    const V2SelectOption(value: 'zh-TW', label: '繁體中文'),
+                    V2SelectOption(value: 'zh-CN', label: context.tr('language.zh-Hans')),
+                    V2SelectOption(value: 'zh-TW', label: context.tr('language.zh-Hant')),
                     const V2SelectOption(value: 'en-US', label: 'English'),
-                    const V2SelectOption(value: 'ja-JP', label: '日本語'),
+                    V2SelectOption(value: 'ja-JP', label: context.tr('language.ja')),
                   ],
                   onChanged: (v) => setState(() => _replyLang = v),
                 ),
@@ -3378,13 +3645,13 @@ class _ChatPageState extends State<ChatPage> {
                     fields: [
                       StudioFormFieldSpec(
                         key: 'nick',
-                        label: '发送者昵称',
+                        label: context.tr('app_native.ui.chat.s119'),
                         initialValue: _nicknameCtrl.text,
                         autofocus: true,
                       ),
                     ],
-                    cancelLabel: '取消',
-                    confirmLabel: '保存',
+                    cancelLabel: context.tr('app_native.ui.chat.s053'),
+                    confirmLabel: context.tr('common.save'),
                   );
                   if (vals != null && mounted) {
                     setState(() => _nicknameCtrl.text = vals['nick'] ?? '');
@@ -3397,7 +3664,7 @@ class _ChatPageState extends State<ChatPage> {
           StudioGroupedSection(
             children: [
               StudioGroupedRow(
-                title: '清空当前模拟记录',
+                title: context.tr('app_native.ui.chat.s120'),
                 destructive: true,
                 onTap: () {
                   setState(() {
@@ -3460,22 +3727,22 @@ class _ChatPageState extends State<ChatPage> {
           StudioGroupedSection(
             children: [
               StudioGroupedRow(
-                title: '群聊名称',
+                title: context.tr('app_native.ui.chat.s121'),
                 value: room.title,
               ),
               StudioGroupedRow(
-                title: '群聊备注',
-                value: remark.isEmpty ? '未设置' : remark,
+                title: context.tr('app_native.ui.chat.s122'),
+                value: remark.isEmpty ? context.tr('app_native.ui.chat.s123') : remark,
                 showChevron: true,
                 onTap: () async {
                   final next = await showStudioInputDialog(
                     context,
-                    title: '修改群聊备注',
-                    fieldLabel: '群聊备注',
+                    title: context.tr('app_native.ui.chat.s124'),
+                    fieldLabel: context.tr('app_native.ui.chat.s122'),
                     initialValue: remark,
-                    hintText: '输入仅管理员可见的群聊备注',
-                    cancelLabel: '取消',
-                    confirmLabel: '保存',
+                    hintText: context.tr('app_native.ui.chat.s125'),
+                    cancelLabel: context.tr('app_native.ui.chat.s053'),
+                    confirmLabel: context.tr('common.save'),
                   );
                   if (next != null && mounted) {
                     await _updateGroupSetting(room, {'remark': next});
@@ -3483,16 +3750,16 @@ class _ChatPageState extends State<ChatPage> {
                 },
               ),
               StudioGroupedRow(
-                title: '入群欢迎语',
+                title: context.tr('app_native.ui.chat.s112'),
                 subtitle: welcomeOn
-                    ? (welcomeMsg.isEmpty ? '已开启（默认欢迎语）' : welcomeMsg)
-                    : '未开启，点击编辑欢迎语与延迟冷却',
+                    ? (welcomeMsg.isEmpty ? context.tr('app_native.ui.chat.s126') : welcomeMsg)
+                    : context.tr('app_native.ui.chat.s127'),
                 showChevron: true,
                 onTap: () => _openRoomSettingsSubPage('welcome'),
               ),
               StudioGroupedRow(
-                title: '管理群',
-                value: locale.isEmpty ? '语言、规则、人设等' : '$locale · 规则与人设',
+                title: context.tr('app_native.ui.chat.s113'),
+                value: locale.isEmpty ? context.tr('app_native.ui.chat.s128') : context.tr('app_native.ui.chat.s129', {'p0': locale}),
                 showChevron: true,
                 onTap: () => _openRoomSettingsSubPage('rules'),
               ),
@@ -3511,7 +3778,7 @@ class _ChatPageState extends State<ChatPage> {
                     Row(
                       children: [
                         Text(
-                          '群应用',
+                          context.tr('app_native.ui.chat.s130'),
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
@@ -3520,7 +3787,7 @@ class _ChatPageState extends State<ChatPage> {
                         ),
                         const Spacer(),
                         Text(
-                          isDesktopOverlay ? '点击弹窗打开' : '直接管理本群内容',
+                          isDesktopOverlay ? context.tr('app_native.ui.chat.s131') : context.tr('app_native.ui.chat.s132'),
                           style: TextStyle(
                             fontSize: 11.5,
                             color: tokens.mutedForeground,
@@ -3534,25 +3801,25 @@ class _ChatPageState extends State<ChatPage> {
                         for (final (key, label, icon, color) in [
                           (
                             'files',
-                            '群文件',
+                            context.tr('groups.tab_files'),
                             LucideIcons.folderOpen,
                             const Color(0xFFF59E0B),
                           ),
                           (
                             'logs',
-                            '跑团记录',
+                            context.tr('nav.logs'),
                             LucideIcons.scrollText,
                             const Color(0xFF5250F5),
                           ),
                           (
                             'plugins',
-                            '群插件',
+                            context.tr('app_native.ui.chat.s075'),
                             LucideIcons.puzzle,
                             const Color(0xFF10B981),
                           ),
                           (
                             'ai',
-                            'AI 记忆',
+                            context.tr('app_native.ui.chat.s076'),
                             LucideIcons.brain,
                             const Color(0xFF8B5CF6),
                           ),
@@ -3598,7 +3865,7 @@ class _ChatPageState extends State<ChatPage> {
                 ),
               ),
               StudioGroupedRow(
-                title: '平台作用域功能设置',
+                title: context.tr('app_native.ui.chat.s133'),
                 value: platformDisplayName(room.platform),
                 showChevron: true,
                 onTap: () => showSettingsModal(
@@ -3614,17 +3881,17 @@ class _ChatPageState extends State<ChatPage> {
 
           // QQ Screenshot 4 Card 3: 骰娘功能开关
           StudioGroupedSection(
-            title: '骰娘功能开关',
+            title: context.tr('app_native.ui.chat.s134'),
             children: [
               StudioGroupedRow(
-                title: '本群启用骰娘',
+                title: context.tr('app_native.ui.chat.s135'),
                 trailing: V2Switch(
                   value: enabled,
                   onChanged: (v) => _updateGroupSetting(room, {'enabled': v}),
                 ),
               ),
               StudioGroupedRow(
-                title: '掷骰与检定',
+                title: context.tr('app_native.ui.chat.s136'),
                 trailing: V2Switch(
                   value: rollOn,
                   onChanged: (v) =>
@@ -3632,7 +3899,7 @@ class _ChatPageState extends State<ChatPage> {
                 ),
               ),
               StudioGroupedRow(
-                title: '自定义回复',
+                title: context.tr('nav.custom_replies'),
                 trailing: V2Switch(
                   value: replyOn,
                   onChanged: (v) =>
@@ -3640,7 +3907,7 @@ class _ChatPageState extends State<ChatPage> {
                 ),
               ),
               StudioGroupedRow(
-                title: '跑团日志记录',
+                title: context.tr('app_native.ui.chat.s137'),
                 trailing: V2Switch(
                   value: logOn,
                   onChanged: (v) =>
@@ -3648,7 +3915,7 @@ class _ChatPageState extends State<ChatPage> {
                 ),
               ),
               StudioGroupedRow(
-                title: '插件与扩展',
+                title: context.tr('app_native.ui.chat.s138'),
                 trailing: V2Switch(
                   value: pluginOn,
                   onChanged: (v) =>
@@ -3656,7 +3923,7 @@ class _ChatPageState extends State<ChatPage> {
                 ),
               ),
               StudioGroupedRow(
-                title: 'AI 对话',
+                title: context.tr('app_native.ui.chat.s139'),
                 trailing: V2Switch(
                   value: aiOn,
                   onChanged: (v) =>
@@ -3671,18 +3938,18 @@ class _ChatPageState extends State<ChatPage> {
           StudioGroupedSection(
             children: [
               StudioGroupedRow(
-                title: '骰娘本群昵称',
-                value: botNick.isEmpty ? '默认昵称' : botNick,
+                title: context.tr('app_native.ui.chat.s140'),
+                value: botNick.isEmpty ? context.tr('app_native.ui.chat.s141') : botNick,
                 showChevron: true,
                 onTap: () async {
                   final next = await showStudioInputDialog(
                     context,
-                    title: '修改骰娘本群昵称',
-                    fieldLabel: '本群昵称',
+                    title: context.tr('app_native.ui.chat.s142'),
+                    fieldLabel: context.tr('app_native.ui.chat.s143'),
                     initialValue: botNick,
-                    hintText: '留空使用默认昵称',
-                    cancelLabel: '取消',
-                    confirmLabel: '保存',
+                    hintText: context.tr('app_native.ui.chat.s144'),
+                    cancelLabel: context.tr('app_native.ui.chat.s053'),
+                    confirmLabel: context.tr('common.save'),
                   );
                   if (next != null && mounted) {
                     await _updateGroupSetting(room, {
@@ -3699,7 +3966,7 @@ class _ChatPageState extends State<ChatPage> {
           StudioGroupedSection(
             children: [
               StudioGroupedRow(
-                title: '清空当前聊天视图',
+                title: context.tr('app_native.ui.chat.s145'),
                 onTap: () => setState(() => _messagesByRoom[room.id] = []),
               ),
             ],
@@ -3713,7 +3980,7 @@ class _ChatPageState extends State<ChatPage> {
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   child: Center(
                     child: Text(
-                      '退出群聊',
+                      context.tr('app_native.ui.chat.s068'),
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w500,
@@ -3826,12 +4093,12 @@ class _ChatPageState extends State<ChatPage> {
                 variant: V2ButtonVariant.outline,
                 size: V2ButtonSize.sm,
                 icon: LucideIcons.copy,
-                label: '复制',
+                label: context.tr('about.update_error_copy'),
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: idLabel));
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('已复制 ID：$idLabel')),
+                      SnackBar(content: Text(context.tr('app_native.ui.chat.s050', {'p0': idLabel}))),
                     );
                   }
                 },
@@ -3868,7 +4135,7 @@ class _ChatPageState extends State<ChatPage> {
                   child: Row(
                     children: [
                       Text(
-                        '群成员',
+                        context.tr('app_native.ui.chat.s146'),
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
@@ -3877,7 +4144,7 @@ class _ChatPageState extends State<ChatPage> {
                       ),
                       const Spacer(),
                       Text(
-                        '${members.length} 人',
+                        context.tr('app_native.ui.chat.s147', {'p0': '${members.length}'}),
                         style: TextStyle(
                           fontSize: 12.5,
                           color: tokens.mutedForeground,
@@ -3896,7 +4163,7 @@ class _ChatPageState extends State<ChatPage> {
               const SizedBox(height: 12),
               if (preview.isEmpty)
                 Text(
-                  '暂无成员缓存，进入群聊或点击右上角查看成员管理。',
+                  context.tr('app_native.ui.chat.s148'),
                   style: TextStyle(
                     fontSize: 12.5,
                     color: tokens.mutedForeground,
@@ -3932,9 +4199,7 @@ class _ChatPageState extends State<ChatPage> {
                                             children: [
                                               _MemberCircleAvatar(
                                                 name: _memberDisplayName(m),
-                                                avatarUrl:
-                                                    m['avatar']?.toString() ??
-                                                        '',
+                                                avatarUrl: _memberAvatarUrl(m, room.platform),
                                                 size: columns >= 5 ? 38 : 40,
                                                 isBot: _isBotMember(m),
                                               ),
@@ -4007,7 +4272,7 @@ class _ChatPageState extends State<ChatPage> {
                   child: TextField(
                     controller: _memberSearchCtrl,
                     decoration: InputDecoration(
-                      hintText: '搜索成员昵称或 ID',
+                      hintText: context.tr('app_native.ui.chat.s149'),
                       prefixIcon: Icon(
                         LucideIcons.search,
                         size: 15,
@@ -4026,14 +4291,14 @@ class _ChatPageState extends State<ChatPage> {
             ),
             const SizedBox(height: 12),
             StudioGroupedSection(
-              title: '共 ${filtered.length} 人（点击或右键打开操作菜单）',
+              title: context.tr('app_native.ui.chat.s150', {'p0': '${filtered.length}'}),
               children: [
                 if (filtered.isEmpty)
                   Padding(
                     padding: const EdgeInsets.all(20),
                     child: Center(
                       child: Text(
-                        '无匹配成员',
+                        context.tr('app_native.ui.chat.s100'),
                         style: TextStyle(
                           fontSize: 13,
                           color: tokens.mutedForeground,
@@ -4054,7 +4319,7 @@ class _ChatPageState extends State<ChatPage> {
                         child: StudioGroupedRow(
                           leading: _MemberCircleAvatar(
                             name: _memberDisplayName(m),
-                            avatarUrl: m['avatar']?.toString() ?? '',
+                            avatarUrl: _memberAvatarUrl(m, room.platform),
                             size: 32,
                             isBot: _isBotMember(m),
                           ),
@@ -4083,11 +4348,11 @@ class _ChatPageState extends State<ChatPage> {
           padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
           children: [
             StudioGroupedSection(
-              title: '欢迎语设置',
-              footer: '支持 {nick}、{group} 等变量。设置为 0 秒表示立即发送或无冷却限制。',
+              title: context.tr('app_native.ui.chat.s151'),
+              footer: context.tr('app_native.ui.chat.s152'),
               children: [
                 StudioGroupedRow(
-                  title: '启用入群欢迎语',
+                  title: context.tr('app_native.ui.chat.s153'),
                   trailing: V2Switch(
                     value: welcomeOn,
                     onChanged: (v) =>
@@ -4095,25 +4360,25 @@ class _ChatPageState extends State<ChatPage> {
                   ),
                 ),
                 StudioGroupedRow(
-                  title: '欢迎语内容',
-                  value: welcomeMsg.isEmpty ? '默认模板' : welcomeMsg,
+                  title: context.tr('app_native.ui.chat.s154'),
+                  value: welcomeMsg.isEmpty ? context.tr('app_native.ui.chat.s155') : welcomeMsg,
                   showChevron: true,
                   onTap: () async {
                     final vals = await showStudioFormDialog(
                       context,
-                      title: '编辑入群欢迎语',
+                      title: context.tr('app_native.ui.chat.s156'),
                       fields: [
                         StudioFormFieldSpec(
                           key: 'welcome_msg',
-                          label: '欢迎语内容',
+                          label: context.tr('app_native.ui.chat.s154'),
                           initialValue: welcomeMsg,
-                          hintText: '欢迎 {nick} 加入本群！输入 .help 查看指令',
+                          hintText: context.tr('app_native.ui.chat.s157'),
                           maxLines: 4,
                           autofocus: true,
                         ),
                       ],
-                      cancelLabel: '取消',
-                      confirmLabel: '保存',
+                      cancelLabel: context.tr('app_native.ui.chat.s053'),
+                      confirmLabel: context.tr('common.save'),
                     );
                     if (vals != null && mounted) {
                       await _updateGroupSetting(
@@ -4124,29 +4389,29 @@ class _ChatPageState extends State<ChatPage> {
                   },
                 ),
                 StudioGroupedRow(
-                  title: '发送延迟与冷却',
+                  title: context.tr('app_native.ui.chat.s158'),
                   value: '${delay}s / ${cooldown}s',
                   showChevron: true,
                   onTap: () async {
                     final vals = await showStudioFormDialog(
                       context,
-                      title: '欢迎语延迟与冷却',
+                      title: context.tr('app_native.ui.chat.s159'),
                       fields: [
                         StudioFormFieldSpec(
                           key: 'welcome_delay',
-                          label: '延迟发送（秒）',
+                          label: context.tr('app_native.ui.chat.s160'),
                           initialValue: delay,
                           keyboardType: TextInputType.number,
                         ),
                         StudioFormFieldSpec(
                           key: 'welcome_cooldown',
-                          label: '触发冷却（秒）',
+                          label: context.tr('app_native.ui.chat.s161'),
                           initialValue: cooldown,
                           keyboardType: TextInputType.number,
                         ),
                       ],
-                      cancelLabel: '取消',
-                      confirmLabel: '保存',
+                      cancelLabel: context.tr('app_native.ui.chat.s053'),
+                      confirmLabel: context.tr('common.save'),
                     );
                     if (vals != null && mounted) {
                       await _updateGroupSetting(room, {
@@ -4167,18 +4432,18 @@ class _ChatPageState extends State<ChatPage> {
         final locale = (d['locale'] ?? '').toString();
         final defaultRule = (d['default_rule'] ?? d['rule'] ?? '').toString();
         final personaId = (d['persona_id'] ?? d['personaId'] ?? '').toString();
-        const locales = [
-          ('', '跟随全局'),
-          ('zh-CN', '简体中文'),
-          ('zh-TW', '繁體中文'),
+        final locales = [
+          ('', context.tr('app_native.ui.chat.s162')),
+          ('zh-CN', context.tr('language.zh-Hans')),
+          ('zh-TW', context.tr('language.zh-Hant')),
           ('en-US', 'English'),
-          ('ja-JP', '日本語'),
+          ('ja-JP', context.tr('language.ja')),
         ];
         return ListView(
           padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
           children: [
             StudioGroupedSection(
-              title: '回复语言',
+              title: context.tr('playground.reply_lang'),
               children: [
                 for (final (code, label) in locales)
                   StudioGroupedRow(
@@ -4196,27 +4461,27 @@ class _ChatPageState extends State<ChatPage> {
             ),
             const SizedBox(height: 12),
             StudioGroupedSection(
-              title: '默认规则与人设',
+              title: context.tr('app_native.ui.chat.s163'),
               children: [
                 StudioGroupedRow(
-                  title: '默认掷骰规则',
-                  value: defaultRule.isEmpty ? '全局默认' : defaultRule,
+                  title: context.tr('app_native.ui.chat.s164'),
+                  value: defaultRule.isEmpty ? context.tr('persona.current_badge') : defaultRule,
                   showChevron: true,
                   onTap: () async {
                     final vals = await showStudioFormDialog(
                       context,
-                      title: '设置本群默认规则',
+                      title: context.tr('app_native.ui.chat.s165'),
                       fields: [
                         StudioFormFieldSpec(
                           key: 'default_rule',
-                          label: '规则标识（如 coc7、dnd5e）',
+                          label: context.tr('app_native.ui.chat.s166'),
                           initialValue: defaultRule,
-                          hintText: '留空继承全局默认规则',
+                          hintText: context.tr('app_native.ui.chat.s167'),
                           autofocus: true,
                         ),
                       ],
-                      cancelLabel: '取消',
-                      confirmLabel: '保存',
+                      cancelLabel: context.tr('app_native.ui.chat.s053'),
+                      confirmLabel: context.tr('common.save'),
                     );
                     if (vals != null && mounted) {
                       await _updateGroupSetting(
@@ -4227,24 +4492,24 @@ class _ChatPageState extends State<ChatPage> {
                   },
                 ),
                 StudioGroupedRow(
-                  title: '本群人设 ID',
-                  value: personaId.isEmpty ? '继承全局' : personaId,
+                  title: context.tr('app_native.ui.chat.s168'),
+                  value: personaId.isEmpty ? context.tr('groups.persona_source_global') : personaId,
                   showChevron: true,
                   onTap: () async {
                     final vals = await showStudioFormDialog(
                       context,
-                      title: '设置本群人设覆盖',
+                      title: context.tr('app_native.ui.chat.s169'),
                       fields: [
                         StudioFormFieldSpec(
                           key: 'persona_id',
-                          label: '人设 ID',
+                          label: context.tr('app_native.ui.chat.s170'),
                           initialValue: personaId,
-                          hintText: '留空继承全局活跃人设',
+                          hintText: context.tr('app_native.ui.chat.s171'),
                           autofocus: true,
                         ),
                       ],
-                      cancelLabel: '取消',
-                      confirmLabel: '保存',
+                      cancelLabel: context.tr('app_native.ui.chat.s053'),
+                      confirmLabel: context.tr('common.save'),
                     );
                     if (vals != null && mounted) {
                       await _updateGroupSetting(
@@ -4371,8 +4636,8 @@ class _ChatPageState extends State<ChatPage> {
           color: const Color(0xFFFFF1E2),
           borderRadius: BorderRadius.circular(5),
         ),
-        child: const Text(
-          '群主',
+        child: Text(
+          context.tr('groups.role_owner'),
           style: TextStyle(
             fontSize: 10.5,
             fontWeight: FontWeight.w600,
@@ -4389,7 +4654,7 @@ class _ChatPageState extends State<ChatPage> {
           borderRadius: BorderRadius.circular(5),
         ),
         child: Text(
-          '管理员',
+          context.tr('banlist.perm_lv4'),
           style: TextStyle(
             fontSize: 10.5,
             fontWeight: FontWeight.w600,
@@ -4401,6 +4666,59 @@ class _ChatPageState extends State<ChatPage> {
     return null;
   }
 }
+
+/// Avatars the players list knows (official bots report cached avatar URLs
+/// there), by user ID and by bound OpenID.
+final Map<String, String> _knownAvatars = {};
+
+Map<String, String> _avatarDirectory(List<dynamic> players) {
+  final out = <String, String>{};
+  for (final p in players) {
+    if (p is! Map) continue;
+    final url = entityAvatarUrl(
+      group: false,
+      id: '${p['userId'] ?? ''}',
+      platform: '${p['platform'] ?? ''}',
+      avatarUrl: p['avatarUrl']?.toString(),
+      bindings: p['bindings'],
+      virtualId: p['virtualId'] == true,
+    );
+    if (url == null) continue;
+    final uid = '${p['userId'] ?? ''}';
+    if (uid.isNotEmpty) out[uid] = url;
+    final bindings = p['bindings'];
+    if (bindings is List) {
+      for (final b in bindings) {
+        if (b is Map && '${b['endpointId'] ?? ''}'.isNotEmpty) {
+          out['${b['endpointId']}'] = url;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/// A user's picture: the QQ avatar derived from the ID (same rule as the
+/// WebUI), else the one the players list reported.
+String _userAvatarUrl(String id, String platform, {String? avatarUrl, Object? bindings}) =>
+    entityAvatarUrl(
+      group: false,
+      id: id,
+      platform: platform,
+      avatarUrl: avatarUrl,
+      bindings: bindings,
+    ) ??
+    _knownAvatars[id] ??
+    '';
+
+/// A member's picture: explicit avatar URL, else derived from the user ID.
+String _memberAvatarUrl(Map<String, dynamic> m, String platform) =>
+    _userAvatarUrl(
+      '${m['userId'] ?? m['user_id'] ?? m['id'] ?? ''}',
+      platform,
+      avatarUrl: (m['avatar'] ?? m['avatarUrl'])?.toString(),
+      bindings: m['bindings'],
+    );
 
 class _MemberCircleAvatar extends StatelessWidget {
   const _MemberCircleAvatar({
@@ -4534,8 +4852,8 @@ class _GroupMemberRailTileState extends State<_GroupMemberRailTile> {
                     color: const Color(0xFFFFF1E2),
                     borderRadius: BorderRadius.circular(4),
                   ),
-                  child: const Text(
-                    '群主',
+                  child: Text(
+                    context.tr('groups.role_owner'),
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
@@ -4555,7 +4873,7 @@ class _GroupMemberRailTileState extends State<_GroupMemberRailTile> {
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(
-                    '管理',
+                    context.tr('groups.manage'),
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
@@ -4587,9 +4905,18 @@ class _CircularRoomAvatar extends StatelessWidget {
     final tokens = AppTokens.of(context);
     final isSim =
         room.kind == _RoomKind.simGroup || room.kind == _RoomKind.simPrivate;
-    final avatarUrl = room.rawData['avatar']?.toString() ??
-        room.rawData['avatarUrl']?.toString() ??
-        '';
+    final avatarUrl = isSim
+        ? ''
+        : entityAvatarUrl(
+              group: room.kind == _RoomKind.group,
+              id: room.groupId ?? room.userId ?? '',
+              platform: room.platform,
+              avatarUrl: room.rawData['avatar']?.toString() ??
+                  room.rawData['avatarUrl']?.toString(),
+              bindings: room.rawData['bindings'],
+              virtualId: room.rawData['virtualId'] == true,
+            ) ??
+            '';
 
     Widget fallback = Container(
       width: size,
@@ -4627,6 +4954,9 @@ class _ConversationTile extends StatefulWidget {
     required this.timeLabel,
     required this.selected,
     required this.onTap,
+    this.pinned = false,
+    this.unread = 0,
+    this.onMenu,
   });
 
   final _ChatRoom room;
@@ -4634,6 +4964,13 @@ class _ConversationTile extends StatefulWidget {
   final String timeLabel;
   final bool selected;
   final VoidCallback onTap;
+  final bool pinned;
+
+  /// Incoming messages not read yet; shown as a badge, capped at "99+".
+  final int unread;
+
+  /// Right-click (desktop) or long-press (touch) at a global position.
+  final ValueChanged<Offset>? onMenu;
 
   @override
   State<_ConversationTile> createState() => _ConversationTileState();
@@ -4645,8 +4982,6 @@ class _ConversationTileState extends State<_ConversationTile> {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
-    final isSim = widget.room.kind == _RoomKind.simGroup ||
-        widget.room.kind == _RoomKind.simPrivate;
     final bg = widget.selected
         ? tokens.listSelected
         : (_hovered ? tokens.surface : tokens.surface.withValues(alpha: 0));
@@ -4660,6 +4995,12 @@ class _ConversationTileState extends State<_ConversationTile> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
+          onSecondaryTapUp: widget.onMenu == null
+              ? null
+              : (d) => widget.onMenu!(d.globalPosition),
+          onLongPressStart: widget.onMenu == null
+              ? null
+              : (d) => widget.onMenu!(d.globalPosition),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
             decoration: BoxDecoration(
@@ -4688,6 +5029,11 @@ class _ConversationTileState extends State<_ConversationTile> {
                               ),
                             ),
                           ),
+                          if (widget.pinned) ...[
+                            const SizedBox(width: 4),
+                            Icon(LucideIcons.pin,
+                                size: 11, color: tokens.mutedForeground),
+                          ],
                           if (widget.timeLabel.isNotEmpty) ...[
                             const SizedBox(width: 6),
                             Text(
@@ -4715,17 +5061,10 @@ class _ConversationTileState extends State<_ConversationTile> {
                               ),
                             ),
                           ),
-                          if (!isSim && widget.room.kind == _RoomKind.group)
-                            Container(
-                              width: 7,
-                              height: 7,
-                              margin: const EdgeInsets.only(left: 6),
-                              decoration: BoxDecoration(
-                                color: widget.room.enabled
-                                    ? const Color(0xFF22C55E)
-                                    : tokens.mutedForeground,
-                                shape: BoxShape.circle,
-                              ),
+                          if (widget.unread > 0)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: _UnreadBadge(count: widget.unread),
                             ),
                         ],
                       ),
@@ -4741,16 +5080,56 @@ class _ConversationTileState extends State<_ConversationTile> {
   }
 }
 
+/// Red pill with the unread count, "99+" above 99.
+class _UnreadBadge extends StatelessWidget {
+  const _UnreadBadge({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return Container(
+      constraints: const BoxConstraints(minWidth: 18),
+      height: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: tokens.destructive,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        count > 99 ? '99+' : '$count',
+        style: const TextStyle(
+          fontSize: 11,
+          height: 1,
+          fontWeight: FontWeight.w600,
+          color: Colors.white,
+        ),
+      ),
+    );
+  }
+}
+
 class _MessageBubbleWidget extends StatelessWidget {
   const _MessageBubbleWidget({
     required this.msg,
     required this.room,
     this.showTime = false,
+    this.botAvatarUrl = '',
   });
 
   final _ChatBubble msg;
   final _ChatRoom room;
   final bool showTime;
+
+  /// The selected bot's picture, for its own lines without a usable ID.
+  final String botAvatarUrl;
+
+  String _selfAvatarUrl(String id, String platform) {
+    final own = id.isEmpty ? '' : _userAvatarUrl(id, platform);
+    return own.isNotEmpty ? own : botAvatarUrl;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -4832,6 +5211,15 @@ class _MessageBubbleWidget extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 // Circular self avatar on the right (matching macOS QQ NT!)
+                if (msg.senderId.isNotEmpty ||
+                    _selfAvatarUrl('', room.platform).isNotEmpty)
+                  _MemberCircleAvatar(
+                    name: msg.senderName,
+                    avatarUrl: _selfAvatarUrl(msg.senderId, room.platform),
+                    size: 34,
+                    isBot: true,
+                  )
+                else
                 Container(
                   width: 34,
                   height: 34,
@@ -4862,7 +5250,14 @@ class _MessageBubbleWidget extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _CircularRoomAvatar(room: room, size: 34),
+              if (msg.senderId.isNotEmpty)
+                _MemberCircleAvatar(
+                  name: msg.senderName,
+                  avatarUrl: _userAvatarUrl(msg.senderId, room.platform),
+                  size: 34,
+                )
+              else
+                _CircularRoomAvatar(room: room, size: 34),
               const SizedBox(width: 10),
               Flexible(
                 child: Column(
@@ -5065,7 +5460,7 @@ class _VariablePickerDialogState extends State<_VariablePickerDialog> {
                   Icon(LucideIcons.braces, size: 17, color: tokens.primary),
                   const SizedBox(width: 8),
                   Text(
-                    '插入变量 / 模板',
+                    context.tr('app_native.ui.chat.s082'),
                     style: TextStyle(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w600,
@@ -5086,8 +5481,8 @@ class _VariablePickerDialogState extends State<_VariablePickerDialog> {
                 controller: _queryCtrl,
                 autofocus: true,
                 style: TextStyle(fontSize: 13.5, color: tokens.foreground),
-                decoration: const InputDecoration(
-                  hintText: '搜索变量名或用途…',
+                decoration: InputDecoration(
+                  hintText: context.tr('app_native.ui.chat.s172'),
                   prefixIcon: Icon(LucideIcons.search, size: 15),
                 ),
                 onChanged: (_) => setState(() {}),
@@ -5097,7 +5492,7 @@ class _VariablePickerDialogState extends State<_VariablePickerDialog> {
                 child: filtered.isEmpty
                     ? Center(
                         child: Text(
-                          '未找到匹配变量',
+                          context.tr('app_native.ui.chat.s173'),
                           style: TextStyle(
                             fontSize: 13,
                             color: tokens.mutedForeground,

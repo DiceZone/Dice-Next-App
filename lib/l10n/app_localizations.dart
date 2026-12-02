@@ -80,6 +80,9 @@ class AppLocalizations {
 
   static final Map<String, Map<String, dynamic>> _cache = {};
 
+  /// The catalog the app most recently loaded; read by [appTr].
+  static AppLocalizations? current;
+
   static const LocalizationsDelegate<AppLocalizations> delegate =
       _AppLocalizationsDelegate();
 
@@ -99,6 +102,13 @@ class AppLocalizations {
       final raw = await rootBundle.loadString('assets/i18n/$code.json');
       final decoded = jsonDecode(raw);
       if (decoded is Map<String, dynamic>) {
+        // App-only copy lives in assets/i18n/app/ so syncing the WebUI
+        // catalogs never overwrites it; it is read as `app_native.*`.
+        try {
+          final own = jsonDecode(
+              await rootBundle.loadString('assets/i18n/app/$code.json'));
+          if (own is Map<String, dynamic>) decoded['app_native'] = own;
+        } catch (_) {}
         _cache[code] = decoded;
         return decoded;
       }
@@ -763,7 +773,7 @@ class _AppLocalizationsDelegate
     final cachedZh = AppLocalizations._cache['zh-Hans'];
     if (cached != null && cachedZh != null) {
       return SynchronousFuture(
-        AppLocalizations(
+        AppLocalizations.current = AppLocalizations(
           locale,
           catalog: cached,
           fallbackCatalog: cachedZh,
@@ -774,7 +784,7 @@ class _AppLocalizationsDelegate
       AppLocalizations._loadCatalog(code),
       AppLocalizations._loadCatalog('zh-Hans'),
     ]).then(
-      (results) => AppLocalizations(
+      (results) => AppLocalizations.current = AppLocalizations(
         locale,
         catalog: results[0],
         fallbackCatalog: results[1],
@@ -785,3 +795,21 @@ class _AppLocalizationsDelegate
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
 }
+
+/// `context.tr('key')` for widget code: looks up the active language and
+/// rebuilds the caller when the language changes.
+extension AppLocalizationsContext on BuildContext {
+  String tr(String key, [Map<String, String>? params]) =>
+      AppLocalizations.of(this).t(key, params);
+}
+
+/// For code without a BuildContext (models, utilities): uses the language the
+/// app most recently loaded. Widgets should prefer `context.tr`.
+String appTr(String key, [Map<String, String>? params]) =>
+    (AppLocalizations.current ??
+            AppLocalizations(
+              const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
+              catalog: AppLocalizations._cache['zh-Hans'],
+              fallbackCatalog: AppLocalizations._cache['zh-Hans'],
+            ))
+        .t(key, params);

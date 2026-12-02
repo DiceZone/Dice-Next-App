@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
 import 'brand_icons.dart';
 import 'secret_text_field.dart';
+import '../l10n/app_localizations.dart';
 
 /// Brand wordmark `Dice!Next` with electric indigo exclamation mark.
 ///
@@ -1042,12 +1043,13 @@ class StudioSettingsNavScope extends InheritedWidget {
     String? description,
     required List<StudioFormFieldSpec> fields,
     required String saveLabel,
-    String cancelLabel = '取消',
+    String? cancelLabel,
     String? Function(Map<String, String> values)? validator,
     required Future<void> Function(Map<String, String> values) onSave,
     String? destructiveActionLabel,
     Future<void> Function()? onDestructiveAction,
   }) async {
+    cancelLabel ??= context.tr('common.cancel');
     if (isDesktop) {
       final res = await showStudioFormDialog(
         context,
@@ -1434,20 +1436,23 @@ Future<Map<String, String>?> showStudioFormDialog(
   required String title,
   String? description,
   required List<StudioFormFieldSpec> fields,
-  String cancelLabel = 'Cancel',
-  String confirmLabel = 'Save',
+  String? cancelLabel,
+  String? confirmLabel,
   String? Function(Map<String, String> values)? validator,
   String? destructiveActionLabel,
   Future<void> Function()? onDestructiveAction,
 }) {
+  // Captured by the dialog builder below, where promotion does not reach.
+  final cancel = cancelLabel ?? context.tr('common.cancel');
+  final confirm = confirmLabel ?? context.tr('common.save');
   return showDialog<Map<String, String>>(
     context: context,
     builder: (ctx) => _StudioFormDialog(
       title: title,
       description: description,
       fields: fields,
-      cancelLabel: cancelLabel,
-      confirmLabel: confirmLabel,
+      cancelLabel: cancel,
+      confirmLabel: confirm,
       validator: validator,
       destructiveActionLabel: destructiveActionLabel,
       onDestructiveAction: onDestructiveAction,
@@ -1727,8 +1732,8 @@ Future<String?> showStudioInputDialog(
   String? fieldLabel,
   String? hintText,
   String initialValue = '',
-  String cancelLabel = 'Cancel',
-  String confirmLabel = 'Save',
+  String? cancelLabel,
+  String? confirmLabel,
   TextInputType? keyboardType,
   bool monospace = false,
   int maxLines = 1,
@@ -2112,7 +2117,7 @@ class StudioSearchField extends StatefulWidget {
   const StudioSearchField({
     super.key,
     required this.controller,
-    this.hintText = '搜索…',
+    this.hintText,
     this.onChanged,
     this.onSubmitted,
     this.onClear,
@@ -2121,7 +2126,8 @@ class StudioSearchField extends StatefulWidget {
   });
 
   final TextEditingController controller;
-  final String hintText;
+  /// Placeholder; the localized "Search…" when null.
+  final String? hintText;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final VoidCallback? onClear;
@@ -2218,7 +2224,8 @@ class _StudioSearchFieldState extends State<StudioSearchField> {
                     color: tokens.foreground,
                   ),
                   decoration: InputDecoration(
-                    hintText: widget.hintText,
+                    hintText: widget.hintText ??
+                        context.tr('app_native.ui.v2_ui.search'),
                     hintStyle: TextStyle(
                       fontSize: 13,
                       color: tokens.mutedForeground.withValues(alpha: 0.85),

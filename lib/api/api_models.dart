@@ -1,3 +1,4 @@
+import '../l10n/app_localizations.dart';
 // Typed API models aligned with Dice-Next C++ server responses (beta.992+).
 
 class AuthStatus {
@@ -377,6 +378,7 @@ class BotAdapter {
     this.qqInteractions = 'links',
     this.loginId,
     this.loginName,
+    this.avatarUrl,
     this.lastActive,
     this.heartApiKeyConfigured = false,
     this.heartApiKeyTail,
@@ -404,6 +406,9 @@ class BotAdapter {
   final String status;
   final String? loginId;
   final String? loginName;
+
+  /// Account picture the core reports (official bots).
+  final String? avatarUrl;
   final String? lastActive;
   final String createdAt;
   final bool heartApiKeyConfigured;
@@ -417,10 +422,10 @@ class BotAdapter {
     return switch (type) {
       'onebot_v11' => 'OneBot v11 #$id',
       'milky' => 'Milky #$id',
-      'qq_official' => 'QQ 官方 #$id',
+      'qq_official' => appTr('app_native.ui.api_models.s001', {'p0': id}),
       'discord' => 'Discord #$id',
       'kook' => 'KOOK #$id',
-      'openopq' => '内置登录 #$id',
+      'openopq' => appTr('app_native.ui.api_models.s002', {'p0': id}),
       _ => 'Adapter #$id',
     };
   }
@@ -477,6 +482,7 @@ class BotAdapter {
       status: status ?? this.status,
       loginId: loginId,
       loginName: loginName,
+      avatarUrl: avatarUrl,
       lastActive: lastActive,
       createdAt: createdAt,
       heartApiKeyConfigured: heartApiKeyConfigured,
@@ -506,6 +512,7 @@ class BotAdapter {
       status: json['status'] as String? ?? 'disconnected',
       loginId: json['loginId'] as String?,
       loginName: json['loginName'] as String?,
+      avatarUrl: json['avatarUrl'] as String?,
       lastActive: json['lastActive'] as String?,
       createdAt: json['createdAt'] as String? ?? '',
       heartApiKeyConfigured: json['heartApiKeyConfigured'] == true,
