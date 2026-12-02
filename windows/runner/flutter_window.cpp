@@ -1,8 +1,27 @@
 #include "flutter_window.h"
 
-#include <optional>
+#include <flutter/standard_method_codec.h>
 
+#include <optional>
+#include <string>
+
+#include "core_host.h"
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+
+std::string Utf8(const std::wstring& text) {
+  if (text.empty()) return {};
+  const int size = ::WideCharToMultiByte(CP_UTF8, 0, text.c_str(),
+                                         static_cast<int>(text.size()), nullptr,
+                                         0, nullptr, nullptr);
+  std::string out(size, '\0');
+  ::WideCharToMultiByte(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()),
+                        out.data(), size, nullptr, nullptr);
+  return out;
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -25,6 +44,39 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+
+  channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "dicenext/desktop",
+      &flutter::StandardMethodCodec::GetInstance());
+  channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        const std::string& method = call.method_name();
+        if (method == "coreInfo") {
+          const CoreHost& host = CoreHost::Instance();
+          flutter::EncodableMap info;
+          info[flutter::EncodableValue("bundled")] =
+              flutter::EncodableValue(host.started());
+          info[flutter::EncodableValue("root")] =
+              flutter::EncodableValue(Utf8(host.root()));
+          result->Success(flutter::EncodableValue(info));
+        } else if (method == "setCloseToTray") {
+          const auto* on = std::get_if<bool>(call.arguments());
+          close_to_tray_ = on && *on;
+          result->Success();
+        } else if (method == "show") {
+          ShowAndFocus();
+          result->Success();
+        } else if (method == "quit") {
+          quitting_ = true;
+          result->Success();
+          // Closed from the message loop, not from inside this callback.
+          ::PostMessage(GetHandle(), WM_CLOSE, 0, 0);
+        } else {
+          result->NotImplemented();
+        }
+      });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -39,7 +91,15 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
+void FlutterWindow::ShowAndFocus() {
+  HWND window = GetHandle();
+  if (!window) return;
+  ::ShowWindow(window, ::IsIconic(window) ? SW_RESTORE : SW_SHOW);
+  ::SetForegroundWindow(window);
+}
+
 void FlutterWindow::OnDestroy() {
+  channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -64,6 +124,17 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   switch (message) {
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
+      break;
+    case WM_CLOSE:
+      // The close button keeps the App and its core running in the tray.
+      if (close_to_tray_ && !quitting_) {
+        ::ShowWindow(hwnd, SW_HIDE);
+        return 0;
+      }
+      break;
+    case WM_ENDSESSION:
+      // Windows is signing out or shutting down: let the core save and stop.
+      if (wparam) CoreHost::Instance().Stop(5000);
       break;
   }
 

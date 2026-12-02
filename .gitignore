@@ -53,3 +53,6 @@ app.*.map.json
 /android/.kotlin/
 /android/app/src/main/jniLibs/
 /android/app/src/main/assets/
+
+# Packaged release zips (tool/package_windows.ps1)
+/dist/

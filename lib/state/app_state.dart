@@ -11,6 +11,7 @@ import '../api/core_api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../platform/android_bridge.dart';
 import '../platform/core_discovery.dart';
+import '../platform/desktop_shell.dart';
 import '../theme/personalization.dart';
 import '../ws/ws_client.dart';
 
@@ -197,6 +198,13 @@ class AppState extends ChangeNotifier {
         await AndroidBridge.waitForPanelUrl(),
         id: 'android-local',
         name: appTr('app_native.ui.app_state.s001'),
+      );
+    } else if (DesktopShell.supported) {
+      // The App ships with a core in core\: connect to it like the Android shell.
+      _adoptLocalCore(
+        await DesktopShell.instance.waitForBundledCoreUrl(),
+        id: 'desktop-local',
+        name: appTr('app_native.desktop.local_core'),
       );
     }
     await _persistConnections();

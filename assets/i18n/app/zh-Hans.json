@@ -1741,5 +1741,11 @@
     "preview_face": "[表情]",
     "preview_voice": "[语音]",
     "preview_file": "[文件]"
+  },
+  "desktop": {
+    "tray_show": "显示 Dice!Next",
+    "tray_web": "打开网页面板",
+    "tray_quit": "退出",
+    "local_core": "本机核心"
   }
 }

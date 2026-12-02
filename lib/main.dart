@@ -15,6 +15,7 @@ import 'l10n/app_localizations.dart';
 import 'layout/app_router.dart';
 import 'platform/android_bridge.dart';
 import 'platform/core_discovery.dart';
+import 'platform/desktop_shell.dart';
 import 'platform/macos_edit_bridge.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
@@ -45,6 +46,7 @@ Future<void> main() async {
   );
   await AppLocalizations.preloadAll();
   await appState.initialize(autoProbe: true);
+  await DesktopShell.instance.initTray(webUrl: () => appState.coreUrl);
 
   runApp(DiceNextApp(appState: appState));
 }
@@ -108,6 +110,11 @@ class _DiceNextAppState extends State<DiceNextApp> {
               final tokens = AppTokens.of(ctx);
               final isDark = Theme.of(ctx).brightness == Brightness.dark;
               Widget content = child ?? const SizedBox.shrink();
+              DesktopShell.instance.updateLabels(
+                show: ctx.tr('app_native.desktop.tray_show'),
+                web: ctx.tr('app_native.desktop.tray_web'),
+                quit: ctx.tr('app_native.desktop.tray_quit'),
+              );
 
               if (!kIsWeb && pers.hasWallpaper) {
                 final baseSolid =

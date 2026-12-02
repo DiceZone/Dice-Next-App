@@ -3,6 +3,8 @@
 
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
+#include <flutter/method_channel.h>
+#include <flutter/encodable_value.h>
 
 #include <memory>
 
@@ -28,6 +30,16 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  // "dicenext/desktop": tray actions and the bundled core.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
+
+  // Set once the tray icon exists: the close button then hides the window.
+  bool close_to_tray_ = false;
+  // Set by the tray's quit item: the next close really closes.
+  bool quitting_ = false;
+
+  void ShowAndFocus();
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

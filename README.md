@@ -43,6 +43,22 @@ flutter run -d linux
 flutter run -d android
 ```
 
+### Windows packages
+
+CI (`.github/workflows/build.yml`) builds two zips on every push to `main`; a `v*` tag publishes them as a pre-release:
+
+- `DiceNext-App-*-windows-amd64.zip`: the App alone. It connects to a core you run yourself.
+- `DiceNext-App-with-core-*-windows-amd64.zip`: the App with the latest Dice!Next Windows release in `core\`. The App starts that core and connects to it. Closing the window keeps both running in the tray; **Quit** in the tray menu stops the core, then the App.
+
+To build them locally (the second zip needs a Dice!Next Windows release zip):
+
+```powershell
+flutter build windows --release
+powershell -ExecutionPolicy Bypass -File tool/package_windows.ps1 -CoreZip <DiceNext-beta-...-windows-amd64-....zip>
+```
+
+The zips go to `dist/`.
+
 ## License
 
 AGPL-3.0-or-later — see [LICENSE](./LICENSE).

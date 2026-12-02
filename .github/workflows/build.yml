@@ -1,0 +1,92 @@
+name: Build App
+
+# Every push to main and every pull request builds two Windows packages:
+#   DiceNext-App-*            the App alone (connects to a core you run yourself)
+#   DiceNext-App-with-core-*  the App with a Dice!Next core in core\, started
+#                             with the App and stopped when it quits from the tray
+# A v* tag also publishes both as a pre-release.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      core_tag:
+        description: Dice!Next release tag to bundle (empty = latest release)
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows (amd64)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - name: Install packages
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      - name: Build
+        run: flutter build windows --release
+
+      - name: Download Dice!Next core
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE_TAG: ${{ inputs.core_tag }}
+        run: |
+          $download = @('release', 'download')
+          if ($env:CORE_TAG) { $download += $env:CORE_TAG }
+          $download += @('--repo', 'DiceZone/Dice-Next', '--pattern', 'DiceNext-*-windows-amd64-*.zip', '--dir', 'core-download')
+          gh @download
+          $zip = Get-ChildItem core-download -Filter *.zip | Select-Object -First 1
+          if (-not $zip) { throw 'No Windows amd64 zip in the Dice!Next release' }
+          "CORE_ZIP=$($zip.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Package
+        shell: pwsh
+        run: ./tool/package_windows.ps1 -CoreZip $env:CORE_ZIP -OutDir dist -Build ${{ github.run_number }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DiceNext-App-windows-amd64
+          path: |
+            dist/*.zip
+            !dist/DiceNext-App-with-core-*.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DiceNext-App-with-core-windows-amd64
+          path: dist/DiceNext-App-with-core-*.zip
+          if-no-files-found: error
+
+      - name: Publish pre-release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = Get-ChildItem dist -Filter *.zip | ForEach-Object FullName
+          gh release create $env:GITHUB_REF_NAME @files --prerelease --title "Dice!Next App $env:GITHUB_REF_NAME" --generate-notes

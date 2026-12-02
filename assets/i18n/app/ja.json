@@ -1741,5 +1741,11 @@
     "preview_face": "[スタンプ]",
     "preview_voice": "[音声]",
     "preview_file": "[ファイル]"
+  },
+  "desktop": {
+    "tray_show": "Dice!Next を表示",
+    "tray_web": "Web パネルを開く",
+    "tray_quit": "終了",
+    "local_core": "ローカルコア"
   }
 }

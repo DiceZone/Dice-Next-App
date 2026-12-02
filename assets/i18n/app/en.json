@@ -1741,5 +1741,11 @@
     "preview_face": "[Emoji]",
     "preview_voice": "[Voice]",
     "preview_file": "[File]"
+  },
+  "desktop": {
+    "tray_show": "Show Dice!Next",
+    "tray_web": "Open web panel",
+    "tray_quit": "Quit",
+    "local_core": "Local core"
   }
 }
