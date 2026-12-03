@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// conversation window; it reappears when a message newer than the dismissal
 /// arrives, the way QQ treats a deleted chat.
 class ConversationActivity {
-  ConversationActivity({String? adapterId}) : _adapterId = adapterId;
+  ConversationActivity({this._adapterId});
 
   static const _pinnedKey = 'chat.active.pinned';
   static const _dismissedKey = 'chat.active.dismissed';

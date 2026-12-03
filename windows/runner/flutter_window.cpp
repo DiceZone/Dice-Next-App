@@ -245,6 +245,16 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_ACTIVATE:
+      // An owned window can't fall behind its owner. Keep the settings view
+      // alive and hide it until the user opens Settings again.
+      if (LOWORD(wparam) != WA_INACTIVE && settings_window_) {
+        HWND settings = settings_window_->GetHandle();
+        if (settings && ::IsWindowVisible(settings)) {
+          ::ShowWindow(settings, SW_HIDE);
+        }
+      }
+      break;
     case WM_SIZE:
       if (settings_owner_) UpdateSettingsRegion(hwnd);
       break;

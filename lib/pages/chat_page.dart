@@ -930,7 +930,7 @@ class _ChatPageState extends State<ChatPage> {
     final query = Uri(queryParameters: {
       'includeQuotes': '1',
       if (bot != null && bot.type == room.platform) 'adapterAccount': bot.id,
-      if (around != null) 'aroundMessageId': around,
+      'aroundMessageId': ?around,
     }).query;
     final data = await api.getJson('${_chatHistoryPath(room)}?$query');
     final items = data is List ? data : data is Map
@@ -1743,8 +1743,9 @@ class _ChatPageState extends State<ChatPage> {
             try {
               if (jsonDecode(raw) case final Map<String, dynamic> values) {
                 for (final entry in values.entries) {
-                  if (entry.value case final String message)
+                  if (entry.value case final String message) {
                     account._favorites[entry.key] = message;
+                  }
                 }
               }
             } on FormatException {
@@ -1783,8 +1784,11 @@ class _ChatPageState extends State<ChatPage> {
     final coreUrl = app.coreUrl;
     final account = _account;
     final request = _quoteJump = Object();
-    bool current() => mounted && _account == account && _selectedRoomId == room.id &&
-        _quoteJump == request && app.coreUrl == coreUrl;
+    bool current() =>
+        _account == account &&
+        _selectedRoomId == room.id &&
+        _quoteJump == request &&
+        app.coreUrl == coreUrl;
     bool matches(_ChatBubble msg) => msg.platformMessageId == messageId &&
         !account._hiddenMessages.contains(_messageKey(room, msg));
 
@@ -1792,17 +1796,17 @@ class _ChatPageState extends State<ChatPage> {
     if (target == null && _isLiveRoom(room)) {
       try {
         final page = await _fetchRoomHistory(app.api, room, _activeBot, around: messageId);
-        if (!current()) return;
+        if (!mounted || !current()) return;
         target = page.messages.where(matches).firstOrNull;
         if (target != null) {
           _messagesByRoom[room.id] = _mergeHistory(page.messages, _messagesByRoom[room.id] ?? []);
           account._quotePreviewsByRoom.putIfAbsent(room.id, () => {}).addAll(page.quotes);
         }
       } catch (_) {
-        if (!current()) return;
+        // A failed lookup falls back to the missing quote notice.
       }
     }
-    if (!current()) return;
+    if (!mounted || !current()) return;
     if (target == null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(context.tr('app_native.chat.quote_missing')),
@@ -1816,7 +1820,9 @@ class _ChatPageState extends State<ChatPage> {
       _highlightedMessage = (account, room.id, targetId);
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (current() && _msgScrollCtrl.positions.length == 1) _msgScrollCtrl.jumpTo(0);
+      if (mounted && current() && _msgScrollCtrl.positions.length == 1) {
+        _msgScrollCtrl.jumpTo(0);
+      }
     });
     _quoteHighlightTimer?.cancel();
     _quoteHighlightTimer = Timer(const Duration(seconds: 2), () {
@@ -1888,7 +1894,7 @@ class _ChatPageState extends State<ChatPage> {
         'text': text,
         'adapterAccount': bot?.type == room.platform ? bot?.id ?? '' : '',
         'endpointId': '${room.rawData['endpointId'] ?? ''}',
-        if (replyTo != null) 'replyTo': replyTo,
+        'replyTo': ?replyTo,
       },
     );
   }
@@ -1922,8 +1928,9 @@ class _ChatPageState extends State<ChatPage> {
     if (!mounted ||
         choice == null ||
         _account != account ||
-        _selectedRoomId != room.id)
+        _selectedRoomId != room.id) {
       return;
+    }
     // A forwarded line should not re-trigger an @mention or quote a message
     // whose platform ID belongs to a different conversation.
     final forwarded = msg.text.replaceAllMapped(
@@ -2071,8 +2078,9 @@ class _ChatPageState extends State<ChatPage> {
     if (!mounted ||
         action == null ||
         _account != account ||
-        _selectedRoomId != room.id)
+        _selectedRoomId != room.id) {
       return;
+    }
     try {
       switch (action) {
         case _MessageAction.copy:
@@ -3575,8 +3583,9 @@ class _ChatPageState extends State<ChatPage> {
                         ),
                         confirmLabel: l10n.t('app_native.chat.message_delete'),
                       );
-                      if (confirm && mounted && _account == account)
+                      if (confirm && mounted && _account == account) {
                         await _hideMessages(room, selection);
+                      }
                     },
                   ),
                 ],

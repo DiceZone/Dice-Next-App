@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -83,6 +82,7 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
   final _portal = OverlayPortalController();
   Completer<void>? _closed;
   Completer<void>? _windowsClosed;
+  bool _settingsInFront = false;
   MacOsWindows? _macOsWindows;
   ({String? section, String? scope, String? target}) _request =
       (section: null, scope: null, target: null);
@@ -104,18 +104,19 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
           closed.complete();
         }
       });
+      bool? opened;
       try {
-        final opened = await windowsSettingsChannel.invokeMethod<bool>('open', {
+        opened = await windowsSettingsChannel.invokeMethod<bool>('open', {
           'title': context.tr('nav.system'),
           'replace': existing == null || targeted,
           'section': section,
           'scope': scope,
           'target': target,
         });
-        if (opened == true) return closed.future;
       } on MissingPluginException {
         // Native embedding is unavailable, e.g. in widget tests.
       }
+      if (opened == true) return closed.future;
       if (_windowsClosed == closed) _windowsClosed = null;
       if (!closed.isCompleted) closed.complete();
       if (!mounted) return;
@@ -144,13 +145,19 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
       if (opened) return windows.whenSettingsClosed;
     }
     _closed ??= Completer<void>();
+    setState(() => _settingsInFront = true);
     _portal.show();
     return _closed!.future;
+  }
+
+  void _raiseMain() {
+    if (_settingsInFront) setState(() => _settingsInFront = false);
   }
 
   void _close() {
     if (!_portal.isShowing) return;
     _portal.hide();
+    _settingsInFront = false;
     _closed?.complete();
     _closed = null;
   }
@@ -191,7 +198,7 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
         final size = MediaQuery.sizeOf(context);
         final tokens = AppTokens.of(context);
         final isDark = Theme.of(context).brightness == Brightness.dark;
-        return StudioDraggablePanel(
+        final settings = StudioDraggablePanel(
           alignment: Alignment.centerRight,
           child: SizedBox(
             width: (size.width * 0.84).clamp(720.0, 960.0),
@@ -224,8 +231,24 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
             ),
           ),
         );
+        return Visibility(
+          visible: _settingsInFront,
+          maintainState: true,
+          child: settings,
+        );
       },
-      child: widget.child,
+      child: Focus(
+        canRequestFocus: false,
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent) _raiseMain();
+          return KeyEventResult.ignored;
+        },
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) => _raiseMain(),
+          child: widget.child,
+        ),
+      ),
     );
   }
 }

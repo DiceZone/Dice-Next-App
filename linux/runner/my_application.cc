@@ -32,6 +32,13 @@ static void settings_destroyed(GtkWidget*, MyApplication* self) {
   }
 }
 
+static void main_window_active_changed(GtkWindow* window, GParamSpec*,
+                                       MyApplication* self) {
+  if (gtk_window_is_active(window) && self->settings_window) {
+    gtk_widget_hide(GTK_WIDGET(self->settings_window));
+  }
+}
+
 static void remember_drag_start(GtkGestureMultiPress* gesture, gint, gdouble,
                                 gdouble, MyApplication* self) {
   auto* sequence = gtk_gesture_single_get_current_sequence(GTK_GESTURE_SINGLE(gesture));
@@ -106,6 +113,8 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1280, 720);
+  g_signal_connect(window, "notify::is-active",
+                   G_CALLBACK(main_window_active_changed), self);
 
   // If you want to use a header bar, uncomment the following lines.
   // Header bars are commonly used in GNOME based desktop environments and

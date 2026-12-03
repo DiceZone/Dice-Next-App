@@ -3158,7 +3158,7 @@ class _StudioPopoverSurface<T> extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (header != null) header!,
+              ?header,
               for (final entry in entries)
                 switch (entry) {
                   StudioPopoverHeader<T>() => Padding(
