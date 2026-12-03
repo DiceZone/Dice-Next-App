@@ -222,7 +222,6 @@ class StudioGroupedSection extends StatelessWidget {
 
 /// Single clean horizontal setting/info row inside a [StudioGroupedSection].
 ///
-/// Key layout guarantee (DESIGN_GUIDELINES.md):
 /// - When [value] is provided, [title] NEVER wraps (`maxLines: 1, softWrap: false`)
 ///   while [value] right-aligns and gracefully ellipsizes in the remaining space.
 /// - [tintColor] highlights high-attention states (e.g. non-global Scope in red).
