@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -553,6 +554,117 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
   }
 }
 
+Future<void> showLogUploadResult(BuildContext context, String url) async {
+  final copied = await _copyLogLink(url);
+  if (!context.mounted) return;
+  unawaited(
+    showDialog<void>(
+      context: context,
+      builder: (_) => _LogUploadResultDialog(url: url, copied: copied),
+    ),
+  );
+}
+
+Future<bool> _copyLogLink(String url) async {
+  try {
+    await Clipboard.setData(ClipboardData(text: url));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+class _LogUploadResultDialog extends StatefulWidget {
+  const _LogUploadResultDialog({required this.url, required this.copied});
+
+  final String url;
+  final bool copied;
+
+  @override
+  State<_LogUploadResultDialog> createState() => _LogUploadResultDialogState();
+}
+
+class _LogUploadResultDialogState extends State<_LogUploadResultDialog> {
+  late final _controller = TextEditingController(text: widget.url);
+  late bool _copied = widget.copied;
+  bool _copying = false;
+  Timer? _copyConfirmation;
+
+  @override
+  void dispose() {
+    _copyConfirmation?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    if (_copying) return;
+    _copyConfirmation?.cancel();
+    setState(() {
+      _copyConfirmation = null;
+      _copying = true;
+    });
+    final copied = await _copyLogLink(widget.url);
+    if (!mounted) return;
+    setState(() {
+      _copied = copied;
+      _copying = false;
+      if (copied) {
+        _copyConfirmation = Timer(const Duration(seconds: 2), () {
+          setState(() => _copyConfirmation = null);
+        });
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = _copyConfirmation != null;
+    return AlertDialog(
+      title: Text(l10n.t('app_native.ui.logs_files.s003')),
+      content: SizedBox(
+        width: 440,
+        child: TextField(
+          controller: _controller,
+          readOnly: true,
+          textDirection: TextDirection.ltr,
+          decoration: InputDecoration(
+            labelText: l10n.t('app_native.ui.game_logs.upload_link'),
+            helperText: l10n.t(
+              _copied ? 'common.copy_success' : 'common.copy_fail',
+            ),
+            helperMaxLines: 2,
+            suffixIcon: Padding(
+              padding: const EdgeInsets.all(6),
+              child: V2Button(
+                variant: confirmed
+                    ? V2ButtonVariant.secondary
+                    : V2ButtonVariant.outline,
+                size: V2ButtonSize.sm,
+                icon: confirmed ? LucideIcons.check : LucideIcons.copy,
+                label: l10n.t(
+                  confirmed
+                      ? 'app_native.ui.game_logs.link_copied'
+                      : 'common.copy',
+                ),
+                loading: _copying,
+                onPressed: _copy,
+              ),
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.t('common.close')),
+        ),
+      ],
+    );
+  }
+}
+
 /// Full per-group TRPG Logs manager (`/api/logs?groupId=...` with TXT/CSV/HTML preview, download, upload, delete).
 class GroupLogsManagerView extends StatefulWidget {
   const GroupLogsManagerView({
@@ -638,8 +750,7 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
       if (!mounted) return;
       final url = res is Map ? res['url']?.toString() : null;
       if (url != null && url.isNotEmpty) {
-        await Clipboard.setData(ClipboardData(text: url));
-        if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s023', {'p0': url}));
+        await showLogUploadResult(context, url);
       } else {
         showDataToast(context, context.tr('app_native.ui.shared_detail.s024'));
       }
