@@ -75,6 +75,8 @@ MockClient _createFullP0MockClient({
   bool initialAllowExternal = true,
   bool initialLoopbackOnly = false,
   List<Map<String, dynamic>>? recentChats,
+  List<Map<String, dynamic>>? groups,
+  List<Map<String, dynamic>>? players,
 }) {
   var authed = startAuthed;
   var allowExternal = initialAllowExternal;
@@ -181,7 +183,7 @@ MockClient _createFullP0MockClient({
       ]);
     }
     if (path == '/api/groups') {
-      return _okJson([
+      return _okJson(groups ?? [
         {
           'platform': 'onebot_v11',
           'groupId': '88001234',
@@ -191,7 +193,7 @@ MockClient _createFullP0MockClient({
       ]);
     }
     if (path == '/api/players') {
-      return _okJson([
+      return _okJson(players ?? [
         {
           'platform': 'onebot_v11',
           'userId': '10086',
@@ -2284,6 +2286,99 @@ void main() {
     expect(find.textContaining('开始备份'), findsOneWidget);
 
     state.dispose();
+  });
+
+  testWidgets('Group and player management paginate filtered rows with round avatars',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const playerAvatar = 'https://example.test/player.png';
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(
+        startAuthed: true,
+        groups: [
+          for (var i = 1; i <= 16; i++)
+            {
+              'platform': 'onebot_v11',
+              'groupId': '${88000000 + i}',
+              'name': '分页群-$i',
+              'lastActiveAt': '${2000 - i}',
+            },
+        ],
+        players: [
+          for (var i = 1; i <= 21; i++)
+            {
+              'platform': i == 1 ? 'qq_official' : 'milky',
+              'userId': '${10000 + i}',
+              'nickname': '分页玩家-$i',
+              'cmdCount': 100 - i,
+              if (i == 1) 'avatarUrl': playerAvatar,
+            },
+        ],
+      ),
+    );
+    final state = AppState(
+      cookieJar: jar,
+      api: api,
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+    );
+    addTearDown(state.dispose);
+    await state.initialize(autoProbe: true);
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    Finder roundPhoto(String url) => find.descendant(
+          of: find.byType(ClipOval),
+          matching: find.byWidgetPredicate((widget) {
+            if (widget is! Image) return false;
+            final image = widget.image;
+            return image is NetworkImage && image.url == url;
+          }),
+        );
+
+    final next = find.text('下一页');
+    await tester.tap(find.text('群组管理').first);
+    await tester.pumpAndSettle();
+    expect(find.text('第 1 / 2 页'), findsOneWidget);
+    expect(roundPhoto('https://p.qlogo.cn/gh/88000001/88000001/100'),
+        findsOneWidget);
+    expect(find.text('分页群-16'), findsNothing);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(find.text('第 2 / 2 页'), findsOneWidget);
+    expect(find.text('分页群-16'), findsOneWidget);
+    expect(find.text('分页群-1'), findsNothing);
+    await tester.enterText(find.byType(TextField), '分页群');
+    await tester.pumpAndSettle();
+    expect(find.text('第 1 / 2 页'), findsOneWidget);
+    expect(find.text('分页群-1'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '群-16');
+    await tester.pumpAndSettle();
+    expect(find.text('分页群-16'), findsOneWidget);
+    expect(next, findsNothing);
+
+    await tester.tap(find.text('玩家管理').first);
+    await tester.pumpAndSettle();
+    expect(find.text('第 1 / 2 页'), findsOneWidget);
+    expect(roundPhoto(playerAvatar), findsOneWidget);
+    expect(find.text('分页玩家-21'), findsNothing);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(find.text('分页玩家-21'), findsOneWidget);
+    expect(find.text('分页玩家-1'), findsNothing);
+    await tester.tap(find.text('上一页'));
+    await tester.pumpAndSettle();
+    expect(find.text('第 1 / 2 页'), findsOneWidget);
+    expect(find.text('分页玩家-1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   test('CoreApiClient MCP headers include required webui, origin, and 32-hex operation ID',

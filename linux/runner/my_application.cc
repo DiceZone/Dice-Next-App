@@ -32,10 +32,9 @@ static void settings_destroyed(GtkWidget*, MyApplication* self) {
   }
 }
 
-static void main_window_active_changed(GtkWindow* window, GParamSpec*,
-                                       MyApplication* self) {
-  if (gtk_window_is_active(window) && self->settings_window) {
-    gtk_widget_hide(GTK_WIDGET(self->settings_window));
+static void close_settings(MyApplication* self) {
+  if (self->settings_window) {
+    gtk_widget_destroy(GTK_WIDGET(self->settings_window));
   }
 }
 
@@ -56,16 +55,14 @@ static void settings_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   const char* name = fl_method_call_get_name(call);
   g_autoptr(FlValue) value = nullptr;
   if (g_str_equal(name, "mainViewId")) {
-    if (self->settings_window) gtk_widget_destroy(GTK_WIDGET(self->settings_window));
+    close_settings(self);
     value = fl_value_new_int(fl_view_get_id(self->main_view));
   } else if (g_str_equal(name, "openSettings")) {
     if (!self->settings_window) {
       auto* window = GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(self)));
       self->settings_window = window;
-      gtk_window_set_transient_for(window, GTK_WINDOW(gtk_widget_get_toplevel(GTK_WIDGET(self->main_view))));
-      gtk_window_set_destroy_with_parent(window, TRUE);
       gtk_window_set_decorated(window, FALSE);
-      gtk_window_set_position(window, GTK_WIN_POS_CENTER_ON_PARENT);
+      gtk_window_set_position(window, GTK_WIN_POS_CENTER);
       gtk_window_set_default_size(window, 900, 640);
       gtk_window_set_skip_taskbar_hint(window, TRUE);
       auto* args = fl_method_call_get_args(call);
@@ -92,7 +89,7 @@ static void settings_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
     }
     value = fl_value_new_int(self->settings_view_id);
   } else if (g_str_equal(name, "closeSettings")) {
-    if (self->settings_window) gtk_widget_destroy(GTK_WIDGET(self->settings_window));
+    close_settings(self);
   } else if (g_str_equal(name, "beginSettingsDrag")) {
     if (self->settings_window && self->drag_time) {
       gtk_window_begin_move_drag(self->settings_window, GDK_BUTTON_PRIMARY,
@@ -113,8 +110,7 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1280, 720);
-  g_signal_connect(window, "notify::is-active",
-                   G_CALLBACK(main_window_active_changed), self);
+  g_signal_connect_swapped(window, "destroy", G_CALLBACK(close_settings), self);
 
   // If you want to use a header bar, uncomment the following lines.
   // Header bars are commonly used in GNOME based desktop environments and

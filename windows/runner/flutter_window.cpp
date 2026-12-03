@@ -151,10 +151,9 @@ bool FlutterWindow::OpenSettings(const flutter::EncodableMap& request) {
   settings_request_ = flutter::EncodableValue(request);
   flutter::DartProject settings_project = project_;
   settings_project.set_dart_entrypoint_arguments({"--settings-window"});
-  settings_project.set_impeller_switch(flutter::ImpellerSwitch::Disabled);
   settings_window_ = std::make_unique<FlutterWindow>(settings_project, this);
   if (!settings_window_->Create(L"Dice!Next Settings", Point(0, 0),
-                                Size(900, 640), GetHandle(), true)) {
+                                Size(900, 640), true)) {
     settings_window_.reset();
     return false;
   }
@@ -245,16 +244,6 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
-    case WM_ACTIVATE:
-      // An owned window can't fall behind its owner. Keep the settings view
-      // alive and hide it until the user opens Settings again.
-      if (LOWORD(wparam) != WA_INACTIVE && settings_window_) {
-        HWND settings = settings_window_->GetHandle();
-        if (settings && ::IsWindowVisible(settings)) {
-          ::ShowWindow(settings, SW_HIDE);
-        }
-      }
-      break;
     case WM_SIZE:
       if (settings_owner_) UpdateSettingsRegion(hwnd);
       break;
@@ -264,6 +253,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_CLOSE:
       // The close button keeps the App and its core running in the tray.
       if (close_to_tray_ && !quitting_) {
+        if (settings_window_ && settings_window_->GetHandle()) {
+          ::ShowWindow(settings_window_->GetHandle(), SW_HIDE);
+        }
         ::ShowWindow(hwnd, SW_HIDE);
         return 0;
       }

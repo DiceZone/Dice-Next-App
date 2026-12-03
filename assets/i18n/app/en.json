@@ -273,7 +273,10 @@
       "s060": "By nickname",
       "s061": "{p0} · {p1} · {p2} commands · favor {p3}",
       "s062": "Private chat",
-      "s063": "Open private chat"
+      "s063": "Open private chat",
+      "previous_page": "Previous",
+      "next_page": "Next",
+      "page_status": "Page {p0} of {p1}"
     },
     "personalization_settings": {
       "s001": "Custom · {p0}",

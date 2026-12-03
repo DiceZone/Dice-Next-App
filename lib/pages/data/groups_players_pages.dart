@@ -9,6 +9,7 @@ import '../../layout/app_shell.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/brand_icons.dart';
+import '../../widgets/entity_avatar.dart';
 import '../../widgets/v2_ui.dart';
 import 'shared_detail_views.dart';
 
@@ -48,6 +49,107 @@ void showDataToast(BuildContext context, String msg) {
   );
 }
 
+int _pageCount(int itemCount, int pageSize) =>
+    itemCount == 0 ? 1 : (itemCount - 1) ~/ pageSize + 1;
+
+class _ManagementListPagination extends StatelessWidget {
+  const _ManagementListPagination({
+    required this.page,
+    required this.pageCount,
+    required this.onPageChanged,
+    required this.child,
+  });
+
+  final int page;
+  final int pageCount;
+  final ValueChanged<int> onPageChanged;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (pageCount <= 1) return child;
+    final tokens = AppTokens.of(context);
+    return Column(
+      children: [
+        Expanded(child: child),
+        Divider(height: 1, color: tokens.hairline),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              V2Button(
+                variant: V2ButtonVariant.outline,
+                size: V2ButtonSize.sm,
+                label: context.tr('app_native.ui.groups_players.previous_page'),
+                onPressed: page > 1 ? () => onPageChanged(page - 1) : null,
+              ),
+              Text(
+                context.tr('app_native.ui.groups_players.page_status', {
+                  'p0': '$page',
+                  'p1': '$pageCount',
+                }),
+                style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
+              ),
+              V2Button(
+                variant: V2ButtonVariant.outline,
+                size: V2ButtonSize.sm,
+                label: context.tr('app_native.ui.groups_players.next_page'),
+                onPressed: page < pageCount ? () => onPageChanged(page + 1) : null,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ManagementAvatar extends StatelessWidget {
+  const _ManagementAvatar({required this.record, required this.group});
+
+  final Map<String, dynamic> record;
+  final bool group;
+
+  static final _virtualId = RegExp(r'^[12]\d{12}$');
+
+  @override
+  Widget build(BuildContext context) {
+    final id = '${record[group ? 'groupId' : 'userId'] ?? record['id'] ?? ''}';
+    final platform = record['platform']?.toString() ?? 'onebot_v11';
+    final url = entityAvatarUrl(
+      group: group,
+      id: id,
+      platform: platform,
+      avatarUrl: record['avatarUrl']?.toString(),
+      bindings: record['bindings'],
+      virtualId: record['virtualId'] == true || _virtualId.hasMatch(id),
+    );
+    final fallback = ColoredBox(
+      color: AppTokens.of(context).surface,
+      child: Center(child: PlatformSvgIcon(platform: platform, size: 18)),
+    );
+    return SizedBox.square(
+      dimension: 34,
+      child: ClipOval(
+        child: url == null
+            ? fallback
+            : Image.network(
+                url,
+                fit: BoxFit.cover,
+                excludeFromSemantics: true,
+                frameBuilder: (_, image, frame, sync) =>
+                    frame != null || sync ? image : fallback,
+                errorBuilder: (_, _, _) => fallback,
+              ),
+      ),
+    );
+  }
+}
+
 // ============================================================================
 // 1. Groups Management (/groups) — Full 2nd-Level Workspace + Uniform 36px Bar
 // ============================================================================
@@ -60,10 +162,12 @@ class GroupsPage extends StatefulWidget {
 }
 
 class _GroupsPageState extends State<GroupsPage> {
+  static const _pageSize = 15;
   final TextEditingController _searchCtrl = TextEditingController();
   List<Map<String, dynamic>> _groups = const [];
   List<BotAdapter> _adapters = const [];
   bool _loading = true;
+  int _page = 1;
 
   String _statusTab = 'active'; // active | archived
   String _platformFilter = '';
@@ -133,6 +237,7 @@ class _GroupsPageState extends State<GroupsPage> {
       setState(() {
         _groups = extractDataMaps(res[0], ['groups']);
         _adapters = res[1] as List<BotAdapter>;
+        _page = _page.clamp(1, _pageCount(_matchingGroups.length, _pageSize));
         _loading = false;
       });
     } catch (_) {
@@ -266,19 +371,9 @@ class _GroupsPageState extends State<GroupsPage> {
     }
   }
 
-  Widget _buildListView(
-    BuildContext context,
-    BoxConstraints constraints,
-    AppTokens tokens,
-    AppLocalizations l10n,
-  ) {
-    final hPad = constraints.maxWidth >= 640 ? 28.0 : 16.0;
+  Iterable<Map<String, dynamic>> get _matchingGroups {
     final q = _searchCtrl.text.trim().toLowerCase();
-
-    final activeCount = _groups.where((g) => g['left'] != true).length;
-    final archivedCount = _groups.where((g) => g['left'] == true).length;
-
-    final filtered = _groups.where((g) {
+    return _groups.where((g) {
       final isLeft = g['left'] == true;
       if (_statusTab == 'active' && isLeft) return false;
       if (_statusTab == 'archived' && !isLeft) return false;
@@ -290,8 +385,19 @@ class _GroupsPageState extends State<GroupsPage> {
       return '${g['name'] ?? ''} ${g['groupId'] ?? ''} ${g['remark'] ?? ''} ${g['platform'] ?? ''}'
           .toLowerCase()
           .contains(q);
-    }).toList();
+    });
+  }
 
+  Widget _buildListView(
+    BuildContext context,
+    BoxConstraints constraints,
+    AppTokens tokens,
+    AppLocalizations l10n,
+  ) {
+    final hPad = constraints.maxWidth >= 640 ? 28.0 : 16.0;
+    final activeCount = _groups.where((g) => g['left'] != true).length;
+    final archivedCount = _groups.where((g) => g['left'] == true).length;
+    final filtered = _matchingGroups.toList();
     if (_sortBy == 'name') {
       filtered.sort(
         (a, b) => '${a['name'] ?? a['groupId']}'
@@ -311,11 +417,13 @@ class _GroupsPageState extends State<GroupsPage> {
       for (final a in _adapters) a.type,
     }.toList()
       ..sort();
+    final pageItems = filtered.skip((_page - 1) * _pageSize).take(_pageSize);
 
-    return RefreshIndicator(
+    final list = RefreshIndicator(
       color: tokens.primary,
       onRefresh: _load,
       child: SingleChildScrollView(
+        key: ValueKey(('groups-page', _page)),
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 32),
         child: Center(
@@ -347,13 +455,14 @@ class _GroupsPageState extends State<GroupsPage> {
                     ],
                     onChanged: (v) => setState(() {
                       _statusTab = v;
+                      _page = 1;
                       _selectedKeys.clear();
                     }),
                   ),
                   search: StudioSearchField(
                     controller: _searchCtrl,
                     hintText: context.tr('app_native.ui.groups_players.s011'),
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) => setState(() => _page = 1),
                   ),
                   filters: [
                     if (distinctPlatforms.isNotEmpty)
@@ -369,7 +478,10 @@ class _GroupsPageState extends State<GroupsPage> {
                               label: platformDisplayName(p),
                             ),
                         ],
-                        onChanged: (v) => setState(() => _platformFilter = v),
+                        onChanged: (v) => setState(() {
+                          _platformFilter = v;
+                          _page = 1;
+                        }),
                       ),
                     V2Select<String>(
                       value: _sortBy,
@@ -379,7 +491,10 @@ class _GroupsPageState extends State<GroupsPage> {
                         V2SelectOption(value: 'activity', label: context.tr('app_native.ui.groups_players.s012')),
                         V2SelectOption(value: 'name', label: context.tr('app_native.ui.groups_players.s013')),
                       ],
-                      onChanged: (v) => setState(() => _sortBy = v),
+                      onChanged: (v) => setState(() {
+                        _sortBy = v;
+                        _page = 1;
+                      }),
                     ),
                   ],
                 ),
@@ -454,7 +569,7 @@ class _GroupsPageState extends State<GroupsPage> {
                 else
                   StudioGroupedSection(
                     children: [
-                      for (final g in filtered)
+                      for (final g in pageItems)
                         StudioGroupedRow(
                           leading: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -470,21 +585,7 @@ class _GroupsPageState extends State<GroupsPage> {
                                 }),
                               ),
                               const SizedBox(width: 10),
-                              Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  color: tokens.surface,
-                                  borderRadius:
-                                      BorderRadius.circular(tokens.r(10)),
-                                ),
-                                alignment: Alignment.center,
-                                child: PlatformSvgIcon(
-                                  platform:
-                                      g['platform']?.toString() ?? 'onebot_v11',
-                                  size: 18,
-                                ),
-                              ),
+                              _ManagementAvatar(record: g, group: true),
                             ],
                           ),
                           title: (g['name']?.toString().trim().isNotEmpty ==
@@ -550,6 +651,12 @@ class _GroupsPageState extends State<GroupsPage> {
         ),
       ),
     );
+    return _ManagementListPagination(
+      page: _page,
+      pageCount: _loading ? 1 : _pageCount(filtered.length, _pageSize),
+      onPageChanged: (page) => setState(() => _page = page),
+      child: list,
+    );
   }
 
   Widget _buildDetailPage(
@@ -591,6 +698,7 @@ class _GroupsPageState extends State<GroupsPage> {
                     children: [
                       V2PageHeader(
                         title: groupTitle,
+                        leading: _ManagementAvatar(record: d, group: true),
                         description: '$gid · ${platformDisplayName(plat)}',
                         showBack: true,
                         onBack: _closeDetail,
@@ -973,6 +1081,7 @@ class PlayersPage extends StatefulWidget {
 }
 
 class _PlayersPageState extends State<PlayersPage> {
+  static const _pageSize = 20;
   final TextEditingController _searchCtrl = TextEditingController();
   String _tab = 'players'; // players | friends
   String _platformFilter = '';
@@ -983,6 +1092,7 @@ class _PlayersPageState extends State<PlayersPage> {
   Set<String> _masterKeys = const {};
   Set<String> _deleteFriendPlatforms = const {};
   bool _loading = true;
+  int _page = 1;
 
   // Full 2nd-level Player detail page state
   Map<String, dynamic>? _activePlayer;
@@ -1099,11 +1209,27 @@ class _PlayersPageState extends State<PlayersPage> {
         _friends = parsedFriends;
         _deleteFriendPlatforms = delPlats;
         _masterKeys = masterKeys;
+        _page = _page.clamp(1, _pageCount(_matchingPlayers.length, _pageSize));
         _loading = false;
       });
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Iterable<Map<String, dynamic>> get _matchingPlayers {
+    final source = _tab == 'players' ? _players : _friends;
+    final q = _searchCtrl.text.trim().toLowerCase();
+    return source.where((p) {
+      if (_platformFilter.isNotEmpty &&
+          p['platform']?.toString() != _platformFilter) {
+        return false;
+      }
+      if (q.isEmpty) return true;
+      return '${p['nickname'] ?? ''} ${p['userId'] ?? ''} ${p['platform'] ?? ''}'
+          .toLowerCase()
+          .contains(q);
+    });
   }
 
   Widget _buildListView(
@@ -1113,20 +1239,7 @@ class _PlayersPageState extends State<PlayersPage> {
     AppLocalizations l10n,
   ) {
     final hPad = constraints.maxWidth >= 640 ? 28.0 : 16.0;
-    final source = _tab == 'players' ? _players : _friends;
-    final q = _searchCtrl.text.trim().toLowerCase();
-
-    final filtered = source.where((p) {
-      if (_platformFilter.isNotEmpty &&
-          p['platform']?.toString() != _platformFilter) {
-        return false;
-      }
-      if (q.isEmpty) return true;
-      return '${p['nickname'] ?? ''} ${p['userId'] ?? ''} ${p['platform'] ?? ''}'
-          .toLowerCase()
-          .contains(q);
-    }).toList();
-
+    final filtered = _matchingPlayers.toList();
     filtered.sort((a, b) {
       if (_sortBy == 'name') {
         return '${a['nickname'] ?? a['userId']}'
@@ -1148,11 +1261,13 @@ class _PlayersPageState extends State<PlayersPage> {
         if ('${p['platform'] ?? ''}'.isNotEmpty) '${p['platform']}',
     }.toList()
       ..sort();
+    final pageItems = filtered.skip((_page - 1) * _pageSize).take(_pageSize);
 
-    return RefreshIndicator(
+    final list = RefreshIndicator(
       color: tokens.primary,
       onRefresh: _load,
       child: SingleChildScrollView(
+        key: ValueKey(('players-page', _page)),
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 32),
         child: Center(
@@ -1182,12 +1297,15 @@ class _PlayersPageState extends State<PlayersPage> {
                         label: context.tr('app_native.ui.groups_players.s055', {'p0': '${_friends.length}'}),
                       ),
                     ],
-                    onChanged: (v) => setState(() => _tab = v),
+                    onChanged: (v) => setState(() {
+                      _tab = v;
+                      _page = 1;
+                    }),
                   ),
                   search: StudioSearchField(
                     controller: _searchCtrl,
                     hintText: context.tr('app_native.ui.groups_players.s056'),
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) => setState(() => _page = 1),
                   ),
                   filters: [
                     if (platforms.isNotEmpty)
@@ -1203,7 +1321,10 @@ class _PlayersPageState extends State<PlayersPage> {
                               label: platformDisplayName(pl),
                             ),
                         ],
-                        onChanged: (v) => setState(() => _platformFilter = v),
+                        onChanged: (v) => setState(() {
+                          _platformFilter = v;
+                          _page = 1;
+                        }),
                       ),
                     V2Select<String>(
                       value: _sortBy,
@@ -1215,7 +1336,10 @@ class _PlayersPageState extends State<PlayersPage> {
                         V2SelectOption(value: 'favor', label: context.tr('app_native.ui.groups_players.s059')),
                         V2SelectOption(value: 'name', label: context.tr('app_native.ui.groups_players.s060')),
                       ],
-                      onChanged: (v) => setState(() => _sortBy = v),
+                      onChanged: (v) => setState(() {
+                        _sortBy = v;
+                        _page = 1;
+                      }),
                     ),
                   ],
                 ),
@@ -1238,7 +1362,7 @@ class _PlayersPageState extends State<PlayersPage> {
                 else
                   StudioGroupedSection(
                     children: [
-                      for (final p in filtered)
+                      for (final p in pageItems)
                         Builder(
                           builder: (_) {
                             final plat =
@@ -1253,18 +1377,9 @@ class _PlayersPageState extends State<PlayersPage> {
                                 _masterKeys.contains('$plat:$uid') ||
                                     trust >= 256;
                             return StudioGroupedRow(
-                              leading: Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  color: tokens.surface,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                alignment: Alignment.center,
-                                child: PlatformSvgIcon(
-                                  platform: plat,
-                                  size: 18,
-                                ),
+                              leading: _ManagementAvatar(
+                                record: p,
+                                group: false,
                               ),
                               title: (p['nickname']?.toString().trim().isNotEmpty ==
                                       true)
@@ -1317,6 +1432,12 @@ class _PlayersPageState extends State<PlayersPage> {
         ),
       ),
     );
+    return _ManagementListPagination(
+      page: _page,
+      pageCount: _loading ? 1 : _pageCount(filtered.length, _pageSize),
+      onPageChanged: (page) => setState(() => _page = page),
+      child: list,
+    );
   }
 
   Widget _buildDetailPage(
@@ -1348,6 +1469,7 @@ class _PlayersPageState extends State<PlayersPage> {
                   constraints: const BoxConstraints(maxWidth: 900),
                   child: V2PageHeader(
                     title: nick,
+                    leading: _ManagementAvatar(record: p, group: false),
                     description: '$uid · ${platformDisplayName(plat)}',
                     showBack: true,
                     onBack: _closeDetail,

@@ -475,6 +475,7 @@ class V2PageHeader extends StatelessWidget {
     super.key,
     required this.title,
     this.description,
+    this.leading,
     this.icon,
     this.actions,
     this.badge,
@@ -484,6 +485,7 @@ class V2PageHeader extends StatelessWidget {
 
   final String title;
   final String? description;
+  final Widget? leading;
   final IconData? icon;
   final Widget? actions;
   final Widget? badge;
@@ -520,6 +522,10 @@ class V2PageHeader extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 2),
+            ],
+            if (leading != null) ...[
+              leading!,
+              const SizedBox(width: 8),
             ],
             Flexible(
               child: Text(

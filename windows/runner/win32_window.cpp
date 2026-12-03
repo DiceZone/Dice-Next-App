@@ -123,7 +123,6 @@ Win32Window::~Win32Window() {
 bool Win32Window::Create(const std::wstring& title,
                          const Point& origin,
                          const Size& size,
-                         HWND owner,
                          bool frameless) {
   Destroy();
 
@@ -137,11 +136,12 @@ bool Win32Window::Create(const std::wstring& title,
   double scale_factor = dpi / 96.0;
 
   const DWORD style = frameless ? WS_POPUP | WS_SYSMENU : WS_OVERLAPPEDWINDOW;
-  HWND window = CreateWindow(
-      window_class, title.c_str(), style,
+  const DWORD extended_style = frameless ? WS_EX_TOOLWINDOW : 0;
+  HWND window = CreateWindowEx(
+      extended_style, window_class, title.c_str(), style,
       Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
       Scale(size.width, scale_factor), Scale(size.height, scale_factor),
-      owner, nullptr, GetModuleHandle(nullptr), this);
+      nullptr, nullptr, GetModuleHandle(nullptr), this);
 
   if (!window) {
     return false;
@@ -211,7 +211,7 @@ Win32Window::MessageHandler(HWND hwnd,
     }
 
     case WM_ACTIVATE:
-      if (child_content_ != nullptr) {
+      if (LOWORD(wparam) != WA_INACTIVE && !HIWORD(wparam) && child_content_) {
         SetFocus(child_content_);
       }
       return 0;
