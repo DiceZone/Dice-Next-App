@@ -62,8 +62,7 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
     window.backgroundColor = .clear
     window.hasShadow = false
     window.contentMinSize = NSSize(width: 720, height: 480)
-    window.isFloatingPanel = true
-    window.hidesOnDeactivate = true
+    window.level = .normal
     window.isMovable = true
     window.isReleasedWhenClosed = false
     window.tabbingMode = .disallowed
@@ -86,7 +85,7 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
   }
 
   func windowWillClose(_ notification: Notification) {
-    guard let window = notification.object as? NSPanel, window === settingsWindow else { return }
+    guard let window = notification.object as? SettingsWindow, window === settingsWindow else { return }
     settingsFrame = window.frame
     settingsWindow = nil
     windowsChannel?.invokeMethod(
@@ -165,7 +164,7 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
   }
 }
 
-private final class SettingsWindow: NSPanel {
+private final class SettingsWindow: NSWindow {
   private var mouseDownEvent: NSEvent?
 
   override var canBecomeKey: Bool { true }

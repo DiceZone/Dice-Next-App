@@ -80,6 +80,7 @@ class DesktopSettingsHost extends StatefulWidget {
 class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
   final _portal = OverlayPortalController();
   Completer<void>? _closed;
+  bool _settingsInFront = false;
   MacOsWindows? _macOsWindows;
   ({String? section, String? scope, String? target}) _request =
       (section: null, scope: null, target: null);
@@ -110,13 +111,19 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
       if (opened) return windows.whenSettingsClosed;
     }
     _closed ??= Completer<void>();
+    setState(() => _settingsInFront = true);
     _portal.show();
     return _closed!.future;
+  }
+
+  void _raiseMain() {
+    if (_settingsInFront) setState(() => _settingsInFront = false);
   }
 
   void _close() {
     if (!_portal.isShowing) return;
     _portal.hide();
+    _settingsInFront = false;
     _closed?.complete();
     _closed = null;
   }
@@ -151,7 +158,7 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
         final size = MediaQuery.sizeOf(context);
         final tokens = AppTokens.of(context);
         final isDark = Theme.of(context).brightness == Brightness.dark;
-        return StudioDraggablePanel(
+        final settings = StudioDraggablePanel(
           alignment: Alignment.centerRight,
           child: SizedBox(
             width: (size.width * 0.84).clamp(720.0, 960.0),
@@ -184,8 +191,24 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
             ),
           ),
         );
+        return Visibility(
+          visible: _settingsInFront,
+          maintainState: true,
+          child: settings,
+        );
       },
-      child: widget.child,
+      child: Focus(
+        canRequestFocus: false,
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent) _raiseMain();
+          return KeyEventResult.ignored;
+        },
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) => _raiseMain(),
+          child: widget.child,
+        ),
+      ),
     );
   }
 }

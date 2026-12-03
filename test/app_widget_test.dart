@@ -20,6 +20,7 @@ import 'package:dice_next_app/auth/auth_gate.dart';
 import 'package:dice_next_app/l10n/app_localizations.dart';
 import 'package:dice_next_app/main.dart';
 import 'package:dice_next_app/pages/playground_page.dart';
+import 'package:dice_next_app/pages/settings_page.dart';
 import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
 import 'package:dice_next_app/theme/personalization.dart';
@@ -581,7 +582,7 @@ void main() {
     state.dispose();
   });
 
-  testWidgets('Desktop settings can move and stay open during navigation',
+  testWidgets('Desktop settings yield to main navigation and restore in place',
       (tester) async {
     tester.view.physicalSize = const Size(1280, 820);
     tester.view.devicePixelRatio = 1.0;
@@ -615,11 +616,21 @@ void main() {
     final moved = tester.getTopLeft(settings);
     expect(moved.dx, lessThan(start.dx));
     expect(moved.dy, greaterThan(start.dy));
+    final page = tester.state(find.byType(SettingsPage));
 
     await tester.tap(find.text('扩展管理').first);
     await tester.pumpAndSettle();
     expect(find.text('帮助文档'), findsWidgets);
+    expect(settings, findsNothing);
+    expect(
+      tester.state(find.byType(SettingsPage, skipOffstage: false)),
+      same(page),
+    );
+
+    await tester.tap(find.text('系统设置').first);
+    await tester.pumpAndSettle();
     expect(tester.getTopLeft(settings), moved);
+    expect(tester.state(find.byType(SettingsPage)), same(page));
 
     await tester.tap(find.descendant(
       of: settings,
@@ -629,7 +640,7 @@ void main() {
     expect(settings, findsNothing);
     expect(find.text('帮助文档'), findsWidgets);
     await tester.pumpWidget(const SizedBox.shrink());
-  });
+  }, variant: TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.linux}));
 
   testWidgets('Exhaustive desktop click-through of every route, settings category, and chat modal',
       (tester) async {
