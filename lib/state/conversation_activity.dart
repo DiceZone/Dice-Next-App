@@ -9,10 +9,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// conversation window; it reappears when a message newer than the dismissal
 /// arrives, the way QQ treats a deleted chat.
 class ConversationActivity {
+  ConversationActivity({String? adapterId}) : _adapterId = adapterId;
+
   static const _pinnedKey = 'chat.active.pinned';
   static const _dismissedKey = 'chat.active.dismissed';
   static const _readKey = 'chat.active.read';
   static const _unreadSinceKey = 'chat.active.unread_since';
+
+  final String? _adapterId;
+
+  String _key(String key) => _adapterId == null ? key : '$key.$_adapterId';
 
   final Map<String, int> _at = {};
   final Map<String, String> _preview = {};
@@ -28,8 +34,8 @@ class ConversationActivity {
       final prefs = _prefs = await SharedPreferences.getInstance();
       _pinned
         ..clear()
-        ..addAll(prefs.getStringList(_pinnedKey) ?? const []);
-      final raw = prefs.getString(_dismissedKey);
+        ..addAll(prefs.getStringList(_key(_pinnedKey)) ?? const []);
+      final raw = prefs.getString(_key(_dismissedKey));
       _dismissedAt.clear();
       if (raw != null) {
         final decoded = jsonDecode(raw);
@@ -39,7 +45,7 @@ class ConversationActivity {
           });
         }
       }
-      final read = prefs.getString(_readKey);
+      final read = prefs.getString(_key(_readKey));
       _readAt.clear();
       if (read != null) {
         final decoded = jsonDecode(read);
@@ -50,10 +56,10 @@ class ConversationActivity {
         }
       }
       // Messages from before the first run are not counted as unread.
-      _unreadSince = prefs.getInt(_unreadSinceKey) ?? 0;
+      _unreadSince = prefs.getInt(_key(_unreadSinceKey)) ?? 0;
       if (_unreadSince == 0) {
         _unreadSince = _nowSeconds();
-        await prefs.setInt(_unreadSinceKey, _unreadSince);
+        await prefs.setInt(_key(_unreadSinceKey), _unreadSince);
       }
     } catch (_) {
       // Preferences unavailable: pins and dismissals only last this session.
@@ -102,7 +108,7 @@ class ConversationActivity {
     }
     if (newest <= (_readAt[roomId] ?? 0)) return;
     _readAt[roomId] = newest;
-    await _prefs?.setString(_readKey, jsonEncode(_readAt));
+    await _prefs?.setString(_key(_readKey), jsonEncode(_readAt));
   }
 
   int lastAt(String roomId) => _at[roomId] ?? 0;
@@ -125,15 +131,15 @@ class ConversationActivity {
 
   Future<void> togglePin(String roomId) async {
     if (!_pinned.remove(roomId)) _pinned.add(roomId);
-    await _prefs?.setStringList(_pinnedKey, _pinned.toList());
+    await _prefs?.setStringList(_key(_pinnedKey), _pinned.toList());
   }
 
   Future<void> dismiss(String roomId) async {
     _pinned.remove(roomId);
     final now = _nowSeconds();
     _dismissedAt[roomId] = (_at[roomId] ?? 0) > now ? _at[roomId]! : now;
-    await _prefs?.setStringList(_pinnedKey, _pinned.toList());
-    await _prefs?.setString(_dismissedKey, jsonEncode(_dismissedAt));
+    await _prefs?.setStringList(_key(_pinnedKey), _pinned.toList());
+    await _prefs?.setString(_key(_dismissedKey), jsonEncode(_dismissedAt));
   }
 
   static int _nowSeconds() => DateTime.now().millisecondsSinceEpoch ~/ 1000;

@@ -7,6 +7,13 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  FlView* main_view;
+  FlMethodChannel* settings_channel;
+  GtkWindow* settings_window;
+  int64_t settings_view_id;
+  gint drag_x;
+  gint drag_y;
+  guint32 drag_time;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -14,6 +21,82 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+}
+
+static void settings_destroyed(GtkWidget*, MyApplication* self) {
+  self->settings_window = nullptr;
+  if (self->settings_channel) {
+    g_autoptr(FlValue) id = fl_value_new_int(self->settings_view_id);
+    fl_method_channel_invoke_method(self->settings_channel, "settingsClosed", id,
+                                    nullptr, nullptr, nullptr);
+  }
+}
+
+static void remember_drag_start(GtkGestureMultiPress* gesture, gint, gdouble,
+                                gdouble, MyApplication* self) {
+  auto* sequence = gtk_gesture_single_get_current_sequence(GTK_GESTURE_SINGLE(gesture));
+  const auto* event = gtk_gesture_get_last_event(GTK_GESTURE(gesture), sequence);
+  double x, y;
+  if (event && gdk_event_get_root_coords(event, &x, &y)) {
+    self->drag_x = static_cast<gint>(x);
+    self->drag_y = static_cast<gint>(y);
+    self->drag_time = gdk_event_get_time(event);
+  }
+}
+
+static void settings_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
+  auto* self = MY_APPLICATION(data);
+  const char* name = fl_method_call_get_name(call);
+  g_autoptr(FlValue) value = nullptr;
+  if (g_str_equal(name, "mainViewId")) {
+    if (self->settings_window) gtk_widget_destroy(GTK_WIDGET(self->settings_window));
+    value = fl_value_new_int(fl_view_get_id(self->main_view));
+  } else if (g_str_equal(name, "openSettings")) {
+    if (!self->settings_window) {
+      auto* window = GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(self)));
+      self->settings_window = window;
+      gtk_window_set_transient_for(window, GTK_WINDOW(gtk_widget_get_toplevel(GTK_WIDGET(self->main_view))));
+      gtk_window_set_destroy_with_parent(window, TRUE);
+      gtk_window_set_decorated(window, FALSE);
+      gtk_window_set_position(window, GTK_WIN_POS_CENTER_ON_PARENT);
+      gtk_window_set_default_size(window, 900, 640);
+      gtk_window_set_skip_taskbar_hint(window, TRUE);
+      auto* args = fl_method_call_get_args(call);
+      if (args && fl_value_get_type(args) == FL_VALUE_TYPE_STRING) {
+        gtk_window_set_title(window, fl_value_get_string(args));
+      }
+
+      auto* drag = gtk_gesture_multi_press_new(GTK_WIDGET(window));
+      gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(drag), GTK_PHASE_CAPTURE);
+      gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(drag), GDK_BUTTON_PRIMARY);
+      g_signal_connect(drag, "pressed", G_CALLBACK(remember_drag_start), self);
+      g_object_set_data_full(G_OBJECT(window), "settings-drag", drag, g_object_unref);
+      self->drag_time = 0;
+
+      FlView* view = fl_view_new_for_engine(fl_view_get_engine(self->main_view));
+      gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
+      g_signal_connect_swapped(view, "first-frame", G_CALLBACK(first_frame_cb), self);
+      gtk_widget_show(GTK_WIDGET(view));
+      gtk_widget_realize(GTK_WIDGET(view));
+      self->settings_view_id = fl_view_get_id(view);
+      g_signal_connect(window, "destroy", G_CALLBACK(settings_destroyed), self);
+    } else {
+      gtk_window_present(self->settings_window);
+    }
+    value = fl_value_new_int(self->settings_view_id);
+  } else if (g_str_equal(name, "closeSettings")) {
+    if (self->settings_window) gtk_widget_destroy(GTK_WIDGET(self->settings_window));
+  } else if (g_str_equal(name, "beginSettingsDrag")) {
+    if (self->settings_window && self->drag_time) {
+      gtk_window_begin_move_drag(self->settings_window, GDK_BUTTON_PRIMARY,
+                                 self->drag_x, self->drag_y, self->drag_time);
+      self->drag_time = 0;
+    }
+  } else {
+    fl_method_call_respond_not_implemented(call, nullptr);
+    return;
+  }
+  fl_method_call_respond_success(call, value, nullptr);
 }
 
 // Implements GApplication::activate.
@@ -40,6 +123,12 @@ static void my_application_activate(GApplication* application) {
       project, self->dart_entrypoint_arguments);
 
   FlView* view = fl_view_new(project);
+  self->main_view = view;
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  self->settings_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "zone.dice.dicenext/linux_windows", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->settings_channel, settings_call, self, nullptr);
   GdkRGBA background_color;
   // Background defaults to black, override it here if necessary, e.g. #00000000
   // for transparent.
@@ -101,6 +190,7 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  g_clear_object(&self->settings_channel);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }

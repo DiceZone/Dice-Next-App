@@ -19,10 +19,10 @@ class PersistentCookieJar {
   Future<void> load([SharedPreferences? prefs]) async {
     _prefs = prefs ?? _prefs ?? await SharedPreferences.getInstance();
     final raw = _prefs?.getString(_storageKey);
+    _store.clear();
     if (raw == null || raw.isEmpty) return;
     try {
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      _store.clear();
       final now = DateTime.now().toUtc();
       for (final entry in decoded.entries) {
         final originMap = <String, _StoredCookie>{};

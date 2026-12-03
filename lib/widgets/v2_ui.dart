@@ -2980,6 +2980,7 @@ class StudioPopoverItem<T> extends StudioPopoverEntry<T> {
     this.icon,
     this.selected = false,
     this.destructive = false,
+    this.enabled = true,
   });
 
   final T value;
@@ -2988,6 +2989,7 @@ class StudioPopoverItem<T> extends StudioPopoverEntry<T> {
   final IconData? icon;
   final bool selected;
   final bool destructive;
+  final bool enabled;
 }
 
 /// Authentic AppFlowy / macOS floating popover menu:
@@ -3004,6 +3006,7 @@ Future<T?> showStudioPopoverMenu<T>({
   bool preferAbove = false,
   bool alignRight = false,
   Offset? anchorPosition,
+  Widget? header,
 }) async {
   final box = context.findRenderObject() as RenderBox?;
   final overlayBox =
@@ -3023,7 +3026,7 @@ Future<T?> showStudioPopoverMenu<T>({
           : math.max(minWidth, 180.0));
   menuW = menuW.clamp(120.0, math.max(120.0, screenSize.width - 16.0));
 
-  var estHeight = 12.0;
+  var estHeight = header == null ? 12.0 : 52.0;
   for (final e in entries) {
     if (e is StudioPopoverDivider<T>) {
       estHeight += 9.0;
@@ -3097,6 +3100,7 @@ Future<T?> showStudioPopoverMenu<T>({
                 },
                 child: _StudioPopoverSurface<T>(
                   entries: entries,
+                  header: header,
                   maxHeight: availableMaxH,
                   onSelect: (val) => Navigator.of(routeCtx).pop(val),
                 ),
@@ -3114,11 +3118,13 @@ class _StudioPopoverSurface<T> extends StatelessWidget {
     required this.entries,
     required this.maxHeight,
     required this.onSelect,
+    this.header,
   });
 
   final List<StudioPopoverEntry<T>> entries;
   final double maxHeight;
   final ValueChanged<T> onSelect;
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
@@ -3152,6 +3158,7 @@ class _StudioPopoverSurface<T> extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (header != null) header!,
               for (final entry in entries)
                 switch (entry) {
                   StudioPopoverHeader<T>() => Padding(
@@ -3196,7 +3203,7 @@ class _StudioPopoverSurface<T> extends StatelessWidget {
                     ),
                   StudioPopoverItem<T>() => _StudioPopoverItemTile<T>(
                       entry: entry,
-                      onTap: () => onSelect(entry.value),
+                      onTap: entry.enabled ? () => onSelect(entry.value) : null,
                     ),
                 },
             ],
@@ -3214,7 +3221,7 @@ class _StudioPopoverItemTile<T> extends StatefulWidget {
   });
 
   final StudioPopoverItem<T> entry;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   State<_StudioPopoverItemTile<T>> createState() =>
@@ -3236,13 +3243,15 @@ class _StudioPopoverItemTileState<T> extends State<_StudioPopoverItemTile<T>> {
         : (e.selected
             ? tokens.surfaceHover.withValues(alpha: 0.55)
             : hoverFill.withValues(alpha: 0));
-    final fg = e.destructive
+    final fg = !e.enabled
+        ? tokens.mutedForeground.withValues(alpha: 0.58)
+        : e.destructive
         ? tokens.destructive
         : (e.selected ? tokens.foreground : tokens.popoverForeground);
 
     return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
+      cursor: e.enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      onEnter: e.enabled ? (_) => setState(() => _hovered = true) : null,
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -3264,7 +3273,7 @@ class _StudioPopoverItemTileState<T> extends State<_StudioPopoverItemTile<T>> {
                 Icon(
                   e.icon,
                   size: 14.5,
-                  color: e.destructive
+                  color: !e.enabled || e.destructive
                       ? tokens.destructive
                       : tokens.mutedForeground,
                 ),

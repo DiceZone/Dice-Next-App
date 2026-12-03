@@ -1,6 +1,7 @@
 import 'package:flutter/scheduler.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../auth/auth_gate.dart';
 import '../pages/about_page.dart';
@@ -11,6 +12,7 @@ import '../pages/data_pages.dart';
 import '../pages/extensions_hub_page.dart';
 import '../pages/runtime_logs_page.dart';
 import '../pages/settings_page.dart';
+import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import 'app_shell.dart';
 
@@ -566,6 +568,16 @@ Page<void> _primaryTabBodyPage(
   );
 }
 
+Widget _sessionChatPage(String? initialRoomId) {
+  return Consumer<ChatSession>(
+    builder: (context, session, _) => ChatPage(
+      key: ValueKey((session, initialRoomId)),
+      session: session,
+      initialRoomId: initialRoomId,
+    ),
+  );
+}
+
 /// Complete native application router covering all Dice!Next WebUI modules plus
 /// the native 4-tab primary destinations (`/`, `/chat`, `/runtime-logs`,
 /// `/extensions`) and hierarchical query-parameterized `/settings`.
@@ -592,7 +604,17 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
       ShellRoute(
         navigatorKey: authNavKey,
         builder: (context, state, child) {
-          return AuthGate(child: DesktopSettingsHost(child: child));
+          return AuthGate(
+            child: Selector<AppState, (String, String)>(
+              selector: (_, app) => (app.activeConnectionId, app.coreUrl),
+              builder: (_, connection, navigator) => Provider<ChatSession>(
+                key: ValueKey(connection),
+                create: (_) => ChatSession(),
+                child: navigator,
+              ),
+              child: DesktopSettingsHost(child: child),
+            ),
+          );
         },
         routes: [
           ShellRoute(
@@ -636,9 +658,7 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
                     pageBuilder: (context, state) => _primaryTabBodyPage(
                       context,
                       state,
-                      ChatPage(
-                        initialRoomId: state.uri.queryParameters['room'],
-                      ),
+                      _sessionChatPage(state.uri.queryParameters['room']),
                     ),
                   ),
                   GoRoute(
@@ -646,7 +666,7 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
                     pageBuilder: (context, state) => _primaryTabBodyPage(
                       context,
                       state,
-                      const ChatPage(initialRoomId: 'sim:group'),
+                      _sessionChatPage('sim:group'),
                     ),
                   ),
                   GoRoute(

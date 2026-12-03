@@ -3277,8 +3277,8 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     final imgHostPreset = (imgHost['preset'] ?? 'custom').toString();
     final imgHostUrl = (imgHost['url'] ?? '').toString();
 
-    final chatPersist = _globals['chat_persist'] != false;
-    final chatKeepDays = '${_globals['chat_retention_days'] ?? 30}';
+    final chatPersist = _globals['chat_persist'] == true;
+    final chatKeepDays = '${_globals['chat_retention_days'] ?? 7}';
     final rollStatsKeep = '${_globals['roll_stats_keep_days'] ?? 0}';
     final perfKeep = '${_globals['performance_keep_days'] ?? 30}';
 

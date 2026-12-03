@@ -92,39 +92,57 @@ class _PanelDragScope extends InheritedWidget {
 }
 
 /// Use on the title area, leaving buttons and text inputs outside the handle.
-class StudioPanelDragHandle extends StatelessWidget {
+class StudioPanelDragHandle extends StatefulWidget {
   const StudioPanelDragHandle({
     super.key,
-    this.onNativeDragStart,
+    this.onNativeDrag,
+    this.cursor = SystemMouseCursors.move,
     required this.child,
   });
 
-  final VoidCallback? onNativeDragStart;
+  final ValueChanged<PointerEvent>? onNativeDrag;
+  final MouseCursor cursor;
   final Widget child;
 
   @override
+  State<StudioPanelDragHandle> createState() => _StudioPanelDragHandleState();
+}
+
+class _StudioPanelDragHandleState extends State<StudioPanelDragHandle> {
+  int? _pointer;
+
+  void _handleDrag(PointerEvent event) {
+    if (event is PointerDownEvent && event.buttons == kPrimaryMouseButton) {
+      _pointer ??= event.pointer;
+    }
+    if (_pointer != event.pointer) return;
+    if (event is PointerUpEvent || event is PointerCancelEvent) _pointer = null;
+    widget.onNativeDrag?.call(event);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final startNativeDrag = onNativeDragStart;
-    if (startNativeDrag != null) {
+    if (widget.onNativeDrag != null) {
       return MouseRegion(
-        cursor: SystemMouseCursors.move,
+        cursor: widget.cursor,
         child: Listener(
           behavior: HitTestBehavior.opaque,
-          onPointerDown: (event) {
-            if (event.buttons == kPrimaryMouseButton) startNativeDrag();
-          },
-          child: child,
+          onPointerDown: _handleDrag,
+          onPointerMove: _handleDrag,
+          onPointerUp: _handleDrag,
+          onPointerCancel: _handleDrag,
+          child: widget.child,
         ),
       );
     }
     final drag = context.dependOnInheritedWidgetOfExactType<_PanelDragScope>();
-    if (drag == null) return child;
+    if (drag == null) return widget.child;
     return MouseRegion(
-      cursor: SystemMouseCursors.move,
+      cursor: widget.cursor,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onPanUpdate: (details) => drag.onMove(details.delta),
-        child: child,
+        child: widget.child,
       ),
     );
   }

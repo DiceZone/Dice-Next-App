@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -952,7 +953,7 @@ class AboutScrollHost extends StatefulWidget {
     this.topSafeInset = 0,
     this.onBack,
     this.onCloseModal,
-    this.onNativeDragStart,
+    this.onNativeDrag,
     this.onOpenUpdates,
   });
 
@@ -960,7 +961,7 @@ class AboutScrollHost extends StatefulWidget {
   final double topSafeInset;
   final VoidCallback? onBack;
   final VoidCallback? onCloseModal;
-  final VoidCallback? onNativeDragStart;
+  final ValueChanged<PointerEvent>? onNativeDrag;
   final VoidCallback? onOpenUpdates;
 
   @override
@@ -1090,7 +1091,8 @@ class _AboutScrollHostState extends State<AboutScrollHost> {
                         children: [
                           Expanded(
                             child: StudioPanelDragHandle(
-                              onNativeDragStart: widget.onNativeDragStart,
+                              cursor: SystemMouseCursors.basic,
+                              onNativeDrag: widget.onNativeDrag,
                               child: Align(
                                 alignment: Alignment.centerLeft,
                                 child: Opacity(

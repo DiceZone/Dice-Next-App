@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
@@ -19,11 +20,14 @@ import 'package:dice_next_app/api/core_api_client.dart';
 import 'package:dice_next_app/auth/auth_gate.dart';
 import 'package:dice_next_app/l10n/app_localizations.dart';
 import 'package:dice_next_app/main.dart';
+import 'package:dice_next_app/pages/adapters_page.dart';
+import 'package:dice_next_app/pages/chat_page.dart';
 import 'package:dice_next_app/pages/playground_page.dart';
 import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
 import 'package:dice_next_app/theme/personalization.dart';
 import 'package:dice_next_app/theme/dice_logo.dart';
+import 'package:dice_next_app/widgets/chat_message_content.dart';
 import 'package:dice_next_app/widgets/draggable_panel.dart';
 import 'package:dice_next_app/widgets/secret_text_field.dart';
 import 'package:dice_next_app/widgets/v2_ui.dart';
@@ -53,6 +57,9 @@ Widget _wrapWithApp(AppState state, Widget home) {
   );
 }
 
+Finder _chatMessageText(Finder matching) =>
+    find.descendant(of: find.byType(ChatMessageContent), matching: matching);
+
 http.Response _okJson(Object? data, {Map<String, String>? extraHeaders}) {
   return http.Response(
     jsonEncode({'code': 0, 'message': 'ok', 'data': data}),
@@ -65,6 +72,7 @@ MockClient _createFullP0MockClient({
   bool startAuthed = false,
   bool initialAllowExternal = true,
   bool initialLoopbackOnly = false,
+  List<Map<String, dynamic>>? recentChats,
 }) {
   var authed = startAuthed;
   var allowExternal = initialAllowExternal;
@@ -189,6 +197,9 @@ MockClient _createFullP0MockClient({
           'commandCount': 42,
         }
       ]);
+    }
+    if (path == '/api/chat/recent' && recentChats != null) {
+      return _okJson(recentChats);
     }
     if (path == '/api/resources/images') {
       final dir = request.url.queryParameters['directory'] ?? '';
@@ -370,6 +381,13 @@ MockClient _createFullP0MockClient({
   });
 }
 
+Future<void> _openGroupPlayground(WidgetTester tester) async {
+  await tester.tap(find.text('测试台'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('指令测试（群聊）'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -415,6 +433,743 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('测试员 掷骰 .r3d6+2 = 5'), findsAtLeastNWidgets(1));
+    state.dispose();
+  });
+
+  testWidgets(
+    'Chat opens the newest room and retains the selected room and draft',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'chat.active.pinned.a1': ['group:onebot_v11:88001234'],
+      });
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final jar = PersistentCookieJar();
+      final api = CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: _createFullP0MockClient(
+          startAuthed: true,
+          recentChats: [
+            {
+              'platform': 'onebot_v11',
+              'kind': 'private',
+              'id': '10099',
+              'sender': '新私聊联系人',
+              'time': 1764500100,
+              'preview': '最新消息',
+            },
+            {
+              'platform': 'onebot_v11',
+              'kind': 'group',
+              'id': '88001234',
+              'time': 1764500000,
+              'preview': '较早的群消息',
+            },
+          ],
+        ),
+      );
+      final ws = CoreWsClient(cookieJar: jar);
+      final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+      await state.initialize(autoProbe: true);
+
+      await tester.pumpWidget(DiceNextApp(appState: state));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('聊天').first);
+      await tester.pumpAndSettle();
+
+      // A private chat can be recent even when it has no player profile.
+      expect(find.text('新私聊联系人'), findsAtLeastNWidgets(2));
+      expect(find.text('玩家信息'), findsOneWidget);
+      expect(find.text('.r3d6+2'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('测试台')).dx,
+        greaterThan(tester.getTopRight(find.text('私聊')).dx),
+      );
+
+      await tester.tap(find.text('CoC 跑团测试群').first);
+      await tester.pumpAndSettle();
+      final composer = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.hintText == '输入消息发送到当前群聊 / 私聊…',
+      );
+      await tester.enterText(composer, '未发送的草稿');
+      await tester.tap(find.text('平台连接').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('聊天').first);
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('群插件'), findsOneWidget);
+      expect(tester.widget<TextField>(composer).controller?.text, '未发送的草稿');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      state.dispose();
+    },
+  );
+
+  testWidgets(
+    'Active chats switch between adapter accounts on the same platform',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final baseClient = _createFullP0MockClient(startAuthed: true);
+      const firstPortrait = 'https://q1.qlogo.cn/g?b=qq&nk=50001&s=100';
+      const secondPortrait = 'https://example.test/second-bot.png';
+      final requestedAccounts = <String?>[];
+      final jar = PersistentCookieJar();
+      final api = CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: MockClient((request) async {
+          switch (request.url.path) {
+            case '/api/adapters':
+              return _okJson([
+                {
+                  'id': 'a1',
+                  'name': '骰娘甲',
+                  'type': 'onebot_v11',
+                  'status': 'connected',
+                  'loginId': '50001',
+                },
+                {
+                  'id': 'a2',
+                  'name': '骰娘乙',
+                  'type': 'onebot_v11',
+                  'status': 'connected',
+                  'avatarUrl': secondPortrait,
+                },
+              ]);
+            case '/api/groups':
+              return _okJson([
+                {
+                  'platform': 'onebot_v11',
+                  'groupId': '88001234',
+                  'name': '乙的群聊',
+                  'lastCommandAt': 1764500300,
+                  'accounts': [
+                    {'adapterId': 'a2', 'lastCommandAt': 1764500300},
+                  ],
+                },
+              ]);
+            case '/api/chat/recent':
+              final account = request.url.queryParameters['adapterAccount'];
+              requestedAccounts.add(account);
+              if (account == 'a2') return http.Response('{}', 404);
+              return _okJson([
+                {
+                  'platform': 'discord',
+                  'kind': 'private',
+                  'id': '9',
+                  'sender': '其他平台联系人',
+                  'time': 1764500400,
+                },
+                {
+                  'platform': 'onebot_v11',
+                  'kind': 'group',
+                  'id': '88001234',
+                  'time': 1764500300,
+                },
+                {
+                  'platform': 'onebot_v11',
+                  'kind': 'private',
+                  'id': '10099',
+                  'sender': '甲的私聊联系人',
+                  'adapterId': 'a1',
+                  'time': 1764500100,
+                },
+              ]);
+            default:
+              final forwarded = http.Request(request.method, request.url)
+                ..headers.addAll(request.headers)
+                ..bodyBytes = request.bodyBytes;
+              return http.Response.fromStream(await baseClient.send(forwarded));
+          }
+        }),
+      );
+      final ws = CoreWsClient(cookieJar: jar);
+      final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+      await state.initialize(autoProbe: true);
+
+      await tester.pumpWidget(DiceNextApp(appState: state));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('聊天').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('甲的私聊联系人'), findsAtLeastNWidgets(2));
+      expect(find.text('其他平台联系人'), findsNothing);
+      expect(find.text('乙的群聊'), findsNothing);
+
+      Finder roundPortrait(String url) => find.ancestor(
+        of: find.image(NetworkImage(url)),
+        matching: find.byType(ClipOval),
+      );
+      expect(roundPortrait(firstPortrait), findsOneWidget);
+      expect(roundPortrait(secondPortrait), findsNothing);
+      await tester.tap(find.text('骰娘甲'));
+      await tester.pumpAndSettle();
+      expect(roundPortrait(firstPortrait), findsNWidgets(2));
+      expect(roundPortrait(secondPortrait), findsOneWidget);
+      await tester.tap(find.text('骰娘乙'));
+      await tester.pumpAndSettle();
+
+      expect(roundPortrait(firstPortrait), findsNothing);
+      expect(roundPortrait(secondPortrait), findsOneWidget);
+      expect(find.text('乙的群聊'), findsAtLeastNWidgets(2));
+      expect(find.text('甲的私聊联系人'), findsNothing);
+      expect(requestedAccounts, ['a1', 'a2']);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      state.dispose();
+    },
+  );
+
+  testWidgets('Message quoting and forwarding use the selected adapter', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final sent = <Map<String, dynamic>>[];
+    final destinations = <String>[];
+    final requested = <String>[];
+    var originalAvailable = true;
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: MockClient((request) async {
+        requested.add('${request.method} ${request.url.path}');
+        switch (request.url.path) {
+          case '/api/adapters':
+            return _okJson([
+              {
+                'id': 'a1',
+                'name': '测试 Bot',
+                'type': 'onebot_v11',
+                'status': 'connected',
+              },
+            ]);
+          case '/api/groups':
+            return _okJson([
+              {'platform': 'onebot_v11', 'groupId': '88001234', 'name': '测试群'},
+              {
+                'platform': 'onebot_v11',
+                'groupId': '88005678',
+                'name': '转发目标群',
+              },
+            ]);
+          case '/api/players':
+          case '/api/chat/recent':
+            return _okJson([]);
+          case '/api/platform-caps':
+            return _okJson({
+              'onebot_v11': {'message_reply': true},
+            });
+          case '/api/groups/onebot_v11/88001234/messages':
+          case '/api/groups/onebot_v11/88005678/messages':
+            if (request.method == 'POST') {
+              if (!originalAvailable) {
+                return http.Response(
+                  jsonEncode({'code': 1, 'message': '原消息已失效', 'data': null}),
+                  200,
+                  headers: {'content-type': 'application/json'},
+                );
+              }
+              destinations.add(request.url.pathSegments[3]);
+              sent.add(jsonDecode(request.body) as Map<String, dynamic>);
+              return _okJson(null);
+            }
+            return _okJson([
+              {
+                'id': 1,
+                'msgId': '4567',
+                'sender': '测试员',
+                'content': '原消息',
+                'time': 1764500100,
+              },
+              if (sent.any((message) => message['replyTo'] == '4567'))
+                {
+                  'id': 2,
+                  'self': true,
+                  'content': '[CQ:reply,id=4567]原生回复',
+                  'time': 1764500101,
+                },
+            ]);
+          default:
+            return http.Response('{}', 404);
+        }
+      }),
+    );
+    final state = AppState(
+      cookieJar: jar,
+      api: api,
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+    );
+    await state.initialize(autoProbe: false);
+    await tester.pumpWidget(
+      _wrapWithApp(
+        state,
+        const Scaffold(
+          body: ChatPage(initialRoomId: 'group:onebot_v11:88001234'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    final bubble = _chatMessageText(find.text('原消息'));
+    expect(bubble, findsOneWidget, reason: requested.join(', '));
+    await tester.tapAt(
+      tester.getCenter(bubble),
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('引用'));
+    await tester.pumpAndSettle();
+
+    final composerQuote = find.byTooltip('跳转到原消息');
+    expect(composerQuote, findsOneWidget);
+    expect(
+      find.descendant(of: composerQuote, matching: find.text('测试员')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: composerQuote, matching: find.text('原消息')),
+      findsOneWidget,
+    );
+
+    final composer = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.hintText == '输入消息发送到当前群聊 / 私聊…',
+    );
+    expect(tester.widget<TextField>(composer).controller?.text, isEmpty);
+    await tester.enterText(composer, '原生回复');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    expect(sent.single, containsPair('text', '原生回复'));
+    expect(sent.single, containsPair('replyTo', '4567'));
+    expect(sent.single, containsPair('adapterAccount', 'a1'));
+    final sentQuote = find.byTooltip('跳转到原消息');
+    expect(
+      find.descendant(of: sentQuote, matching: find.text('测试员')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sentQuote, matching: find.text('原消息')),
+      findsOneWidget,
+    );
+    expect(_chatMessageText(find.text('原生回复')), findsOneWidget);
+
+    await tester.tapAt(
+      tester.getCenter(bubble),
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('转发'));
+    await tester.pumpAndSettle();
+
+    final dialog = find.byType(Dialog);
+    final dialogFields = find.descendant(
+      of: dialog,
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(dialogFields.first, '88005678');
+    await tester.pumpAndSettle();
+    final targetGroup = find.descendant(
+      of: dialog,
+      matching: find.text('转发目标群'),
+    );
+    await tester.tap(targetGroup);
+    await tester.enterText(dialogFields.first, '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: dialog, matching: find.text('测试群')));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 2 个会话'), findsOneWidget);
+    await tester.enterText(dialogFields.last, '转发留言');
+    await tester.tap(find.descendant(of: dialog, matching: find.text('转发')));
+    await tester.pumpAndSettle();
+
+    expect(destinations, ['88001234', '88005678', '88001234']);
+    for (final message in sent.skip(1)) {
+      expect(message, containsPair('text', '测试员\n原消息\n转发留言'));
+      expect(message, containsPair('adapterAccount', 'a1'));
+      expect(message.containsKey('replyTo'), isFalse);
+    }
+
+    originalAvailable = false;
+    await tester.tapAt(
+      tester.getCenter(bubble),
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('引用'));
+    await tester.pumpAndSettle();
+    await tester.enterText(composer, '回复草稿');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(composer).controller?.text, '回复草稿');
+    expect(find.text('[1] 原消息已失效'), findsOneWidget);
+    expect(_chatMessageText(find.text('回复草稿')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    state.dispose();
+  });
+
+  testWidgets(
+    'Private chat retries history and refreshes when messages arrive',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var historyUnavailable = true;
+      var hasIncoming = false;
+      final jar = PersistentCookieJar();
+      final api = CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: MockClient((request) async {
+          switch (request.url.path) {
+            case '/api/adapters':
+              return _okJson([
+                {
+                  'id': 'a1',
+                  'type': 'onebot_v11',
+                  'name': '测试 Bot',
+                  'status': 'connected',
+                },
+              ]);
+            case '/api/groups':
+              return _okJson([]);
+            case '/api/players':
+              return _okJson([
+                {
+                  'userId': '10001',
+                  'platform': 'onebot_v11',
+                  'nickname': '测试联系人',
+                },
+              ]);
+            case '/api/chat/recent':
+              return _okJson([
+                if (hasIncoming)
+                  {
+                    'platform': 'onebot_v11',
+                    'kind': 'private',
+                    'id': '10001',
+                    'time': 1764500100,
+                    'preview': '刚收到的私聊',
+                  },
+              ]);
+            case '/api/players/onebot_v11/10001/messages':
+              if (historyUnavailable) return http.Response('{}', 503);
+              return _okJson({
+                'messages': [
+                  if (hasIncoming)
+                    {
+                      'id': 1,
+                      'msgId': '10',
+                      'transient': true,
+                      'sender': '测试联系人',
+                      'content': '刚收到的私聊',
+                      'time': 1764500100,
+                    },
+                ],
+                'quotes': {},
+              });
+            default:
+              return http.Response('{}', 404);
+          }
+        }),
+      );
+      final state = AppState(
+        cookieJar: jar,
+        api: api,
+        ws: CoreWsClient(cookieJar: jar),
+        enableWs: false,
+      );
+      await state.initialize(autoProbe: false);
+      await tester.pumpWidget(
+        _wrapWithApp(
+          state,
+          const Scaffold(
+            body: ChatPage(initialRoomId: 'player:onebot_v11:10001'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('无法加载聊天记录。'), findsOneWidget);
+
+      historyUnavailable = false;
+      await tester.tap(find.byType(TextButton));
+      await tester.pumpAndSettle();
+      expect(find.text('无法加载聊天记录。'), findsNothing);
+
+      hasIncoming = true;
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pumpAndSettle();
+      expect(
+        _chatMessageText(find.text('刚收到的私聊')).hitTestable(),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      state.dispose();
+    },
+  );
+
+  testWidgets('Reply previews jump to offscreen and archived chat messages', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const groupId = '88001234';
+    const oldMessage = {
+      'id': 42,
+      'msgId': '-42',
+      'sender': '早期成员',
+      'content': '更早的原消息',
+      'time': 1764500000,
+    };
+    final history = [
+      for (var i = 100; i < 180; i++)
+        {
+          'id': i,
+          'msgId': '$i',
+          'sender': '测试成员',
+          'content': '第 $i 则消息',
+          'time': 1764500000 + i,
+        },
+      {
+        'id': 180,
+        'content': '[CQ:reply,id=106]回复可滚动消息',
+        'self': true,
+        'time': 1764500180,
+      },
+      {
+        'id': 181,
+        'content': '[CQ:reply,id=-42]回复历史消息',
+        'sender': '测试成员',
+        'time': 1764500181,
+      },
+    ];
+    final loadedAnchors = <String>[];
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: MockClient((request) async {
+        switch (request.url.path) {
+          case '/api/adapters':
+            return _okJson([
+              {
+                'id': 'a1',
+                'type': 'onebot_v11',
+                'name': '测试 Bot',
+                'status': 'connected',
+              },
+            ]);
+          case '/api/groups':
+            return _okJson([
+              {'groupId': groupId, 'platform': 'onebot_v11', 'name': '测试群'},
+            ]);
+          case '/api/players':
+          case '/api/chat/recent':
+            return _okJson([]);
+          case '/api/groups/onebot_v11/$groupId/messages':
+            expect(request.url.queryParameters['adapterAccount'], 'a1');
+            expect(request.url.queryParameters['includeQuotes'], '1');
+            if (request.url.queryParameters['aroundMessageId']
+                case final String id) {
+              loadedAnchors.add(id);
+              return _okJson({
+                'messages': [oldMessage],
+                'quotes': {},
+              });
+            }
+            return _okJson({
+              'messages': history,
+              'quotes': {'-42': oldMessage},
+            });
+          default:
+            return http.Response('{}', 404);
+        }
+      }),
+    );
+    final state = AppState(
+      cookieJar: jar,
+      api: api,
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+    );
+    await state.initialize(autoProbe: false);
+    await tester.pumpWidget(
+      _wrapWithApp(
+        state,
+        const Scaffold(
+          body: ChatPage(initialRoomId: 'group:onebot_v11:$groupId'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Finder message(String text) => _chatMessageText(find.text(text));
+    final timeline = find
+        .descendant(
+          of: find.byKey(
+            const PageStorageKey(
+              'chat-messages:latest:group:onebot_v11:$groupId',
+            ),
+          ),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    expect(message('回复历史消息').hitTestable(), findsOneWidget);
+    await tester.drag(timeline, const Offset(0, 260));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(
+      _chatMessageText(find.textContaining('则消息')).hitTestable(),
+      findsWidgets,
+    );
+    await tester.pumpAndSettle();
+    tester.state<ScrollableState>(timeline).position.jumpTo(0);
+    await tester.pump();
+    final quotePreviews = find.byTooltip('跳转到原消息');
+    expect(
+      find.descendant(of: quotePreviews, matching: find.text('早期成员')),
+      findsOneWidget,
+    );
+    expect(message('第 106 则消息').hitTestable(), findsNothing);
+    await tester.tap(
+      find.descendant(of: quotePreviews, matching: find.text('第 106 则消息')),
+    );
+    await tester.pumpAndSettle();
+    expect(message('第 106 则消息').hitTestable(), findsOneWidget);
+    expect(loadedAnchors, isEmpty);
+
+    final centeredTimeline = find
+        .descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      message('回复历史消息'),
+      350,
+      scrollable: centeredTimeline,
+    );
+    await tester.tap(
+      find.descendant(of: quotePreviews, matching: find.text('更早的原消息')),
+    );
+    await tester.pumpAndSettle();
+    expect(message('更早的原消息').hitTestable(), findsOneWidget);
+    expect(loadedAnchors, ['-42']);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    state.dispose();
+  });
+
+  testWidgets(
+    'Adapter cards show round portraits and explicit connection types',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const officialPortrait = 'https://example.test/bot.png';
+      const oneBotPortrait = 'https://q1.qlogo.cn/g?b=qq&nk=2854196310&s=100';
+      final jar = PersistentCookieJar();
+      final api = CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: MockClient(
+          (_) async => _okJson([
+            for (final (index, type) in [
+              'qq_official',
+              'onebot_v11',
+              'milky',
+              'openopq',
+            ].indexed)
+              {
+                'id': '$index',
+                'name': '适配器 $index',
+                'type': type,
+                'loginName': '机器人 $index',
+                'status': 'connected',
+                'connectionMode': 'forward_ws',
+                if (type == 'qq_official') ...{
+                  'avatarUrl': officialPortrait,
+                  'qqReceiveMode': 'webhook',
+                },
+                if (type == 'onebot_v11') 'loginId': '2854196310',
+                if (type == 'openopq') 'openopqTransport': 'reverse_ws',
+              },
+          ]),
+        ),
+      );
+      final state = AppState(
+        cookieJar: jar,
+        api: api,
+        ws: CoreWsClient(cookieJar: jar),
+        enableWs: false,
+      );
+      await state.initialize(autoProbe: false);
+      await tester.pumpWidget(
+        _wrapWithApp(state, const Scaffold(body: AdaptersPage())),
+      );
+      await tester.pumpAndSettle();
+
+      for (final label in [
+        'QQ 官方机器人 2.0',
+        'OneBot v11',
+        'Milky',
+        'OpenOPQ',
+        '内置登录',
+        'Webhook',
+        '反向 WebSocket',
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+      expect(find.text('分离式连接'), findsNWidgets(2));
+      for (final url in [officialPortrait, oneBotPortrait]) {
+        final portrait = find.image(NetworkImage(url));
+        expect(
+          find.ancestor(of: portrait, matching: find.byType(ClipOval)),
+          findsOneWidget,
+        );
+      }
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     state.dispose();
   });
 
@@ -605,16 +1360,27 @@ void main() {
     await tester.pumpAndSettle();
 
     final settings = find.byType(Dialog);
-    final title = find.descendant(
-      of: settings,
-      matching: find.byType(StudioPanelDragHandle),
+    final title = find.byKey(const ValueKey('settings-title-drag'));
+    final sidebarTitle = find.byKey(const ValueKey('settings-sidebar-drag'));
+    expect(
+      tester.widget<StudioPanelDragHandle>(title).cursor,
+      SystemMouseCursors.basic,
+    );
+    expect(
+      tester.widget<StudioPanelDragHandle>(sidebarTitle).cursor,
+      SystemMouseCursors.basic,
     );
     final start = tester.getTopLeft(settings);
     await tester.drag(title, const Offset(-56, 40));
     await tester.pumpAndSettle();
+    final titleMoved = tester.getTopLeft(settings);
+    expect(titleMoved.dx, lessThan(start.dx));
+    expect(titleMoved.dy, greaterThan(start.dy));
+    await tester.drag(sidebarTitle, const Offset(34, -26));
+    await tester.pumpAndSettle();
     final moved = tester.getTopLeft(settings);
-    expect(moved.dx, lessThan(start.dx));
-    expect(moved.dy, greaterThan(start.dy));
+    expect(moved.dx, greaterThan(titleMoved.dx));
+    expect(moved.dy, lessThan(titleMoved.dy));
 
     await tester.tap(find.text('扩展管理').first);
     await tester.pumpAndSettle();
@@ -804,9 +1570,7 @@ void main() {
     // Chat: open top-right Room Settings (`...`) AND top-left Bot Switcher modal
     await tester.tap(find.text('聊天').first);
     await tester.pumpAndSettle();
-    // The chat list opens on Active; the test rooms are listed under All.
-    await tester.tap(find.text('全部').first);
-    await tester.pumpAndSettle();
+      await _openGroupPlayground(tester);
     await tester.tap(find.byIcon(LucideIcons.ellipsis).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Test OneBot').first);
@@ -1251,15 +2015,11 @@ void main() {
     // 5. Chat tab: enter room -> swipe right returns to room list (not home!)
     await tester.tap(find.text('聊天').last);
     await tester.pumpAndSettle();
-    // The chat list opens on Active; the test rooms are listed under All.
-    await tester.tap(find.text('全部').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('指令测试（群聊）').first);
-    await tester.pumpAndSettle();
+      await _openGroupPlayground(tester);
     expect(find.text('.r3d6+2'), findsOneWidget);
     await tester.drag(find.byType(Scaffold).first, const Offset(150, 0));
     await tester.pumpAndSettle();
-    expect(find.text('指令测试（群聊）'), findsOneWidget);
+      expect(find.text('测试台'), findsOneWidget);
     expect(find.text('.r3d6+2'), findsNothing);
 
     state.dispose();
@@ -1340,9 +2100,9 @@ void main() {
     // Navigate to Chat
     await tester.tap(find.text('聊天').first);
     await tester.pumpAndSettle();
-    // The chat list opens on Active; the test rooms are listed under All.
     await tester.tap(find.text('全部').first);
-    await tester.pumpAndSettle();
+      await tester.pumpAndSettle();
+      await _openGroupPlayground(tester);
 
     // Group Members right rail is automatically visible at 1280px for group rooms
     expect(find.text('群聊成员 3'), findsOneWidget);
@@ -1611,11 +2371,11 @@ void main() {
     // 6. Chat page: no AI jump row, no quick-dice in real group room, persistent Player Info right rail, menu-based Player Settings
     await tester.tap(find.text('聊天').first);
     await tester.pumpAndSettle();
-    // The chat list opens on Active; the test rooms are listed under All.
     await tester.tap(find.text('全部').first);
     await tester.pumpAndSettle();
     expect(find.textContaining('NPC 扮演'), findsNothing);
     // In sim room, quick dice strip is visible
+      await _openGroupPlayground(tester);
     expect(find.text('.r3d6+2'), findsOneWidget);
     // Switch to real group -> quick dice strip disappears
     await tester.tap(find.text('CoC 跑团测试群').first);
@@ -1788,7 +2548,6 @@ void main() {
       find.descendant(of: bottomBarFinder, matching: find.text('聊天')),
     );
     await tester.pumpAndSettle();
-    // The chat list opens on Active; the test rooms are listed under All.
     await tester.tap(find.text('全部').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('CoC 跑团测试群').first);

@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api_models.dart';
 import '../api/core_api_client.dart';
@@ -13,7 +16,9 @@ import '../state/app_state.dart';
 import '../state/conversation_activity.dart';
 import '../theme/app_tokens.dart';
 import '../theme/dice_logo.dart';
+import '../widgets/adapter_avatar.dart';
 import '../widgets/brand_icons.dart';
+import '../widgets/chat_message_content.dart';
 import '../widgets/entity_avatar.dart';
 import '../widgets/v2_ui.dart';
 import 'data/shared_detail_views.dart';
@@ -54,6 +59,9 @@ class _ChatBubble {
     required this.timeLabel,
     this.isSystem = false,
     this.senderId = '',
+    this.platformMessageId = '',
+    this.timestamp = '',
+    this.recalled = false,
   });
 
   final String id;
@@ -62,9 +70,23 @@ class _ChatBubble {
   final String text;
   final String timeLabel;
   final bool isSystem;
+  final String platformMessageId;
+  final String timestamp;
+  final bool recalled;
 
   /// Platform user ID of the speaker (empty for simulator and local bubbles).
   final String senderId;
+}
+
+enum _MessageAction {
+  copy,
+  forward,
+  favorite,
+  select,
+  quote,
+  feature,
+  recall,
+  delete,
 }
 
 List<(String, String)> get _simPlatforms =>
@@ -130,56 +152,119 @@ List<(String, String)> get _composerVariables =>
   ('{user.favor}', appTr('app_native.ui.chat.s036')),
 ];
 
+class _ChatAdapterState {
+  _ChatAdapterState(String? adapterId)
+      : _activity = ConversationActivity(adapterId: adapterId);
+
+  final ConversationActivity _activity;
+  late final _activityLoaded = _activity.load();
+  final _scrollPositions = PageStorageBucket();
+  final _messagesByRoom = <String, List<_ChatBubble>>{};
+  final _quotePreviewsByRoom = <String, Map<String, _ChatBubble>>{};
+  final _timelineCenters = <String, String>{};
+  final _historyRequests = <String, Object>{};
+  final _historyErrors = <String>{};
+  final _cmdHistory = <String>[];
+  final _favorites = <String, String>{};
+  final _hiddenMessages = <String>{};
+  final _recalledMessages = <String>{};
+  final _replies = <String, _ChatBubble>{};
+  Future<SharedPreferences?>? _messagePreferences;
+  Map<String, _ChatRoom> _rosterRooms = const {};
+  Map<String, _ChatRoom> _recentRooms = const {};
+  String? _selectedRoomId;
+  _ChatRoom? _lastSelectedRoom;
+  bool _initialRoomSelected = false;
+  bool _mobileInRoom = false;
+  TextEditingValue _draft = TextEditingValue.empty;
+}
+
+/// In-memory chat state for the current core connection.
+class ChatSession {
+  final _byAdapter = <String?, _ChatAdapterState>{};
+  final _pendingSend = ValueNotifier<Future<void>?>(null);
+  List<BotAdapter> _adapters = const [];
+  List<_ChatRoom> _groupRooms = const [];
+  List<_ChatRoom> _playerRooms = const [];
+  Map<String, dynamic> _platformCaps = const {};
+  String? _activeBotId;
+  bool _botSelected = false;
+  String _filterTab = 'active';
+  String _search = '';
+  String _simPlatform = 'onebot_v11';
+  String _replyLang = 'panel';
+  String _nickname = '';
+  bool _showQuickBar = true;
+
+  _ChatAdapterState get _account => _byAdapter.putIfAbsent(
+        _activeBotId,
+        () => _ChatAdapterState(_activeBotId),
+      );
+}
+
 /// Native QQ / CatOfficial-style Chat Hub combining:
 /// - Top-left Bot Avatar switcher (quick switch bot, open adapters, open scoped basic settings)
-/// - Unified conversation list (Playground Group/Private + live Groups + live Players + AI entry)
+/// - Conversation list for live groups and players, with a playground shortcut
 /// - Native IM chat room with top-right `...` Group / Player / Simulator settings page!
 class ChatPage extends StatefulWidget {
-  const ChatPage({super.key, this.initialRoomId});
+  const ChatPage({super.key, this.initialRoomId, this.session});
 
   final String? initialRoomId;
+  final ChatSession? session;
 
   @override
   State<ChatPage> createState() => _ChatPageState();
 }
 
 class _ChatPageState extends State<ChatPage> {
-  final TextEditingController _searchCtrl = TextEditingController();
-  final TextEditingController _composerCtrl = TextEditingController();
-  final TextEditingController _nicknameCtrl = TextEditingController();
+  late final ChatSession _session = widget.session ?? ChatSession();
+  late final TextEditingController _searchCtrl =
+      TextEditingController(text: _session._search)
+        ..addListener(() => _session._search = _searchCtrl.text);
+  late final TextEditingController _composerCtrl =
+      TextEditingController.fromValue(_account._draft)
+        ..addListener(() {
+          _account._draft =
+              _composerCtrl.value.copyWith(composing: TextRange.empty);
+        });
+  late final TextEditingController _nicknameCtrl =
+      TextEditingController(text: _session._nickname)
+        ..addListener(() => _session._nickname = _nicknameCtrl.text);
   final ScrollController _msgScrollCtrl = ScrollController();
   final FocusNode _composerFocus = FocusNode();
 
-  List<BotAdapter> _adapters = const [];
-  String? _activeBotId; // null = simulator default
-  List<_ChatRoom> _groupRooms = const [];
-  List<_ChatRoom> _playerRooms = const [];
+  List<BotAdapter> get _adapters => _session._adapters;
+  List<_ChatRoom> get _groupRooms => _session._groupRooms;
+  List<_ChatRoom> get _playerRooms => _session._playerRooms;
+  String? get _activeBotId => _session._activeBotId;
+  _ChatAdapterState get _account => _session._account;
+  String? get _selectedRoomId => _account._selectedRoomId;
+  bool get _mobileInRoom => _account._mobileInRoom;
+  String get _filterTab => _session._filterTab;
+  ConversationActivity get _activity => _account._activity;
+  Map<String, List<_ChatBubble>> get _messagesByRoom => _account._messagesByRoom;
+  List<String> get _cmdHistory => _account._cmdHistory;
+  bool get _sending => _session._pendingSend.value != null;
+  String get _simPlatform => _session._simPlatform;
+  String get _replyLang => _session._replyLang;
+  bool get _showQuickBar => _session._showQuickBar;
 
-  String _filterTab = 'active'; // active | all | groups | private
-  final ConversationActivity _activity = ConversationActivity();
   Timer? _recentTimer;
-  String? _selectedRoomId;
-  bool _mobileInRoom = false;
+  Timer? _quoteHighlightTimer;
+  Object? _quoteJump;
+  (_ChatAdapterState, String, String)? _highlightedMessage;
+  bool _splitLayout = false;
   bool _showRoomSettings = false;
   bool _mobileNavForward = true;
   bool _loadingRoster = true;
 
-  // Per-room chat messages
-  final Map<String, List<_ChatBubble>> _messagesByRoom = {};
-  final List<String> _cmdHistory = [];
   int _cmdHistoryIdx = -1;
-  bool _sending = false;
-  bool _loadingMessages = false;
-
-  // Simulator parameters
-  String _simPlatform = 'onebot_v11';
-  String _replyLang = 'panel';
+  final _selectedMessageKeys = <String>{};
 
   // Loaded group/player detail for room settings
   Map<String, dynamic>? _roomDetail;
   List<Map<String, dynamic>> _groupMembers = const [];
   bool _loadingDetail = false;
-  bool _welcomeSeeded = false;
 
   // Desktop right-side Group Members rail & multi-level QQ NT Session Settings
   bool _showMembersSidebar = true;
@@ -192,7 +277,6 @@ class _ChatPageState extends State<ChatPage> {
   double _composerHeight = 192.0;
   bool _resizingComposer = false;
   bool _hoverResizeHandle = false;
-  bool _showQuickBar = true;
 
   BotAdapter? get _activeBot {
     if (_activeBotId == null) return null;
@@ -226,7 +310,7 @@ class _ChatPageState extends State<ChatPage> {
   late final StudioBackRegistration _backReg = StudioBackRegistration(
     canBack: () =>
         mounted &&
-        MediaQuery.sizeOf(context).width < 780 &&
+        !_splitLayout &&
         (_showRoomSettings ||
             (_mobileInRoom && widget.initialRoomId == null)),
     onBack: () {
@@ -243,7 +327,7 @@ class _ChatPageState extends State<ChatPage> {
       } else if (_mobileInRoom) {
         setState(() {
           _mobileNavForward = false;
-          _mobileInRoom = false;
+          _account._mobileInRoom = false;
         });
       }
       _shell?.notifyBackStateChanged();
@@ -253,14 +337,64 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void initState() {
     super.initState();
-    _selectedRoomId = widget.initialRoomId ?? 'sim:group';
-    if (widget.initialRoomId != null) {
-      _mobileInRoom = true;
+    _session._pendingSend.addListener(_onPendingSendChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _initializeChat());
+  }
+
+  void _onPendingSendChanged() {
+    setState(() {});
+  }
+
+  Future<void> _initializeChat() async {
+    if (!mounted) return;
+    await _loadRoster(refreshRecent: false);
+    if (!mounted) return;
+    if (widget.initialRoomId case final String roomId) {
+      setState(() {
+        _account._selectedRoomId = roomId;
+        _account._initialRoomSelected = true;
+        _account._mobileInRoom = true;
+      });
+      _shell?.notifyBackStateChanged();
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadRoster());
-    _activity.load().then((_) {
-      if (mounted) setState(() {});
-    });
+    await _restoreAccountRoom();
+  }
+
+  Future<void> _restoreAccountRoom() async {
+    final account = _account;
+    final roomId = _selectedRoomId;
+    await account._activityLoaded;
+    if (!mounted || _account != account || _selectedRoomId != roomId) return;
+    final messagePrefs = _messagePreferences(account);
+    unawaited(messagePrefs.then((_) {
+      if (mounted && _account == account) setState(() {});
+    }));
+    final recent = _refreshRecent(updateRoster: true);
+    if (roomId == null || _findRoom(roomId, AppLocalizations.of(context)) == null) {
+      await recent;
+    } else {
+      unawaited(recent);
+    }
+    if (!mounted || _account != account || _selectedRoomId != roomId) return;
+
+    if (!account._initialRoomSelected) {
+      final latest = _latestActiveRoom();
+      if (latest != null) await _selectRoom(latest);
+      return;
+    }
+
+    final pendingSend = _session._pendingSend.value;
+    if (pendingSend != null) await pendingSend;
+    if (!mounted || _account != account || _selectedRoomId != roomId) return;
+    final room = _findRoom(roomId, AppLocalizations.of(context));
+    if (room == null || !_isLiveRoom(room)) return;
+    await Future.wait([
+      _loadRoomHistory(
+        room,
+        preserveScroll: _messagesByRoom.containsKey(room.id),
+      ),
+      _loadRoomSettingsDetail(room, silent: true),
+    ]);
   }
 
   @override
@@ -276,24 +410,28 @@ class _ChatPageState extends State<ChatPage> {
     if (_nicknameCtrl.text.isEmpty) {
       _nicknameCtrl.text = l10n.t('playground.default_nick');
     }
-    if (!_welcomeSeeded) {
-      _welcomeSeeded = true;
-      final welcome = _ChatBubble(
-        id: 'welcome',
-        fromSelf: false,
-        senderName: 'Dice!Next',
-        text: l10n.t('playground.welcome'),
-        timeLabel: _nowLabel(),
-      );
-      _messagesByRoom['sim:group'] = [welcome];
-      _messagesByRoom['sim:private'] = [welcome];
-    }
+    _seedPlaygroundMessages(l10n);
+  }
+
+  void _seedPlaygroundMessages(AppLocalizations l10n) {
+    if (_messagesByRoom.containsKey('sim:group')) return;
+    final welcome = _ChatBubble(
+      id: 'welcome',
+      fromSelf: false,
+      senderName: 'Dice!Next',
+      text: l10n.t('playground.welcome'),
+      timeLabel: _nowLabel(),
+    );
+    _messagesByRoom['sim:group'] = [welcome];
+    _messagesByRoom['sim:private'] = [welcome];
   }
 
   @override
   void dispose() {
     _recentTimer?.cancel();
+    _quoteHighlightTimer?.cancel();
     _shell?.unregisterBackHandler(_backReg);
+    _session._pendingSend.removeListener(_onPendingSendChanged);
     _searchCtrl.dispose();
     _memberSearchCtrl.dispose();
     _composerCtrl.dispose();
@@ -303,17 +441,23 @@ class _ChatPageState extends State<ChatPage> {
     super.dispose();
   }
 
-  Future<void> _loadRoster() async {
+  Future<void> _loadRoster({bool refreshRecent = true}) async {
     if (!mounted) return;
     final app = context.read<AppState>();
+    final coreUrl = app.coreUrl;
     setState(() => _loadingRoster = true);
     try {
       final results = await Future.wait<dynamic>([
-        app.api.fetchAdapters().catchError((_) => const <BotAdapter>[]),
-        app.api.getJson('/api/groups').catchError((_) => const []),
-        app.api.getJson('/api/players').catchError((_) => const []),
+        app.api.fetchAdapters().catchError((_) => _adapters),
+        app.api.getJson('/api/groups').catchError(
+              (_) => [for (final room in _groupRooms) room.rawData],
+            ),
+        app.api.getJson('/api/players').catchError(
+              (_) => [for (final room in _playerRooms) room.rawData],
+            ),
+        app.api.getJson('/api/platform-caps').catchError((_) => _session._platformCaps),
       ]);
-      if (!mounted) return;
+      if (!mounted || app.coreUrl != coreUrl) return;
 
       final adapters = results[0] as List<BotAdapter>;
       final rawGroups = results[1];
@@ -373,65 +517,170 @@ class _ChatPageState extends State<ChatPage> {
         ..clear()
         ..addAll(_avatarDirectory(playerList));
 
-      // Fallback activity: the last command seen in each group / private chat.
-      for (final g in groups) {
-        _activity.note(g.id,
-            ConversationActivity.parseTime(g.rawData['lastCommandAt']) ?? 0);
-      }
-      for (final pl in players) {
-        _activity.note(pl.id,
-            ConversationActivity.parseTime(pl.rawData['lastCmdAt']) ?? 0);
-      }
-
       setState(() {
-        _adapters = adapters;
-        if (_activeBotId == null && adapters.isNotEmpty) {
+        _session._adapters = adapters;
+        if (!_session._botSelected || (_activeBotId != null && _activeBot == null)) {
           final connected = adapters.where((a) => a.status == 'connected');
-          _activeBotId =
-              connected.isNotEmpty ? connected.first.id : adapters.first.id;
-          _simPlatform = _activeBot?.type ?? _simPlatform;
+          final nextBot = connected.firstOrNull ?? adapters.firstOrNull;
+          if (nextBot != null || _activeBotId != null) _activateBot(nextBot);
         }
-        _groupRooms = groups;
-        _playerRooms = players;
+        _session._groupRooms = groups;
+        _session._playerRooms = players;
+        if (results[3] case final Map<String, dynamic> caps) {
+          _session._platformCaps = caps;
+        }
         _loadingRoster = false;
       });
-      unawaited(_refreshRecent());
+      if (refreshRecent) unawaited(_refreshRecent(updateRoster: true));
     } catch (_) {
       if (mounted) setState(() => _loadingRoster = false);
     }
   }
 
-  /// Latest message per conversation from the core, when it offers
-  /// `/api/chat/recent`; refreshed every 15 seconds so new messages move
-  /// their conversation to the top of the Active tab. Without that endpoint
-  /// the Active tab falls back to last-command times.
-  Future<void> _refreshRecent() async {
+  String _recordAdapterId(Map<dynamic, dynamic> record) =>
+      '${record['adapterId'] ?? record['adapterAccount'] ?? ''}'.trim();
+
+  bool _matchesAdapter(BotAdapter bot, String id) =>
+      id == bot.id || (bot.type == 'qq_official' && id == bot.appId);
+
+  Iterable<Map<String, dynamic>> _roomAdapterRecords(_ChatRoom room) sync* {
+    for (final field in ['accounts', 'bindings']) {
+      if (room.rawData[field] case final List records) {
+        yield* records.whereType<Map<String, dynamic>>().where(
+              (record) => _recordAdapterId(record).isNotEmpty,
+            );
+      }
+    }
+    if (_recordAdapterId(room.rawData).isNotEmpty) yield room.rawData;
+  }
+
+  Map<String, _ChatRoom> _rosterRoomsForBot(BotAdapter? bot) {
+    final rooms = [..._groupRooms, ..._playerRooms];
+    if (bot == null) return {for (final room in rooms) room.id: room};
+    final onlyBotOnPlatform =
+        !_adapters.any((other) => other.type == bot.type && other.id != bot.id);
+    final result = <String, _ChatRoom>{};
+    for (final room in rooms) {
+      final records = _roomAdapterRecords(room).toList();
+      if (records.isEmpty && onlyBotOnPlatform && room.platform == bot.type) {
+        result[room.id] = room;
+        continue;
+      }
+      bool matches(Map<String, dynamic> record) {
+        final platform = record['platform'] ?? record['adapterType'];
+        return (platform == null || platform == bot.type) &&
+            _matchesAdapter(bot, _recordAdapterId(record));
+      }
+
+      final matching = records.where(matches).firstOrNull;
+      if (matching == null) continue;
+      final group = room.kind == _RoomKind.group;
+      final id = room.groupId ?? room.userId!;
+      final data = {
+        ...room.rawData,
+        ...matching,
+        'adapterId': bot.id,
+        'platform': bot.type,
+        if (group) 'lastCommandAt': matching['lastCommandAt'],
+        if (!group && records.any((record) => !matches(record))) 'lastCmdAt': null,
+      };
+      final scoped = _ChatRoom(
+        id: '${group ? 'group' : 'player'}:${bot.type}:$id',
+        kind: room.kind,
+        title: room.title,
+        subtitle: '$id · ${platformDisplayName(bot.type)}',
+        platform: bot.type,
+        groupId: room.groupId,
+        userId: room.userId,
+        enabled: data['enabled'] != false && data['left'] != true,
+        rawData: data,
+      );
+      result[scoped.id] = scoped;
+    }
+    return result;
+  }
+
+  /// The core applies adapterAccount to its own platform and also returns
+  /// other platforms. Keep only the selected adapter's results here.
+  Future<void> _refreshRecent({bool updateRoster = false}) async {
     final app = context.read<AppState>();
+    final coreUrl = app.coreUrl;
+    final account = _account;
+    final bot = _activeBot;
+    if (_activeBotId != null && bot == null) return;
     try {
-      final bot = _activeBot;
-      final account = bot == null
+      await account._activityLoaded;
+      if (!mounted || app.coreUrl != coreUrl || _account != account) return;
+      if (updateRoster) {
+        final roster = _rosterRoomsForBot(bot);
+        setState(() {
+          account._rosterRooms = roster;
+          for (final room in roster.values) {
+            final key =
+                room.kind == _RoomKind.group ? 'lastCommandAt' : 'lastCmdAt';
+            final time = ConversationActivity.parseTime(room.rawData[key]);
+            if (time != null) account._activity.note(room.id, time);
+          }
+        });
+      }
+      final query = bot == null
           ? ''
           : '&adapterAccount=${Uri.encodeQueryComponent(bot.id)}';
-      final res = await app.api.getJson('/api/chat/recent?limit=200$account');
-      if (!mounted) return;
+      final res = await app.api.getJson('/api/chat/recent?limit=200$query');
+      if (!mounted || app.coreUrl != coreUrl || _account != account) return;
       final items = res is List
           ? res
           : (res is Map && res['items'] is List ? res['items'] as List : const []);
+      final recentRooms = <String, _ChatRoom>{};
+      _ChatRoom? roomToRefresh;
+      final knownRooms = {
+        for (final room in _groupRooms) room.id: room,
+        for (final room in _playerRooms) room.id: room,
+      };
       for (final it in items) {
         if (it is! Map) continue;
         final plat = '${it['platform'] ?? ''}';
         final id = '${it['id'] ?? it['groupId'] ?? it['userId'] ?? ''}';
-        if (plat.isEmpty || id.isEmpty) continue;
-        final roomId =
-            it['kind'] == 'private' ? 'player:$plat:$id' : 'group:$plat:$id';
-        _activity.setLatest(
-            roomId,
-            ConversationActivity.parseTime(it['time']) ?? 0,
-            _previewLine(
-              sender: '${it['sender'] ?? ''}',
-              content: '${it['preview'] ?? ''}',
-              self: it['self'] == true,
-            ));
+        final time = ConversationActivity.parseTime(it['time']);
+        if (plat.isEmpty || id.isEmpty || time == null || time <= 0) continue;
+        final isPrivate = it['kind'] == 'private';
+        final roomId = isPrivate ? 'player:$plat:$id' : 'group:$plat:$id';
+        final known = knownRooms[roomId];
+        final scoped = account._rosterRooms[roomId];
+        final source = _recordAdapterId(it);
+        if (bot != null) {
+          if (plat != bot.type) continue;
+          if (source.isNotEmpty && !_matchesAdapter(bot, source)) continue;
+          if (source.isEmpty &&
+              scoped == null &&
+              known != null &&
+              _roomAdapterRecords(known).isNotEmpty) {
+            continue;
+          }
+        }
+        final sender = '${it['sender'] ?? ''}'.trim();
+        final self = it['self'] == true;
+        // Private chats can appear here before the sender has a player profile.
+        recentRooms[roomId] = scoped ?? _ChatRoom(
+          id: roomId,
+          kind: isPrivate ? _RoomKind.player : _RoomKind.group,
+          title: known?.title ??
+              (isPrivate && !self && sender.isNotEmpty ? sender : id),
+          subtitle: '$id · ${platformDisplayName(plat)}',
+          platform: plat,
+          groupId: isPrivate ? null : id,
+          userId: isPrivate ? id : null,
+        );
+        final preview = _previewLine(sender: sender, content: '${it['preview'] ?? ''}', self: self);
+        if (!updateRoster && !_sending && _isRoomOpen(roomId) &&
+            !account._historyRequests.containsKey(roomId)) {
+          final last = account._messagesByRoom[roomId]?.lastOrNull;
+          if (last == null || time > (ConversationActivity.parseTime(last.timestamp) ?? 0) ||
+              preview != _activity.preview(roomId)) {
+            roomToRefresh = recentRooms[roomId];
+          }
+        }
+        _activity.setLatest(roomId, time, preview);
         final times = it['times'];
         _activity.setIncoming(roomId, [
           if (times is List)
@@ -440,21 +689,15 @@ class _ChatPageState extends State<ChatPage> {
         ]);
         if (_isRoomOpen(roomId)) unawaited(_activity.markRead(roomId));
       }
-      setState(() {});
+      setState(() => account._recentRooms = recentRooms);
+      if (roomToRefresh != null) {
+        unawaited(_loadRoomHistory(roomToRefresh, preserveScroll: true));
+      }
       _recentTimer ??= Timer.periodic(
           const Duration(seconds: 15), (_) => _refreshRecent());
     } catch (_) {
-      // Older cores have no recent-chats endpoint; keep the fallback order.
+      // Older cores have no recent-chats endpoint; use scoped roster activity.
     }
-  }
-
-  void _reloadOpenRoom() {
-    final room = _findRoom(_selectedRoomId, AppLocalizations.of(context));
-    if (room != null &&
-        (room.kind == _RoomKind.group || room.kind == _RoomKind.player)) {
-      unawaited(_loadRoomHistory(room));
-    }
-    unawaited(_refreshRecent());
   }
 
   /// The selected bot's picture when it serves [platform]: the avatar the
@@ -475,7 +718,9 @@ class _ChatPageState extends State<ChatPage> {
   /// entered (not just highlighted behind the list).
   bool _isRoomOpen(String roomId) =>
       roomId == _selectedRoomId &&
-      (MediaQuery.sizeOf(context).width >= 780 || _mobileInRoom);
+      (_splitLayout || _mobileInRoom) &&
+      TickerMode.valuesOf(context).enabled &&
+      (ModalRoute.isCurrentOf(context) ?? true);
 
   /// Conversation-list preview: "sender: text", or just the text for the
   /// bot's own messages.
@@ -557,36 +802,53 @@ class _ChatPageState extends State<ChatPage> {
     return at > 0 ? _historyTimeLabel(at) : '';
   }
 
-  List<_ChatRoom> _visibleRooms(AppLocalizations l10n) {
-    final activePlat = _activeBot?.type ?? _simPlatform;
-    final builtIns = <_ChatRoom>[
-      _ChatRoom(
-        id: 'sim:group',
-        kind: _RoomKind.simGroup,
-        title: l10n.t('app.chat_test_group'),
-        subtitle: platformDisplayName(activePlat),
-        platform: activePlat,
-      ),
-      _ChatRoom(
-        id: 'sim:private',
-        kind: _RoomKind.simPrivate,
-        title: l10n.t('app.chat_test_private'),
-        subtitle: platformDisplayName(activePlat),
-        platform: activePlat,
-      ),
-    ];
+  bool _isLiveRoom(_ChatRoom room) =>
+      room.kind == _RoomKind.group || room.kind == _RoomKind.player;
 
-    final combined = _filterTab == 'active'
-        ? ([..._groupRooms, ..._playerRooms]
-            .where((r) => _activity.isActive(r.id))
-            .toList()
-          ..sort((a, b) => _activity.compare(a.id, b.id)))
-        : <_ChatRoom>[
-      if (_filterTab == 'all' || _filterTab == 'groups') builtIns[0],
-      if (_filterTab == 'all' || _filterTab == 'private') builtIns[1],
-      if (_filterTab == 'all' || _filterTab == 'groups') ..._groupRooms,
-      if (_filterTab == 'all' || _filterTab == 'private') ..._playerRooms,
-    ];
+  Map<String, _ChatRoom> get _activeRooms => {
+        ..._account._rosterRooms,
+        ..._account._recentRooms,
+      };
+
+  Map<String, _ChatRoom> get _liveRooms {
+    final rooms = {
+      for (final room in _groupRooms) room.id: room,
+      for (final room in _playerRooms) room.id: room,
+      ..._account._rosterRooms,
+    };
+    for (final entry in _account._recentRooms.entries) {
+      rooms.putIfAbsent(entry.key, () => entry.value);
+    }
+    return rooms;
+  }
+
+  _ChatRoom? _latestActiveRoom() {
+    final rooms = _activeRooms;
+    // The core already orders recent chats by message time and sequence.
+    for (final id in _account._recentRooms.keys) {
+      if (_activity.isActive(id)) return rooms[id];
+    }
+    _ChatRoom? latest;
+    var latestAt = 0;
+    for (final room in rooms.values) {
+      final at = _activity.lastAt(room.id);
+      if (at > latestAt && _activity.isActive(room.id)) {
+        latest = room;
+        latestAt = at;
+      }
+    }
+    return latest;
+  }
+
+  List<_ChatRoom> _visibleRooms() {
+    final rooms = (_filterTab == 'active' ? _activeRooms : _liveRooms).values;
+    final combined = switch (_filterTab) {
+      'active' => rooms.where((r) => _activity.isActive(r.id)).toList()
+        ..sort((a, b) => _activity.compare(a.id, b.id)),
+      'groups' => rooms.where((r) => r.kind == _RoomKind.group).toList(),
+      'private' => rooms.where((r) => r.kind == _RoomKind.player).toList(),
+      _ => rooms.toList(),
+    };
 
     final q = _searchCtrl.text.trim().toLowerCase();
     if (q.isEmpty) return combined;
@@ -599,143 +861,189 @@ class _ChatPageState extends State<ChatPage> {
 
   _ChatRoom? _findRoom(String? id, AppLocalizations l10n) {
     if (id == null) return null;
-    for (final r in _visibleRooms(l10n)) {
-      if (r.id == id) return r;
-    }
-    final activePlat = _activeBot?.type ?? _simPlatform;
-    if (id == 'sim:group') {
+    if (id == 'sim:group' || id == 'sim:private') {
+      final platform = _activeBot?.type ?? _simPlatform;
+      final group = id == 'sim:group';
       return _ChatRoom(
-        id: 'sim:group',
-        kind: _RoomKind.simGroup,
-        title: l10n.t('app.chat_test_group'),
-        subtitle: platformDisplayName(activePlat),
-        platform: activePlat,
+        id: id,
+        kind: group ? _RoomKind.simGroup : _RoomKind.simPrivate,
+        title: l10n.t(group ? 'app.chat_test_group' : 'app.chat_test_private'),
+        subtitle: platformDisplayName(platform),
+        platform: platform,
       );
     }
-    if (id == 'sim:private') {
-      return _ChatRoom(
-        id: 'sim:private',
-        kind: _RoomKind.simPrivate,
-        title: l10n.t('app.chat_test_private'),
-        subtitle: platformDisplayName(activePlat),
-        platform: activePlat,
-      );
-    }
+    final scoped = _account._recentRooms[id] ?? _account._rosterRooms[id];
+    if (scoped != null) return scoped;
     for (final r in [..._groupRooms, ..._playerRooms]) {
       if (r.id == id) return r;
     }
-    return null;
+    final lastSelected = _account._lastSelectedRoom;
+    return lastSelected?.id == id ? lastSelected : null;
   }
 
-  Future<void> _selectRoom(_ChatRoom room, {bool enterMobileRoom = true}) async {
+  void _resetRoomDetails() {
+    _selectedMessageKeys.clear();
+    _showRoomSettings = false;
+    _roomSettingsSubPage = null;
+    _roomDetail = null;
+    _groupMembers = const [];
+    _loadingDetail = false;
+    _searchingMembers = false;
+    _memberSearchCtrl.clear();
+  }
+
+  Future<void> _selectRoom(_ChatRoom room) async {
     setState(() {
-      _selectedRoomId = room.id;
-      _showRoomSettings = false;
-      _roomSettingsSubPage = null;
-      _roomDetail = null;
-      _groupMembers = const [];
-      _searchingMembers = false;
-      _memberSearchCtrl.clear();
-      if (enterMobileRoom) {
-        _mobileNavForward = true;
-        _mobileInRoom = true;
-      }
+      _account._selectedRoomId = room.id;
+      _account._lastSelectedRoom = room;
+      _account._initialRoomSelected = true;
+      _resetRoomDetails();
+      _mobileNavForward = true;
+      _account._mobileInRoom = true;
     });
     _shell?.notifyBackStateChanged();
-    if (room.kind == _RoomKind.group) {
+    if (_isLiveRoom(room)) {
       await Future.wait([
         _loadRoomHistory(room),
         _loadRoomSettingsDetail(room, silent: true),
       ]);
-    } else if (room.kind == _RoomKind.player) {
-      await Future.wait([
-        _loadRoomHistory(room),
-        _loadRoomSettingsDetail(room, silent: true),
-      ]);
+    } else {
+      _scrollToBottom();
     }
-    _scrollToBottom();
   }
 
-  Future<void> _loadRoomHistory(_ChatRoom room) async {
+  String _chatHistoryPath(_ChatRoom room) {
+    final platform = Uri.encodeComponent(room.platform);
+    final group = room.groupId;
+    return group != null
+        ? '/api/groups/$platform/${Uri.encodeComponent(group)}/messages'
+        : '/api/players/$platform/${Uri.encodeComponent(room.userId!)}/messages';
+  }
+
+  Future<({List<_ChatBubble> messages, Map<String, _ChatBubble> quotes})>
+      _fetchRoomHistory(
+    CoreApiClient api,
+    _ChatRoom room,
+    BotAdapter? bot, {
+    String? around,
+  }) async {
+    final query = Uri(queryParameters: {
+      'includeQuotes': '1',
+      if (bot != null && bot.type == room.platform) 'adapterAccount': bot.id,
+      if (around != null) 'aroundMessageId': around,
+    }).query;
+    final data = await api.getJson('${_chatHistoryPath(room)}?$query');
+    final items = data is List ? data : data is Map
+        ? data['messages'] ?? data['items']
+        : null;
+    final previews = data is Map ? data['quotes'] : null;
+
+    bool matchesAccount(Map<String, dynamic> item) {
+      final source = _recordAdapterId(item);
+      return bot == null || bot.type != room.platform || source.isEmpty ||
+          _matchesAdapter(bot, source);
+    }
+
+    _ChatBubble parse(Map<String, dynamic> item, String fallbackId) {
+      final role = item['direction']?.toString();
+      final isBot = item['self'] == true || item['isBot'] == true ||
+          item['is_bot'] == true || role == 'out' || role == 'bot';
+      final name = (item['sender'] ?? item['nickname'] ?? item['senderName'] ?? '')
+          .toString().trim();
+      final time = item['time'] ?? item['timestamp'];
+      final id = item['id']?.toString() ?? fallbackId;
+      return _ChatBubble(
+        id: item['transient'] == true ? 'live-$id' : id,
+        fromSelf: isBot,
+        senderName: name.isNotEmpty ? name : (isBot ? bot?.name ?? 'Dice!Next' : room.title),
+        senderId: '${item['userId'] ?? ''}',
+        platformMessageId: '${item['msgId'] ?? item['messageId'] ?? ''}',
+        timestamp: '${time ?? ''}',
+        recalled: item['recalled'] == true,
+        text: (item['content'] ?? item['text'] ?? item['message'] ?? '').toString(),
+        timeLabel: _historyTimeLabel(time),
+      );
+    }
+
+    return (
+      messages: [
+        if (items is List)
+          for (final (index, item) in items.indexed)
+            if (item is Map<String, dynamic> && matchesAccount(item))
+              parse(item, 'm-$index'),
+      ],
+      quotes: {
+        if (previews is Map<String, dynamic>)
+          for (final entry in previews.entries)
+            if (entry.value is Map<String, dynamic> && matchesAccount(entry.value))
+              entry.key: parse(entry.value, 'quote-${entry.key}'),
+      },
+    );
+  }
+
+  List<_ChatBubble> _mergeHistory(List<_ChatBubble> earlier, List<_ChatBubble> latest) {
+    final messages = {for (final msg in [...earlier, ...latest]) msg.id: msg};
+    return messages.values.toList()
+      ..sort((a, b) {
+        final aTime = ConversationActivity.parseTime(a.timestamp) ?? 0;
+        final bTime = ConversationActivity.parseTime(b.timestamp) ?? 0;
+        if (aTime != bTime) return aTime.compareTo(bTime);
+        final aId = int.tryParse(a.id);
+        final bId = int.tryParse(b.id);
+        if (aId != null && bId != null) return aId.compareTo(bId);
+        return a.id.compareTo(b.id);
+      });
+  }
+
+  Future<void> _loadRoomHistory(
+    _ChatRoom room, {
+    bool preserveScroll = false,
+  }) async {
     final app = context.read<AppState>();
-    setState(() => _loadingMessages = true);
+    final coreUrl = app.coreUrl;
+    final account = _account;
+    final bot = _activeBot;
+    final request = Object();
+    setState(() => account._historyRequests[room.id] = request);
     try {
-      // Two bots in one group both record every message; show only what the
-      // selected bot received or sent.
-      final bot = _activeBot;
-      final query = bot != null && bot.type == room.platform
-          ? '?adapterAccount=${Uri.encodeQueryComponent(bot.id)}'
-          : '';
-      dynamic data;
-      if (room.kind == _RoomKind.group && room.groupId != null) {
-        data = await app.api.getJson(
-          '/api/groups/${Uri.encodeComponent(room.platform)}/${Uri.encodeComponent(room.groupId!)}/messages$query',
-        );
-      } else if (room.kind == _RoomKind.player && room.userId != null) {
-        data = await app.api.getJson(
-          '/api/players/${Uri.encodeComponent(room.platform)}/${Uri.encodeComponent(room.userId!)}/messages$query',
-        );
+      final page = await _fetchRoomHistory(app.api, room, bot);
+      if (!mounted ||
+          account._historyRequests[room.id] != request ||
+          app.coreUrl != coreUrl ||
+          _account != account) {
+        return;
       }
-      if (!mounted) return;
-      final list = data is List
-          ? data
-          : (data is Map<String, dynamic> && data['messages'] is List
-              ? data['messages'] as List
-              : (data is Map<String, dynamic> && data['items'] is List
-                  ? data['items'] as List
-                  : const []));
-      final parsed = <_ChatBubble>[];
-      for (var i = 0; i < list.length; i++) {
-        final item = list[i];
-        if (item is Map<String, dynamic>) {
-          // Core rows: {sender: display name, userId, content, self, time}.
-          final role = item['direction']?.toString() ?? '';
-          final isBot = item['self'] == true ||
-              item['isBot'] == true ||
-              item['is_bot'] == true ||
-              role == 'out' ||
-              role == 'bot';
-          final name = (item['sender'] ??
-                  item['nickname'] ??
-                  item['senderName'] ??
-                  '')
-              .toString()
-              .trim();
-          parsed.add(_ChatBubble(
-            id: item['id']?.toString() ?? 'm-$i',
-            fromSelf: isBot,
-            senderName: name.isNotEmpty
-                ? name
-                : (isBot ? (_activeBot?.name ?? 'Dice!Next') : room.title),
-            senderId: '${item['userId'] ?? ''}',
-            text: item['content']?.toString() ??
-                item['text']?.toString() ??
-                item['message']?.toString() ??
-                '',
-            timeLabel: _historyTimeLabel(item['time'] ?? item['timestamp']),
-          ));
-        }
-      }
-      if (_isRoomOpen(room.id)) unawaited(_activity.markRead(room.id));
+      final keepAnchor = preserveScroll && account._timelineCenters.containsKey(room.id);
       setState(() {
-        _messagesByRoom[room.id] = parsed;
-        if (list.isNotEmpty && list.last is Map) {
-          final last = list.last as Map;
+        account._historyErrors.remove(room.id);
+        _messagesByRoom[room.id] = keepAnchor
+            ? _mergeHistory(_messagesByRoom[room.id] ?? [], page.messages)
+            : page.messages;
+        if (!keepAnchor) account._timelineCenters.remove(room.id);
+        account._quotePreviewsByRoom[room.id] = {
+          if (keepAnchor) ...?account._quotePreviewsByRoom[room.id],
+          ...page.quotes,
+        };
+        if (page.messages.lastOrNull case final _ChatBubble last) {
           _activity.note(
             room.id,
-            ConversationActivity.parseTime(last['time'] ?? last['timestamp']) ?? 0,
-            _previewLine(
-              sender: '${last['sender'] ?? ''}',
-              content: '${last['content'] ?? ''}',
-              self: last['self'] == true,
-            ),
+            ConversationActivity.parseTime(last.timestamp) ?? 0,
+            _previewLine(sender: last.senderName, content: last.text, self: last.fromSelf),
           );
         }
-        _loadingMessages = false;
       });
-      _scrollToBottom();
+      if (_isRoomOpen(room.id)) unawaited(_activity.markRead(room.id));
+      if (!preserveScroll && _selectedRoomId == room.id) _scrollToBottom();
     } catch (_) {
-      if (mounted) setState(() => _loadingMessages = false);
+      if (mounted && _account == account && app.coreUrl == coreUrl &&
+          account._historyRequests[room.id] == request) {
+        account._historyErrors.add(room.id);
+      }
+    } finally {
+      if (account._historyRequests[room.id] == request) {
+        account._historyRequests.remove(room.id);
+        if (mounted && _account == account) setState(() {});
+      }
     }
   }
 
@@ -744,6 +1052,7 @@ class _ChatPageState extends State<ChatPage> {
     bool silent = false,
   }) async {
     final app = context.read<AppState>();
+    final account = _account;
     if (!silent) {
       setState(() => _loadingDetail = true);
     }
@@ -755,7 +1064,7 @@ class _ChatPageState extends State<ChatPage> {
           app.api.getJson('/api/groups/$plat/$gid').catchError((_) => room.rawData),
           app.api.getJson('/api/groups/$plat/$gid/members').catchError((_) => const []),
         ]);
-        if (!mounted || _selectedRoomId != room.id) return;
+        if (!mounted || _account != account || _selectedRoomId != room.id) return;
         final rawMembers = res[1];
         final mList = rawMembers is List
             ? rawMembers
@@ -775,7 +1084,7 @@ class _ChatPageState extends State<ChatPage> {
         final detail = await app.api
             .getJson('/api/players/$plat/$uid/detail')
             .catchError((_) => room.rawData);
-        if (!mounted || _selectedRoomId != room.id) return;
+        if (!mounted || _account != account || _selectedRoomId != room.id) return;
         setState(() {
           _roomDetail = detail is Map<String, dynamic>
               ? Map<String, dynamic>.from(detail)
@@ -786,7 +1095,9 @@ class _ChatPageState extends State<ChatPage> {
         if (mounted) setState(() => _loadingDetail = false);
       }
     } catch (_) {
-      if (mounted) setState(() => _loadingDetail = false);
+      if (mounted && _account == account && _selectedRoomId == room.id) {
+        setState(() => _loadingDetail = false);
+      }
     }
   }
 
@@ -1370,8 +1681,9 @@ class _ChatPageState extends State<ChatPage> {
         _mobileNavForward = false;
         _showRoomSettings = false;
         _roomSettingsSubPage = null;
-        _selectedRoomId = 'sim:group';
-        _mobileInRoom = false;
+        _account._selectedRoomId = null;
+        _account._lastSelectedRoom = null;
+        _account._mobileInRoom = false;
       });
       _shell?.notifyBackStateChanged();
       await _loadRoster();
@@ -1397,14 +1709,425 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   void _scrollToBottom() {
+    final account = _account;
+    final roomId = _selectedRoomId;
+    final quoteJump = _quoteJump;
+    if (account._timelineCenters.remove(roomId) != null) setState(() {});
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_msgScrollCtrl.hasClients) return;
-      _msgScrollCtrl.animateTo(
-        _msgScrollCtrl.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 190),
-        curve: Curves.easeOutCubic,
-      );
+      if (!mounted ||
+          _account != account ||
+          _selectedRoomId != roomId ||
+          _quoteJump != quoteJump ||
+          _msgScrollCtrl.positions.length != 1) {
+        return;
+      }
+      final position = _msgScrollCtrl.position;
+      if (position.pixels != 0) position.jumpTo(0);
     });
+  }
+
+  String get _messagePreferencesKey {
+    final app = context.read<AppState>();
+    return 'chat.messages.${Uri.encodeComponent(app.coreUrl)}.${Uri.encodeComponent(_activeBotId ?? '')}';
+  }
+
+  Future<SharedPreferences?> _messagePreferences(_ChatAdapterState account) {
+    final key = _messagePreferencesKey;
+    return account._messagePreferences ??= SharedPreferences.getInstance()
+        .then<SharedPreferences?>((prefs) {
+          account._hiddenMessages.addAll(
+            prefs.getStringList('$key.hidden') ?? const [],
+          );
+          final raw = prefs.getString('$key.favorites');
+          if (raw != null) {
+            try {
+              if (jsonDecode(raw) case final Map<String, dynamic> values) {
+                for (final entry in values.entries) {
+                  if (entry.value case final String message)
+                    account._favorites[entry.key] = message;
+                }
+              }
+            } on FormatException {
+              // A malformed local snapshot does not affect the live history.
+            }
+          }
+          return prefs;
+        })
+        .catchError((_) => null);
+  }
+
+  String _messageKey(_ChatRoom room, _ChatBubble msg) => jsonEncode([
+    room.id,
+    if (msg.platformMessageId.isNotEmpty) ...[
+      'message',
+      msg.platformMessageId,
+    ] else ...[
+      'row',
+      msg.id,
+      msg.timestamp,
+      msg.senderId,
+    ],
+  ]);
+
+  bool _messageRecalled(_ChatRoom room, _ChatBubble msg) =>
+      msg.recalled ||
+      _account._recalledMessages.contains(_messageKey(room, msg));
+
+  String _quoteSummary(_ChatRoom room, _ChatBubble message) =>
+      _messageRecalled(room, message)
+          ? context.tr('app_native.chat.message_recalled')
+          : _plainPreview(message.text);
+
+  Future<void> _jumpToQuotedMessage(_ChatRoom room, String messageId) async {
+    final app = context.read<AppState>();
+    final coreUrl = app.coreUrl;
+    final account = _account;
+    final request = _quoteJump = Object();
+    bool current() => mounted && _account == account && _selectedRoomId == room.id &&
+        _quoteJump == request && app.coreUrl == coreUrl;
+    bool matches(_ChatBubble msg) => msg.platformMessageId == messageId &&
+        !account._hiddenMessages.contains(_messageKey(room, msg));
+
+    var target = _messagesByRoom[room.id]?.where(matches).firstOrNull;
+    if (target == null && _isLiveRoom(room)) {
+      try {
+        final page = await _fetchRoomHistory(app.api, room, _activeBot, around: messageId);
+        if (!current()) return;
+        target = page.messages.where(matches).firstOrNull;
+        if (target != null) {
+          _messagesByRoom[room.id] = _mergeHistory(page.messages, _messagesByRoom[room.id] ?? []);
+          account._quotePreviewsByRoom.putIfAbsent(room.id, () => {}).addAll(page.quotes);
+        }
+      } catch (_) {
+        if (!current()) return;
+      }
+    }
+    if (!current()) return;
+    if (target == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(context.tr('app_native.chat.quote_missing')),
+      ));
+      return;
+    }
+
+    final targetId = target.id;
+    setState(() {
+      account._timelineCenters[room.id] = targetId;
+      _highlightedMessage = (account, room.id, targetId);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (current() && _msgScrollCtrl.positions.length == 1) _msgScrollCtrl.jumpTo(0);
+    });
+    _quoteHighlightTimer?.cancel();
+    _quoteHighlightTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _highlightedMessage = null);
+    });
+  }
+
+  Future<void> _showMessageFavorites() async {
+    final account = _account;
+    await _messagePreferences(account);
+    if (!mounted || _account != account) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.tr('app_native.chat.show_favorites')),
+        content: SizedBox(
+          width: 460,
+          height: 320,
+          child: ListView.separated(
+            itemCount: account._favorites.length,
+            separatorBuilder: (_, _) => const Divider(),
+            itemBuilder: (context, index) => ChatMessageContent(
+              account._favorites.values.elementAt(index),
+              style:
+                  Theme.of(context).textTheme.bodyMedium ?? const TextStyle(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _hideMessages(
+    _ChatRoom room,
+    Iterable<_ChatBubble> messages,
+  ) async {
+    final account = _account;
+    final storageKey = _messagePreferencesKey;
+    final prefs = await _messagePreferences(account);
+    if (!mounted || _account != account || _selectedRoomId != room.id) return;
+    setState(() {
+      account._hiddenMessages.addAll(
+        messages.map((msg) => _messageKey(room, msg)),
+      );
+      _selectedMessageKeys.clear();
+    });
+    await prefs?.setStringList(
+      '$storageKey.hidden',
+      account._hiddenMessages.toList(),
+    );
+  }
+
+  void _toggleMessageSelection(String key) {
+    setState(() {
+      if (!_selectedMessageKeys.remove(key)) _selectedMessageKeys.add(key);
+    });
+  }
+
+  Future<void> _postChatText(
+    CoreApiClient api,
+    _ChatRoom room,
+    String text,
+    BotAdapter? bot, {
+    String? replyTo,
+  }) async {
+    await api.postJson(
+      _chatHistoryPath(room),
+      body: {
+        'text': text,
+        'adapterAccount': bot?.type == room.platform ? bot?.id ?? '' : '',
+        'endpointId': '${room.rawData['endpointId'] ?? ''}',
+        if (replyTo != null) 'replyTo': replyTo,
+      },
+    );
+  }
+
+  bool _supportsNativeReply(_ChatRoom room, BotAdapter? bot) {
+    final caps = _session._platformCaps[room.platform];
+    return _isLiveRoom(room) && bot?.type == room.platform &&
+        bot?.status == 'connected' && caps is Map && caps['message_reply'] == true;
+  }
+
+  Future<void> _forwardMessage(
+    _ChatRoom room,
+    _ChatBubble msg,
+    BotAdapter bot,
+  ) async {
+    final account = _account;
+    final targets = _activeRooms.values
+        .where(
+          (target) =>
+              target.platform == bot.type && target.rawData['left'] != true,
+        )
+        .toList()
+      ..sort((a, b) {
+        final recent = _activity.lastAt(b.id).compareTo(_activity.lastAt(a.id));
+        return recent != 0 ? recent : a.title.compareTo(b.title);
+      });
+    final choice = await showDialog<_ForwardChoice>(
+      context: context,
+      builder: (_) => _ForwardMessageDialog(targets: targets, message: msg),
+    );
+    if (!mounted ||
+        choice == null ||
+        _account != account ||
+        _selectedRoomId != room.id)
+      return;
+    // A forwarded line should not re-trigger an @mention or quote a message
+    // whose platform ID belongs to a different conversation.
+    final forwarded = msg.text.replaceAllMapped(
+      RegExp(r'\[CQ:(at,qq=([^,\]]+)(?:,[^\]]*)?|reply,[^\]]+)\]'),
+      (match) => match[2] == null ? '' : '@${match[2]}',
+    );
+    final sender = msg.senderName.replaceAll('[', '［').replaceAll(']', '］');
+    final text = [if (sender.isNotEmpty) sender, forwarded, if (choice.note.isNotEmpty) choice.note].join('\n');
+    final app = context.read<AppState>();
+    final url = app.coreUrl;
+    var sent = 0;
+    for (final target in choice.targets) {
+      if (!mounted || _account != account || app.coreUrl != url) break;
+      try {
+        await _postChatText(app.api, target, text, bot);
+        sent++;
+      } catch (_) {
+        // Continue sending to the other independently selected recipients.
+      }
+    }
+    if (!mounted || _account != account || app.coreUrl != url) return;
+    final open = choice.targets.where((target) => target.id == _selectedRoomId).firstOrNull;
+    if (open != null && sent > 0) unawaited(_loadRoomHistory(open));
+    final failed = choice.targets.length - sent;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(failed == 0
+          ? context.tr('app_native.chat.message_forwarded')
+          : context.tr('app_native.chat.forward_partial', {'sent': '$sent', 'failed': '$failed'})),
+    ));
+  }
+
+  Future<void> _openMessageMenu(
+    _ChatRoom room,
+    _ChatBubble msg,
+    Offset position,
+  ) async {
+    final account = _account;
+    final key = _messageKey(room, msg);
+    final storageKey = _messagePreferencesKey;
+    final prefs = await _messagePreferences(account);
+    if (!mounted || _account != account || _selectedRoomId != room.id) return;
+    final bot = _activeBot;
+    final available = !_messageRecalled(room, msg);
+    final connected = bot?.status == 'connected' && bot?.type == room.platform;
+    final canForward =
+        available &&
+        connected &&
+        _isLiveRoom(room) &&
+        _activeRooms.values.any(
+          (target) =>
+              target.platform == bot!.type && target.rawData['left'] != true,
+        );
+    final canRecall =
+        available &&
+        connected &&
+        bot?.type == 'qq_official' &&
+        msg.fromSelf &&
+        msg.platformMessageId.isNotEmpty &&
+        room.groupId != null;
+    final canQuote = available && msg.platformMessageId.isNotEmpty && _supportsNativeReply(room, bot);
+    String label(String id) => context.tr('app_native.chat.$id');
+    final favorite = account._favorites.containsKey(key);
+    final action = await showStudioPopoverMenu<_MessageAction>(
+      context: context,
+      anchorPosition: position,
+      width: 246,
+      maxHeight: 360,
+      header: Tooltip(
+        message: label('reactions_unavailable'),
+        child: Semantics(
+          enabled: false,
+          label: label('reactions_unavailable'),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(6, 5, 6, 7),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (final emoji in ['👍', '👌', '❤️', '🐶', '😉', '🤭'])
+                  Opacity(
+                    opacity: 0.38,
+                    child: Text(emoji, style: const TextStyle(fontSize: 18)),
+                  ),
+                Icon(
+                  LucideIcons.smilePlus,
+                  size: 17,
+                  color: AppTokens.of(context).mutedForeground,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      entries: [
+        StudioPopoverItem(
+          value: _MessageAction.copy,
+          label: context.tr('common.copy'),
+          icon: LucideIcons.copy,
+          enabled: available,
+        ),
+        StudioPopoverItem(
+          value: _MessageAction.forward,
+          label: label('message_forward'),
+          icon: LucideIcons.forward,
+          enabled: canForward,
+        ),
+        StudioPopoverItem(
+          value: _MessageAction.favorite,
+          label: label(favorite ? 'message_unfavorite' : 'message_favorite'),
+          icon: LucideIcons.bookmark,
+          selected: favorite,
+          enabled: available,
+        ),
+        StudioPopoverItem(
+          value: _MessageAction.select,
+          label: label('message_multiselect'),
+          icon: LucideIcons.circleCheck,
+        ),
+        StudioPopoverItem(
+          value: _MessageAction.quote,
+          label: label('message_quote'),
+          icon: LucideIcons.quote,
+          enabled: canQuote,
+        ),
+        StudioPopoverItem(
+          value: _MessageAction.feature,
+          label: label('message_feature'),
+          icon: LucideIcons.pin,
+          enabled: false,
+        ),
+        const StudioPopoverDivider<_MessageAction>(),
+        StudioPopoverItem(
+          value: _MessageAction.recall,
+          label: label('message_recall'),
+          icon: LucideIcons.undo2,
+          enabled: canRecall,
+        ),
+        StudioPopoverItem(
+          value: _MessageAction.delete,
+          label: label('message_delete'),
+          icon: LucideIcons.trash2,
+          destructive: true,
+        ),
+      ],
+    );
+    if (!mounted ||
+        action == null ||
+        _account != account ||
+        _selectedRoomId != room.id)
+      return;
+    try {
+      switch (action) {
+        case _MessageAction.copy:
+          await Clipboard.setData(ClipboardData(text: msg.text));
+        case _MessageAction.forward:
+          if (canForward) await _forwardMessage(room, msg, bot!);
+        case _MessageAction.favorite:
+          setState(() {
+            if (favorite) {
+              account._favorites.remove(key);
+            } else {
+              account._favorites[key] = msg.senderName.isEmpty
+                  ? msg.text
+                  : '${msg.senderName}\n${msg.text}';
+            }
+          });
+          await prefs?.setString(
+            '$storageKey.favorites',
+            jsonEncode(account._favorites),
+          );
+        case _MessageAction.select:
+          _toggleMessageSelection(key);
+        case _MessageAction.quote:
+          if (!canQuote) return;
+          setState(() => account._replies[room.id] = msg);
+          _composerFocus.requestFocus();
+        case _MessageAction.feature:
+          break;
+        case _MessageAction.recall:
+          if (!canRecall) return;
+          final platform = Uri.encodeComponent(room.platform);
+          final group = Uri.encodeComponent(room.groupId!);
+          await context.read<AppState>().api.postJson(
+            '/api/groups/$platform/$group/qq-official-admin',
+            body: {
+              'action': 'recall',
+              'adapterId': bot!.id,
+              'endpointId': '${room.rawData['endpointId'] ?? ''}',
+              'messageId': msg.platformMessageId,
+            },
+          );
+          account._recalledMessages.add(key);
+          if (mounted && _account == account) setState(() {});
+        case _MessageAction.delete:
+          await _hideMessages(room, [msg]);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${context.tr('common.operation_fail')}: $error'),
+          ),
+        );
+      }
+    }
   }
 
   KeyEventResult _handleComposerKey(FocusNode node, KeyEvent event) {
@@ -1442,6 +2165,11 @@ class _ChatPageState extends State<ChatPage> {
     if (text.isEmpty || _sending) return;
 
     final app = context.read<AppState>();
+    final coreUrl = app.coreUrl;
+    final chatAccount = _account;
+    final bot = _activeBot;
+    final reply = chatAccount._replies[room.id];
+    if (reply != null && !_supportsNativeReply(room, bot)) return;
     final l10n = AppLocalizations.of(context);
     final nick = _nicknameCtrl.text.trim().isEmpty
         ? l10n.t('playground.default_nick')
@@ -1451,17 +2179,17 @@ class _ChatPageState extends State<ChatPage> {
     _cmdHistoryIdx = -1;
 
     final list = _messagesByRoom.putIfAbsent(room.id, () => []);
-    setState(() {
-      _sending = true;
-      _composerCtrl.clear();
-      list.add(_ChatBubble(
-        id: 'u-${DateTime.now().microsecondsSinceEpoch}',
-        fromSelf: true,
-        senderName: nick,
-        text: text,
-        timeLabel: _nowLabel(),
-      ));
-    });
+    final pendingSend = Completer<void>();
+    _composerCtrl.clear();
+    final pendingBubble = _ChatBubble(
+      id: 'u-${DateTime.now().microsecondsSinceEpoch}',
+      fromSelf: true,
+      senderName: nick,
+      text: reply == null ? text : '[CQ:reply,id=${reply.platformMessageId}]$text',
+      timeLabel: _nowLabel(),
+    );
+    list.add(pendingBubble);
+    _session._pendingSend.value = pendingSend.future;
     _scrollToBottom();
 
     try {
@@ -1471,23 +2199,13 @@ class _ChatPageState extends State<ChatPage> {
       final isRealPlayer = room.kind == _RoomKind.player && room.userId != null;
 
       if (isRealGroup || isRealPlayer) {
-        // Empty account lets the core pick any connected adapter of the
-        // room's platform; the selected bot is only used when it matches.
-        final bot = _activeBot;
-        final account =
-            bot != null && bot.type == room.platform ? bot.id : '';
-        final base = isRealGroup
-            ? '/api/groups/${Uri.encodeComponent(room.platform)}/${Uri.encodeComponent(room.groupId!)}'
-            : '/api/players/${Uri.encodeComponent(room.platform)}/${Uri.encodeComponent(room.userId!)}';
-        await app.api.postJson(
-          '$base/messages',
-          body: {
-            'text': text,
-            'adapterAccount': account,
-            'endpointId': '${room.rawData['endpointId'] ?? ''}',
-          },
-        );
-        if (!mounted) return;
+        await _postChatText(app.api, room, text, bot, replyTo: reply?.platformMessageId);
+        if (reply != null && chatAccount._replies[room.id] == reply) {
+          chatAccount._replies.remove(room.id);
+        }
+        if (!mounted || app.coreUrl != coreUrl || _account != chatAccount) {
+          return;
+        }
         // Show what the platform actually recorded (the bot's own message and
         // any reply) instead of the optimistic bubble.
         await _loadRoomHistory(room);
@@ -1503,73 +2221,68 @@ class _ChatPageState extends State<ChatPage> {
           groupId: room.groupId ?? '100001',
           userId: room.userId ?? '10001',
         );
-        if (!mounted) return;
-        app.markCoreReachable();
+        if (mounted && app.coreUrl == coreUrl) app.markCoreReachable();
 
         final replyTexts = res.segments.isNotEmpty
             ? res.segments
             : (res.reply.isNotEmpty ? [res.reply] : const <String>[]);
 
-        setState(() {
-          if (res.error != null && res.error!.isNotEmpty) {
+        if (res.error != null && res.error!.isNotEmpty) {
+          list.add(_ChatBubble(
+            id: 'e-${DateTime.now().microsecondsSinceEpoch}',
+            fromSelf: false,
+            senderName: 'Dice!Next',
+            text: res.error!,
+            timeLabel: _nowLabel(),
+            isSystem: true,
+          ));
+        } else if (replyTexts.isEmpty) {
+          list.add(_ChatBubble(
+            id: 'n-${DateTime.now().microsecondsSinceEpoch}',
+            fromSelf: false,
+            senderName: 'Dice!Next',
+            text: l10n.t('playground.no_reply'),
+            timeLabel: _nowLabel(),
+            isSystem: true,
+          ));
+        } else {
+          for (var i = 0; i < replyTexts.length; i++) {
             list.add(_ChatBubble(
-              id: 'e-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'b-${DateTime.now().microsecondsSinceEpoch}-$i',
               fromSelf: false,
-              senderName: 'Dice!Next',
-              text: res.error!,
+              senderName: bot?.name ?? 'Dice!Next',
+              text: replyTexts[i],
               timeLabel: _nowLabel(),
-              isSystem: true,
             ));
-          } else if (replyTexts.isEmpty) {
-            list.add(_ChatBubble(
-              id: 'n-${DateTime.now().microsecondsSinceEpoch}',
-              fromSelf: false,
-              senderName: 'Dice!Next',
-              text: l10n.t('playground.no_reply'),
-              timeLabel: _nowLabel(),
-              isSystem: true,
-            ));
-          } else {
-            for (var i = 0; i < replyTexts.length; i++) {
-              list.add(_ChatBubble(
-                id: 'b-${DateTime.now().microsecondsSinceEpoch}-$i',
-                fromSelf: false,
-                senderName: _activeBot?.name ?? 'Dice!Next',
-                text: replyTexts[i],
-                timeLabel: _nowLabel(),
-              ));
-            }
           }
-        });
+        }
       }
-    } on CoreUnreachableException catch (e) {
-      if (!mounted) return;
-      app.markCoreDisconnected();
-      setState(() {
-        list.add(_ChatBubble(
-          id: 'err-${DateTime.now().microsecondsSinceEpoch}',
-          fromSelf: false,
-          senderName: 'System',
-          text: e.message,
-          timeLabel: _nowLabel(),
-          isSystem: true,
-        ));
-      });
     } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        list.add(_ChatBubble(
-          id: 'err-${DateTime.now().microsecondsSinceEpoch}',
-          fromSelf: false,
-          senderName: 'System',
-          text: e.toString(),
-          timeLabel: _nowLabel(),
-          isSystem: true,
-        ));
-      });
+      if (reply != null) {
+        list.remove(pendingBubble);
+        if (mounted && app.coreUrl == coreUrl && _account == chatAccount &&
+            _isRoomOpen(room.id) && _composerCtrl.text.isEmpty) {
+          _composerCtrl.value = TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          );
+        }
+      }
+      if (e is CoreUnreachableException && mounted && app.coreUrl == coreUrl) {
+        app.markCoreDisconnected();
+      }
+      list.add(_ChatBubble(
+        id: 'err-${DateTime.now().microsecondsSinceEpoch}',
+        fromSelf: false,
+        senderName: 'System',
+        text: e is CoreUnreachableException ? e.message : e.toString(),
+        timeLabel: _nowLabel(),
+        isSystem: true,
+      ));
     } finally {
-      if (mounted) {
-        setState(() => _sending = false);
+      _session._pendingSend.value = null;
+      pendingSend.complete();
+      if (mounted && _account == chatAccount && _isRoomOpen(room.id)) {
         _scrollToBottom();
         _composerFocus.requestFocus();
       }
@@ -1861,6 +2574,42 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  String _botSwitcherLabel(BotAdapter bot) {
+    final nickname = bot.loginName?.trim() ?? '';
+    final adapterName = bot.name;
+    return nickname.isEmpty ? adapterName : '$nickname ($adapterName)';
+  }
+
+  void _activateBot(BotAdapter? bot) {
+    _session._activeBotId = bot?.id;
+    _session._botSelected = true;
+    if (bot != null) _session._simPlatform = bot.type;
+    _composerCtrl.value = _account._draft;
+    _cmdHistoryIdx = -1;
+    _resetRoomDetails();
+    _seedPlaygroundMessages(AppLocalizations.of(context));
+  }
+
+  Future<void> _openPlaygroundPopover(BuildContext anchorContext) async {
+    final l10n = AppLocalizations.of(context);
+    final chosen = await showStudioPopoverMenu<String>(
+      context: anchorContext,
+      alignRight: true,
+      entries: [
+        for (final id in const ['sim:group', 'sim:private'])
+          if (_findRoom(id, l10n) case final _ChatRoom room)
+            StudioPopoverItem<String>(
+              value: room.id,
+              label: room.title,
+              selected: _selectedRoomId == room.id,
+            ),
+      ],
+    );
+    if (!mounted || chosen == null) return;
+    final room = _findRoom(chosen, AppLocalizations.of(context));
+    if (room != null) await _selectRoom(room);
+  }
+
   Future<void> _openBotSwitcherPopover(BuildContext anchorContext) async {
     final l10n = AppLocalizations.of(context);
     final active = _activeBot;
@@ -1871,15 +2620,18 @@ class _ChatPageState extends State<ChatPage> {
       entries: [
         StudioPopoverItem<String>(
           value: 'bot:__default__',
-          leading: const DiceNextLogo(size: 18),
+          leading: const SizedBox.square(
+            dimension: 22,
+            child: Center(child: DiceNextLogo(size: 18)),
+          ),
           label: l10n.t('app.chat_bot_default'),
           selected: _activeBotId == null,
         ),
         for (final bot in _adapters)
           StudioPopoverItem<String>(
             value: 'bot:${bot.id}',
-            leading: PlatformSvgIcon(platform: bot.type, size: 17),
-            label: bot.name,
+            leading: AdapterAvatar(adapter: bot, size: 22),
+            label: _botSwitcherLabel(bot),
             selected: _activeBotId == bot.id,
           ),
         const StudioPopoverDivider<String>(),
@@ -1893,23 +2645,28 @@ class _ChatPageState extends State<ChatPage> {
           icon: LucideIcons.slidersHorizontal,
           label: l10n.t('app.chat_bot_scoped_settings'),
         ),
+        if (_account._favorites.isNotEmpty)
+          StudioPopoverItem<String>(
+            value: 'nav:favorites',
+            icon: LucideIcons.bookmark,
+            label: l10n.t('app_native.chat.show_favorites'),
+          ),
       ],
     );
 
     if (chosen == null || !mounted) return;
-    if (chosen == 'bot:__default__') {
-      setState(() => _activeBotId = null);
-      _reloadOpenRoom();
-    } else if (chosen.startsWith('bot:')) {
+    if (chosen.startsWith('bot:')) {
       final id = chosen.substring(4);
-      final matched = _adapters.where((a) => a.id == id);
-      setState(() {
-        _activeBotId = id;
-        if (matched.isNotEmpty) _simPlatform = matched.first.type;
-      });
-      _reloadOpenRoom();
+      final bot = _adapters.where((a) => a.id == id).firstOrNull;
+      if (bot == null && id != '__default__') return;
+      if (_session._botSelected && _activeBotId == bot?.id) return;
+      setState(() => _activateBot(bot));
+      _shell?.notifyBackStateChanged();
+      await _restoreAccountRoom();
     } else if (chosen == 'nav:/adapters') {
       StudioShellScope.navigate(context, '/adapters');
+    } else if (chosen == 'nav:favorites') {
+      await _showMessageFavorites();
     } else if (chosen == 'nav:scoped-settings') {
       await showSettingsModal(
         context,
@@ -1951,9 +2708,10 @@ class _ChatPageState extends State<ChatPage> {
     final l10n = AppLocalizations.of(context);
     final tokens = AppTokens.of(context);
 
-    return LayoutBuilder(
+    final layout = LayoutBuilder(
       builder: (context, constraints) {
         final isSplit = constraints.maxWidth >= 780;
+        _splitLayout = isSplit;
         final canShowMembersRail = constraints.maxWidth >= 960;
         final room = _findRoom(_selectedRoomId, l10n);
         final isGroupRoom = room != null &&
@@ -2027,7 +2785,7 @@ class _ChatPageState extends State<ChatPage> {
               } else if (_mobileInRoom) {
                 setState(() {
                   _mobileNavForward = false;
-                  _mobileInRoom = false;
+                  _account._mobileInRoom = false;
                 });
               }
               _shell?.notifyBackStateChanged();
@@ -2126,6 +2884,11 @@ class _ChatPageState extends State<ChatPage> {
         );
       },
     );
+    return PageStorage(
+      key: ObjectKey(_account),
+      bucket: _account._scrollPositions,
+      child: layout,
+    );
   }
 
   Widget _buildConversationListPane(
@@ -2135,8 +2898,30 @@ class _ChatPageState extends State<ChatPage> {
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final active = _activeBot;
-    final rooms = _visibleRooms(l10n);
+    final rooms = _visibleRooms();
     final searchFill = isDark ? tokens.surface : const Color(0xFFF2F3F5);
+
+    Widget filterChip(String label, bool selected, VoidCallback onTap) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          decoration: BoxDecoration(
+            color: selected ? searchFill : null,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              color: selected ? tokens.foreground : tokens.mutedForeground,
+            ),
+          ),
+        ),
+      );
+    }
 
     return Container(
       color: isDark ? tokens.card : Colors.white,
@@ -2164,22 +2949,20 @@ class _ChatPageState extends State<ChatPage> {
                         Stack(
                           clipBehavior: Clip.none,
                           children: [
-                            Container(
-                              width: 30,
-                              height: 30,
-                              decoration: BoxDecoration(
-                                color: searchFill,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: tokens.hairline),
+                            if (active != null)
+                              AdapterAvatar(adapter: active, size: 30)
+                            else
+                              Container(
+                                width: 30,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  color: searchFill,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: tokens.hairline),
+                                ),
+                                alignment: Alignment.center,
+                                child: const DiceNextLogo(size: 18),
                               ),
-                              alignment: Alignment.center,
-                              child: active != null
-                                  ? PlatformSvgIcon(
-                                      platform: active.type,
-                                      size: 16,
-                                    )
-                                  : const DiceNextLogo(size: 18),
-                            ),
                             Positioned(
                               right: -1,
                               bottom: -1,
@@ -2204,7 +2987,9 @@ class _ChatPageState extends State<ChatPage> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            active?.name ?? l10n.t('app.chat_bot_default'),
+                            active == null
+                                ? l10n.t('app.chat_bot_default')
+                                : _botSwitcherLabel(active),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -2275,42 +3060,35 @@ class _ChatPageState extends State<ChatPage> {
                 // Compact filter strip
                 Row(
                   children: [
-                    for (final (key, label) in [
-                      ('active', l10n.t('app_native.chat.tab_active')),
-                      ('all', l10n.t('app.chat_all')),
-                      ('groups', l10n.t('app.chat_groups')),
-                      ('private', l10n.t('app.chat_private')),
-                    ]) ...[
-                      InkWell(
-                        borderRadius: BorderRadius.circular(6),
-                        onTap: () => setState(() => _filterTab = key),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _filterTab == key
-                                ? searchFill
-                                : searchFill.withValues(alpha: 0),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            label,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: _filterTab == key
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                              color: _filterTab == key
-                                  ? tokens.foreground
-                                  : tokens.mutedForeground,
-                            ),
-                          ),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final (key, label) in [
+                              ('active', l10n.t('app_native.chat.tab_active')),
+                              ('all', l10n.t('app.chat_all')),
+                              ('groups', l10n.t('app.chat_groups')),
+                              ('private', l10n.t('app.chat_private')),
+                            ]) ...[
+                              filterChip(
+                                label,
+                                _filterTab == key,
+                                () => setState(() => _session._filterTab = key),
+                              ),
+                              const SizedBox(width: 4),
+                            ],
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 4),
-                    ],
+                    ),
+                    Builder(
+                      builder: (buttonContext) => filterChip(
+                        l10n.t('app.chat_playground'),
+                        _selectedRoomId?.startsWith('sim:') == true,
+                        () => _openPlaygroundPopover(buttonContext),
+                      ),
+                    ),
                   ],
                 ),
               ],
@@ -2341,6 +3119,7 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                   )
                 : ListView.builder(
+                    key: const PageStorageKey<String>('chat-conversations'),
                     padding: const EdgeInsets.fromLTRB(6, 2, 6, 8),
                     itemCount: rooms.length,
                     itemBuilder: (ctx, i) {
@@ -2446,7 +3225,7 @@ class _ChatPageState extends State<ChatPage> {
                 } else {
                   setState(() {
                     _mobileNavForward = false;
-                    _mobileInRoom = false;
+                    _account._mobileInRoom = false;
                     _showRoomSettings = false;
                   });
                 }
@@ -2559,6 +3338,77 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
+  Widget _buildMessageTimeline(
+    _ChatRoom room,
+    List<_ChatBubble> messages,
+    IndexedWidgetBuilder buildMessage,
+  ) {
+    final center = _account._timelineCenters[room.id];
+    final index = center == null ? -1 : messages.indexWhere((msg) => msg.id == center);
+    final count = messages.length + (_sending ? 1 : 0);
+    final keys = <Key>[
+      for (final msg in messages) ValueKey(('message', msg.id)),
+      if (_sending) const ValueKey('pending-message'),
+    ];
+    final indices = {for (final (index, key) in keys.indexed) key: index};
+    Widget row(BuildContext context, int index) => KeyedSubtree(
+          key: keys[index],
+          child: buildMessage(context, index),
+        );
+
+    if (index < 0) {
+      return ListView.builder(
+        key: PageStorageKey<String>('chat-messages:latest:${room.id}'),
+        controller: _msgScrollCtrl,
+        reverse: true,
+        physics: const ClampingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+        itemCount: count,
+        findChildIndexCallback: (key) {
+          final i = indices[key];
+          return i == null ? null : count - 1 - i;
+        },
+        itemBuilder: (context, offset) => row(context, count - 1 - offset),
+      );
+    }
+
+    // The first row after the center is the target even when it hasn't been laid out yet.
+    const target = ValueKey('chat-quoted-message');
+    return CustomScrollView(
+      key: PageStorageKey(('chat-messages', room.id, center)),
+      controller: _msgScrollCtrl,
+      center: target,
+      anchor: index > 0 ? 0.32 : 0,
+      physics: const ClampingScrollPhysics(),
+      slivers: [
+        if (index > 0)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+            sliver: SliverList.builder(
+              itemCount: index,
+              findChildIndexCallback: (key) {
+                final i = indices[key];
+                return i != null && i < index ? index - i - 1 : null;
+              },
+              itemBuilder: (context, offset) => row(context, index - offset - 1),
+            ),
+          ),
+        SliverPadding(
+          key: target,
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+          sliver: SliverList.builder(
+            itemCount: count - index,
+            findChildIndexCallback: (key) {
+              final i = indices[key];
+              return i != null && i >= index ? i - index : null;
+            },
+            itemBuilder: (context, offset) => row(context, index + offset),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildChatRoomMessagesAndComposer(
     _ChatRoom room,
     AppLocalizations l10n,
@@ -2567,9 +3417,20 @@ class _ChatPageState extends State<ChatPage> {
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final canvasBg = isDark ? tokens.rail : const Color(0xFFF4F5F7);
-    final messages = _messagesByRoom[room.id] ?? const [];
+    final messages = (_messagesByRoom[room.id] ?? const <_ChatBubble>[])
+        .where((msg) => !_account._hiddenMessages.contains(_messageKey(room, msg)))
+        .toList();
+    final selection = messages.where((msg) => _selectedMessageKeys.contains(_messageKey(room, msg))).toList();
     final isSim =
         room.kind == _RoomKind.simGroup || room.kind == _RoomKind.simPrivate;
+    final reply = _account._replies[room.id];
+    final historyFailed = _account._historyErrors.contains(room.id);
+    final quotes = {
+      for (final entry in (_account._quotePreviewsByRoom[room.id] ?? const <String, _ChatBubble>{}).entries)
+        if (!_account._hiddenMessages.contains(_messageKey(room, entry.value))) entry.key: entry.value,
+      for (final message in messages)
+        if (message.platformMessageId.isNotEmpty) message.platformMessageId: message,
+    };
 
     return Container(
       color: canvasBg,
@@ -2579,7 +3440,7 @@ class _ChatPageState extends State<ChatPage> {
 
           // QQ NT message canvas (centered timestamps + circular avatars on both left & right)
           Expanded(
-            child: _loadingMessages && messages.isEmpty
+            child: _account._historyRequests.containsKey(room.id) && messages.isEmpty
                 ? Center(
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
@@ -2590,21 +3451,26 @@ class _ChatPageState extends State<ChatPage> {
                     ? Center(
                         child: Padding(
                           padding: const EdgeInsets.all(24),
-                          child: Text(
-                            l10n.t('app.chat_no_messages'),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: tokens.mutedForeground,
-                            ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                l10n.t(historyFailed
+                                    ? 'app_native.chat.history_load_failed'
+                                    : 'app.chat_no_messages'),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
+                              ),
+                              if (historyFailed)
+                                TextButton(
+                                  onPressed: () => _loadRoomHistory(room),
+                                  child: Text(l10n.t('common.retry')),
+                                ),
+                            ],
                           ),
                         ),
                       )
-                    : ListView.builder(
-                        controller: _msgScrollCtrl,
-                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-                        itemCount: messages.length + (_sending ? 1 : 0),
-                        itemBuilder: (ctx, i) {
+                    : _buildMessageTimeline(room, messages, (ctx, i) {
                           if (i == messages.length) {
                             return Padding(
                               padding: const EdgeInsets.only(top: 12),
@@ -2640,6 +3506,8 @@ class _ChatPageState extends State<ChatPage> {
                             );
                           }
                           final msg = messages[i];
+                          final reference = splitChatReply(msg.text);
+                          final original = quotes[reference?.id];
                           final showTime = i == 0 ||
                               (msg.timeLabel.isNotEmpty &&
                                   messages[i - 1].timeLabel != msg.timeLabel);
@@ -2648,10 +3516,90 @@ class _ChatPageState extends State<ChatPage> {
                             room: room,
                             showTime: showTime,
                             botAvatarUrl: _botAvatarUrl(room.platform),
+                            recalled: _messageRecalled(room, msg),
+                            selected: selection.contains(msg),
+                            highlighted: _highlightedMessage == (_account, room.id, msg.id),
+                            body: reference?.body ?? msg.text,
+                            quote: reference == null ? null : _QuotePreview(
+                              author: original?.senderName ?? l10n.t('app_native.chat.quote_original'),
+                              summary: original == null
+                                  ? l10n.t('app_native.chat.quote_load_original')
+                                  : _quoteSummary(room, original),
+                              foreground: msg.fromSelf ? tokens.primaryForeground : tokens.foreground,
+                              onTap: () => _jumpToQuotedMessage(room, reference.id),
+                            ),
+                            onMenu: (position) => _openMessageMenu(room, msg, position),
+                            onSelect: selection.isEmpty ? null : () => _toggleMessageSelection(_messageKey(room, msg)),
                           );
-                        },
-                      ),
+                        }),
           ),
+
+          if (selection.isNotEmpty)
+            Material(
+              color: tokens.card,
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: l10n.t('common.cancel'),
+                    icon: const Icon(LucideIcons.x),
+                    onPressed: () => setState(_selectedMessageKeys.clear),
+                  ),
+                  Expanded(
+                    child: Text(
+                      l10n.t('app_native.chat.messages_selected', {
+                        'count': '${selection.length}',
+                      }),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l10n.t('common.copy'),
+                    icon: const Icon(LucideIcons.copy),
+                    onPressed: () => Clipboard.setData(
+                      ClipboardData(
+                        text: selection
+                            .where((msg) => !_messageRecalled(room, msg))
+                            .map((msg) => msg.text)
+                            .join('\n'),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l10n.t('app_native.chat.message_delete'),
+                    icon: const Icon(LucideIcons.trash2),
+                    onPressed: () async {
+                      final account = _account;
+                      final confirm = await _confirmDestructive(
+                        title: l10n.t('app_native.chat.message_delete'),
+                        message: l10n.t(
+                          'app_native.chat.message_delete_confirm',
+                        ),
+                        confirmLabel: l10n.t('app_native.chat.message_delete'),
+                      );
+                      if (confirm && mounted && _account == account)
+                        await _hideMessages(room, selection);
+                    },
+                  ),
+                ],
+              ),
+            ),
+
+          if (reply != null)
+            Material(
+              color: tokens.card,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 7, 14, 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: _QuotePreview(
+                    author: reply.senderName,
+                    summary: _quoteSummary(room, reply),
+                    foreground: tokens.foreground,
+                    onTap: () => _jumpToQuotedMessage(room, reply.platformMessageId),
+                    onDismiss: () => setState(() => _account._replies.remove(room.id)),
+                  ),
+                ),
+              ),
+            ),
 
           // Resizable QQ NT / CatOfficial rich composer:
           // - Top vertical drag handle lets the user pull upward to expand input space
@@ -2800,7 +3748,7 @@ class _ChatPageState extends State<ChatPage> {
                                 tooltip: context.tr('app_native.ui.chat.s093'),
                                 active: _showQuickBar,
                                 onPressed: () => setState(
-                                  () => _showQuickBar = !_showQuickBar,
+                                  () => _session._showQuickBar = !_showQuickBar,
                                 ),
                               ),
                             ],
@@ -3605,7 +4553,7 @@ class _ChatPageState extends State<ChatPage> {
                         leading: PlatformSvgIcon(platform: code, size: 14),
                       ),
                   ],
-                  onChanged: (v) => setState(() => _simPlatform = v),
+                  onChanged: (v) => setState(() => _session._simPlatform = v),
                 ),
               ),
               StudioGroupedRow(
@@ -3629,7 +4577,7 @@ class _ChatPageState extends State<ChatPage> {
                     const V2SelectOption(value: 'en-US', label: 'English'),
                     V2SelectOption(value: 'ja-JP', label: context.tr('language.ja')),
                   ],
-                  onChanged: (v) => setState(() => _replyLang = v),
+                  onChanged: (v) => setState(() => _session._replyLang = v),
                 ),
               ),
               StudioGroupedRow(
@@ -4014,8 +4962,9 @@ class _ChatPageState extends State<ChatPage> {
         setState(() {
           _showRoomSettings = false;
           _roomSettingsSubPage = null;
-          _selectedRoomId = 'sim:group';
-          _mobileInRoom = false;
+          _account._selectedRoomId = null;
+          _account._lastSelectedRoom = null;
+          _account._mobileInRoom = false;
         });
         _loadRoster();
       },
@@ -5111,17 +6060,255 @@ class _UnreadBadge extends StatelessWidget {
   }
 }
 
+typedef _ForwardChoice = ({List<_ChatRoom> targets, String note});
+
+class _ForwardMessageDialog extends StatefulWidget {
+  const _ForwardMessageDialog({required this.targets, required this.message});
+
+  final List<_ChatRoom> targets;
+  final _ChatBubble message;
+
+  @override
+  State<_ForwardMessageDialog> createState() => _ForwardMessageDialogState();
+}
+
+class _ForwardMessageDialogState extends State<_ForwardMessageDialog> {
+  final _selected = <_ChatRoom>{};
+  final _note = TextEditingController();
+  String _search = '';
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final targets = widget.targets.where((room) => _search.isEmpty ||
+        room.title.toLowerCase().contains(_search) || room.subtitle.toLowerCase().contains(_search)).toList();
+    final recipients = Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: context.tr('common.search'),
+              prefixIcon: const Icon(LucideIcons.search, size: 16),
+            ),
+            onChanged: (value) => setState(() => _search = value.trim().toLowerCase()),
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: ListView.builder(
+              itemCount: targets.length,
+              itemBuilder: (context, index) {
+                final room = targets[index];
+                final selected = _selected.contains(room);
+                return ListTile(
+                  dense: true,
+                  selected: selected,
+                  leading: _CircularRoomAvatar(room: room, size: 32),
+                  title: Text(room.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  trailing: Icon(selected ? LucideIcons.circleCheck : LucideIcons.circle,
+                      size: 17, color: selected ? tokens.primary : tokens.mutedForeground),
+                  onTap: () => setState(() {
+                    if (!_selected.remove(room)) _selected.add(room);
+                  }),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+    final confirmation = Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(context.tr('app_native.chat.forward_count', {'count': '${_selected.length}'}),
+              style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          Expanded(
+            child: ListView(
+              children: [
+                for (final room in _selected)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: _CircularRoomAvatar(room: room, size: 28),
+                    title: Text(room.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    trailing: IconButton(
+                      tooltip: context.tr('app_native.chat.forward_remove'),
+                      icon: const Icon(LucideIcons.x, size: 15),
+                      onPressed: () => setState(() => _selected.remove(room)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(color: tokens.surface, borderRadius: BorderRadius.circular(8)),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            constraints: const BoxConstraints(maxHeight: 100),
+            child: SingleChildScrollView(
+              child: ChatMessageContent(
+                [if (widget.message.senderName.isNotEmpty) widget.message.senderName, widget.message.text].join('\n'),
+                style: TextStyle(fontSize: 12, color: tokens.mutedForeground),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _note,
+            minLines: 1,
+            maxLines: 2,
+            decoration: InputDecoration(isDense: true, hintText: context.tr('app_native.chat.forward_note')),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              V2Button(variant: V2ButtonVariant.ghost, label: context.tr('common.cancel'), onPressed: () => Navigator.of(context).pop()),
+              const SizedBox(width: 8),
+              V2Button(
+                label: context.tr('app_native.chat.message_forward'),
+                onPressed: _selected.isEmpty ? null : () => Navigator.of(context).pop<_ForwardChoice>(
+                  (targets: _selected.toList(growable: false), note: _note.text.trim()),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    return Dialog(
+      insetPadding: const EdgeInsets.all(16),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: 650,
+        height: 530,
+        child: LayoutBuilder(builder: (context, constraints) {
+          if (constraints.maxWidth < 500) {
+            return Column(children: [Expanded(child: recipients), const Divider(height: 1), Expanded(flex: 2, child: confirmation)]);
+          }
+          return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(child: recipients),
+            VerticalDivider(width: 1, color: tokens.hairline),
+            Expanded(flex: 2, child: confirmation),
+          ]);
+        }),
+      ),
+    );
+  }
+}
+
+class _QuotePreview extends StatelessWidget {
+  const _QuotePreview({
+    required this.author,
+    required this.summary,
+    required this.foreground,
+    required this.onTap,
+    this.onDismiss,
+  });
+
+  final String author;
+  final String summary;
+  final Color foreground;
+  final VoidCallback onTap;
+  final VoidCallback? onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: foreground.withValues(alpha: 0.10),
+      borderRadius: BorderRadius.circular(8),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Tooltip(
+              message: context.tr('app_native.chat.quote_jump'),
+              child: InkWell(
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Flexible(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(author,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: foreground, fontSize: 12, fontWeight: FontWeight.w600),
+                            ),
+                            if (summary.isNotEmpty)
+                              Text(summary,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: foreground.withValues(alpha: 0.82), fontSize: 12),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(LucideIcons.arrowUpRight, color: foreground, size: 14),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (onDismiss != null)
+            IconButton(
+              tooltip: context.tr('common.cancel'),
+              iconSize: 14,
+              padding: const EdgeInsets.all(8),
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              icon: Icon(LucideIcons.x, color: foreground),
+              onPressed: onDismiss,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _MessageBubbleWidget extends StatelessWidget {
   const _MessageBubbleWidget({
     required this.msg,
     required this.room,
     this.showTime = false,
     this.botAvatarUrl = '',
+    this.recalled = false,
+    this.selected = false,
+    this.highlighted = false,
+    required this.body,
+    this.quote,
+    required this.onMenu,
+    this.onSelect,
   });
 
   final _ChatBubble msg;
   final _ChatRoom room;
   final bool showTime;
+  final bool recalled;
+  final bool selected;
+  final bool highlighted;
+  final String body;
+  final Widget? quote;
+  final ValueChanged<Offset> onMenu;
+  final VoidCallback? onSelect;
 
   /// The selected bot's picture, for its own lines without a usable ID.
   final String botAvatarUrl;
@@ -5131,10 +6318,42 @@ class _MessageBubbleWidget extends StatelessWidget {
     return own.isNotEmpty ? own : botAvatarUrl;
   }
 
+  Widget _content(BuildContext context, TextStyle style) {
+    return Listener(
+      onPointerDown: (event) {
+        if (event.buttons == kSecondaryMouseButton) onMenu(event.position);
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onSelect,
+        onLongPressStart: (details) => onMenu(details.globalPosition),
+        child: IgnorePointer(
+          ignoring: onSelect != null,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!recalled && quote != null) ...[
+                quote!,
+                if (body.isNotEmpty) const SizedBox(height: 6),
+              ],
+              if (recalled || body.isNotEmpty)
+                ChatMessageContent(
+                  recalled ? context.tr('app_native.chat.message_recalled') : body,
+                  style: style,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final highlight = highlighted ? Border.all(color: tokens.warning, width: 2) : null;
 
     // Centered QQ NT timestamp + system event pill
     final timeHeader = (showTime && msg.timeLabel.isNotEmpty)
@@ -5195,13 +6414,14 @@ class _MessageBubbleWidget extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: tokens.primary,
                         borderRadius: BorderRadius.circular(tokens.r(10)),
+                        border: highlight ?? (selected ? Border.all(color: tokens.foreground, width: 2) : null),
                       ),
-                    child: SelectableText(
-                      msg.text,
-                      style: TextStyle(
+                    child: _content(
+                      context,
+                      TextStyle(
                         fontSize: 13.5,
                         fontFamily:
-                            msg.text.startsWith('.') ? 'monospace' : null,
+                            body.startsWith('.') ? 'monospace' : null,
                         fontWeight: FontWeight.w400,
                         color: tokens.primaryForeground,
                         height: 1.45,
@@ -5283,10 +6503,11 @@ class _MessageBubbleWidget extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: isDark ? tokens.card : Colors.white,
                         borderRadius: BorderRadius.circular(10),
+                        border: highlight ?? (selected ? Border.all(color: tokens.primary, width: 2) : null),
                       ),
-                      child: SelectableText(
-                        msg.text,
-                        style: TextStyle(
+                      child: _content(
+                        context,
+                        TextStyle(
                           fontSize: 13.5,
                           height: 1.5,
                           color: tokens.foreground,

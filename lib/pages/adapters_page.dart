@@ -8,6 +8,7 @@ import '../l10n/app_localizations.dart';
 import '../layout/app_shell.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
+import '../widgets/adapter_avatar.dart';
 import '../widgets/secret_text_field.dart';
 import '../widgets/v2_ui.dart';
 import '../widgets/official_qr_login.dart';
@@ -57,6 +58,17 @@ String _modeLabel(String mode, AppLocalizations l10n) {
     'gateway' => 'WebSocket',
     _ => mode,
   };
+}
+
+String _adapterTransportLabel(BotAdapter adapter, AppLocalizations l10n) {
+  final mode = switch (adapter.type) {
+    'qq_official' => adapter.qqReceiveMode,
+    'discord' || 'kook' => 'gateway',
+    'openopq' when adapter.openopqTransport?.isNotEmpty == true =>
+      adapter.openopqTransport!,
+    _ => adapter.connectionMode,
+  };
+  return _modeLabel(mode, l10n);
 }
 
 enum _InspectorMode { none, detail, create, edit }
@@ -554,6 +566,10 @@ class _AdaptersPageState extends State<AdaptersPage> {
                 ),
               ),
               const SizedBox(width: 8),
+              if (_inspectorMode == _InspectorMode.detail && selected != null) ...[
+                AdapterAvatar(adapter: selected, size: 28),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: Text(
                   title,
@@ -901,7 +917,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
       width: 420,
       title: adapter.name,
       subtitle: _platformLabel(adapter.type),
-      leading: PlatformBadgeIcon(platform: adapter.type, size: 18),
+      leading: AdapterAvatar(adapter: adapter, size: 36),
       onClose: () => setState(() {
         _selectedId = null;
         _inspectorMode = _InspectorMode.none;
@@ -992,7 +1008,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
             StudioGroupedRow(
               title: l10n.t('adapters.detail_mode'),
               trailing: Text(
-                _modeLabel(adapter.connectionMode, l10n),
+                _adapterTransportLabel(adapter, l10n),
                 style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
               ),
             ),
@@ -1539,7 +1555,16 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final tokens = AppTokens.of(context);
-    final st = widget.adapter.effectiveStatus;
+    final adapter = widget.adapter;
+    final st = adapter.effectiveStatus;
+    final loginName = adapter.loginName?.trim() ?? '';
+    final platform = adapter.type == 'openopq' ? 'OpenOPQ' : _platformLabel(adapter.type);
+    final deployment = switch (adapter.type) {
+      'openopq' => l10n.t('adapters.openopq_title'),
+      'onebot_v11' || 'milky' => l10n.t('app_native.ui.adapters.separate_connection'),
+      _ => null,
+    };
+    final transport = _adapterTransportLabel(adapter, l10n);
 
     final (V2BadgeVariant badgeVar, String statusLabel, Color dotColor) =
         switch (st) {
@@ -1594,20 +1619,7 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
                   Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: tokens.card,
-                          borderRadius: BorderRadius.circular(11),
-                          border: Border.all(color: tokens.hairline),
-                        ),
-                        alignment: Alignment.center,
-                        child: PlatformBadgeIcon(
-                          platform: widget.adapter.type,
-                          size: 19,
-                        ),
-                      ),
+                      AdapterAvatar(adapter: adapter, size: 40),
                       Positioned(
                         right: -2,
                         bottom: -2,
@@ -1629,7 +1641,7 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          widget.adapter.name,
+                          adapter.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1638,34 +1650,31 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
                             color: tokens.foreground,
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          (widget.adapter.loginName != null &&
-                                  widget.adapter.loginName!.isNotEmpty)
-                              ? widget.adapter.loginName!
-                              : _platformLabel(widget.adapter.type),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: tokens.mutedForeground,
+                        if (loginName.isNotEmpty && loginName != adapter.name) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            loginName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: tokens.mutedForeground,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
                   const SizedBox(width: 8),
                   V2Switch(
-                    value: widget.adapter.enabled,
+                    value: adapter.enabled,
                     onChanged: widget.busy ? null : (_) => widget.onToggle(),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
               Text(
-                widget.adapter.endpoint.isNotEmpty
-                    ? widget.adapter.endpoint
-                    : _modeLabel(widget.adapter.connectionMode, l10n),
+                adapter.endpoint.isNotEmpty ? adapter.endpoint : transport,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -1683,15 +1692,16 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
                       runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        V2Badge(label: platform, variant: V2BadgeVariant.secondary),
+                        if (deployment != null)
+                          V2Badge(label: deployment, variant: V2BadgeVariant.outline),
                         V2Badge(
                           label: statusLabel,
                           variant: badgeVar,
                           dot: true,
                         ),
-                        V2Badge(
-                          label: _modeLabel(widget.adapter.connectionMode, l10n),
-                          variant: V2BadgeVariant.outline,
-                        ),
+                        if (adapter.endpoint.isNotEmpty)
+                          V2Badge(label: transport, variant: V2BadgeVariant.outline),
                       ],
                     ),
                   ),

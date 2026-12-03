@@ -147,7 +147,7 @@ class AppState extends ChangeNotifier {
   bool _initialized = false;
   bool get initialized => _initialized;
 
-  Future<void> initialize({bool autoProbe = true}) async {
+  Future<void> initialize({bool autoProbe = true, bool discoverLocalCore = true}) async {
     _prefs ??= await SharedPreferences.getInstance();
     await cookieJar.load(_prefs);
 
@@ -193,13 +193,13 @@ class AppState extends ChangeNotifier {
     _activeConnectionId = activeProf.id;
     _coreUrl = activeProf.url;
 
-    if (AndroidBridge.isAndroid) {
+    if (discoverLocalCore && AndroidBridge.isAndroid) {
       _adoptLocalCore(
         await AndroidBridge.waitForPanelUrl(),
         id: 'android-local',
         name: appTr('app_native.ui.app_state.s001'),
       );
-    } else if (DesktopShell.supported) {
+    } else if (discoverLocalCore && DesktopShell.supported) {
       // The App ships with a core in core\: connect to it like the Android shell.
       _adoptLocalCore(
         await DesktopShell.instance.waitForBundledCoreUrl(),
@@ -234,6 +234,18 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     if (autoProbe) {
+      await probeCore();
+    }
+  }
+
+  Future<void> reloadDesktopSettings() async {
+    final previousUrl = _coreUrl;
+    final previousCookie = cookieJar.cookieHeaderFor(Uri.parse(previousUrl));
+    await _prefs?.reload();
+    await initialize(autoProbe: false, discoverLocalCore: false);
+    if (_coreUrl != previousUrl ||
+        cookieJar.cookieHeaderFor(Uri.parse(_coreUrl)) != previousCookie) {
+      await ws.disconnect();
       await probeCore();
     }
   }

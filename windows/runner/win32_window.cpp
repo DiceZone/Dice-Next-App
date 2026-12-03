@@ -122,7 +122,9 @@ Win32Window::~Win32Window() {
 
 bool Win32Window::Create(const std::wstring& title,
                          const Point& origin,
-                         const Size& size) {
+                         const Size& size,
+                         HWND owner,
+                         bool frameless) {
   Destroy();
 
   const wchar_t* window_class =
@@ -134,11 +136,12 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
+  const DWORD style = frameless ? WS_POPUP | WS_SYSMENU : WS_OVERLAPPEDWINDOW;
   HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
+      window_class, title.c_str(), style,
       Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
       Scale(size.width, scale_factor), Scale(size.height, scale_factor),
-      nullptr, nullptr, GetModuleHandle(nullptr), this);
+      owner, nullptr, GetModuleHandle(nullptr), this);
 
   if (!window) {
     return false;

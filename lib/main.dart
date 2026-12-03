@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:flutter/services.dart';
@@ -12,20 +14,25 @@ import 'package:provider/provider.dart';
 
 import 'api/cookie_jar.dart';
 import 'api/core_api_client.dart';
+import 'auth/auth_gate.dart';
 import 'l10n/app_localizations.dart';
 import 'layout/app_router.dart';
+import 'pages/settings_page.dart';
 import 'platform/android_bridge.dart';
 import 'platform/core_discovery.dart';
 import 'platform/desktop_shell.dart';
 import 'platform/macos_edit_bridge.dart';
 import 'platform/macos_windows.dart';
+import 'platform/windows_settings_window.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_tokens.dart';
 import 'ws/ws_client.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  final settingsOnly =
+      supportsWindowsSettingsWindow && args.contains(windowsSettingsArgument);
   final windows = await MacOsWindows.initialize();
   MacOsEditBridge.initialize();
 
@@ -46,9 +53,14 @@ Future<void> main() async {
     cookieJar: cookieJar,
     api: api,
     ws: ws,
+    enableWs: !settingsOnly,
   );
   await AppLocalizations.preloadAll();
-  await appState.initialize(autoProbe: true);
+  await appState.initialize(autoProbe: true, discoverLocalCore: !settingsOnly);
+  if (settingsOnly) {
+    runApp(_WindowsSettingsApp(appState: appState));
+    return;
+  }
   await DesktopShell.instance.initTray(webUrl: () => appState.coreUrl);
 
   if (windows == null) {
@@ -113,9 +125,9 @@ class _MacOsAppViewsState extends State<_MacOsAppViews>
                 View(
                   key: ValueKey(settings.viewId),
                   view: settings,
-                  child: _MacOsSettingsApp(
+                  child: _DesktopSettingsApp(
                     appState: widget.appState,
-                    windows: windows,
+                    onClose: windows.closeSettings,
                     page: windows.settingsPage!,
                   ),
                 ),
@@ -127,16 +139,99 @@ class _MacOsAppViewsState extends State<_MacOsAppViews>
   }
 }
 
-class _MacOsSettingsApp extends StatelessWidget {
-  const _MacOsSettingsApp({
+class _WindowsSettingsApp extends StatefulWidget {
+  const _WindowsSettingsApp({required this.appState});
+
+  final AppState appState;
+
+  @override
+  State<_WindowsSettingsApp> createState() => _WindowsSettingsAppState();
+}
+
+class _WindowsSettingsAppState extends State<_WindowsSettingsApp> {
+  Map<String, Object?>? _request;
+  int _revision = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    windowsSettingsChannel.setMethodCallHandler((call) async {
+      if (call.method == 'requestChanged' && call.arguments is Map) {
+        _showRequest(Map<String, Object?>.from(call.arguments as Map));
+      }
+    });
+    unawaited(_loadRequest());
+  }
+
+  Future<void> _loadRequest() async {
+    final request = await windowsSettingsChannel
+        .invokeMapMethod<String, Object?>('request');
+    if (_request == null && request != null) _showRequest(request);
+  }
+
+  void _showRequest(Map<String, Object?> request) {
+    if (!mounted) return;
+    setState(() {
+      _request = request;
+      _revision++;
+    });
+  }
+
+  void _close() =>
+      unawaited(windowsSettingsChannel.invokeMethod<void>('close'));
+
+  void _handleDrag(PointerEvent event) {
+    if (event is PointerDownEvent) {
+      unawaited(
+        windowsSettingsChannel.invokeMethod<void>('dragStart', [
+          event.position.dx,
+          event.position.dy,
+        ]),
+      );
+    } else if (event is PointerMoveEvent) {
+      unawaited(windowsSettingsChannel.invokeMethod<void>('dragMove'));
+    } else {
+      unawaited(windowsSettingsChannel.invokeMethod<void>('dragEnd'));
+    }
+  }
+
+  @override
+  void dispose() {
+    windowsSettingsChannel.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _DesktopSettingsApp(
+    appState: widget.appState,
+    onClose: _close,
+    showAuthGate: true,
+    page: _request == null
+        ? const SizedBox.shrink()
+        : SettingsPage(
+            key: ValueKey(_revision),
+            inModal: true,
+            initialSection: _request!['section'] as String?,
+            initialScope: _request!['scope'] as String?,
+            initialTarget: _request!['target'] as String?,
+            onCloseModal: _close,
+            onNativeDrag: _handleDrag,
+          ),
+  );
+}
+
+class _DesktopSettingsApp extends StatelessWidget {
+  const _DesktopSettingsApp({
     required this.appState,
-    required this.windows,
+    required this.onClose,
     required this.page,
+    this.showAuthGate = false,
   });
 
   final AppState appState;
-  final MacOsWindows windows;
+  final VoidCallback onClose;
   final Widget page;
+  final bool showAuthGate;
 
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider.value(
@@ -152,7 +247,10 @@ class _MacOsSettingsApp extends StatelessWidget {
         localizationsDelegates: _localizationDelegates,
         builder: (context, child) {
           final tokens = AppTokens.of(context);
-          final corners = BorderRadius.circular(tokens.r(12));
+          // The Win32 settings host clips the native outer window region.
+          final corners = showAuthGate
+              ? BorderRadius.zero
+              : BorderRadius.circular(tokens.r(12));
           return MediaQuery(
             data: MediaQuery.of(context).copyWith(
               textScaler: TextScaler.linear(app.personalization.fontScale),
@@ -178,10 +276,11 @@ class _MacOsSettingsApp extends StatelessWidget {
             backgroundColor: AppTokens.of(context).background,
             body: CallbackShortcuts(
               bindings: {
-                const SingleActivator(LogicalKeyboardKey.escape):
-                    windows.closeSettings,
+                const SingleActivator(LogicalKeyboardKey.escape): onClose,
               },
-              child: app.authPhase == AuthGatePhase.authenticated
+              child: showAuthGate
+                  ? AuthGate(child: page)
+                  : app.authPhase == AuthGatePhase.authenticated
                   ? page
                   : const SizedBox.shrink(),
             ),

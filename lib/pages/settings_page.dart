@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -15,6 +16,7 @@ import '../layout/app_shell.dart';
 import '../platform/android_bridge.dart';
 import '../platform/core_discovery.dart';
 import '../platform/macos_windows.dart';
+import '../platform/windows_settings_window.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/draggable_panel.dart';
@@ -80,6 +82,7 @@ class DesktopSettingsHost extends StatefulWidget {
 class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
   final _portal = OverlayPortalController();
   Completer<void>? _closed;
+  Completer<void>? _windowsClosed;
   MacOsWindows? _macOsWindows;
   ({String? section, String? scope, String? target}) _request =
       (section: null, scope: null, target: null);
@@ -88,6 +91,35 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
   Future<void> open({String? section, String? scope, String? target}) async {
     final windows = _macOsWindows = context.read<MacOsWindows?>();
     final targeted = section != null || scope != null || target != null;
+    if (supportsWindowsSettingsWindow) {
+      final app = context.read<AppState>();
+      final existing = _windowsClosed;
+      final closed = _windowsClosed ??= Completer<void>();
+      windowsSettingsChannel.setMethodCallHandler((call) async {
+        if (call.method != 'closed' || _windowsClosed != closed) return;
+        _windowsClosed = null;
+        try {
+          if (mounted) await app.reloadDesktopSettings();
+        } finally {
+          closed.complete();
+        }
+      });
+      try {
+        final opened = await windowsSettingsChannel.invokeMethod<bool>('open', {
+          'title': context.tr('nav.system'),
+          'replace': existing == null || targeted,
+          'section': section,
+          'scope': scope,
+          'target': target,
+        });
+        if (opened == true) return closed.future;
+      } on MissingPluginException {
+        // Native embedding is unavailable, e.g. in widget tests.
+      }
+      if (_windowsClosed == closed) _windowsClosed = null;
+      if (!closed.isCompleted) closed.complete();
+      if (!mounted) return;
+    }
     if (targeted || (_closed == null && windows?.settingsViewId == null)) {
       setState(() {
         _request = (section: section, scope: scope, target: target);
@@ -99,7 +131,9 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
         title: context.tr('nav.system'),
         page: _buildPage(
           onClose: () => unawaited(windows.closeSettings()),
-          onNativeDragStart: windows.beginSettingsDrag,
+          onNativeDrag: (event) {
+            if (event is PointerDownEvent) windows.beginSettingsDrag();
+          },
         ),
         replacePage: targeted,
       );
@@ -126,12 +160,18 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
     _closed?.complete();
     final windows = _macOsWindows;
     if (windows?.settingsViewId != null) unawaited(windows!.closeSettings());
+    if (_windowsClosed case final closed?) {
+      _windowsClosed = null;
+      windowsSettingsChannel.setMethodCallHandler(null);
+      closed.complete();
+      unawaited(windowsSettingsChannel.invokeMethod<void>('close'));
+    }
     super.dispose();
   }
 
   Widget _buildPage({
     VoidCallback? onClose,
-    VoidCallback? onNativeDragStart,
+    ValueChanged<PointerEvent>? onNativeDrag,
   }) => SettingsPage(
     key: ValueKey(_requestRevision),
     initialSection: _request.section,
@@ -139,7 +179,7 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
     initialTarget: _request.target,
     inModal: true,
     onCloseModal: onClose,
-    onNativeDragStart: onNativeDragStart,
+    onNativeDrag: onNativeDrag,
   );
 
   @override
@@ -202,7 +242,7 @@ class SettingsPage extends StatefulWidget {
     this.initialTarget,
     this.inModal = false,
     this.onCloseModal,
-    this.onNativeDragStart,
+    this.onNativeDrag,
   });
 
   final String? initialSection;
@@ -210,7 +250,7 @@ class SettingsPage extends StatefulWidget {
   final String? initialTarget;
   final bool inModal;
   final VoidCallback? onCloseModal;
-  final VoidCallback? onNativeDragStart;
+  final ValueChanged<PointerEvent>? onNativeDrag;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -956,7 +996,9 @@ class _SettingsPageState extends State<SettingsPage> {
                     ],
                     Expanded(
                       child: StudioPanelDragHandle(
-                        onNativeDragStart: widget.onNativeDragStart,
+                        key: const ValueKey('settings-title-drag'),
+                        cursor: SystemMouseCursors.basic,
+                        onNativeDrag: widget.onNativeDrag,
                         child: Align(
                           alignment: Alignment.centerLeft,
                           child: Text(
@@ -990,7 +1032,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ? AboutScrollHost(
                     mobileMode: false,
                     onCloseModal: widget.onCloseModal,
-                    onNativeDragStart: widget.onNativeDragStart,
+                    onNativeDrag: widget.onNativeDrag,
                     onOpenUpdates: () => setState(() {
                       _activeSection = _SysSection.updates;
                     }),
@@ -1032,45 +1074,62 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                     ),
                   ),
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _SettingsSidebarGroupLabel(l10n.t('nav.system')),
-                      for (final (sec, icon, title) in coreFeatureCategories)
-                        _SettingsCategoryTile(
-                          icon: icon,
-                          label: title,
-                          selected: _activeSection == sec,
-                          onTap: () => _selectDesktopSection(sec),
-                        ),
-                      _SettingsSidebarGroupLabel(l10n.t('settings.client_group')),
-                      for (final (sec, icon, title) in clientCategories)
-                        _SettingsCategoryTile(
-                          icon: icon,
-                          label: title,
-                          selected: _activeSection == sec,
-                          onTap: () => _selectDesktopSection(sec),
-                        ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 10,
-                          horizontal: 8,
-                        ),
-                        child: Divider(
-                          height: 0.5,
-                          thickness: 0.5,
-                          color: tokens.hairline,
+                      StudioPanelDragHandle(
+                        key: const ValueKey('settings-sidebar-drag'),
+                        cursor: SystemMouseCursors.basic,
+                        onNativeDrag: widget.onNativeDrag,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
+                          child: _SettingsSidebarGroupLabel(l10n.t('nav.system')),
                         ),
                       ),
-                      for (final (sec, icon, title) in metaCategories)
-                        _SettingsCategoryTile(
-                          icon: icon,
-                          label: title,
-                          selected: _activeSection == sec,
-                          badgeDot:
-                              sec == _SysSection.updates && app.updateAvailable,
-                          onTap: () => _selectDesktopSection(sec),
+                      Expanded(
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                          children: [
+                            for (final (sec, icon, title) in coreFeatureCategories)
+                              _SettingsCategoryTile(
+                                icon: icon,
+                                label: title,
+                                selected: _activeSection == sec,
+                                onTap: () => _selectDesktopSection(sec),
+                              ),
+                            _SettingsSidebarGroupLabel(
+                              l10n.t('settings.client_group'),
+                            ),
+                            for (final (sec, icon, title) in clientCategories)
+                              _SettingsCategoryTile(
+                                icon: icon,
+                                label: title,
+                                selected: _activeSection == sec,
+                                onTap: () => _selectDesktopSection(sec),
+                              ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 10,
+                                horizontal: 8,
+                              ),
+                              child: Divider(
+                                height: 0.5,
+                                thickness: 0.5,
+                                color: tokens.hairline,
+                              ),
+                            ),
+                            for (final (sec, icon, title) in metaCategories)
+                              _SettingsCategoryTile(
+                                icon: icon,
+                                label: title,
+                                selected: _activeSection == sec,
+                                badgeDot: sec == _SysSection.updates &&
+                                    app.updateAvailable,
+                                onTap: () => _selectDesktopSection(sec),
+                              ),
+                          ],
                         ),
+                      ),
                     ],
                   ),
                 ),
