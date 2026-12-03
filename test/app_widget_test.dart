@@ -19,6 +19,7 @@ import 'package:dice_next_app/api/core_api_client.dart';
 import 'package:dice_next_app/auth/auth_gate.dart';
 import 'package:dice_next_app/l10n/app_localizations.dart';
 import 'package:dice_next_app/main.dart';
+import 'package:dice_next_app/pages/data_pages.dart';
 import 'package:dice_next_app/pages/playground_page.dart';
 import 'package:dice_next_app/pages/settings_page.dart';
 import 'package:dice_next_app/state/app_state.dart';
@@ -379,6 +380,215 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('Game logs show metadata and support cross-group export, upload, and ending',
+      (tester) async {
+    tester.view.physicalSize = const Size(1050, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const uploadUrl = 'https://example.com/logs/table-a';
+    final copiedLinks = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copiedLinks.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    final requests = <http.Request>[];
+    var active = true;
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: MockClient((request) async {
+        requests.add(request);
+        if (request.method == 'PUT' && request.url.path == '/api/game-sessions/TABLE-A') {
+          active = false;
+          return _okJson({'endedLogs': 1});
+        }
+        if (request.url.path.endsWith('/export') &&
+            (jsonDecode(request.body) as Map)['format'] == 'csv') {
+          return http.Response(
+            jsonEncode({'code': 1, 'message': 'Export unavailable'}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return switch ((request.method, request.url.path)) {
+          ('GET', '/api/logs') => _okJson({
+              'items': [
+                {
+                  'id': 42,
+                  'name': '遗迹调查',
+                  'groupId': '987654',
+                  'groupName': '调查员群',
+                  'gmId': '10086',
+                  'count': 17,
+                  'storageBytes': 1536,
+                  'imageBytes': 512,
+                  'status': 1,
+                  'createdAt': '2026-11-03 19:00:00',
+                  'lastAt': '2026-11-03 20:30:00',
+                  'gameCode': 'TABLE-A',
+                  'gameName': '雾港',
+                },
+              ],
+              'total': 25,
+              'page': 1,
+              'size': 20,
+            }),
+          ('GET', '/api/game-sessions') => _okJson({
+              'items': [
+                {
+                  'code': 'TABLE-A',
+                  'name': '雾港',
+                  'groups': ['987654'],
+                  'groupNames': {'987654': '调查员群'},
+                  'gms': ['10086'],
+                  'players': ['10087'],
+                  'logCount': 2,
+                  'activeLogs': active ? 1 : 0,
+                  'pausedLogs': 1,
+                  'endedLogs': active ? 0 : 1,
+                  'active': active,
+                },
+              ],
+              'total': 1,
+              'page': 1,
+              'size': 20,
+            }),
+          ('POST', '/api/game-sessions/TABLE-A/export') => http.Response(
+              '跨群日志正文',
+              200,
+              headers: {'content-type': 'text/plain; charset=utf-8'},
+            ),
+          ('POST', '/api/game-sessions/TABLE-A/upload') =>
+            _okJson({'url': uploadUrl}),
+          _ => http.Response('{}', 404),
+        };
+      }),
+    );
+    final state = AppState(
+      cookieJar: jar, api: api, ws: CoreWsClient(cookieJar: jar), enableWs: false,
+    );
+    addTearDown(state.dispose);
+    await state.initialize(autoProbe: false);
+    await tester.pumpWidget(_wrapWithApp(state, const Scaffold(body: GameLogsPage())));
+    await tester.pumpAndSettle();
+
+    expect(find.text('跑团记录 (25)'), findsOneWidget);
+    expect(find.text('调查员群 · 987654'), findsOneWidget);
+    expect(find.text('已暂停'), findsOneWidget);
+    expect(find.text('1.5 KB · 其中图片 512 B'), findsOneWidget);
+    expect(find.text('2026-11-03 20:30:00'), findsOneWidget);
+    final logsRequest = requests.firstWhere((request) => request.url.path == '/api/logs');
+    expect(logsRequest.url.queryParameters, containsPair('size', '20'));
+    expect(logsRequest.url.queryParameters, containsPair('sort', 'lastAt'));
+    await tester.enterText(find.byType(TextField).first, ' 雾港 ');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    for (final path in ['/api/logs', '/api/game-sessions']) {
+      final filtered = requests.lastWhere((request) => request.url.path == path);
+      expect(filtered.url.queryParameters, containsPair('q', '雾港'));
+      expect(filtered.url.queryParameters, containsPair('page', '1'));
+    }
+
+    await tester.tap(find.text('下载'));
+    await tester.pumpAndSettle();
+    expect(find.text('TXT'), findsOneWidget);
+    expect(find.text('CSV (Excel)'), findsOneWidget);
+    expect(find.text('HTML'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+
+    tester.view.physicalSize = const Size(390, 820);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('跨群会话 (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('团号 TABLE-A'), findsOneWidget);
+    expect(find.text('调查员群 (987654)'), findsOneWidget);
+    expect(find.text('10087'), findsOneWidget);
+    expect(find.text('共 2 条 · 进行中 1 条 · 暂停 1 条 · 已结束 0 条'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('预览'));
+    await tester.tap(find.text('预览'));
+    await tester.pumpAndSettle();
+    expect(find.text('跨群日志正文'), findsOneWidget);
+    final export = requests.singleWhere((request) => request.url.path.endsWith('/export'));
+    expect(export.method, 'POST');
+    expect(jsonDecode(export.body), {
+      'format': 'txt', 'groupNames': {'987654': '调查员群'},
+    });
+
+    await tester.tap(find.text('上传').hitTestable());
+    await tester.pumpAndSettle();
+    final uploadDialog = find.byType(AlertDialog);
+    expect(find.text('已上传到日志站'), findsOneWidget);
+    expect(find.text('已复制到剪贴板'), findsOneWidget);
+    final linkField = find.descendant(
+      of: uploadDialog,
+      matching: find.byType(TextField),
+    );
+    final field = tester.widget<TextField>(linkField);
+    expect(field.readOnly, isTrue);
+    expect(field.controller!.text, uploadUrl);
+    expect(copiedLinks, [uploadUrl]);
+
+    final copyButton = find.descendant(of: linkField, matching: find.text('复制'));
+    final copiedButton = find.descendant(
+      of: linkField,
+      matching: find.text('已复制'),
+    );
+    expect(copyButton, findsOneWidget);
+    expect(copiedButton, findsNothing);
+    await tester.tap(copyButton);
+    await tester.pumpAndSettle();
+    expect(copiedLinks, [uploadUrl, uploadUrl]);
+    expect(copiedButton, findsOneWidget);
+    expect(
+      find.descendant(of: linkField, matching: find.byIcon(LucideIcons.check)),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 2));
+    expect(copyButton, findsOneWidget);
+    expect(copiedButton, findsNothing);
+
+    await tester.tap(copyButton);
+    await tester.pumpAndSettle();
+    expect(copiedLinks, [uploadUrl, uploadUrl, uploadUrl]);
+    expect(copiedButton, findsOneWidget);
+    await tester.tap(
+      find.descendant(of: uploadDialog, matching: find.text('关闭')),
+    );
+    await tester.pumpAndSettle();
+    expect(uploadDialog, findsNothing);
+
+    await tester.tap(find.text('CSV'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('导出预览失败'), findsOneWidget);
+    expect(find.textContaining('Export unavailable'), findsOneWidget);
+    await tester.tap(find.byIcon(LucideIcons.x).last);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('标记结团'));
+    await tester.tap(find.text('标记结团'));
+    await tester.pumpAndSettle();
+    expect(find.text('结束该团务？'), findsOneWidget);
+    expect(active, isTrue);
+    await tester.tap(find.text('标记结团').last);
+    await tester.pumpAndSettle();
+    expect(find.text('已结团'), findsOneWidget);
+    expect(active, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('AuthGate login unlocks Chat/Playground and sends .r3d6+2',

@@ -268,6 +268,32 @@ class CoreApiClient {
     return resp.bodyBytes;
   }
 
+  /// Some export endpoints accept a JSON POST and return an attachment.
+  Future<Uint8List> downloadAttachment(
+    String path, {
+    Map<String, Object?>? postBody,
+  }) async {
+    final response = await _send(
+      postBody == null ? 'GET' : 'POST',
+      path,
+      body: postBody,
+      headers: const {'Accept': '*/*'},
+      timeout: const Duration(seconds: 60),
+    );
+    final contentType = response.headers['content-type']?.toLowerCase() ?? '';
+    if (contentType.contains('json')) {
+      _unwrapEnvelope(response);
+      throw ApiException(response.statusCode, 'Expected a file attachment');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(
+        response.statusCode,
+        response.reasonPhrase ?? 'Download failed',
+      );
+    }
+    return response.bodyBytes;
+  }
+
   Future<String> getText(
     String path, {
     Map<String, String>? headers,

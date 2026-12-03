@@ -447,6 +447,12 @@
       "f03": "Setting",
       "f04": " … ({p0} total)"
     },
+    "game_logs": {
+      "preview": "Preview",
+      "upload_link": "Log link",
+      "link_copied": "Copied",
+      "no_matching_logs": "No matching game logs"
+    },
     "logs_files": {
       "s001": "Could not preview the export: {p0}",
       "s002": "Uploaded; link copied: {p0}",

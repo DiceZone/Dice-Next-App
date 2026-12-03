@@ -447,6 +447,12 @@
       "f03": "設定",
       "f04": " …（共 {p0} 項）"
     },
+    "game_logs": {
+      "preview": "預覽",
+      "upload_link": "日誌連結",
+      "link_copied": "已複製",
+      "no_matching_logs": "找不到符合條件的跑團紀錄"
+    },
     "logs_files": {
       "s001": "匯出預覽失敗：{p0}",
       "s002": "已上傳並複製連結：{p0}",
