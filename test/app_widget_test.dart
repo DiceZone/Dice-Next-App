@@ -60,8 +60,10 @@ Widget _wrapWithApp(AppState state, Widget home) {
   );
 }
 
-Finder _chatMessageText(Finder matching) =>
-    find.descendant(of: find.byType(ChatMessageContent), matching: matching);
+Finder _chatMessageText(Finder matching) => find.descendant(
+  of: find.byWidgetPredicate((widget) => widget is ChatMessageContent && !widget.compact),
+  matching: matching,
+);
 
 http.Response _okJson(Object? data, {Map<String, String>? extraHeaders}) {
   return http.Response(
@@ -1049,6 +1051,86 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
+    state.dispose();
+  });
+
+  testWidgets('Group remarks update the room header and conversation list', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var remark = '团名备注';
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgqP//HwAEfwJ+n8GAKAAAAABJRU5ErkJggg==',
+    );
+    final clipboard = const MethodChannel('xue_hua_navite_clipboard');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(clipboard, (call) async =>
+      call.method == 'readItems' ? [{'imageBytes': png}] : null,
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(clipboard, null));
+    final sent = <String>[];
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: MockClient((request) async {
+        final group = {
+          'platform': 'onebot_v11', 'groupId': '1000', 'name': '原群名', 'remark': remark,
+        };
+        switch (request.url.path) {
+          case '/api/adapters':
+            return _okJson([{'id': 'a1', 'name': 'Bot', 'type': 'onebot_v11', 'status': 'connected'}]);
+          case '/api/groups':
+            return _okJson([group]);
+          case '/api/players':
+          case '/api/chat/recent':
+          case '/api/groups/onebot_v11/1000/members':
+            return _okJson([]);
+          case '/api/groups/onebot_v11/1000':
+            if (request.method == 'PUT') {
+              remark = (jsonDecode(request.body) as Map)['remark'] as String;
+            }
+            return _okJson(group);
+          case '/api/resources/images/upload':
+            expect(request.bodyBytes, png);
+            return _okJson({'code': '[img,file=data/images/shared/pasted.png]'});
+          case '/api/groups/onebot_v11/1000/messages':
+            if (request.method == 'POST') {
+              sent.add((jsonDecode(request.body) as Map)['text'] as String);
+              return _okJson(null);
+            }
+            return _okJson([]);
+          default:
+            return http.Response('{}', 404);
+        }
+      }),
+    );
+    final state = AppState(
+      cookieJar: jar, api: api, ws: CoreWsClient(cookieJar: jar), enableWs: false,
+    );
+    await state.initialize(autoProbe: false);
+    await tester.pumpWidget(_wrapWithApp(state, const Scaffold(
+      body: ChatPage(initialRoomId: 'group:onebot_v11:1000'),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('团名备注 (原群名)'), findsOneWidget);
+    await tester.tap(find.text('群聊').first);
+    await tester.pumpAndSettle();
+    expect(find.text('团名备注'), findsOneWidget);
+
+    final composer = find.byWidgetPredicate((widget) => widget is TextField &&
+      widget.decoration?.hintText == '输入消息发送到当前群聊 / 私聊…');
+    await tester.enterText(composer, '混排文字');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    expect(sent, ['混排文字[img,file=data/images/shared/pasted.png]']);
+
+    await tester.pumpWidget(const SizedBox.shrink());
     state.dispose();
   });
 

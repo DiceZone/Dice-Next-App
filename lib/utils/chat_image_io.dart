@@ -1,0 +1,125 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+import 'package:xue_hua_navite_clipboard/xue_hua_navite_clipboard.dart';
+
+import '../api/core_api_client.dart';
+
+const _maxImageSize = 20 * 1024 * 1024;
+
+typedef ChatAttachment = ({Uint8List bytes, String extension});
+
+Future<ChatAttachment?> readClipboardImage() async {
+  final bytes = await XueHuaNaviteClipboard.instance.readImage();
+  if (bytes == null || bytes.isEmpty) return null;
+  if (bytes.length > _maxImageSize) throw const FormatException('20 MB');
+  return (bytes: bytes, extension: chatImageExtension(bytes));
+}
+
+String chatImageExtension(Uint8List bytes) {
+  if (bytes.length < 12) return 'png';
+  if (bytes[0] == 0xff && bytes[1] == 0xd8) return 'jpg';
+  if (String.fromCharCodes(bytes.take(3)) == 'GIF') return 'gif';
+  if (String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP') return 'webp';
+  return 'png';
+}
+
+Future<ChatAttachment> loadChatImage(CoreApiClient api, String source) async {
+  final Uint8List bytes;
+  if (source.startsWith('/')) {
+    bytes = await api.getBytes(source);
+  } else {
+    final response = await http
+        .get(Uri.parse(source))
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) {
+      throw HttpException('HTTP ${response.statusCode}');
+    }
+    bytes = response.bodyBytes;
+  }
+  if (bytes.isEmpty || bytes.length > _maxImageSize) {
+    throw const FormatException('20 MB');
+  }
+  return (bytes: bytes, extension: chatImageExtension(bytes));
+}
+
+Future<void> copyChatImage(ChatAttachment image) async {
+  final mime = image.extension == 'jpg'
+      ? 'image/jpeg'
+      : 'image/${image.extension}';
+  final copied = await XueHuaNaviteClipboard.instance.writeImage(
+    image.bytes,
+    mimeType: mime,
+  );
+  if (!copied) throw UnsupportedError('Image clipboard');
+}
+
+Future<Directory> _stickerDirectory() async {
+  final root = await getApplicationSupportDirectory();
+  return Directory('${root.path}/chat-stickers').create(recursive: true);
+}
+
+Future<List<File>> listChatStickers() async {
+  final dir = await _stickerDirectory();
+  final files = await dir
+      .list(followLinks: false)
+      .where((entry) => entry is File)
+      .cast<File>()
+      .toList();
+  files.sort((a, b) => b.path.compareTo(a.path));
+  return files;
+}
+
+Future<void> addChatSticker(ChatAttachment image) async {
+  if (image.bytes.isEmpty || image.bytes.length > _maxImageSize) {
+    throw const FormatException('20 MB');
+  }
+  final dir = await _stickerDirectory();
+  final file = File(
+    '${dir.path}/${DateTime.now().microsecondsSinceEpoch}.${image.extension}',
+  );
+  await file.writeAsBytes(image.bytes, flush: true);
+}
+
+Future<String> cacheChatImage(ChatAttachment image) async {
+  final root = await getApplicationCacheDirectory();
+  final directory = await Directory('${root.path}/chat-images')
+      .create(recursive: true);
+  final file = File(
+    '${directory.path}/DiceNext-${DateTime.now().microsecondsSinceEpoch}.${image.extension}',
+  );
+  await file.writeAsBytes(image.bytes, flush: true);
+  return file.path;
+}
+
+Future<String> uploadChatImage(CoreApiClient api, ChatAttachment image) async {
+  final name =
+      'chat-${DateTime.now().microsecondsSinceEpoch}.${image.extension}';
+  final query = Uri(queryParameters: {'directory': 'shared', 'filename': name})
+      .query;
+  final response = await api.postBytes(
+    '/api/resources/images/upload?$query',
+    image.bytes,
+    contentType: 'application/octet-stream',
+    timeout: const Duration(seconds: 60),
+  );
+  if (response is! Map ||
+      response['code'] is! String ||
+      (response['code'] as String).isEmpty) {
+    throw const FormatException('Missing image reference');
+  }
+  return response['code'] as String;
+}
+
+Future<void> openChatImageFolder(String imagePath) async {
+  final dir = File(imagePath).parent.absolute.path;
+  if (Platform.isWindows) {
+    await Process.start('explorer.exe', [dir]);
+  } else if (Platform.isMacOS) {
+    await Process.start('open', [dir]);
+  } else if (Platform.isLinux) {
+    await Process.start('xdg-open', [dir]);
+  }
+}

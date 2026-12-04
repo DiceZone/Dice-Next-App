@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/gestures.dart';
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,9 +16,12 @@ import '../state/app_state.dart';
 import '../state/conversation_activity.dart';
 import '../theme/app_tokens.dart';
 import '../theme/dice_logo.dart';
+import '../utils/chat_image_io.dart';
+import '../utils/local_file_io.dart';
 import '../widgets/adapter_avatar.dart';
 import '../widgets/brand_icons.dart';
 import '../widgets/chat_message_content.dart';
+import '../widgets/chat_emoji_picker.dart';
 import '../widgets/entity_avatar.dart';
 import '../widgets/v2_ui.dart';
 import 'data/shared_detail_views.dart';
@@ -79,6 +82,9 @@ class _ChatBubble {
 }
 
 enum _MessageAction {
+  sticker,
+  saveImage,
+  openImageFolder,
   copy,
   forward,
   favorite,
@@ -169,6 +175,7 @@ class _ChatAdapterState {
   final _hiddenMessages = <String>{};
   final _recalledMessages = <String>{};
   final _replies = <String, _ChatBubble>{};
+  final _attachments = <String, List<ChatAttachment>>{};
   Future<SharedPreferences?>? _messagePreferences;
   Map<String, _ChatRoom> _rosterRooms = const {};
   Map<String, _ChatRoom> _recentRooms = const {};
@@ -182,6 +189,7 @@ class _ChatAdapterState {
 /// In-memory chat state for the current core connection.
 class ChatSession {
   final _byAdapter = <String?, _ChatAdapterState>{};
+  final _groupRemarks = <String, String>{};
   final _pendingSend = ValueNotifier<Future<void>?>(null);
   List<BotAdapter> _adapters = const [];
   List<_ChatRoom> _groupRooms = const [];
@@ -195,6 +203,7 @@ class ChatSession {
   String _replyLang = 'panel';
   String _nickname = '';
   bool _showQuickBar = true;
+  String _slashAction = 'commands';
 
   _ChatAdapterState get _account => _byAdapter.putIfAbsent(
         _activeBotId,
@@ -277,6 +286,8 @@ class _ChatPageState extends State<ChatPage> {
   double _composerHeight = 192.0;
   bool _resizingComposer = false;
   bool _hoverResizeHandle = false;
+  bool _showSlashCommands = false;
+  final _savedImages = <String, String>{};
 
   BotAdapter? get _activeBot {
     if (_activeBotId == null) return null;
@@ -338,6 +349,9 @@ class _ChatPageState extends State<ChatPage> {
   void initState() {
     super.initState();
     _session._pendingSend.addListener(_onPendingSendChanged);
+    unawaited(SharedPreferences.getInstance().then((prefs) {
+      if (mounted) _session._slashAction = prefs.getString('chat.slashAction') ?? 'commands';
+    }));
     WidgetsBinding.instance.addPostFrameCallback((_) => _initializeChat());
   }
 
@@ -670,6 +684,7 @@ class _ChatPageState extends State<ChatPage> {
           platform: plat,
           groupId: isPrivate ? null : id,
           userId: isPrivate ? id : null,
+          rawData: known?.rawData ?? const {},
         );
         final preview = _previewLine(sender: sender, content: '${it['preview'] ?? ''}', self: self);
         if (!updateRoster && !_sending && _isRoomOpen(roomId) &&
@@ -854,9 +869,20 @@ class _ChatPageState extends State<ChatPage> {
     if (q.isEmpty) return combined;
     return combined
         .where((r) =>
+            _roomDisplayName(r).toLowerCase().contains(q) ||
             r.title.toLowerCase().contains(q) ||
             r.subtitle.toLowerCase().contains(q))
         .toList();
+  }
+
+  String _groupRemark(_ChatRoom room) => room.kind == _RoomKind.group
+      ? _session._groupRemarks[room.id] ??
+          (room.rawData['remark']?.toString().trim() ?? '')
+      : '';
+
+  String _roomDisplayName(_ChatRoom room) {
+    final remark = _groupRemark(room);
+    return remark.isEmpty ? room.title : remark;
   }
 
   _ChatRoom? _findRoom(String? id, AppLocalizations l10n) {
@@ -882,6 +908,7 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   void _resetRoomDetails() {
+    _showSlashCommands = false;
     _selectedMessageKeys.clear();
     _showRoomSettings = false;
     _roomSettingsSubPage = null;
@@ -1905,6 +1932,11 @@ class _ChatPageState extends State<ChatPage> {
         bot?.status == 'connected' && caps is Map && caps['message_reply'] == true;
   }
 
+  bool _canSendImages(_ChatRoom room) => _isLiveRoom(room) &&
+      _activeBot?.type == room.platform && _activeBot?.status == 'connected' &&
+      (room.platform == 'onebot_v11' || room.platform == 'milky' ||
+        _session._platformCaps[room.platform]?['chat_images'] == true);
+
   Future<void> _forwardMessage(
     _ChatRoom room,
     _ChatBubble msg,
@@ -1965,8 +1997,9 @@ class _ChatPageState extends State<ChatPage> {
   Future<void> _openMessageMenu(
     _ChatRoom room,
     _ChatBubble msg,
-    Offset position,
-  ) async {
+    Offset position, {
+    String? imageSource,
+  }) async {
     final account = _account;
     final key = _messageKey(room, msg);
     final storageKey = _messagePreferencesKey;
@@ -1998,7 +2031,7 @@ class _ChatPageState extends State<ChatPage> {
       anchorPosition: position,
       width: 246,
       maxHeight: 360,
-      header: Tooltip(
+      header: imageSource != null ? null : Tooltip(
         message: label('reactions_unavailable'),
         child: Semantics(
           enabled: false,
@@ -2024,6 +2057,12 @@ class _ChatPageState extends State<ChatPage> {
         ),
       ),
       entries: [
+        if (imageSource != null)
+          StudioPopoverItem(
+            value: _MessageAction.sticker,
+            label: label('add_sticker'),
+            icon: LucideIcons.smilePlus,
+          ),
         StudioPopoverItem(
           value: _MessageAction.copy,
           label: context.tr('common.copy'),
@@ -2054,14 +2093,28 @@ class _ChatPageState extends State<ChatPage> {
           icon: LucideIcons.quote,
           enabled: canQuote,
         ),
-        StudioPopoverItem(
+        if (imageSource != null) ...[
+          StudioPopoverItem(
+            value: _MessageAction.saveImage,
+            label: label('save_as'),
+            icon: LucideIcons.save,
+          ),
+          StudioPopoverItem(
+            value: _MessageAction.openImageFolder,
+            label: label('open_image_folder'),
+            icon: LucideIcons.folderOpen,
+            enabled: const {TargetPlatform.windows, TargetPlatform.macOS, TargetPlatform.linux}
+                .contains(Theme.of(context).platform),
+          ),
+        ],
+        if (imageSource == null) StudioPopoverItem(
           value: _MessageAction.feature,
           label: label('message_feature'),
           icon: LucideIcons.pin,
           enabled: false,
         ),
         const StudioPopoverDivider<_MessageAction>(),
-        StudioPopoverItem(
+        if (imageSource == null) StudioPopoverItem(
           value: _MessageAction.recall,
           label: label('message_recall'),
           icon: LucideIcons.undo2,
@@ -2084,7 +2137,37 @@ class _ChatPageState extends State<ChatPage> {
     try {
       switch (action) {
         case _MessageAction.copy:
-          await Clipboard.setData(ClipboardData(text: msg.text));
+          if (imageSource == null) {
+            await Clipboard.setData(ClipboardData(text: msg.text));
+          } else {
+            await copyChatImage(await loadChatImage(context.read<AppState>().api, imageSource));
+          }
+        case _MessageAction.sticker:
+          await addChatSticker(await loadChatImage(context.read<AppState>().api, imageSource!));
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(label('sticker_added'))),
+            );
+          }
+        case _MessageAction.saveImage:
+        case _MessageAction.openImageFolder:
+          final source = imageSource!;
+          var path = _savedImages[source];
+          if (action == _MessageAction.saveImage || path == null) {
+            final image = await loadChatImage(context.read<AppState>().api, source);
+            if (!mounted) return;
+            path = action == _MessageAction.openImageFolder
+                ? await cacheChatImage(image)
+                : await saveDownloadedBytes(
+                    context,
+                    filename: 'DiceNext-${DateTime.now().millisecondsSinceEpoch}.${image.extension}',
+                    bytes: image.bytes,
+                  );
+            if (path != null) _savedImages[source] = path;
+          }
+          if (path != null && action == _MessageAction.openImageFolder) {
+            await openChatImageFolder(path);
+          }
         case _MessageAction.forward:
           if (canForward) await _forwardMessage(room, msg, bot!);
         case _MessageAction.favorite:
@@ -2170,7 +2253,9 @@ class _ChatPageState extends State<ChatPage> {
 
   Future<void> _sendMessage(_ChatRoom room, String rawText) async {
     final text = rawText.trim();
-    if (text.isEmpty || _sending) return;
+    final attachments = List<ChatAttachment>.of(_account._attachments[room.id] ?? const []);
+    if ((text.isEmpty && attachments.isEmpty) || _sending) return;
+    if (attachments.isNotEmpty && !_canSendImages(room)) return;
 
     final app = context.read<AppState>();
     final coreUrl = app.coreUrl;
@@ -2183,7 +2268,7 @@ class _ChatPageState extends State<ChatPage> {
         ? l10n.t('playground.default_nick')
         : _nicknameCtrl.text.trim();
 
-    _cmdHistory.add(text);
+    if (text.isNotEmpty) _cmdHistory.add(text);
     _cmdHistoryIdx = -1;
 
     final list = _messagesByRoom.putIfAbsent(room.id, () => []);
@@ -2207,7 +2292,12 @@ class _ChatPageState extends State<ChatPage> {
       final isRealPlayer = room.kind == _RoomKind.player && room.userId != null;
 
       if (isRealGroup || isRealPlayer) {
-        await _postChatText(app.api, room, text, bot, replyTo: reply?.platformMessageId);
+        final parts = [
+          text,
+          for (final image in attachments) await uploadChatImage(app.api, image),
+        ];
+        await _postChatText(app.api, room, parts.join(), bot, replyTo: reply?.platformMessageId);
+        chatAccount._attachments.remove(room.id);
         if (reply != null && chatAccount._replies[room.id] == reply) {
           chatAccount._replies.remove(room.id);
         }
@@ -2266,15 +2356,13 @@ class _ChatPageState extends State<ChatPage> {
         }
       }
     } catch (e) {
-      if (reply != null) {
-        list.remove(pendingBubble);
-        if (mounted && app.coreUrl == coreUrl && _account == chatAccount &&
-            _isRoomOpen(room.id) && _composerCtrl.text.isEmpty) {
-          _composerCtrl.value = TextEditingValue(
-            text: text,
-            selection: TextSelection.collapsed(offset: text.length),
-          );
-        }
+      list.remove(pendingBubble);
+      if (mounted && app.coreUrl == coreUrl && _account == chatAccount &&
+          _isRoomOpen(room.id) && _composerCtrl.text.isEmpty) {
+        _composerCtrl.value = TextEditingValue(
+          text: rawText,
+          selection: TextSelection.collapsed(offset: rawText.length),
+        );
       }
       if (e is CoreUnreachableException && mounted && app.coreUrl == coreUrl) {
         app.markCoreDisconnected();
@@ -2337,80 +2425,169 @@ class _ChatPageState extends State<ChatPage> {
         color: tokens.hairline,
       );
 
-  Future<void> _openEmojiPicker() async {
-    final tokens = AppTokens.of(context);
-    final chosen = await showDialog<String>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.28),
-      builder: (ctx) => Dialog(
-        backgroundColor: tokens.card,
+  void _attachImage(_ChatRoom room, ChatAttachment image) {
+    if (!_canSendImages(room) || _sending) return;
+    setState(() => _account._attachments.putIfAbsent(room.id, () => []).add(image));
+    _composerFocus.requestFocus();
+  }
+
+  Future<void> _pasteComposer(_ChatRoom room) async {
+    final account = _account;
+    final value = _composerCtrl.value;
+    try {
+      final image = _canSendImages(room) ? await readClipboardImage() : null;
+      final text = image == null ? (await Clipboard.getData(Clipboard.kTextPlain))?.text : null;
+      if (!mounted || _account != account || _selectedRoomId != room.id ||
+          _composerCtrl.value != value) {
+        return;
+      }
+      if (image != null) {
+        _attachImage(room, image);
+      } else if (text != null && text.isNotEmpty) {
+        _insertAtCursor(text);
+      }
+    } on MissingPluginException {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      if (mounted && _account == account && _selectedRoomId == room.id &&
+          _composerCtrl.value == value && data?.text != null) {
+        _insertAtCursor(data!.text!);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${context.tr('common.operation_fail')} · $error')),
+        );
+      }
+    }
+  }
+
+  Widget _composerContextMenu(_ChatRoom room, EditableTextState editor) {
+    final menuContext = editor.context;
+    final tokens = AppTokens.of(menuContext);
+    final value = _composerCtrl.value;
+    final selected = value.selection.isValid && !value.selection.isCollapsed;
+    final anchor = editor.contextMenuAnchors.primaryAnchor;
+    String label(String key) => context.tr('app_native.chat.$key');
+    Widget action(IconData icon, String label, VoidCallback? callback, {bool submenu = false}) =>
+      InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: callback == null ? null : () {
+          editor.hideToolbar();
+          callback();
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+          child: Row(children: [
+            Icon(icon, size: 15, color: callback == null ? tokens.mutedForeground : tokens.foreground),
+            const SizedBox(width: 8),
+            Expanded(child: Text(label, style: TextStyle(
+              color: callback == null ? tokens.mutedForeground : tokens.foreground,
+              fontSize: 13,
+            ))),
+            if (submenu) const Icon(LucideIcons.chevronRight, size: 14),
+          ]),
+        ),
+      );
+    return CustomSingleChildLayout(
+      delegate: DesktopTextSelectionToolbarLayoutDelegate(anchor: anchor),
+      child: Material(
+        color: tokens.card,
+        elevation: 9,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(9),
           side: BorderSide(color: tokens.hairline),
         ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
+        child: SizedBox(
+          width: 174,
           child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      context.tr('app_native.ui.chat.s071'),
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.foreground,
-                      ),
-                    ),
-                    const Spacer(),
-                    V2Button(
-                      variant: V2ButtonVariant.ghost,
-                      size: V2ButtonSize.icon,
-                      icon: LucideIcons.x,
-                      onPressed: () => Navigator.of(ctx).pop(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final (emoji, label) in _composerEmojis)
-                      Tooltip(
-                        message: label,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () => Navigator.of(ctx).pop(emoji),
-                          child: Container(
-                            width: 44,
-                            height: 44,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: tokens.surface,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              emoji,
-                              style: const TextStyle(fontSize: 22),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
+            padding: const EdgeInsets.all(5),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              action(LucideIcons.scissors, label('cut'), selected
+                  ? () => editor.cutSelection(SelectionChangedCause.toolbar) : null),
+              action(LucideIcons.copy, context.tr('common.copy'), selected
+                  ? () => editor.copySelection(SelectionChangedCause.toolbar) : null),
+              action(LucideIcons.clipboardPaste, label('paste'), () => _pasteComposer(room)),
+              action(LucideIcons.save, label('save_as'), value.text.isEmpty
+                  ? null
+                  : () => saveDownloadedBytes(context, filename: 'draft.txt', bytes: utf8.encode(
+                      selected ? value.selection.textInside(value.text) : value.text))),
+              action(LucideIcons.circleCheck, label('select_all'), value.text.isEmpty
+                  ? null : () => editor.selectAll(SelectionChangedCause.toolbar)),
+              action(LucideIcons.settings2, label('slash_action'),
+                () => _openComposerSlashOptions(anchor + const Offset(166, 105)), submenu: true),
+            ]),
           ),
         ),
       ),
     );
-    if (chosen != null && mounted) {
-      _insertAtCursor(chosen);
+  }
+
+  Future<void> _openComposerSlashOptions(Offset anchor) async {
+    final choice = await showStudioPopoverMenu<String>(
+      context: context,
+      anchorPosition: anchor,
+      width: 155,
+      entries: [
+        for (final (value, label, icon) in [
+          ('commands', 'slash_commands', LucideIcons.terminal),
+          ('emoji', 'slash_emoji', LucideIcons.smile),
+        ])
+          StudioPopoverItem(
+            value: value,
+            label: context.tr('app_native.chat.$label'),
+            icon: icon,
+            selected: _session._slashAction == value,
+          ),
+      ],
+    );
+    if (choice != null && mounted) {
+      _session._slashAction = choice;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('chat.slashAction', choice);
+    }
+  }
+
+  void _onComposerChanged(_ChatRoom room, String value) {
+    final slash = value.startsWith('/');
+    if (_showSlashCommands != slash && _session._slashAction == 'commands') {
+      setState(() => _showSlashCommands = slash);
+    }
+    if (value == '/' && _session._slashAction == 'emoji') {
+      _composerCtrl.clear();
+      unawaited(_openEmojiPicker(room));
+    }
+  }
+
+  Future<void> _openEmojiPicker(_ChatRoom room, {Offset? position}) async {
+    final account = _account;
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted || _account != account || _selectedRoomId != room.id) return;
+    final recent = (prefs.getStringList('chat.recentQqFaces') ?? const [])
+        .map(int.tryParse).whereType<int>().toList();
+    final chosen = await showGeneralDialog<Object>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: position == null ? Colors.black38 : Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 130),
+      pageBuilder: (_, _, _) => ChatEmojiPicker(
+        qq: _isLiveRoom(room) && room.platform == 'onebot_v11',
+        unicode: _composerEmojis,
+        recent: recent,
+        allowImages: _canSendImages(room),
+        initialPosition: position,
+      ),
+    );
+    if (!mounted || _account != account || _selectedRoomId != room.id) return;
+    switch (chosen) {
+      case final QqFace face:
+        _insertAtCursor(face.code);
+        await prefs.setStringList('chat.recentQqFaces',
+          [face.id, ...recent.where((id) => id != face.id)].take(20).map((id) => '$id').toList());
+      case final String unicode:
+        _insertAtCursor(unicode);
+      case final ChatAttachment image:
+        _attachImage(room, image);
     }
   }
 
@@ -2699,7 +2876,12 @@ class _ChatPageState extends State<ChatPage> {
       );
       if (!mounted) return;
       setState(() {
-        _roomDetail = {...?_roomDetail, ...patch};
+        if (patch['remark'] case final String remark) {
+          _session._groupRemarks[room.id] = remark.trim();
+        }
+        if (_selectedRoomId == room.id) {
+          _roomDetail = {...?_roomDetail, ...patch};
+        }
       });
       await _loadRoster();
     } catch (e) {
@@ -3148,6 +3330,7 @@ class _ChatPageState extends State<ChatPage> {
                       return Builder(
                         builder: (tileCtx) => _ConversationTile(
                           room: room,
+                          displayName: _roomDisplayName(room),
                           preview: lastMsg,
                           timeLabel: lastTime,
                           selected: selected,
@@ -3242,8 +3425,21 @@ class _ChatPageState extends State<ChatPage> {
             const SizedBox(width: 4),
           ],
           Expanded(
-            child: Text(
-              room.title,
+            child: Text.rich(
+              TextSpan(
+                text: _roomDisplayName(room),
+                children: [
+                  if (_groupRemark(room).isNotEmpty &&
+                      _groupRemark(room) != room.title)
+                    TextSpan(
+                      text: ' (${room.title})',
+                      style: TextStyle(
+                        color: tokens.mutedForeground,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                ],
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -3432,12 +3628,19 @@ class _ChatPageState extends State<ChatPage> {
     final isSim =
         room.kind == _RoomKind.simGroup || room.kind == _RoomKind.simPrivate;
     final reply = _account._replies[room.id];
+    final attachments = _account._attachments[room.id] ?? const <ChatAttachment>[];
     final historyFailed = _account._historyErrors.contains(room.id);
     final quotes = {
       for (final entry in (_account._quotePreviewsByRoom[room.id] ?? const <String, _ChatBubble>{}).entries)
         if (!_account._hiddenMessages.contains(_messageKey(room, entry.value))) entry.key: entry.value,
       for (final message in messages)
         if (message.platformMessageId.isNotEmpty) message.platformMessageId: message,
+    };
+    final memberNames = {
+      for (final member in _groupMembers) _memberId(member): _memberDisplayName(member),
+      for (final message in messages)
+        if (message.senderId.isNotEmpty && message.senderName.isNotEmpty)
+          message.senderId: message.senderName,
     };
 
     return Container(
@@ -3534,9 +3737,15 @@ class _ChatPageState extends State<ChatPage> {
                                   ? l10n.t('app_native.chat.quote_load_original')
                                   : _quoteSummary(room, original),
                               foreground: msg.fromSelf ? tokens.primaryForeground : tokens.foreground,
+                              originalText: original == null || original.recalled ? null
+                                  : splitChatReply(original.text)?.body ?? original.text,
+                              mentionName: (id) => memberNames[id],
                               onTap: () => _jumpToQuotedMessage(room, reference.id),
                             ),
                             onMenu: (position) => _openMessageMenu(room, msg, position),
+                            onImageMenu: (source, position) =>
+                                _openMessageMenu(room, msg, position, imageSource: source),
+                            mentionName: (id) => memberNames[id],
                             onSelect: selection.isEmpty ? null : () => _toggleMessageSelection(_messageKey(room, msg)),
                           );
                         }),
@@ -3602,6 +3811,8 @@ class _ChatPageState extends State<ChatPage> {
                   child: _QuotePreview(
                     author: reply.senderName,
                     summary: _quoteSummary(room, reply),
+                    originalText: splitChatReply(reply.text)?.body ?? reply.text,
+                    mentionName: (id) => memberNames[id],
                     foreground: tokens.foreground,
                     onTap: () => _jumpToQuotedMessage(room, reply.platformMessageId),
                     onDismiss: () => setState(() => _account._replies.remove(room.id)),
@@ -3674,11 +3885,14 @@ class _ChatPageState extends State<ChatPage> {
                         scrollDirection: Axis.horizontal,
                         child: Row(
                           children: [
-                            _ComposerToolButton(
+                            Builder(builder: (anchorContext) => _ComposerToolButton(
                               icon: LucideIcons.smile,
                               tooltip: context.tr('app_native.ui.chat.s071'),
-                              onPressed: _sending ? null : _openEmojiPicker,
-                            ),
+                              onPressed: _sending ? null : () {
+                                final anchor = anchorContext.findRenderObject() as RenderBox?;
+                                _openEmojiPicker(room, position: anchor?.localToGlobal(Offset.zero));
+                              },
+                            )),
                             _ComposerToolButton(
                               icon: LucideIcons.imagePlus,
                               tooltip: context.tr('app_native.ui.chat.s072'),
@@ -3777,7 +3991,7 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                   ],
                 ),
-                if (isSim && _showQuickBar) ...[
+                if ((isSim && _showQuickBar) || _showSlashCommands) ...[
                   const SizedBox(height: 4),
                   SizedBox(
                     height: 26,
@@ -3791,19 +4005,67 @@ class _ChatPageState extends State<ChatPage> {
                           label: cmd,
                           onTap: _sending
                               ? null
-                              : () => _sendMessage(room, cmd),
+                              : () {
+                                if (_showSlashCommands) {
+                                  _composerCtrl.clear();
+                                  _insertAtCursor(cmd);
+                                  setState(() => _showSlashCommands = false);
+                                } else {
+                                  _sendMessage(room, cmd);
+                                }
+                              },
                         );
                       },
                     ),
                   ),
                 ],
                 const SizedBox(height: 6),
+                if (attachments.isNotEmpty)
+                  SizedBox(
+                    height: 44,
+                    child: ListView(scrollDirection: Axis.horizontal, children: [
+                      for (final attachment in attachments)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Stack(children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: Image.memory(attachment.bytes, width: 62, height: 42, fit: BoxFit.cover),
+                            ),
+                            Positioned(
+                              right: 0,
+                              top: 0,
+                              child: InkWell(
+                                onTap: _sending ? null : () => setState(() {
+                                  _account._attachments[room.id]?.remove(attachment);
+                                }),
+                                child: const CircleAvatar(
+                                  radius: 9,
+                                  child: Icon(LucideIcons.x, size: 12),
+                                ),
+                              ),
+                            ),
+                          ]),
+                        ),
+                    ]),
+                  ),
                 // Borderless transparent expanding multi-line editor
                 Expanded(
                   child: Focus(
                     onKeyEvent: _handleComposerKey,
-                    child: TextField(
+                    child: Actions(
+                      actions: {
+                        PasteTextIntent: CallbackAction<PasteTextIntent>(
+                          onInvoke: (_) {
+                            unawaited(_pasteComposer(room));
+                            return null;
+                          },
+                        ),
+                      },
+                      child: TextField(
                       controller: _composerCtrl,
+                      contextMenuBuilder: (_, editor) => _composerContextMenu(room, editor),
+                      onChanged: (value) => _onComposerChanged(room, value),
                       focusNode: _composerFocus,
                       expands: true,
                       minLines: null,
@@ -3830,6 +4092,7 @@ class _ChatPageState extends State<ChatPage> {
                         ),
                       ),
                       onSubmitted: (v) => _sendMessage(room, v),
+                      ),
                     ),
                   ),
                 ),
@@ -5908,6 +6171,7 @@ class _CircularRoomAvatar extends StatelessWidget {
 class _ConversationTile extends StatefulWidget {
   const _ConversationTile({
     required this.room,
+    required this.displayName,
     required this.preview,
     required this.timeLabel,
     required this.selected,
@@ -5918,6 +6182,7 @@ class _ConversationTile extends StatefulWidget {
   });
 
   final _ChatRoom room;
+  final String displayName;
   final String preview;
   final String timeLabel;
   final bool selected;
@@ -5977,7 +6242,7 @@ class _ConversationTileState extends State<_ConversationTile> {
                         children: [
                           Expanded(
                             child: Text(
-                              widget.room.title,
+                              widget.displayName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -6223,6 +6488,8 @@ class _QuotePreview extends StatelessWidget {
     required this.foreground,
     required this.onTap,
     this.onDismiss,
+    this.originalText,
+    this.mentionName,
   });
 
   final String author;
@@ -6230,6 +6497,8 @@ class _QuotePreview extends StatelessWidget {
   final Color foreground;
   final VoidCallback onTap;
   final VoidCallback? onDismiss;
+  final String? originalText;
+  final String? Function(String)? mentionName;
 
   @override
   Widget build(BuildContext context) {
@@ -6261,7 +6530,14 @@ class _QuotePreview extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(color: foreground, fontSize: 12, fontWeight: FontWeight.w600),
                             ),
-                            if (summary.isNotEmpty)
+                            if (originalText case final String text)
+                              ChatMessageContent(
+                                  text,
+                                  compact: true,
+                                  mentionName: mentionName,
+                                  style: TextStyle(color: foreground.withValues(alpha: 0.82), fontSize: 12),
+                              )
+                            else if (summary.isNotEmpty)
                               Text(summary,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
@@ -6305,6 +6581,8 @@ class _MessageBubbleWidget extends StatelessWidget {
     required this.body,
     this.quote,
     required this.onMenu,
+    this.onImageMenu,
+    this.mentionName,
     this.onSelect,
   });
 
@@ -6317,6 +6595,8 @@ class _MessageBubbleWidget extends StatelessWidget {
   final String body;
   final Widget? quote;
   final ValueChanged<Offset> onMenu;
+  final void Function(String, Offset)? onImageMenu;
+  final String? Function(String)? mentionName;
   final VoidCallback? onSelect;
 
   /// The selected bot's picture, for its own lines without a usable ID.
@@ -6328,9 +6608,13 @@ class _MessageBubbleWidget extends StatelessWidget {
   }
 
   Widget _content(BuildContext context, TextStyle style) {
+    Offset? imagePress;
     return Listener(
       onPointerDown: (event) {
-        if (event.buttons == kSecondaryMouseButton) onMenu(event.position);
+        if (event.buttons == kSecondaryMouseButton && event.position != imagePress) {
+          onMenu(event.position);
+        }
+        imagePress = null;
       },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -6350,6 +6634,11 @@ class _MessageBubbleWidget extends StatelessWidget {
                 ChatMessageContent(
                   recalled ? context.tr('app_native.chat.message_recalled') : body,
                   style: style,
+                  onImageMenu: onImageMenu == null ? null : (source, position) {
+                    imagePress = position;
+                    onImageMenu!(source, position);
+                  },
+                  mentionName: mentionName,
                 ),
             ],
           ),

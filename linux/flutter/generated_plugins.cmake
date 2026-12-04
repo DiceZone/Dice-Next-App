@@ -5,6 +5,7 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   file_selector_linux
   url_launcher_linux
+  xue_hua_navite_clipboard
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST
