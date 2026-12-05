@@ -13,7 +13,6 @@ import 'package:provider/provider.dart';
 
 import 'api/cookie_jar.dart';
 import 'api/core_api_client.dart';
-import 'auth/auth_gate.dart';
 import 'l10n/app_localizations.dart';
 import 'layout/app_router.dart';
 import 'pages/settings_page.dart';
@@ -21,18 +20,16 @@ import 'platform/android_bridge.dart';
 import 'platform/core_discovery.dart';
 import 'platform/desktop_shell.dart';
 import 'platform/macos_edit_bridge.dart';
-import 'platform/macos_windows.dart';
-import 'platform/windows_settings_window.dart';
+import 'platform/desktop_windows.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_tokens.dart';
+import 'widgets/windows_caption_bar.dart';
 import 'ws/ws_client.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
-  final settingsOnly =
-      supportsWindowsSettingsWindow && args.contains(windowsSettingsArgument);
-  final windows = await MacOsWindows.initialize();
+  final windows = await DesktopWindows.initialize();
   MacOsEditBridge.initialize();
 
   final cookieJar = PersistentCookieJar();
@@ -52,20 +49,15 @@ Future<void> main(List<String> args) async {
     cookieJar: cookieJar,
     api: api,
     ws: ws,
-    enableWs: !settingsOnly,
   );
   await AppLocalizations.preloadAll();
-  await appState.initialize(autoProbe: true, discoverLocalCore: !settingsOnly);
-  if (settingsOnly) {
-    runApp(_WindowsSettingsApp(appState: appState));
-    return;
-  }
+  await appState.initialize(autoProbe: true);
   await DesktopShell.instance.initTray(webUrl: () => appState.coreUrl);
 
   if (windows == null) {
     runApp(DiceNextApp(appState: appState));
   } else {
-    runWidget(_MacOsAppViews(windows: windows, appState: appState));
+    runWidget(_DesktopAppViews(windows: windows, appState: appState));
   }
 }
 
@@ -77,17 +69,17 @@ const _localizationDelegates = [
   GlobalCupertinoLocalizations.delegate,
 ];
 
-class _MacOsAppViews extends StatefulWidget {
-  const _MacOsAppViews({required this.windows, required this.appState});
+class _DesktopAppViews extends StatefulWidget {
+  const _DesktopAppViews({required this.windows, required this.appState});
 
-  final MacOsWindows windows;
+  final DesktopWindows windows;
   final AppState appState;
 
   @override
-  State<_MacOsAppViews> createState() => _MacOsAppViewsState();
+  State<_DesktopAppViews> createState() => _DesktopAppViewsState();
 }
 
-class _MacOsAppViewsState extends State<_MacOsAppViews>
+class _DesktopAppViewsState extends State<_DesktopAppViews>
     with WidgetsBindingObserver {
   @override
   void initState() {
@@ -108,7 +100,7 @@ class _MacOsAppViewsState extends State<_MacOsAppViews>
   Widget build(BuildContext context) {
     return ChangeNotifierProvider.value(
       value: widget.windows,
-      child: Consumer<MacOsWindows>(
+      child: Consumer<DesktopWindows>(
         child: DiceNextApp(appState: widget.appState),
         builder: (context, windows, mainApp) {
           final views = {
@@ -127,6 +119,7 @@ class _MacOsAppViewsState extends State<_MacOsAppViews>
                   child: _DesktopSettingsApp(
                     appState: widget.appState,
                     onClose: windows.closeSettings,
+                    nativeFrame: windows.isWindows,
                     page: windows.settingsPage!,
                   ),
                 ),
@@ -138,99 +131,18 @@ class _MacOsAppViewsState extends State<_MacOsAppViews>
   }
 }
 
-class _WindowsSettingsApp extends StatefulWidget {
-  const _WindowsSettingsApp({required this.appState});
-
-  final AppState appState;
-
-  @override
-  State<_WindowsSettingsApp> createState() => _WindowsSettingsAppState();
-}
-
-class _WindowsSettingsAppState extends State<_WindowsSettingsApp> {
-  Map<String, Object?>? _request;
-  int _revision = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    windowsSettingsChannel.setMethodCallHandler((call) async {
-      if (call.method == 'requestChanged' && call.arguments is Map) {
-        _showRequest(Map<String, Object?>.from(call.arguments as Map));
-      }
-    });
-    unawaited(_loadRequest());
-  }
-
-  Future<void> _loadRequest() async {
-    final request = await windowsSettingsChannel
-        .invokeMapMethod<String, Object?>('request');
-    if (_request == null && request != null) _showRequest(request);
-  }
-
-  void _showRequest(Map<String, Object?> request) {
-    if (!mounted) return;
-    setState(() {
-      _request = request;
-      _revision++;
-    });
-  }
-
-  void _close() =>
-      unawaited(windowsSettingsChannel.invokeMethod<void>('close'));
-
-  void _handleDrag(PointerEvent event) {
-    if (event is PointerDownEvent) {
-      unawaited(
-        windowsSettingsChannel.invokeMethod<void>('dragStart', [
-          event.position.dx,
-          event.position.dy,
-        ]),
-      );
-    } else if (event is PointerMoveEvent) {
-      unawaited(windowsSettingsChannel.invokeMethod<void>('dragMove'));
-    } else {
-      unawaited(windowsSettingsChannel.invokeMethod<void>('dragEnd'));
-    }
-  }
-
-  @override
-  void dispose() {
-    windowsSettingsChannel.setMethodCallHandler(null);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => _DesktopSettingsApp(
-    appState: widget.appState,
-    onClose: _close,
-    showAuthGate: true,
-    page: _request == null
-        ? const SizedBox.shrink()
-        : SettingsPage(
-            key: ValueKey(_revision),
-            inModal: true,
-            initialSection: _request!['section'] as String?,
-            initialScope: _request!['scope'] as String?,
-            initialTarget: _request!['target'] as String?,
-            onCloseModal: _close,
-            onNativeDrag: _handleDrag,
-          ),
-  );
-}
-
 class _DesktopSettingsApp extends StatelessWidget {
   const _DesktopSettingsApp({
     required this.appState,
     required this.onClose,
     required this.page,
-    this.showAuthGate = false,
+    this.nativeFrame = false,
   });
 
   final AppState appState;
   final VoidCallback onClose;
   final Widget page;
-  final bool showAuthGate;
+  final bool nativeFrame;
 
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider.value(
@@ -241,32 +153,20 @@ class _DesktopSettingsApp extends StatelessWidget {
         theme: AppTheme.light(app.personalization),
         darkTheme: AppTheme.dark(app.personalization),
         themeMode: app.themeMode,
+        themeAnimationDuration: nativeFrame
+            ? Duration.zero
+            : kThemeAnimationDuration,
         locale: app.locale,
         supportedLocales: _supportedLocales,
         localizationsDelegates: _localizationDelegates,
         builder: (context, child) {
-          final tokens = AppTokens.of(context);
-          // The Win32 settings host clips the native outer window region.
-          final corners = showAuthGate
-              ? BorderRadius.zero
-              : BorderRadius.circular(tokens.r(12));
           return MediaQuery(
             data: MediaQuery.of(context).copyWith(
               textScaler: TextScaler.linear(app.personalization.fontScale),
             ),
-            child: ClipRRect(
-              borderRadius: corners,
-              child: DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
-                  borderRadius: corners,
-                  border: Border.all(
-                    color: tokens.border,
-                    width: 1 / MediaQuery.devicePixelRatioOf(context),
-                  ),
-                ),
-                child: child!,
-              ),
+            child: SettingsWindowSurface(
+              nativeFrame: nativeFrame,
+              child: child!,
             ),
           );
         },
@@ -277,9 +177,7 @@ class _DesktopSettingsApp extends StatelessWidget {
               bindings: {
                 const SingleActivator(LogicalKeyboardKey.escape): onClose,
               },
-              child: showAuthGate
-                  ? AuthGate(child: page)
-                  : app.authPhase == AuthGatePhase.authenticated
+              child: app.authPhase == AuthGatePhase.authenticated
                   ? page
                   : const SizedBox.shrink(),
             ),
@@ -332,14 +230,15 @@ class _DiceNextAppState extends State<DiceNextApp> {
             theme: AppTheme.light(pers),
             darkTheme: AppTheme.dark(pers),
             themeMode: app.themeMode,
-            themeAnimationDuration: const Duration(milliseconds: 160),
+            themeAnimationDuration: DesktopShell.supported
+                ? Duration.zero
+                : const Duration(milliseconds: 160),
             themeAnimationCurve: Curves.easeOutCubic,
             locale: app.locale,
             supportedLocales: _supportedLocales,
             localizationsDelegates: _localizationDelegates,
             builder: (ctx, child) {
               final mq = MediaQuery.of(ctx);
-              final tokens = AppTokens.of(ctx);
               final isDark = Theme.of(ctx).brightness == Brightness.dark;
               Widget content = child ?? const SizedBox.shrink();
               DesktopShell.instance.updateLabels(
@@ -377,16 +276,6 @@ class _DiceNextAppState extends State<DiceNextApp> {
                         child: wallpaper,
                       ),
                     ),
-                    if (tokens.frostBlur > 0.5)
-                      IgnorePointer(
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(
-                            sigmaX: tokens.frostBlur * 0.45,
-                            sigmaY: tokens.frostBlur * 0.45,
-                          ),
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
                     content,
                   ],
                 );
@@ -396,7 +285,15 @@ class _DiceNextAppState extends State<DiceNextApp> {
                 data: mq.copyWith(
                   textScaler: TextScaler.linear(pers.fontScale),
                 ),
-                child: content,
+                child: DesktopShell.supported &&
+                        app.authPhase != AuthGatePhase.authenticated
+                    ? Column(
+                        children: [
+                          const WindowsCaptionBar(),
+                          Expanded(child: content),
+                        ],
+                      )
+                    : content,
               );
             },
             routerConfig: _router,

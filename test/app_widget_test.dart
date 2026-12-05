@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -24,16 +26,20 @@ import 'package:dice_next_app/pages/adapters_page.dart';
 import 'package:dice_next_app/pages/chat_page.dart';
 import 'package:dice_next_app/pages/data_pages.dart';
 import 'package:dice_next_app/pages/playground_page.dart';
+import 'package:dice_next_app/pages/runtime_logs_page.dart';
 import 'package:dice_next_app/pages/settings_page.dart';
-import 'package:dice_next_app/platform/windows_settings_window.dart';
+import 'package:dice_next_app/platform/desktop_windows.dart';
 import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
+import 'package:dice_next_app/theme/app_tokens.dart';
 import 'package:dice_next_app/theme/personalization.dart';
 import 'package:dice_next_app/theme/dice_logo.dart';
 import 'package:dice_next_app/widgets/chat_message_content.dart';
+import 'package:dice_next_app/widgets/chat_emoji_picker.dart';
 import 'package:dice_next_app/widgets/draggable_panel.dart';
 import 'package:dice_next_app/widgets/secret_text_field.dart';
 import 'package:dice_next_app/widgets/v2_ui.dart';
+import 'package:dice_next_app/widgets/windows_caption_bar.dart';
 import 'package:dice_next_app/ws/ws_client.dart';
 
 Widget _wrapWithApp(AppState state, Widget home) {
@@ -744,6 +750,8 @@ void main() {
       const firstPortrait = 'https://q1.qlogo.cn/g?b=qq&nk=50001&s=100';
       const secondPortrait = 'https://example.test/second-bot.png';
       final requestedAccounts = <String?>[];
+      final memberQueries = <Map<String, String>>[];
+      var groupDetailRequests = 0;
       final jar = PersistentCookieJar();
       final api = CoreApiClient(
         baseUrl: 'http://127.0.0.1:18088',
@@ -775,10 +783,20 @@ void main() {
                   'name': '乙的群聊',
                   'lastCommandAt': 1764500300,
                   'accounts': [
-                    {'adapterId': 'a2', 'lastCommandAt': 1764500300},
+                    {
+                      'adapterId': 'a2',
+                      'endpointId': '88001235',
+                      'lastCommandAt': 1764500300,
+                    },
                   ],
                 },
               ]);
+            case '/api/groups/onebot_v11/88001234':
+              groupDetailRequests++;
+              return http.Response('{}', 404);
+            case '/api/groups/onebot_v11/88001234/members':
+              memberQueries.add(request.url.queryParameters);
+              return _okJson({'members': []});
             case '/api/chat/recent':
               final account = request.url.queryParameters['adapterAccount'];
               requestedAccounts.add(account);
@@ -845,12 +863,99 @@ void main() {
       expect(find.text('乙的群聊'), findsAtLeastNWidgets(2));
       expect(find.text('甲的私聊联系人'), findsNothing);
       expect(requestedAccounts, ['a1', 'a2']);
+      expect(groupDetailRequests, 0);
+      expect(memberQueries, [
+        {'adapterId': 'a2', 'endpointId': '88001235'},
+      ]);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       state.dispose();
     },
   );
+
+  testWidgets('QQ Official sends to the selected bot binding when the group roster is stale', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const publicGroup = '1000000000001';
+    const fallbackGroup = '1000000000002';
+    const platform = 'qq_official';
+    final sent = <(String, Map<String, dynamic>)>[];
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: MockClient((request) async {
+        switch (request.url.path) {
+          case '/api/adapters':
+            return _okJson([
+              {'id': 'bot-a', 'appId': '1001', 'type': platform, 'status': 'connected'},
+              {'id': 'bot-b', 'appId': '1002', 'type': platform, 'status': 'connected'},
+            ]);
+          case '/api/groups':
+            return _okJson([
+              for (final (id, name) in [(publicGroup, '绑定测试群'), (fallbackGroup, '旧版核心群')])
+                {
+                  'platform': platform,
+                  'groupId': id,
+                  'name': name,
+                  'accounts': [
+                    {'adapterId': 'bot-a', 'platform': platform, 'endpointId': id, 'lastCommandAt': 1764500100},
+                  ],
+                  if (id == publicGroup)
+                    'bindings': [
+                      {'adapterType': platform, 'adapterAccount': '1002', 'endpointId': 'OPENID_B'},
+                      {'adapterType': platform, 'adapterAccount': '1001', 'endpointId': 'OPENID_A'},
+                    ],
+                },
+            ]);
+          case '/api/groups/$platform/$publicGroup/messages':
+          case '/api/groups/$platform/$fallbackGroup/messages':
+            if (request.method == 'POST') {
+              sent.add((request.url.pathSegments[3], jsonDecode(request.body) as Map<String, dynamic>));
+              return _okJson(null);
+            }
+            return _okJson([]);
+          default:
+            return _okJson([]);
+        }
+      }),
+    );
+    final state = AppState(
+      cookieJar: jar, api: api, ws: CoreWsClient(cookieJar: jar), enableWs: false,
+    );
+    await state.initialize(autoProbe: false);
+    addTearDown(state.dispose);
+    await tester.pumpWidget(_wrapWithApp(
+      state,
+      const Scaffold(body: ChatPage(initialRoomId: 'group:$platform:$publicGroup')),
+    ));
+    await tester.pumpAndSettle();
+
+    final composer = find.byWidgetPredicate((widget) =>
+        widget is TextField &&
+        widget.decoration?.hintText == '输入消息发送到当前群聊 / 私聊…');
+    Future<void> send(String text) async {
+      await tester.enterText(composer, text);
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pumpAndSettle();
+    }
+
+    await send('官方测试');
+    await tester.tap(find.text('旧版核心群').first);
+    await tester.pumpAndSettle();
+    await send('兼容测试');
+
+    expect(sent.map((request) => request.$1), [publicGroup, fallbackGroup]);
+    expect(sent.map((request) => request.$2['adapterAccount']), ['bot-a', 'bot-a']);
+    expect(sent.map((request) => request.$2['endpointId']), ['OPENID_A', '']);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('Message quoting and forwarding use the selected adapter', (
     tester,
@@ -865,6 +970,7 @@ void main() {
     final destinations = <String>[];
     final requested = <String>[];
     var originalAvailable = true;
+    final failureResponse = Completer<void>();
     final jar = PersistentCookieJar();
     final api = CoreApiClient(
       baseUrl: 'http://127.0.0.1:18088',
@@ -901,6 +1007,7 @@ void main() {
           case '/api/groups/onebot_v11/88005678/messages':
             if (request.method == 'POST') {
               if (!originalAvailable) {
+                await failureResponse.future;
                 return http.Response(
                   jsonEncode({'code': 1, 'message': '原消息已失效', 'data': null}),
                   200,
@@ -919,11 +1026,12 @@ void main() {
                 'content': '原消息',
                 'time': 1764500100,
               },
-              if (sent.any((message) => message['replyTo'] == '4567'))
+              for (final (index, reply) in sent.indexed)
+                if (reply['replyTo'] == '4567')
                 {
-                  'id': 2,
+                  'id': index + 2,
                   'self': true,
-                  'content': '[CQ:reply,id=4567]原生回复',
+                  'content': '[CQ:reply,id=4567]${reply['text']}',
                   'time': 1764500101,
                 },
             ]);
@@ -1044,10 +1152,25 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(composer, '回复草稿');
     await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump();
+    final sending = find.byKey(const ValueKey('chat-message-sending'));
+    expect(sending, findsOneWidget);
+    expect(tester.getCenter(sending).dx, lessThan(tester.getTopLeft(find.text('回复草稿')).dx));
+    failureResponse.complete();
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(composer).controller?.text, '回复草稿');
-    expect(find.text('[1] 原消息已失效'), findsOneWidget);
-    expect(_chatMessageText(find.text('回复草稿')), findsNothing);
+    expect(tester.widget<TextField>(composer).controller?.text, isEmpty);
+    final retry = find.byKey(const ValueKey('chat-message-retry'));
+    expect(retry, findsOneWidget);
+    expect(find.text('回复草稿'), findsOneWidget);
+    expect(sending, findsNothing);
+
+    originalAvailable = true;
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(retry, findsNothing);
+    expect(sent.last, containsPair('text', '回复草稿'));
+    expect(sent.last, containsPair('replyTo', '4567'));
+    expect(_chatMessageText(find.text('回复草稿')), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
@@ -1061,7 +1184,13 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     var remark = '团名备注';
     final png = base64Decode(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgqP//HwAEfwJ+n8GAKAAAAABJRU5ErkJggg==',
+      'iVBORw0KGgoAAAANSUhEUgAAAJAAAADICAIAAACI+f91AAABQUlEQVR42u3RQQ0AAAgDMb7I'
+      'xhu+wAJfkl6mYI3sskcLFwAzYAYMmAEzYMAMmAEDZsAMGDADZsCAGTADBsyAGTBgBsyAATNg'
+      'BgyYF4AZMAMGzIAZMGAGzIABM2AGDJgBM2DADJgBA2bADBgwA2bAgBkwAwbMgBkwAwbMgBkw'
+      'YAbMgAEzYAYMmAEzYMAMmAEDZsAMGDADZsCAGTADBsyAGTADBsyAGTBgBsyAATNgBgyYAbMj'
+      '2OhVwIAJmIABEzABAyZgAgZMwAQMmIAJGDABEzBgAiZgwARMwIAJmIABEzABEzBgAiZgwARM'
+      'wIAJmIABEzABAyZgAgZMwAQMmIAJGDABEzBgAiZgAgZMwAQMmIAJGDABEzBgAiZgwARMwIAJ'
+      'mIABEzABAyZgAgZMwARMwIAJmIABEzABAyZgAgZMwHRsAdANiOCRzVpDAAAAAElFTkSuQmCC',
     );
     final clipboard = const MethodChannel('xue_hua_navite_clipboard');
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -1069,6 +1198,15 @@ void main() {
       call.method == 'readItems' ? [{'imageBytes': png}] : null,
     );
     addTearDown(() => messenger.setMockMethodCallHandler(clipboard, null));
+    var pickerCalls = 0;
+    final previousSelector = FileSelectorPlatform.instance;
+    FileSelectorPlatform.instance = _TestFileSelector((types) {
+      expect(types!.single.extensions, containsAll(['png', 'jpg', 'gif', 'webp']));
+      expect(types.single.allowsAny, isFalse);
+      pickerCalls++;
+      return XFile.fromData(png, name: 'image.png', length: png.length);
+    });
+    addTearDown(() => FileSelectorPlatform.instance = previousSelector);
     final sent = <String>[];
     final jar = PersistentCookieJar();
     final api = CoreApiClient(
@@ -1093,14 +1231,16 @@ void main() {
             }
             return _okJson(group);
           case '/api/resources/images/upload':
-            expect(request.bodyBytes, png);
-            return _okJson({'code': '[img,file=data/images/shared/pasted.png]'});
+            fail('OneBot image data must be sent in the message');
           case '/api/groups/onebot_v11/1000/messages':
             if (request.method == 'POST') {
               sent.add((jsonDecode(request.body) as Map)['text'] as String);
               return _okJson(null);
             }
-            return _okJson([]);
+            return _okJson([
+              for (final (index, text) in sent.indexed)
+                {'id': index + 1, 'content': text, 'self': true, 'time': 1796428800},
+            ]);
           default:
             return http.Response('{}', 404);
         }
@@ -1121,14 +1261,60 @@ void main() {
 
     final composer = find.byWidgetPredicate((widget) => widget is TextField &&
       widget.decoration?.hintText == '输入消息发送到当前群聊 / 私聊…');
-    await tester.enterText(composer, '混排文字');
+    await tester.enterText(composer, '');
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
+    final inlineImages = find.descendant(of: composer, matching: find.byType(Image));
+    final pictureButton = find.byIcon(LucideIcons.imagePlus).first;
+    expect(inlineImages, findsOneWidget);
+    expect(tester.getTopLeft(inlineImages).dy, greaterThanOrEqualTo(tester.getTopLeft(composer).dy));
+    expect(tester.getTopLeft(inlineImages).dy, greaterThan(tester.getBottomLeft(pictureButton).dy));
+
+    final editor = tester.widget<TextField>(composer).controller!;
+    await tester.tap(pictureButton);
+    await tester.pumpAndSettle();
+    expect(pickerCalls, 1);
+    expect(inlineImages, findsNWidgets(2));
+    await tester.runAsync(() => precacheImage(
+      tester.widget<Image>(inlineImages.first).image,
+      tester.element(inlineImages.first),
+    ));
+    const caption = '混排文字';
+    await tester.enterText(composer, '${editor.text}$caption');
+    await tester.pumpAndSettle();
+    final preview = tester.getRect(inlineImages.first);
+    expect(preview.width / preview.height, closeTo(144 / 200, 0.01));
+    expect(preview.top, greaterThanOrEqualTo(tester.getTopLeft(composer).dy));
+    expect(preview.bottom, lessThanOrEqualTo(tester.getBottomLeft(composer).dy));
+    final editable = tester.state<EditableTextState>(
+      find.descendant(of: composer, matching: find.byType(EditableText)),
+    ).renderEditable;
+    final captionBounds = editable.getBoxesForSelection(TextSelection(
+      baseOffset: editor.text.length - caption.length,
+      extentOffset: editor.text.length,
+    )).single.toRect();
+    final captionPosition = editable.localToGlobal(captionBounds.bottomLeft);
+    expect(captionPosition.dx, greaterThanOrEqualTo(tester.getRect(inlineImages.last).right));
+    expect(captionPosition.dy, closeTo(preview.bottom, 8));
+
+    await tester.runAsync(() => QqFace.catalog);
+    await tester.tap(find.byIcon(LucideIcons.smile).first);
+    await tester.pumpAndSettle();
+    final picker = find.byType(ChatEmojiPicker);
+    final faceTile = find.descendant(of: picker, matching: find.byType(QqFaceImage)).first;
+    final face = tester.widget<QqFaceImage>(faceTile).face;
+    await tester.tap(faceTile);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: composer, matching: find.byType(QqFaceImage)), findsOneWidget);
+    expect(tester.widget<TextField>(composer).controller!.text, isNot(contains('[CQ:')));
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await tester.pumpAndSettle();
-    expect(sent, ['混排文字[img,file=data/images/shared/pasted.png]']);
+    final imageCode = '[CQ:image,file=base64://${base64Encode(png)}]';
+    expect(sent, ['$imageCode$imageCode$caption${face.code}']);
+    expect(find.byWidgetPredicate((widget) => widget is Image &&
+      widget.semanticLabel == '[图片]' && widget.image is MemoryImage), findsNWidgets(2));
 
     await tester.pumpWidget(const SizedBox.shrink());
     state.dispose();
@@ -1632,21 +1818,171 @@ void main() {
     state.dispose();
   });
 
-  testWidgets('Desktop settings yield to main navigation and restore in place',
+  testWidgets('Wallpaper shows through the workspace while menu surfaces stay opaque',
       (tester) async {
     tester.view.physicalSize = const Size(1280, 820);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(windowsSettingsChannel, (call) async {
-      if (call.method == 'open') return false;
-      throw MissingPluginException();
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(windowsSettingsChannel, null),
+    final jar = PersistentCookieJar();
+    final state = AppState(
+      cookieJar: jar,
+      api: CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: _createFullP0MockClient(startAuthed: true),
+      ),
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
     );
+    addTearDown(state.dispose);
+    await state.initialize(autoProbe: true);
+    final legacy = PersonalizationConfig.fromJson({
+      'wallpaperPath': 'test-wallpaper.png',
+      'wallpaperOpacity': 0.4,
+      'wallpaperBlur': 2,
+      'surfaceOpacity': 1,
+      'frostBlur': 15,
+    });
+    await state.setThemeMode(ThemeMode.light);
+    await state.updatePersonalization(legacy);
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    final wallpaper = find.byWidgetPredicate(
+      (widget) => widget is Opacity &&
+          widget.opacity == 0.4 &&
+          widget.child is ImageFiltered,
+    );
+    Finder workspaceSurface(Finder page, Color color) => find.ancestor(
+      of: page,
+      matching: find.byWidgetPredicate((widget) =>
+          widget is DecoratedBox &&
+          widget.decoration is BoxDecoration &&
+          (widget.decoration as BoxDecoration).color == color),
+    );
+    expect(wallpaper, findsOneWidget);
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(workspaceSurface(find.text('运行概览').last,
+        AppTokens.light.background.withValues(alpha: 0.58)), findsOneWidget);
+    final theme = Theme.of(tester.element(find.text('运行概览').last));
+    expect(theme.popupMenuTheme.color?.a, 1);
+    expect(theme.dialogTheme.backgroundColor?.a, 1);
+    expect(legacy.toJson().keys, isNot(contains('surfaceOpacity')));
+    expect(legacy.toJson().keys, isNot(contains('frostBlur')));
+
+    await tester.tap(find.text('扩展管理').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('插件').first);
+    await tester.pumpAndSettle();
+    expect(tester.widget<StudioDirectionalSwitcher>(
+      find.byType(StudioDirectionalSwitcher).first,
+    ).surfaceColor, Colors.transparent);
+    expect(wallpaper, findsOneWidget);
+
+    await state.clearWallpaper();
+    await tester.pumpAndSettle();
+    expect(wallpaper, findsNothing);
+    expect(workspaceSurface(find.text('插件').last, AppTokens.light.background),
+        findsOneWidget);
+  });
+
+  testWidgets('Windows frame radii use their own personalization multiplier',
+      (tester) async {
+    const channel = MethodChannel('dicenext/desktop');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final radii = <String, double>{};
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'setFrameStyle' ||
+          call.method == 'setSettingsFrameStyle') {
+        radii[call.method] = (call.arguments as Map)['radius'] as double;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final legacy = PersonalizationConfig.fromJson({'radiusScale': 0.8});
+    expect(legacy.windowRadiusScale, 0.8);
+    for (final (component, window) in [
+      (0.8, 0.8),
+      (0.0, 0.8),
+      (0.0, 0.0),
+      (0.0, 2.0),
+    ]) {
+      final config = legacy.copyWith(
+        radiusScale: component,
+        windowRadiusScale: window,
+      );
+      expect(PersonalizationConfig.fromJsonString(config.toJsonString()), config);
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(config),
+        themeAnimationDuration: Duration.zero,
+        home: const Column(
+          children: [
+            WindowsCaptionBar(),
+            SettingsWindowSurface(nativeFrame: true, child: SizedBox()),
+          ],
+        ),
+      ));
+      expect(radii, {
+        'setFrameStyle': 12.0 * window,
+        'setSettingsFrameStyle': 12.0 * window,
+      });
+    }
+  });
+
+  testWidgets('Windows presents the shared settings view after its first frame',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const channel = MethodChannel('zone.dice.dicenext/windows_settings');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      if (call.method == 'pickFile') {
+        expect(call.arguments, [1, 'Background image', '*.png;*.webp']);
+        return r'C:\Pictures\壁纸.webp';
+      }
+      return switch (call.method) {
+        'mainViewId' => 0,
+        'openSettings' => 1,
+        'presentSettings' => null,
+        _ => throw MissingPluginException(),
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final windows = (await DesktopWindows.initialize())!;
+    addTearDown(windows.dispose);
+    const page = Text('Basic settings');
+    final opened = windows.showSettings(
+      title: 'System settings',
+      page: page,
+      replacePage: false,
+    );
+    await tester.pumpAndSettle();
+    expect(calls, ['mainViewId', 'openSettings', 'presentSettings']);
+    expect(await opened, isTrue);
+    expect(windows.settingsViewId, 1);
+    expect(windows.settingsPage, same(page));
+    expect(
+      await windows.pickSettingsFile(
+        viewId: 1,
+        title: 'Background image',
+        extensions: ['png', 'webp'],
+      ),
+      r'C:\Pictures\壁纸.webp',
+    );
+  });
+
+  testWidgets('Desktop settings yield to main navigation and restore in place',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
     final jar = PersistentCookieJar();
     final api = CoreApiClient(
@@ -1972,6 +2308,67 @@ void main() {
     state.dispose();
   });
 
+  testWidgets('Runtime logs open at the latest rows without building all history',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final jar = PersistentCookieJar();
+    final state = AppState(
+      cookieJar: jar,
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+      api: CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: MockClient((request) async {
+          expect(request.url.path, '/api/dashboard/stats');
+          return _okJson({
+            'recent_logs': [
+              for (var i = 0; i < 500; i++)
+                {'id': '$i', 'level': 'info', 'message': '回归日志 $i'},
+            ],
+          });
+        }),
+      ),
+    );
+    await state.initialize(autoProbe: false);
+    addTearDown(state.dispose);
+
+    final rowsBuilt = <String>{};
+    final previousObserver = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previousObserver?.call(element, builtOnce);
+      if (element.widget case Text(data: final String text)
+          when text.startsWith('回归日志 ')) {
+        rowsBuilt.add(text);
+      }
+    };
+    try {
+      await tester.pumpWidget(_wrapWithApp(
+        state,
+        const Scaffold(body: RuntimeLogsPage()),
+      ));
+      await tester.pumpAndSettle();
+    } finally {
+      debugOnRebuildDirtyWidget = previousObserver;
+    }
+
+    final latest = find.text('回归日志 499');
+    final previous = find.text('回归日志 498');
+    expect(rowsBuilt, contains('回归日志 499'));
+    expect(rowsBuilt.length, lessThan(60));
+    expect(tester.getTopLeft(previous).dy, lessThan(tester.getTopLeft(latest).dy));
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 420));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('回到最新'));
+    await tester.pumpAndSettle();
+    expect(latest.hitTestable(), findsOneWidget);
+  });
+
   testWidgets('Desktop route Fade-Through never overlaps outgoing and incoming pages mid-transition',
       (tester) async {
     tester.view.physicalSize = const Size(1280, 820);
@@ -2026,6 +2423,33 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(find.text('每日使用趋势'), findsOneWidget);
+
+    final logs = find.text('核心实时运行输出与诊断信息');
+    final extensions = find.text('帮助文档');
+
+    Future<void> expectSmoothSwitch(String label, Finder from, Finder to) async {
+      await tester.tap(find.text(label).first);
+      await tester.pump();
+
+      var previousIncoming = effectiveOpacity(to);
+      for (var frame = 1; frame <= 14; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final outgoing = effectiveOpacity(from);
+        final incoming = effectiveOpacity(to);
+        expect(outgoing > 0.01 && incoming > 0.01, isFalse);
+        expect(incoming - previousIncoming, lessThan(0.24));
+        if (frame == 1) expect(outgoing, inExclusiveRange(0.0, 0.9));
+        if (frame == 4) expect(incoming, inExclusiveRange(0.01, 0.25));
+        previousIncoming = incoming;
+      }
+      await tester.pumpAndSettle();
+      expect(to, findsOneWidget);
+      expect(effectiveOpacity(to), 1);
+    }
+
+    await expectSmoothSwitch('程序日志', find.text('每日使用趋势'), logs);
+    await expectSmoothSwitch('扩展管理', logs, extensions);
+    await expectSmoothSwitch('程序日志', extensions, logs);
     state.dispose();
   });
 
@@ -2251,6 +2675,9 @@ void main() {
     final ws = CoreWsClient(cookieJar: jar);
     final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
     await state.initialize(autoProbe: true);
+    await state.updatePersonalization(
+      state.personalization.copyWith(wallpaperPath: 'test-wallpaper.png'),
+    );
 
     await tester.pumpWidget(DiceNextApp(appState: state));
     await tester.pumpAndSettle();
@@ -2282,6 +2709,17 @@ void main() {
     await tester.dragFrom(const Offset(120, 320), const Offset(200, 0));
     await tester.pumpAndSettle();
     expect(find.byType(Drawer), findsOneWidget);
+    Color? drawerBackground() =>
+        tester.widget<Drawer>(find.byType(Drawer)).backgroundColor;
+    for (final (mode, tokens) in [
+      (ThemeMode.dark, AppTokens.dark),
+      (ThemeMode.light, AppTokens.light),
+      (ThemeMode.dark, AppTokens.dark),
+    ]) {
+      await state.setThemeMode(mode);
+      await tester.pumpAndSettle();
+      expect(drawerBackground(), tokens.rail);
+    }
 
     // Tap 系统设置 FROM the Drawer -> drill into WebUI 设置 -> 监听地址
     await tester.tap(
@@ -2730,8 +3168,16 @@ void main() {
     // 3. Personalization UI in 外观与语言 scales accent color & corner radius live
     await tester.tap(find.text('外观与语言').first);
     await tester.pumpAndSettle();
-    expect(find.text('主题色与材质'), findsOneWidget);
+    expect(find.text('主题色'), findsOneWidget);
     expect(find.text('背景图片'), findsOneWidget);
+    await state.updatePersonalization(
+      state.personalization.copyWith(wallpaperPath: 'test-wallpaper.png'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('背景图片透明度'), findsOneWidget);
+    expect(find.text('背景图片模糊度'), findsOneWidget);
+    expect(find.text('界面不透明度'), findsNothing);
+    expect(find.text('磨砂玻璃模糊度'), findsNothing);
     expect(find.text('字号与字体'), findsOneWidget);
     expect(find.text('组件圆滑度'), findsOneWidget);
     await state.updatePersonalization(
@@ -3016,4 +3462,17 @@ void main() {
 
     state.dispose();
   });
+}
+
+class _TestFileSelector extends FileSelectorPlatform {
+  _TestFileSelector(this.onOpen);
+
+  final XFile? Function(List<XTypeGroup>?) onOpen;
+
+  @override
+  Future<XFile?> openFile({
+    List<XTypeGroup>? acceptedTypeGroups,
+    String? initialDirectory,
+    String? confirmButtonText,
+  }) async => onOpen(acceptedTypeGroups);
 }

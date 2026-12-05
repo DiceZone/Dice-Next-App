@@ -38,6 +38,17 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // The independent settings window inherits the same renderer choice.
   project.set_impeller_switch(flutter::ImpellerSwitch::Disabled);
 
+#ifdef _DEBUG
+  // Reproduce Windows GPU issues on different adapters without changing the
+  // system's graphics settings.
+  wchar_t high_performance[2]{};
+  if (::GetEnvironmentVariableW(L"DICENEXT_DEBUG_HIGH_PERFORMANCE_GPU",
+                                high_performance, 2) == 1 &&
+      high_performance[0] == L'1') {
+    project.set_gpu_preference(flutter::GpuPreference::HighPerformancePreference);
+  }
+#endif
+
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 

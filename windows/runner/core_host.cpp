@@ -30,7 +30,14 @@ CoreHost& CoreHost::Instance() {
 
 bool CoreHost::Start() {
   if (job_) return true;
-  const std::filesystem::path root = ExecutableDirectory() / L"core";
+  std::vector<wchar_t> bundled(32768);
+  const DWORD bundled_length = ::GetEnvironmentVariableW(
+      L"DICENEXT_BUNDLED_CORE_DIR", bundled.data(),
+      static_cast<DWORD>(bundled.size()));
+  const std::filesystem::path root =
+      bundled_length && bundled_length < bundled.size()
+          ? std::filesystem::path(bundled.data())
+          : ExecutableDirectory() / L"core";
   const std::filesystem::path launcher = root / L"dice-next.exe";
   std::error_code ec;
   if (!std::filesystem::is_regular_file(launcher, ec) ||

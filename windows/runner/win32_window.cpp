@@ -91,7 +91,7 @@ const wchar_t* WindowClassRegistrar::GetWindowClass() {
     WNDCLASS window_class{};
     window_class.hCursor = LoadCursor(nullptr, IDC_ARROW);
     window_class.lpszClassName = kWindowClassName;
-    window_class.style = CS_HREDRAW | CS_VREDRAW;
+    window_class.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
     window_class.cbClsExtra = 0;
     window_class.cbWndExtra = 0;
     window_class.hInstance = GetModuleHandle(nullptr);
@@ -123,7 +123,7 @@ Win32Window::~Win32Window() {
 bool Win32Window::Create(const std::wstring& title,
                          const Point& origin,
                          const Size& size,
-                         bool frameless) {
+                         bool tool_window) {
   Destroy();
 
   const wchar_t* window_class =
@@ -135,8 +135,9 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
-  const DWORD style = frameless ? WS_POPUP | WS_SYSMENU : WS_OVERLAPPEDWINDOW;
-  const DWORD extended_style = frameless ? WS_EX_TOOLWINDOW : 0;
+  const DWORD style = tool_window ? WS_POPUP | WS_THICKFRAME | WS_SYSMENU
+                                  : WS_OVERLAPPEDWINDOW & ~WS_CAPTION;
+  const DWORD extended_style = tool_window ? WS_EX_TOOLWINDOW : 0;
   HWND window = CreateWindowEx(
       extended_style, window_class, title.c_str(), style,
       Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),

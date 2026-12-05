@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:xue_hua_navite_clipboard/xue_hua_navite_clipboard.dart';
@@ -8,8 +10,43 @@ import 'package:xue_hua_navite_clipboard/xue_hua_navite_clipboard.dart';
 import '../api/core_api_client.dart';
 
 const _maxImageSize = 20 * 1024 * 1024;
+const chatImageBase64Prefix = 'base64://';
 
 typedef ChatAttachment = ({Uint8List bytes, String extension});
+
+Future<ChatAttachment?> pickChatImage(String label) async {
+  final file = await openFile(
+    acceptedTypeGroups: [
+      XTypeGroup(
+        label: label,
+        extensions: const ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'],
+        mimeTypes: const [
+          'image/png',
+          'image/jpeg',
+          'image/gif',
+          'image/webp',
+          'image/bmp',
+        ],
+        uniformTypeIdentifiers: const [
+          'public.png',
+          'public.jpeg',
+          'com.compuserve.gif',
+          'org.webmproject.webp',
+          'com.microsoft.bmp',
+        ],
+      ),
+    ],
+  );
+  if (file == null) return null;
+  if (await file.length() > _maxImageSize) throw const FormatException('20 MB');
+  final bytes = await file.readAsBytes();
+  if (bytes.length > _maxImageSize) throw const FormatException('20 MB');
+  final extension = _recognizeImageExtension(bytes);
+  if (extension == null) {
+    throw const FormatException('PNG, JPEG, GIF, WebP, BMP');
+  }
+  return (bytes: bytes, extension: extension);
+}
 
 Future<ChatAttachment?> readClipboardImage() async {
   final bytes = await XueHuaNaviteClipboard.instance.readImage();
@@ -18,17 +55,38 @@ Future<ChatAttachment?> readClipboardImage() async {
   return (bytes: bytes, extension: chatImageExtension(bytes));
 }
 
-String chatImageExtension(Uint8List bytes) {
-  if (bytes.length < 12) return 'png';
+String chatImageExtension(Uint8List bytes) =>
+    _recognizeImageExtension(bytes) ?? 'png';
+
+String? _recognizeImageExtension(Uint8List bytes) {
+  if (bytes.length < 12) return null;
   if (bytes[0] == 0xff && bytes[1] == 0xd8) return 'jpg';
-  if (String.fromCharCodes(bytes.take(3)) == 'GIF') return 'gif';
-  if (String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP') return 'webp';
-  return 'png';
+  final header = String.fromCharCodes(bytes.take(12));
+  if (header.startsWith('\u0089PNG\r\n\u001a\n')) return 'png';
+  if (header.startsWith('GIF87a') || header.startsWith('GIF89a')) return 'gif';
+  if (header.startsWith('RIFF') && header.endsWith('WEBP')) return 'webp';
+  if (header.startsWith('BM')) return 'bmp';
+  return null;
+}
+
+Uint8List decodeInlineChatImage(String source) {
+  final offset = chatImageBase64Prefix.length;
+  const maxEncodedSize = ((_maxImageSize + 2) ~/ 3) * 4;
+  if (source.length - offset > maxEncodedSize) {
+    throw const FormatException('20 MB');
+  }
+  final bytes = base64.decode(source.substring(offset));
+  if (bytes.isEmpty || bytes.length > _maxImageSize) {
+    throw const FormatException('Invalid image size');
+  }
+  return bytes;
 }
 
 Future<ChatAttachment> loadChatImage(CoreApiClient api, String source) async {
   final Uint8List bytes;
-  if (source.startsWith('/')) {
+  if (source.startsWith(chatImageBase64Prefix)) {
+    bytes = decodeInlineChatImage(source);
+  } else if (source.startsWith('/')) {
     bytes = await api.getBytes(source);
   } else {
     final response = await http

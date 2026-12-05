@@ -233,12 +233,12 @@ class _StudioPageRoute extends PageRoute<void> {
   bool get maintainState => true;
 
   @override
-  Duration get transitionDuration =>
-      Duration(milliseconds: _page.useOpaqueSlide ? 260 : 210);
+  Duration get transitionDuration => _page.useOpaqueSlide
+      ? const Duration(milliseconds: 260)
+      : _desktopFadeDuration;
 
   @override
-  Duration get reverseTransitionDuration =>
-      Duration(milliseconds: _page.useOpaqueSlide ? 260 : 210);
+  Duration get reverseTransitionDuration => transitionDuration;
 
   @override
   void didChangeNext(Route<dynamic>? nextRoute) {
@@ -361,6 +361,7 @@ class _StudioPageRoute extends PageRoute<void> {
     final tokens = AppTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isMobile = MediaQuery.sizeOf(context).width < 860;
+    final drawMobileBackground = isMobile && _page.wrapWithRouteChrome;
     final pageBg = _page.isFullBleedTop
         ? (isDark ? const Color(0xFF111216) : const Color(0xFFF2F3F5))
         : tokens.card;
@@ -463,7 +464,10 @@ class _StudioPageRoute extends PageRoute<void> {
             return Stack(
               fit: StackFit.expand,
               children: [
-                ColoredBox(color: pageBg, child: c),
+                if (drawMobileBackground)
+                  ColoredBox(color: pageBg, child: c)
+                else
+                  ?c,
                 if (dim > 0.002)
                   IgnorePointer(
                     child: ColoredBox(
@@ -478,42 +482,70 @@ class _StudioPageRoute extends PageRoute<void> {
       );
     }
 
-    // Sequential Fade-Through for desktop sidebar switches (zero text overlap)
-    final outgoingOpacity = Tween<double>(begin: 1.0, end: 0.0).animate(
-      CurvedAnimation(
-        parent: secondaryAnimation,
-        curve: const Interval(0.0, 0.35, curve: Curves.easeOut),
-        reverseCurve: const Interval(0.0, 0.35, curve: Curves.easeIn),
-      ),
-    );
-    final incomingOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: animation,
-        curve: const Interval(0.38, 1.0, curve: Curves.easeOutCubic),
-        reverseCurve: const Interval(0.38, 1.0, curve: Curves.easeIn),
-      ),
-    );
-    final incomingSlide = Tween<Offset>(
-      begin: const Offset(0, 0.012),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: animation,
-        curve: const Interval(0.38, 1.0, curve: Curves.easeOutCubic),
-      ),
-    );
-
-    return FadeTransition(
-      opacity: outgoingOpacity,
-      child: FadeTransition(
-        opacity: incomingOpacity,
-        child: SlideTransition(
-          position: incomingSlide,
-          child: ColoredBox(color: pageBg, child: child),
-        ),
-      ),
+    return _fadeThrough(
+      animation,
+      secondaryAnimation,
+      drawMobileBackground ? ColoredBox(color: pageBg, child: child) : child,
+      isDesktop: !isMobile,
     );
   }
+}
+
+const _desktopFadeDuration = Duration(milliseconds: 210);
+const _desktopFadeHandoff = 0.27;
+
+Widget _fadeThrough(
+  Animation<double> animation,
+  Animation<double> secondaryAnimation,
+  Widget child, {
+  required bool isDesktop,
+}) {
+  final exitEnd = isDesktop ? _desktopFadeHandoff : 0.35;
+  final enterStart = isDesktop ? _desktopFadeHandoff : 0.38;
+  final outgoingOpacity = Tween<double>(begin: 1.0, end: 0.0).animate(
+    CurvedAnimation(
+      parent: secondaryAnimation,
+      curve: Interval(0.0, exitEnd, curve: Curves.easeOut),
+      reverseCurve: Interval(0.0, exitEnd, curve: Curves.easeIn),
+    ),
+  );
+  final incomingOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
+    CurvedAnimation(
+      parent: animation,
+      curve: Interval(enterStart, 1.0,
+          curve: isDesktop ? Curves.easeOutSine : Curves.easeOutCubic),
+      reverseCurve: Interval(enterStart, 1.0, curve: Curves.easeIn),
+    ),
+  );
+  final incomingSlide = Tween<Offset>(
+    begin: const Offset(0, 0.012),
+    end: Offset.zero,
+  ).animate(
+    CurvedAnimation(
+      parent: animation,
+      curve: Interval(enterStart, 1.0, curve: Curves.easeOutCubic),
+    ),
+  );
+
+  final fade = FadeTransition(
+    opacity: outgoingOpacity,
+    child: FadeTransition(
+      opacity: incomingOpacity,
+      child: SlideTransition(
+        position: incomingSlide,
+        child: child,
+      ),
+    ),
+  );
+  if (!isDesktop) return fade;
+
+  return SlideTransition(
+    position: secondaryAnimation.drive(Tween<Offset>(
+      begin: Offset.zero,
+      end: const Offset(0, -0.008),
+    ).chain(CurveTween(curve: const Interval(0, _desktopFadeHandoff)))),
+    child: fade,
+  );
 }
 
 Page<void> _studioPage(
@@ -549,12 +581,26 @@ Page<void> _primaryTabBodyPage(
   Widget child,
 ) {
   final path = state.uri.path;
+  final isDesktop = MediaQuery.sizeOf(context).width >= 860;
   return CustomTransitionPage<void>(
     key: state.pageKey,
-    transitionDuration: const Duration(milliseconds: 160),
-    reverseTransitionDuration: const Duration(milliseconds: 140),
+    transitionDuration: isDesktop
+        ? _desktopFadeDuration
+        : const Duration(milliseconds: 160),
+    reverseTransitionDuration: isDesktop
+        ? _desktopFadeDuration
+        : const Duration(milliseconds: 140),
     child: StudioMobilePrimaryTabFrame(path: path, child: child),
     transitionsBuilder: (ctx, animation, secondaryAnimation, c) {
+      final isDesktop = MediaQuery.sizeOf(ctx).width >= 860;
+      final hasWallpaper = ctx.select<AppState, bool>(
+        (app) => app.personalization.hasWallpaper,
+      );
+      if (isDesktop || hasWallpaper) {
+        return _fadeThrough(
+          animation, secondaryAnimation, c, isDesktop: isDesktop,
+        );
+      }
       final tokens = AppTokens.of(ctx);
       final fade = CurvedAnimation(
         parent: animation,

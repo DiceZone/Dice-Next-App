@@ -32,6 +32,14 @@ class CoreDiscovery {
         uri.host.isNotEmpty;
   }
 
+  static String? get unixBundledCoreUrl {
+    if (kIsWeb || !(Platform.isLinux || Platform.isMacOS)) return null;
+    final raw = Platform.environment['DICENEXT_BUNDLED_CORE_URL'];
+    if (raw == null || !isValidCoreUrl(raw)) return null;
+    final uri = Uri.parse(raw);
+    return {'127.0.0.1', '::1', 'localhost'}.contains(uri.host) ? raw : null;
+  }
+
   /// Reads `.panel-url` if present in a given directory (used on Android
   /// `filesDir` and future desktop launcher integration).
   static Future<String?> readPanelUrlFile(String directoryPath) async {

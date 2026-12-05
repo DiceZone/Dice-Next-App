@@ -9,6 +9,7 @@ import '../l10n/app_localizations.dart';
 import '../theme/app_tokens.dart';
 import '../utils/chat_image_io.dart';
 import '../utils/local_file_io.dart';
+import '../utils/qq_face_cache.dart';
 
 class QqFace {
   const QqFace(this.id, this.name, this.superFace, this.asset);
@@ -21,20 +22,23 @@ class QqFace {
   String get code => '[CQ:face,id=$id]';
   String get url => 'https://koishi.js.org/QFace/$asset';
 
+  static Map<int, QqFace>? _loadedCatalog;
+  static Future<Map<int, QqFace>>? _catalogRequest;
+  static Map<int, QqFace>? get loadedCatalog => _loadedCatalog;
+
   /// The index contains OneBot-compatible numeric IDs from QFace's QQNT list.
-  static final catalog = rootBundle.loadString('assets/qq-faces.json').then((
-    json,
-  ) {
-    return {
-      for (final row in jsonDecode(json) as List<dynamic>)
-        row[0] as int: QqFace(
-          row[0] as int,
-          row[1] as String,
-          row[2] as bool,
-          row[3] as String,
-        ),
-    };
-  });
+  static Future<Map<int, QqFace>> get catalog => _catalogRequest ??=
+      rootBundle.loadString('assets/qq-faces.json').then((json) {
+        return _loadedCatalog = Map.unmodifiable({
+          for (final row in jsonDecode(json) as List<dynamic>)
+            row[0] as int: QqFace(
+              row[0] as int,
+              row[1] as String,
+              row[2] as bool,
+              row[3] as String,
+            ),
+        });
+      });
 }
 
 class QqFaceImage extends StatelessWidget {
@@ -50,8 +54,8 @@ class QqFaceImage extends StatelessWidget {
     );
     return face.asset.isEmpty
         ? fallback
-        : Image.network(
-            face.url,
+        : Image(
+            image: QqFaceImageProvider(face.url),
             width: size,
             height: size,
             fit: BoxFit.contain,
@@ -244,6 +248,7 @@ class _ChatEmojiPickerState extends State<ChatEmojiPicker> {
     }
     return FutureBuilder(
       future: QqFace.catalog,
+      initialData: QqFace.loadedCatalog,
       builder: (context, snapshot) {
         final catalog = snapshot.data;
         if (catalog == null) {

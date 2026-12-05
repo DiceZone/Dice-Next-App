@@ -270,9 +270,10 @@ class _StudioDrillDownScaffoldState extends State<StudioDrillDownScaffold> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tokens = AppTokens.of(context);
+    final desktop = MediaQuery.sizeOf(context).width >= 860;
     final canvasBg = widget.surfaceColor ??
-        (isDark ? const Color(0xFF111216) : const Color(0xFFF2F3F5));
+        (desktop ? Colors.transparent : tokens.canvasGrouped.withValues(alpha: 1));
     final stack = widget.controller.stack;
 
     final Widget activeChild;
@@ -299,7 +300,7 @@ class _StudioDrillDownScaffoldState extends State<StudioDrillDownScaffold> {
     return StudioDirectionalSwitcher(
       forward: widget.controller.forward,
       surfaceColor: canvasBg,
-      canSwipeBack: stack.isNotEmpty,
+      canSwipeBack: !desktop && stack.isNotEmpty,
       underlyingChild: underlying,
       onSwipeBack: () => widget.controller.pop(),
       child: activeChild,
@@ -331,7 +332,7 @@ class StudioSettingsCategory {
 /// Authentic QQ-NT / Settings-style two-pane (Desktop) & multi-level grouped
 /// sheet (Mobile) shell for settings-heavy modules like `/ai` and `/replies`.
 ///
-/// - Desktop (`width >= 760`): pure-white neutral left sidebar with grouped
+/// - Desktop (`width >= 760`): a neutral left sidebar with grouped
 ///   categories + right centered (`maxWidth: 680`) grouped-sheet pane with
 ///   full N-level push stack (`StudioDrillController`).
 /// - Mobile (`width < 760`): clean QQ-NT grouped menu index (optional top
@@ -456,8 +457,11 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final canvasBg = isDark ? const Color(0xFF111216) : const Color(0xFFF2F3F5);
-    final sidebarBg = isDark ? const Color(0xFF181A20) : const Color(0xFFFFFFFF);
+    final desktop = MediaQuery.sizeOf(context).width >= 860;
+    final canvasBg = desktop
+        ? Colors.transparent
+        : tokens.canvasGrouped.withValues(alpha: 1);
+    final sidebarBg = tokens.rail;
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
 
     // Group categories in insertion order
@@ -803,7 +807,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                         child: StudioDirectionalSwitcher(
                           forward: _navForward,
                           surfaceColor: canvasBg,
-                          canSwipeBack: stack.isNotEmpty,
+                          canSwipeBack: !desktop && stack.isNotEmpty,
                           underlyingChild: rightUnderlying,
                           onSwipeBack: _handleBack,
                           child: rightChild,

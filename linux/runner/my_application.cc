@@ -38,6 +38,31 @@ static void close_settings(MyApplication* self) {
   }
 }
 
+static bool configure_settings_frame(GtkWindow* window) {
+  auto* widget = GTK_WIDGET(window);
+  auto* screen = gtk_widget_get_screen(widget);
+  auto* visual = gdk_screen_get_rgba_visual(screen);
+  if (!visual || !gdk_screen_is_composited(screen)) {
+    gtk_window_set_decorated(window, FALSE);
+    return false;
+  }
+
+  gtk_widget_set_visual(widget, visual);
+  auto* titlebar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+  gtk_widget_set_no_show_all(titlebar, TRUE);
+  // A hidden titlebar still lets GTK draw the compositor shadow.
+  gtk_window_set_titlebar(window, titlebar);
+  gtk_widget_hide(titlebar);
+  g_autoptr(GtkCssProvider) provider = gtk_css_provider_new();
+  gtk_css_provider_load_from_data(
+      provider, "window { background-color: transparent; background-image: none; }",
+      -1, nullptr);
+  gtk_style_context_add_provider(gtk_widget_get_style_context(widget),
+                                 GTK_STYLE_PROVIDER(provider),
+                                 GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+  return true;
+}
+
 static void remember_drag_start(GtkGestureMultiPress* gesture, gint, gdouble,
                                 gdouble, MyApplication* self) {
   auto* sequence = gtk_gesture_single_get_current_sequence(GTK_GESTURE_SINGLE(gesture));
@@ -61,7 +86,7 @@ static void settings_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
     if (!self->settings_window) {
       auto* window = GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(self)));
       self->settings_window = window;
-      gtk_window_set_decorated(window, FALSE);
+      const bool transparent = configure_settings_frame(window);
       gtk_window_set_position(window, GTK_WIN_POS_CENTER);
       gtk_window_set_default_size(window, 900, 640);
       gtk_window_set_skip_taskbar_hint(window, TRUE);
@@ -78,6 +103,10 @@ static void settings_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
       self->drag_time = 0;
 
       FlView* view = fl_view_new_for_engine(fl_view_get_engine(self->main_view));
+      if (transparent) {
+        const GdkRGBA clear{0.0, 0.0, 0.0, 0.0};
+        fl_view_set_background_color(view, &clear);
+      }
       gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
       g_signal_connect_swapped(view, "first-frame", G_CALLBACK(first_frame_cb), self);
       gtk_widget_show(GTK_WIDGET(view));
@@ -121,7 +150,14 @@ static void my_application_activate(GApplication* application) {
   // gtk_header_bar_set_show_close_button(header_bar, TRUE);
   // gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
 
-  gtk_window_set_title(window, "dice_next_app");
+  gtk_window_set_title(window, "Dice!Next App");
+  g_autofree gchar* executable = g_file_read_link("/proc/self/exe", nullptr);
+  if (executable) {
+    g_autofree gchar* directory = g_path_get_dirname(executable);
+    g_autofree gchar* icon = g_build_filename(
+        directory, "data", "flutter_assets", "assets", "tray", "app_icon.png", nullptr);
+    gtk_window_set_default_icon_from_file(icon, nullptr);
+  }
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(

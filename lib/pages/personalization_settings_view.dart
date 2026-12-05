@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../platform/desktop_shell.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../theme/personalization.dart';
@@ -165,10 +166,8 @@ class _PersonalizationSettingsViewState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Theme Accent Color, Opacity & Frosted Glass
         StudioGroupedSection(
           title: context.tr('app_native.ui.personalization_settings.s019'),
-          footer: context.tr('app_native.ui.personalization_settings.s020'),
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -267,30 +266,6 @@ class _PersonalizationSettingsViewState
               valueMono: true,
               showChevron: true,
               onTap: () => _openColorPickerPage(context, app),
-            ),
-            _SliderSettingRow(
-              icon: LucideIcons.droplets,
-              title: context.tr('app_native.ui.personalization_settings.s022'),
-              valueLabel: '${(pers.surfaceOpacity * 100).round()}%',
-              value: pers.surfaceOpacity,
-              min: 0.50,
-              max: 1.0,
-              divisions: 50,
-              onChanged: (v) => app.updatePersonalization(
-                pers.copyWith(surfaceOpacity: v),
-              ),
-            ),
-            _SliderSettingRow(
-              icon: LucideIcons.sparkles,
-              title: context.tr('app_native.ui.personalization_settings.s023'),
-              valueLabel: '${pers.frostBlur.round()} px',
-              value: pers.frostBlur,
-              min: 0,
-              max: 30,
-              divisions: 30,
-              onChanged: (v) => app.updatePersonalization(
-                pers.copyWith(frostBlur: v),
-              ),
             ),
           ],
         ),
@@ -527,6 +502,21 @@ class _PersonalizationSettingsViewState
                 (context.tr('app_native.ui.personalization_settings.s050'), 1.9),
               ],
             ),
+            if (DesktopShell.supported)
+              _SliderSettingRow(
+                icon: LucideIcons.squareRoundCorner,
+                title: context.tr(
+                  'app_native.ui.personalization_settings.window_radius',
+                ),
+                valueLabel: '${pers.windowRadiusScale.toStringAsFixed(2)}×',
+                value: pers.windowRadiusScale,
+                min: 0,
+                max: 2,
+                divisions: 20,
+                onChanged: (v) => app.updatePersonalization(
+                  pers.copyWith(windowRadiusScale: v),
+                ),
+              ),
           ],
         ),
         const SizedBox(height: 18),

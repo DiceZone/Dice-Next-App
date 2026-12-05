@@ -17,7 +17,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "zone.dice.dicenext"
+        applicationId = "zone.dice.dicenext.app"
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = providers.environmentVariable("ANDROID_VERSION_CODE")

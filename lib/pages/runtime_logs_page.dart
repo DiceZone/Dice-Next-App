@@ -32,11 +32,13 @@ class RuntimeLogsPage extends StatefulWidget {
 }
 
 class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
+  static const _liveLogsStart = ValueKey('runtime-logs-live');
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
   DashboardLogFeed? _feed;
   List<RecentLogEntry> _rows = const [];
+  Set<String>? _initialLogIds;
   String _minLevel = 'info';
   String _selectedModule = '';
   RecentLogEntry? _selectedEntry;
@@ -94,8 +96,10 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
 
   void _scrollToBottom({bool animate = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scrollController.hasClients) return;
-      final target = _scrollController.position.maxScrollExtent;
+      if (!_autoFollow || !_scrollController.hasClients) return;
+      final position = _scrollController.position;
+      final target = position.maxScrollExtent;
+      if ((target - position.pixels).abs() < 0.5) return;
       if (animate) {
         _scrollController.animateTo(
           target,
@@ -114,11 +118,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
     try {
       final stats = await app.api.fetchDashboardStats();
       if (!mounted) return;
-      setState(() {
-        _rows = stats.recentLogs;
-        _loading = false;
-      });
-      _scrollToBottom();
+      _updateRows(stats.recentLogs);
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
@@ -131,11 +131,74 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
         initial: _rows,
         onRows: (rows) {
           if (!mounted) return;
-          setState(() => _rows = rows);
+          _updateRows(rows);
           if (_autoFollow) _scrollToBottom();
         },
       )..start();
     }
+  }
+
+  void _updateRows(List<RecentLogEntry> rows) {
+    setState(() {
+      if (rows.isNotEmpty) {
+        _initialLogIds ??= {for (final row in rows) row.id};
+      }
+      _rows = rows;
+      _loading = false;
+    });
+  }
+
+  Widget _buildLogList(List<RecentLogEntry> rows, bool isDesktop) {
+    final initialLogs = _initialLogIds;
+    final liveStart = initialLogs == null
+        ? rows.length
+        : rows.lastIndexWhere((row) => initialLogs.contains(row.id)) + 1;
+    final tokens = AppTokens.of(context);
+
+    Widget buildLine(int index) {
+      final entry = rows[index];
+      return IndexedSemantics(
+        index: index,
+        child: _RuntimeLogLine(
+          entry: entry,
+          selected: _selectedEntry?.id == entry.id,
+          compact: !isDesktop,
+          onTap: () => _openEntryInspector(entry, isDesktop),
+        ),
+      );
+    }
+
+    Widget separator(BuildContext context, int index) => Padding(
+          padding: const EdgeInsets.only(left: 14),
+          child: Divider(height: 0.5, thickness: 0.5, color: tokens.hairline),
+        );
+
+    // Start at the end of the initial history, so only the newest visible
+    // rows are built on entry. Live entries extend below the same anchor.
+    return CustomScrollView(
+      controller: _scrollController,
+      center: _liveLogsStart,
+      anchor: 1,
+      semanticChildCount: rows.length,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          sliver: SliverList.separated(
+            itemCount: liveStart,
+            addSemanticIndexes: false,
+            itemBuilder: (_, index) => buildLine(liveStart - index - 1),
+            separatorBuilder: separator,
+          ),
+        ),
+        SliverList.separated(
+          key: _liveLogsStart,
+          itemCount: rows.length - liveStart,
+          addSemanticIndexes: false,
+          itemBuilder: (_, index) => buildLine(liveStart + index),
+          separatorBuilder: separator,
+        ),
+      ],
+    );
   }
 
   List<String> get _modules {
@@ -239,6 +302,9 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final filtered = _filteredRows();
     final modules = _modules;
+    final hasWallpaper = context.select<AppState, bool>(
+      (app) => app.personalization.hasWallpaper,
+    );
 
     // Match the other 3 primary pages: pure-white canvas extending to y = 0,
     // paired with soft neutral pill controls and a clean hairline-framed list.
@@ -427,7 +493,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
               );
 
         final mainPane = ColoredBox(
-          color: pageBg,
+          color: hasWallpaper ? Colors.transparent : pageBg,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -546,29 +612,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                             ),
                           )
                         else
-                          ListView.separated(
-                            controller: _scrollController,
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            itemCount: filtered.length,
-                            separatorBuilder: (_, _) => Padding(
-                              padding: const EdgeInsets.only(left: 14),
-                              child: Divider(
-                                height: 0.5,
-                                thickness: 0.5,
-                                color: tokens.hairline,
-                              ),
-                            ),
-                            itemBuilder: (ctx, i) {
-                              final entry = filtered[i];
-                              return _RuntimeLogLine(
-                                entry: entry,
-                                selected: _selectedEntry?.id == entry.id,
-                                compact: !isDesktop,
-                                onTap: () =>
-                                    _openEntryInspector(entry, isDesktop),
-                              );
-                            },
-                          ),
+                          _buildLogList(filtered, isDesktop),
                         if (!_autoFollow && filtered.isNotEmpty)
                           Positioned(
                             right: 14,
@@ -634,7 +678,9 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
           final hasDetail = _selectedEntry != null;
           return StudioDirectionalSwitcher(
             forward: hasDetail,
-            surfaceColor: pageBg,
+            surfaceColor: hasWallpaper && !hasDetail
+                ? Colors.transparent
+                : pageBg,
             canSwipeBack: hasDetail,
             underlyingChild: hasDetail ? mainPane : null,
             onSwipeBack: () {

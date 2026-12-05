@@ -13,11 +13,13 @@ import '../l10n/app_localizations.dart';
 import '../pages/settings_page.dart';
 import '../platform/android_bridge.dart';
 import '../platform/core_discovery.dart';
+import '../platform/desktop_shell.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../theme/dice_logo.dart';
 import '../widgets/brand_icons.dart';
 import '../widgets/v2_ui.dart';
+import '../widgets/windows_caption_bar.dart';
 import 'app_router.dart';
 
 class _NavItem {
@@ -351,6 +353,10 @@ class StudioShellScope extends InheritedWidget {
       inlineBackLabel != oldWidget.inlineBackLabel;
 }
 
+const _workspaceTopInset = 8.0;
+const _workspaceInsets = EdgeInsets.fromLTRB(8, _workspaceTopInset, 8, 8);
+const _wallpaperCanvasAlpha = 0.58;
+
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
@@ -372,9 +378,40 @@ class _AppShellState extends State<AppShell> {
   final ValueNotifier<int> _backRevision = ValueNotifier<int>(0);
   bool _collapsed = false;
   final Set<String> _expandedGroups = {'data'};
+  final List<String> _locations = [];
+  int _locationIndex = 0;
 
   // Local in-page back handlers (Settings N-level, Chat room/settings, Adapter detail, etc.)
   final List<StudioBackRegistration> _localBackHandlers = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _locations.add(widget.currentLocation);
+  }
+
+  @override
+  void didUpdateWidget(covariant AppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final location = widget.currentLocation;
+    if (oldWidget.currentLocation == location ||
+        _locations[_locationIndex] == location) {
+      return;
+    }
+    _locations.removeRange(_locationIndex + 1, _locations.length);
+    _locations.add(location);
+    _locationIndex = _locations.length - 1;
+  }
+
+  void _stepThroughHistory(int step) {
+    final next = _locationIndex + step;
+    if (next < 0 || next >= _locations.length ||
+        _locations[_locationIndex] != widget.currentLocation) {
+      return;
+    }
+    _locationIndex = next;
+    context.go(_locations[next]);
+  }
 
   @override
   void dispose() {
@@ -622,10 +659,70 @@ class _AppShellState extends State<AppShell> {
 
     final hasBack = !isDesktop && _hasActiveBack(context);
     final hasLocalBack = !isDesktop && _hasLocalBack;
+    final hasWallpaper = !kIsWeb && app.personalization.hasWallpaper;
+    final railBackground = hasWallpaper
+        ? tokens.rail.withValues(alpha: 0.70)
+        : tokens.rail;
+
+    Widget workspace = isDesktop
+        ? _buildDesktopWorkspace(app, tokens, l10n, railBackground, hasWallpaper)
+        : _buildMobileShell(app, l10n);
+    if (DesktopShell.supported) {
+      final switcherWidth = _collapsed ? 66 : 174;
+      final workspaceStart = _collapsed ? 66 : 240;
+      final canGoForward = _locationIndex + 1 < _locations.length;
+      // Keep Forward available when Back returns to a primary page.
+      final showHistory = isDesktop && (!isPrimary || canGoForward);
+      workspace = Column(
+        children: [
+          WindowsCaptionBar(
+            railColor: hasWallpaper ? railBackground : null,
+            leadingWidth: showHistory
+                ? workspaceStart + WindowsCaptionNavigation.width
+                : (isDesktop ? switcherWidth : 0),
+            leading: isDesktop
+                ? Row(
+                    children: [
+                      SizedBox(
+                        width: switcherWidth.toDouble(),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: _collapsed ? 0 : 10,
+                          ),
+                          child: _WorkspaceSwitcherButton(
+                            app: app,
+                            collapsed: _collapsed,
+                            inCaption: true,
+                            versionText: app.coreVersion?.formatted() ?? '',
+                            showLogout: app.authStatus != null &&
+                                !app.authStatus!.passwordless,
+                            onExpand: () => setState(() => _collapsed = false),
+                            onSwitchCore: () => showSettingsModal(
+                              context, section: 'connection',
+                            ),
+                            onOpenBrowser: () => _openInBrowser(app),
+                          ),
+                        ),
+                      ),
+                      if (showHistory) ...[
+                        SizedBox(width: (workspaceStart - switcherWidth).toDouble()),
+                        WindowsCaptionNavigation(
+                          onBack: _locationIndex > 0 ? () => _stepThroughHistory(-1) : null,
+                          onForward: canGoForward ? () => _stepThroughHistory(1) : null,
+                        ),
+                      ],
+                    ],
+                  )
+                : null,
+          ),
+          Expanded(child: workspace),
+        ],
+      );
+    }
 
     Widget buildMobileDrawer(BuildContext drawerCtx) => Drawer(
           width: (width - 48.0).clamp(240.0, 320.0),
-          backgroundColor: tokens.rail,
+          backgroundColor: AppTokens.of(drawerCtx).rail.withValues(alpha: 1),
           surfaceTintColor: Colors.transparent,
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.zero,
@@ -708,17 +805,12 @@ class _AppShellState extends State<AppShell> {
               ),
             },
             child: Scaffold(
-              backgroundColor: app.personalization.hasWallpaper
+              backgroundColor: hasWallpaper
                   ? Colors.transparent
+                  : isDesktop
+                  ? tokens.rail.withValues(alpha: 1)
                   : (isDark ? Colors.black : const Color(0xFFE6E7EE)),
-              body: isDesktop
-                  ? Container(
-                      color: app.personalization.hasWallpaper
-                          ? tokens.rail
-                          : tokens.rail,
-                      child: _buildDesktopWorkspace(app, tokens, l10n, isDark),
-                    )
-                  : _buildMobileShell(app, l10n),
+              body: workspace,
             ),
           ),
         ),
@@ -731,88 +823,76 @@ class _AppShellState extends State<AppShell> {
     AppState app,
     AppTokens tokens,
     AppLocalizations l10n,
-    bool isDark,
+    Color railBackground,
+    bool hasWallpaper,
   ) {
+    final workspaceRadius = Radius.circular(tokens.r(12));
+    final workspaceBackground = hasWallpaper
+        ? tokens.background.withValues(alpha: _wallpaperCanvasAlpha)
+        : tokens.background;
+
     return Row(
       children: [
         AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeOutCubic,
           width: _collapsed ? 66 : 240,
-          color: tokens.rail,
           child: ClipRect(
-            child: LayoutBuilder(
-              builder: (ctx, railBox) {
-                final showCollapsed = _collapsed || railBox.maxWidth < 176;
-                return _LeftNavRail(
-                  app: app,
-                  isMac: _isMac,
-                  isDrawer: false,
-                  currentPath: widget.currentPath,
-                  collapsed: showCollapsed,
-                  expandedGroups: _expandedGroups,
-                  onToggleGroup: (id) => setState(() {
-                    if (_expandedGroups.contains(id)) {
-                      _expandedGroups.remove(id);
-                    } else {
-                      _expandedGroups.add(id);
-                    }
-                  }),
-                  onToggleCollapse: () =>
-                      setState(() => _collapsed = !_collapsed),
-                  onSelect: (path) => _navigate(context, path),
-                  onOpenPalette: () => _showCommandPalette(context),
-                  onSwitchCore: () =>
-                      showSettingsModal(context, section: 'connection'),
-                  onOpenBrowser: () => _openInBrowser(app),
-                );
-              },
+            child: ColoredBox(
+              color: railBackground,
+              child: LayoutBuilder(
+                builder: (ctx, railBox) {
+                  final showCollapsed = _collapsed || railBox.maxWidth < 176;
+                  return _LeftNavRail(
+                    app: app,
+                    isMac: _isMac,
+                    isDrawer: false,
+                    workspaceInCaption: DesktopShell.supported,
+                    currentPath: widget.currentPath,
+                    collapsed: showCollapsed,
+                    expandedGroups: _expandedGroups,
+                    onToggleGroup: (id) => setState(() {
+                      if (_expandedGroups.contains(id)) {
+                        _expandedGroups.remove(id);
+                      } else {
+                        _expandedGroups.add(id);
+                      }
+                    }),
+                    onToggleCollapse: () =>
+                        setState(() => _collapsed = !_collapsed),
+                    onSelect: (path) => _navigate(context, path),
+                    onOpenPalette: () => _showCommandPalette(context),
+                    onSwitchCore: () =>
+                        showSettingsModal(context, section: 'connection'),
+                    onOpenBrowser: () => _openInBrowser(app),
+                  );
+                },
+              ),
             ),
           ),
         ),
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(0, 8, 8, 8),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(tokens.r(12)),
-              child: Builder(
-                builder: (ctx) {
-                  final card = Container(
-                    decoration: BoxDecoration(
-                      color: tokens.background,
-                      borderRadius: BorderRadius.circular(tokens.r(12)),
-                      border: Border.all(color: tokens.hairline),
-                      boxShadow: isDark
-                          ? null
-                          : [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.035),
-                                blurRadius: 12,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
+          child: CustomPaint(
+            painter: _WorkspaceGutter(railBackground, workspaceRadius),
+            child: Padding(
+              padding: _workspaceInsets,
+              child: ClipRRect(
+                borderRadius: BorderRadius.all(workspaceRadius),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: workspaceBackground,
+                    border: Border.all(
+                      color: tokens.hairline.withValues(alpha: 0.68),
                     ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(
-                      children: [
-                        if (app.coreDisconnected)
-                          _DisconnectedStrip(app: app, l10n: l10n),
-                        Expanded(child: widget.child),
-                      ],
-                    ),
-                  );
-                  if (tokens.frostBlur > 0.5 &&
-                      app.personalization.hasWallpaper) {
-                    return BackdropFilter(
-                      filter: ImageFilter.blur(
-                        sigmaX: tokens.frostBlur,
-                        sigmaY: tokens.frostBlur,
-                      ),
-                      child: card,
-                    );
-                  }
-                  return card;
-                },
+                  ),
+                  child: Column(
+                    children: [
+                      if (app.coreDisconnected)
+                        _DisconnectedStrip(app: app, l10n: l10n),
+                      Expanded(child: widget.child),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -839,11 +919,34 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
+class _WorkspaceGutter extends CustomPainter {
+  const _WorkspaceGutter(this.color, this.radius);
+
+  final Color color;
+  final Radius radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    final content = _workspaceInsets.deflateRect(bounds);
+    final gutter = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(bounds);
+    if (!content.isEmpty) gutter.addRRect(RRect.fromRectAndRadius(content, radius));
+    canvas.drawPath(gutter, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_WorkspaceGutter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
+}
+
 class _LeftNavRail extends StatelessWidget {
   const _LeftNavRail({
     required this.app,
     required this.isMac,
     required this.isDrawer,
+    this.workspaceInCaption = false,
     required this.currentPath,
     required this.collapsed,
     required this.expandedGroups,
@@ -858,6 +961,7 @@ class _LeftNavRail extends StatelessWidget {
   final AppState app;
   final bool isMac;
   final bool isDrawer;
+  final bool workspaceInCaption;
   final String currentPath;
   final bool collapsed;
   final Set<String> expandedGroups;
@@ -875,55 +979,64 @@ class _LeftNavRail extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final versionText = app.coreVersion?.formatted() ?? '';
     final showLogout = app.authStatus != null && !app.authStatus!.passwordless;
+    final search = collapsed
+        ? Center(
+            child: _RailIconButton(
+              icon: LucideIcons.search,
+              size: 17,
+              boxSize: 40,
+              radius: 10,
+              tooltip: l10n.t('header.search_placeholder'),
+              onPressed: onOpenPalette,
+            ),
+          )
+        : _RailSearchPill(
+            placeholder: l10n.t('header.search_placeholder'),
+            shortcut: isDrawer ? '' : (isMac ? '⌘K' : '⌃K'),
+            large: isDrawer,
+            onTap: onOpenPalette,
+          );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(height: isDrawer ? (isMac ? 42 : 8) : (isMac ? 32 : 12)),
-
-        // Workspace switcher pill (Expanded -> popover menu; Collapsed -> tap Logo to expand!)
-        Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: collapsed ? 0 : 10,
-            vertical: 4,
+        if (workspaceInCaption)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              collapsed ? 0 : 12,
+              _workspaceTopInset,
+              collapsed ? 0 : 12,
+              10,
+            ),
+            child: search,
+          )
+        else ...[
+          SizedBox(height: isDrawer ? (isMac ? 42 : 8) : (isMac ? 32 : 12)),
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: collapsed ? 0 : 10,
+              vertical: 4,
+            ),
+            child: _WorkspaceSwitcherButton(
+              app: app,
+              collapsed: collapsed,
+              versionText: versionText,
+              showLogout: showLogout,
+              onExpand: onToggleCollapse,
+              onSwitchCore: onSwitchCore,
+              onOpenBrowser: onOpenBrowser,
+            ),
           ),
-          child: _WorkspaceSwitcherButton(
-            app: app,
-            collapsed: collapsed,
-            versionText: versionText,
-            showLogout: showLogout,
-            onExpand: onToggleCollapse,
-            onSwitchCore: onSwitchCore,
-            onOpenBrowser: onOpenBrowser,
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              collapsed ? 0 : (isDrawer ? 14 : 12),
+              isDrawer ? 6 : 4,
+              collapsed ? 0 : (isDrawer ? 14 : 12),
+              isDrawer ? 12 : 10,
+            ),
+            child: search,
           ),
-        ),
-
-        // Search pill inside rail
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            collapsed ? 0 : (isDrawer ? 14 : 12),
-            isDrawer ? 6 : 4,
-            collapsed ? 0 : (isDrawer ? 14 : 12),
-            isDrawer ? 12 : 10,
-          ),
-          child: collapsed
-              ? Center(
-                  child: _RailIconButton(
-                    icon: LucideIcons.search,
-                    size: 17,
-                    boxSize: 40,
-                    radius: 10,
-                    tooltip: l10n.t('header.search_placeholder'),
-                    onPressed: onOpenPalette,
-                  ),
-                )
-              : _RailSearchPill(
-                  placeholder: l10n.t('header.search_placeholder'),
-                  shortcut: isDrawer ? '' : (isMac ? '⌘K' : '⌃K'),
-                  large: isDrawer,
-                  onTap: onOpenPalette,
-                ),
-        ),
+        ],
 
         // Structured scrollable navigation
         Expanded(
@@ -1649,6 +1762,7 @@ class _WorkspaceSwitcherButton extends StatefulWidget {
   const _WorkspaceSwitcherButton({
     required this.app,
     required this.collapsed,
+    this.inCaption = false,
     required this.versionText,
     required this.showLogout,
     required this.onExpand,
@@ -1658,6 +1772,7 @@ class _WorkspaceSwitcherButton extends StatefulWidget {
 
   final AppState app;
   final bool collapsed;
+  final bool inCaption;
   final String versionText;
   final bool showLogout;
   final VoidCallback onExpand;
@@ -1731,6 +1846,13 @@ class _WorkspaceSwitcherButtonState extends State<_WorkspaceSwitcherButton> {
     final tokens = AppTokens.of(context);
     final l10n = AppLocalizations.of(context);
     final app = widget.app;
+    final hoverColor =
+        widget.inCaption && Theme.of(context).brightness == Brightness.light
+            ? Color.alphaBlend(
+                Colors.black.withValues(alpha: 0.055),
+                tokens.railHover,
+              )
+            : tokens.railHover;
 
     // Collapsed mode: clicking Logo expands the sidebar (no popover menu!)
     // rendered as a crisp centered 40x40 rounded square matching collapsed nav items.
@@ -1748,12 +1870,10 @@ class _WorkspaceSwitcherButtonState extends State<_WorkspaceSwitcherButton> {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 110),
                 width: 40,
-                height: 40,
+                height: widget.inCaption ? 30 : 40,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: _hovered
-                      ? tokens.railHover
-                      : tokens.railHover.withValues(alpha: 0),
+                  color: hoverColor.withValues(alpha: _hovered ? 1 : 0),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const DiceNextLogo(size: 24),
@@ -1775,12 +1895,10 @@ class _WorkspaceSwitcherButtonState extends State<_WorkspaceSwitcherButton> {
           onTap: _openMenu,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 110),
-            height: 38,
+            height: widget.inCaption ? 30 : 38,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
-              color: (_hovered || _open)
-                  ? tokens.railHover
-                  : tokens.railHover.withValues(alpha: 0),
+              color: hoverColor.withValues(alpha: _hovered || _open ? 1 : 0),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Row(
@@ -2381,6 +2499,9 @@ class StudioMobilePrimaryTabFrame extends StatelessWidget {
       return child;
     }
     final tokens = AppTokens.of(context);
+    final hasWallpaper = !kIsWeb && context.select<AppState, bool>(
+      (app) => app.personalization.hasWallpaper,
+    );
     final l10n = AppLocalizations.of(context);
     final shell = StudioShellScope.maybeOf(context);
     final topSafe = MediaQuery.paddingOf(context).top;
@@ -2388,7 +2509,7 @@ class StudioMobilePrimaryTabFrame extends StatelessWidget {
     final topSpacer = topSafe + (isMac ? 30.0 : 0.0);
 
     return ColoredBox(
-      color: tokens.card,
+      color: hasWallpaper ? Colors.transparent : tokens.card,
       child: Column(
         children: [
           if (path == '/')
@@ -2472,7 +2593,12 @@ class StudioMobilePrimaryShell extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final shell = StudioShellScope.maybeOf(context);
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
-    final pageBg = tokens.card;
+    final hasWallpaper = !kIsWeb && context.select<AppState, bool>(
+      (app) => app.personalization.hasWallpaper,
+    );
+    final pageBg = hasWallpaper
+        ? tokens.background.withValues(alpha: _wallpaperCanvasAlpha)
+        : tokens.card;
     final activeTab = _effectivePrimaryTab(currentPath);
 
     final Widget tabContent = ColoredBox(

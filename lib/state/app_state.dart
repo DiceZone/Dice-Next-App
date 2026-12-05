@@ -199,10 +199,10 @@ class AppState extends ChangeNotifier {
         id: 'android-local',
         name: appTr('app_native.ui.app_state.s001'),
       );
-    } else if (discoverLocalCore && DesktopShell.supported) {
-      // The App ships with a core in core\: connect to it like the Android shell.
+    } else if (discoverLocalCore && CoreDiscovery.isDesktopPlatform) {
       _adoptLocalCore(
-        await DesktopShell.instance.waitForBundledCoreUrl(),
+        CoreDiscovery.unixBundledCoreUrl ??
+            await DesktopShell.instance.waitForBundledCoreUrl(),
         id: 'desktop-local',
         name: appTr('app_native.desktop.local_core'),
       );
@@ -234,18 +234,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     if (autoProbe) {
-      await probeCore();
-    }
-  }
-
-  Future<void> reloadDesktopSettings() async {
-    final previousUrl = _coreUrl;
-    final previousCookie = cookieJar.cookieHeaderFor(Uri.parse(previousUrl));
-    await _prefs?.reload();
-    await initialize(autoProbe: false, discoverLocalCore: false);
-    if (_coreUrl != previousUrl ||
-        cookieJar.cookieHeaderFor(Uri.parse(_coreUrl)) != previousCookie) {
-      await ws.disconnect();
       await probeCore();
     }
   }
@@ -644,26 +632,14 @@ class AppState extends ChangeNotifier {
       bytes: bytes,
     );
     if (savedPath == null) return;
-    final nextOpacity =
-        _personalization.surfaceOpacity >= 0.99 ? 0.86 : _personalization.surfaceOpacity;
-    final nextBlur =
-        _personalization.frostBlur <= 0.1 ? 12.0 : _personalization.frostBlur;
     await updatePersonalization(
-      _personalization.copyWith(
-        wallpaperPath: savedPath,
-        surfaceOpacity: nextOpacity,
-        frostBlur: nextBlur,
-      ),
+      _personalization.copyWith(wallpaperPath: savedPath),
     );
   }
 
   Future<void> clearWallpaper() async {
     await updatePersonalization(
-      _personalization.copyWith(
-        wallpaperPath: '',
-        surfaceOpacity: 1.0,
-        frostBlur: 0.0,
-      ),
+      _personalization.copyWith(wallpaperPath: ''),
     );
   }
 

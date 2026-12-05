@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/svg/favicon.svg" width="88" alt="Dice!Next 标志" />
+  <img src="assets/tray/app_icon.png" width="88" alt="Dice!Next App 标志" />
 </p>
 
 <h1 align="center">Dice!Next App</h1>
@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DiceZone/Dice-Next-App/actions/workflows/build.yml"><img src="https://github.com/DiceZone/Dice-Next-App/actions/workflows/build.yml/badge.svg?branch=main" alt="Windows 构建状态" /></a>
+  <a href="https://github.com/DiceZone/Dice-Next-App/actions/workflows/build.yml"><img src="https://github.com/DiceZone/Dice-Next-App/actions/workflows/build.yml/badge.svg?branch=main" alt="App 构建状态" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-64748b?style=flat-square" alt="AGPL-3.0-or-later" /></a>
 </p>
 
@@ -20,24 +20,24 @@ Dice!Next App 是自托管 TRPG 骰娘的原生管理客户端，使用 Flutter 
 
 ## 快速开始
 
-### Windows
+### 下载和运行
 
-Windows x64 提供两种 ZIP 包。版本发布后可在 [Releases](https://github.com/DiceZone/Dice-Next-App/releases) 的 Assets 下载，也可以从 [构建工作流](https://github.com/DiceZone/Dice-Next-App/actions/workflows/build.yml) 获取 CI 产物。
+在 [App Releases](https://github.com/DiceZone/Dice-Next-App/releases) 下载桌面独立客户端。内置核心的桌面整合包和 Android 版由 [Dice!Next 主项目](https://github.com/DiceZone/Dice-Next/releases) 发布。
 
-| 压缩包 | 使用方式 |
+| 平台 | 使用方式 |
 | --- | --- |
-| `DiceNext-App-with-core-*-windows-amd64.zip` | 内置核心。启动 App 后会自动启动并连接解压目录内的核心。 |
-| `DiceNext-App-*-windows-amd64.zip` | 仅含客户端。先启动自己的核心，再在 App 中连接。 |
+| Windows x64 `*-windows-amd64.exe` | 直接运行，首次启动释放 Flutter 运行资源，连接已有核心。 |
+| macOS Apple Silicon `*-macos-arm64.dmg` | 打开 DMG，将 `Dice!Next.app` 拖到「应用程序」，运行后连接已有核心。发布包采用临时签名，尚未经过 Apple 公证。 |
+| Linux x64 `*-linux-amd64.AppImage` | 赋予执行权限后运行，连接已有核心。缺少 FUSE 时可用 `--appimage-extract-and-run` 启动。运行环境需要 GTK 3。 |
+| Android ARM64 `DiceNext-App-*-arm64.apk` | 从主项目安装紫色图标的 Flutter 版，可与 WebView 版共存。 |
 
-将 ZIP 完整解压到固定目录，运行 `dice_next_app.exe`。关闭窗口会将 App 收起到系统托盘。通过托盘菜单退出时，App 会一并停止由它启动的内置核心。
+主项目的 Windows 整合包解压后运行 `DiceNext-App.exe`。macOS 和 Linux 整合包请运行包内启动脚本，App 会连接它启动的核心。Windows 关闭窗口会收起到系统托盘，通过托盘退出时会停止 App 启动的核心。
 
 ### 连接已有核心
 
 1. 按核心的安装指南启动服务，并确认可以访问管理面板。[核心安装部署](https://docs.dice.zone/guide/install.html)
 2. 在 App 的连接页面填入核心面板地址。同一台电脑上的默认地址是 `http://127.0.0.1:18088`。从手机或其他电脑连接时，填写该设备能够访问的核心地址。
 3. 使用核心的管理密码登录，首次使用可按引导设置密码。登录后可在「系统设置 → 核心连接」管理和切换连接。
-
-运行 macOS、Linux 或 Android 客户端可参见下方的[源码构建](#源码构建)。
 
 ## 主要功能
 
@@ -67,9 +67,18 @@ flutter test
 | Windows | Visual Studio 的 C++ 桌面开发工具链 | `flutter run -d windows` |
 | macOS | Xcode，插件依赖由 Swift Package Manager 管理 | `flutter run -d macos` |
 | Linux | Flutter Linux 桌面工具链和 GTK 3 开发库 | `flutter run -d linux` |
-| Android | Android SDK、JDK 17 和 NDK 27.2，目标架构为 `arm64-v8a` | 通过 `flutter devices` 查找设备 ID，再运行 `flutter run -d <设备 ID>` |
+| Android | Android SDK、JDK 21 和 NDK 27.2，目标架构为 `arm64-v8a` | 通过 `flutter devices` 查找设备 ID，再运行 `flutter run -d <设备 ID>` |
+| iOS | Xcode | 保留远程客户端工程。CI 在配置签名后运行构建检查。 |
 
-Windows Release 可通过 `flutter build windows --release` 构建，ZIP 由[打包脚本](tool/package_windows.ps1)生成至 `dist/`。为 Android 打包内置核心前，需准备原生核心库、WebUI 和运行资源。[Android 核心资源准备脚本](tool/stage_android_core.sh)
+Windows 可通过 `flutter build windows --release` 构建，用 Go 和[打包脚本](tool/package_windows.ps1)的 `-Portable` 参数生成单文件 EXE。为 Android 打包内置核心时，主项目的发布流程使用同一运行中的核心 APK 准备原生核心库和 WebUI。[Android 核心资源准备脚本](tool/stage_android_core_from_apk.py)
+
+## 发布
+
+在 [Build and release App](https://github.com/DiceZone/Dice-Next-App/actions/workflows/build.yml) 中选择 **Run workflow**。默认在桌面打包和移动端编译检查通过后发布纯客户端预发布版。取消 `publish` 可只构建。推送 `vX.Y.Z` 标签同样会发布，普通的 `main` 推送和 PR 只生成构建产物。
+
+`version` 留空时，从最大的 `vX.Y.Z` 标签递增，首版为 `1.0.0`。补丁号到 `9` 后，次版本加一、补丁回到 `1`，例如 `1.9.9 → 1.10.1`。主版本由维护者手动指定。发布附件中的 `app-release-manifest.json` 记录客户端源码提交和 SHA-256 摘要，供主项目构建整合包。
+
+Android Flutter 版使用 `zone.dice.dicenext.app`，由主项目复用 WebView 的 `ANDROID_*` 签名配置。iOS 签名未配置时，CI 跳过 iOS 构建。配置 `IOS_CERTIFICATE_P12_BASE64`、`IOS_CERTIFICATE_PASSWORD`、`IOS_PROVISIONING_PROFILE_BASE64` 和 `IOS_TEAM_ID` 后，可在发布运行中执行签名构建检查，iOS 仍暂不发布。
 
 ## 反馈与贡献
 

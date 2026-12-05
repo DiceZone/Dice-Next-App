@@ -1,10 +1,4 @@
-name: Build App
-
-# Every push to main and every pull request builds two Windows packages:
-#   DiceNext-App-*            the App alone (connects to a core you run yourself)
-#   DiceNext-App-with-core-*  the App with a Dice!Next core in core\, started
-#                             with the App and stopped when it quits from the tray
-# A v* tag also publishes both as a pre-release.
+name: Build and release App
 
 on:
   push:
@@ -13,80 +7,258 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      core_tag:
-        description: Dice!Next release tag to bundle (empty = latest release)
+      publish:
+        description: Publish a GitHub pre-release after all packages are built
+        type: boolean
+        default: true
+      version:
+        description: App version (empty = increment the largest version tag, starting at 1.0.0)
+        type: string
         required: false
-        default: ''
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.1'
 
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)) && 'app-release' || format('app-build-{0}', github.ref) }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') && !(github.event_name == 'workflow_dispatch' && inputs.publish) }}
 
 jobs:
-  windows:
-    name: Windows (amd64)
-    runs-on: windows-2022
+  prepare:
+    name: Resolve App version
+    runs-on: ubuntu-24.04
+    outputs:
+      app_version: ${{ steps.versions.outputs.app_version }}
+      publish: ${{ steps.versions.outputs.publish }}
+      ios_signing: ${{ steps.ios.outputs.enabled }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve versions
+        id: versions
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            app_version=$(python3 tool/release_version.py -- "$GITHUB_REF_NAME")
+          elif [[ "$PUBLISH" == true || -n "$REQUESTED_VERSION" ]]; then
+            app_version=$(python3 tool/release_version.py -- "$REQUESTED_VERSION")
+          else
+            app_version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)(\+[0-9]+)?$/\1/p' pubspec.yaml)
+            [[ -n "$app_version" ]]
+          fi
+
+          if [[ "$PUBLISH" == true ]] && tag_commit=$(git rev-parse --verify "refs/tags/v$app_version^{commit}" 2>/dev/null); then
+            if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
+              echo "::error::v$app_version already points to a different commit."
+              exit 1
+            fi
+          fi
+
+          printf 'app_version=%s\npublish=%s\n' "$app_version" "$PUBLISH" >> "$GITHUB_OUTPUT"
+      - id: ios
+        env:
+          ENABLED: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 != '' && secrets.IOS_CERTIFICATE_PASSWORD != '' && secrets.IOS_PROVISIONING_PROFILE_BASE64 != '' && secrets.IOS_TEAM_ID != '' }}
+        run: printf 'enabled=%s\n' "$ENABLED" >> "$GITHUB_OUTPUT"
+
+  packages:
+    name: ${{ matrix.platform }} (${{ matrix.arch }})
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows
+            arch: amd64
+            runner: windows-2022
+          - platform: macOS
+            arch: arm64
+            runner: macos-15
+          - platform: Linux
+            arch: amd64
+            runner: ubuntu-22.04
+          - platform: Android
+            arch: arm64
+            runner: ubuntu-24.04
+    env:
+      APP_VERSION: ${{ needs.prepare.outputs.app_version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev
+
+      - uses: actions/setup-java@v4
+        if: matrix.platform == 'Android'
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-go@v5
+        if: matrix.platform == 'Windows'
+        with:
+          go-version: '1.25.x'
+          cache: false
+
+      - name: Install Android NDK
+        if: matrix.platform == 'Android'
+        run: sdkmanager 'ndk;27.2.12479018'
 
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.50.1
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
       - name: Install packages
         run: flutter pub get
 
       - name: Analyze
-        run: flutter analyze
+        if: matrix.platform == 'Windows'
+        run: flutter analyze --no-pub
 
       - name: Test
-        run: flutter test
+        if: matrix.platform == 'Windows'
+        run: flutter test --no-pub
 
-      - name: Build
-        run: flutter build windows --release
-
-      - name: Download Dice!Next core
+      - name: Build Windows App
+        if: matrix.platform == 'Windows'
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CORE_TAG: ${{ inputs.core_tag }}
         run: |
-          $download = @('release', 'download')
-          if ($env:CORE_TAG) { $download += $env:CORE_TAG }
-          $download += @('--repo', 'DiceZone/Dice-Next', '--pattern', 'DiceNext-*-windows-amd64-*.zip', '--dir', 'core-download')
-          gh @download
-          $zip = Get-ChildItem core-download -Filter *.zip | Select-Object -First 1
-          if (-not $zip) { throw 'No Windows amd64 zip in the Dice!Next release' }
-          "CORE_ZIP=$($zip.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          flutter build windows --release --no-pub --build-name $env:APP_VERSION `
+            --build-number $env:GITHUB_RUN_NUMBER --dart-define "APP_VERSION=$env:APP_VERSION"
 
-      - name: Package
+      - name: Package portable Windows App
+        if: matrix.platform == 'Windows'
         shell: pwsh
-        run: ./tool/package_windows.ps1 -CoreZip $env:CORE_ZIP -OutDir dist -Build ${{ github.run_number }}
+        run: |
+          ./tool/package_windows.ps1 -Portable -OutDir dist -Version $env:APP_VERSION -Build $env:GITHUB_RUN_NUMBER
+
+      - name: Build and package macOS App
+        if: matrix.platform == 'macOS'
+        run: |
+          set -euo pipefail
+          flutter build macos --release --no-pub --build-name "$APP_VERSION" \
+            --build-number "$GITHUB_RUN_NUMBER" --dart-define "APP_VERSION=$APP_VERSION"
+          app='build/macos/Build/Products/Release/Dice!Next.app'
+          lipo -verify_arch arm64 "$app/Contents/MacOS/Dice!Next"
+          stage="$RUNNER_TEMP/dice-app-dmg"
+          mkdir -p dist "$stage"
+          ditto "$app" "$stage/Dice!Next.app"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -volname 'Dice!Next App' -srcfolder "$stage" -format UDZO \
+            "dist/DiceNext-App-$APP_VERSION-$GITHUB_RUN_NUMBER-macos-arm64.dmg"
+
+      - name: Build and package Linux AppImage
+        if: matrix.platform == 'Linux'
+        run: |
+          set -euo pipefail
+          flutter build linux --release --no-pub --build-name "$APP_VERSION" \
+            --build-number "$GITHUB_RUN_NUMBER" --dart-define "APP_VERSION=$APP_VERSION"
+          bundle=build/linux/x64/release/bundle
+          test -x "$bundle/dice_next_app"
+          appdir="$RUNNER_TEMP/DiceNext.AppDir"
+          mkdir -p dist "$appdir/usr/lib"
+          cp -a "$bundle" "$appdir/usr/lib/dicenext-app"
+          cp assets/tray/app_icon.png "$appdir/dicenext-app.png"
+          cp tool/linux/DiceNext.desktop "$appdir/DiceNext.desktop"
+          install -m 0755 tool/linux/AppRun "$appdir/AppRun"
+          bash tool/linux/package_appimage.sh "$appdir" "dist/DiceNext-App-$APP_VERSION-$GITHUB_RUN_NUMBER-linux-amd64.AppImage"
+
+      - name: Check Android release build
+        if: matrix.platform == 'Android'
+        run: |
+          flutter build apk --release --no-pub --target-platform android-arm64 --build-name "$APP_VERSION" \
+            --build-number "$GITHUB_RUN_NUMBER" --dart-define "APP_VERSION=$APP_VERSION"
 
       - uses: actions/upload-artifact@v4
+        if: matrix.platform != 'Android'
         with:
-          name: DiceNext-App-windows-amd64
-          path: |
-            dist/*.zip
-            !dist/DiceNext-App-with-core-*.zip
+          name: DiceNext-App-${{ matrix.platform }}-${{ matrix.arch }}
+          path: dist/*
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+  ios:
+    name: iOS signed build check
+    needs: prepare
+    if: needs.prepare.outputs.ios_signing == 'true' && needs.prepare.outputs.publish == 'true'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
         with:
-          name: DiceNext-App-with-core-windows-amd64
-          path: dist/DiceNext-App-with-core-*.zip
-          if-no-files-found: error
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - name: Build iOS with the configured signing profile
+        env:
+          APP_VERSION: ${{ needs.prepare.outputs.app_version }}
+          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+        run: bash tool/build_signed_ios.sh
 
-      - name: Publish pre-release
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
+  release:
+    name: Publish App pre-release
+    needs: [prepare, packages]
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: DiceNext-App-*
+          path: release
+          merge-multiple: true
+
+      - name: Publish desktop clients
         env:
           GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ needs.prepare.outputs.app_version }}
         run: |
-          $files = Get-ChildItem dist -Filter *.zip | ForEach-Object FullName
-          gh release create $env:GITHUB_REF_NAME @files --prerelease --title "Dice!Next App $env:GITHUB_REF_NAME" --generate-notes
+          set -euo pipefail
+          version="$APP_VERSION-$GITHUB_RUN_NUMBER"
+          files=(
+            "release/DiceNext-App-$version-windows-amd64.exe"
+            "release/DiceNext-App-$version-macos-arm64.dmg"
+            "release/DiceNext-App-$version-linux-amd64.AppImage"
+          )
+          for file in "${files[@]}"; do
+            if [[ ! -s "$file" ]]; then
+              echo "::error::Missing release package $file"
+              exit 1
+            fi
+          done
+          assets='[]'
+          platforms=(windows macos linux)
+          architectures=(amd64 arm64 amd64)
+          for i in "${!files[@]}"; do
+            sha=$(sha256sum "${files[i]}" | cut -d ' ' -f 1)
+            assets=$(jq -c --arg os "${platforms[i]}" --arg arch "${architectures[i]}" \
+              --arg name "${files[i]##*/}" --arg sha "$sha" \
+              '. + [{os:$os,arch:$arch,name:$name,sha256:$sha}]' <<< "$assets")
+          done
+          jq -n --arg version "$APP_VERSION" --arg sha "$GITHUB_SHA" --argjson assets "$assets" \
+            '{schema:1,version:$version,source_sha:$sha,assets:$assets}' > release/app-release-manifest.json
+          gh release create "v$APP_VERSION" "${files[@]}" release/app-release-manifest.json --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "Dice!Next App v$APP_VERSION" \
+            --generate-notes

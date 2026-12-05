@@ -7,8 +7,10 @@
 #include <flutter/encodable_value.h>
 
 #include <memory>
+#include <string>
 
 #include "win32_window.h"
+#include "window_frame.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -37,17 +39,22 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> settings_channel_;
   FlutterWindow* settings_owner_;
   std::unique_ptr<FlutterWindow> settings_window_;
-  flutter::EncodableValue settings_request_;
+  FlutterDesktopEngineRef engine_ = nullptr;
+  FlutterDesktopViewControllerRef settings_view_ = nullptr;
   POINT settings_drag_offset_{};
   bool settings_drag_active_ = false;
-  SIZE settings_region_size_{};
-  UINT settings_region_dpi_ = 0;
   void RegisterSettingsChannel();
-  bool OpenSettings(const flutter::EncodableMap& request);
+  std::optional<int64_t> OpenSettings();
+  void ConfigureFrame();
   void BeginSettingsDrag(const flutter::EncodableValue* arguments);
   void UpdateSettingsDrag(HWND window);
-  void UpdateSettingsRegion(HWND window);
 
+  static LRESULT CALLBACK MainViewHitTest(HWND child, UINT message,
+                                          WPARAM wparam, LPARAM lparam,
+                                          UINT_PTR subclass_id, DWORD_PTR reference);
+  int caption_leading_width_ = 0;
+  bool window_maximized_ = false;
+  WindowFrame frame_;
   // Set once the tray icon exists: the close button then hides the window.
   bool close_to_tray_ = false;
   // Set by the tray's quit item: the next close really closes.

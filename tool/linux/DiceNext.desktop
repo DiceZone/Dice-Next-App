@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Dice!Next App
+Exec=dice_next_app
+Icon=dicenext-app
+Terminal=false
+Categories=Utility;

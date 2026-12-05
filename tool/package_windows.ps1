@@ -12,7 +12,10 @@
 param(
     [string]$CoreZip = '',
     [string]$OutDir = 'dist',
-    [string]$Build = ''
+    [string]$Build = '',
+    [ValidatePattern('^\d+\.\d+\.\d+$')]
+    [string]$Version,
+    [switch]$Portable
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,7 +27,7 @@ if (-not (Test-Path (Join-Path $release 'dice_next_app.exe'))) {
 
 $pubspec = Get-Content (Join-Path $appRoot 'pubspec.yaml') -Raw
 if ($pubspec -notmatch '(?m)^version:\s*([0-9]+\.[0-9]+\.[0-9]+)(\+([0-9]+))?') { throw 'Cannot read the version in pubspec.yaml' }
-$version = $Matches[1]
+if (-not $Version) { $Version = $Matches[1] }
 if (-not $Build) { $Build = if ($Matches[3]) { $Matches[3] } else { '0' } }
 
 # The App's MSVC runtime goes next to the exe, so it starts on PCs without the
@@ -47,8 +50,26 @@ try {
     foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
         Copy-Item (Join-Path $crt.FullName $dll) $app
     }
-    $name = "DiceNext-App-$version-$Build-windows-amd64.zip"
-    Compress-Archive -Path $app -DestinationPath (Join-Path $OutDir $name) -Force
+    if ($Portable) {
+        $launcher = Join-Path $stageRoot 'launcher'
+        New-Item -ItemType Directory -Path $launcher | Out-Null
+        Copy-Item (Join-Path $appRoot 'tool/windows_launcher.go') $launcher
+        Compress-Archive -Path (Join-Path $app '*') -DestinationPath (Join-Path $launcher 'app.zip')
+        $name = "DiceNext-App-$Version-$Build-windows-amd64.exe"
+        Push-Location $launcher
+        try {
+            'module dicenext-app-launcher' | Set-Content go.mod -Encoding ascii
+            go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico (Join-Path $appRoot 'windows/runner/resources/app_icon.ico') -o app_icon.syso
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to embed the App icon' }
+            go build -trimpath -ldflags '-s -w -H=windowsgui' -o (Join-Path $OutDir $name) .
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to build the portable App launcher' }
+        } finally {
+            Pop-Location
+        }
+    } else {
+        $name = "DiceNext-App-$Version-$Build-windows-amd64.zip"
+        Compress-Archive -Path $app -DestinationPath (Join-Path $OutDir $name) -Force
+    }
     Write-Host "[OK] $name"
 
     if ($CoreZip) {
@@ -66,7 +87,7 @@ try {
         Copy-Item $app $bundle -Recurse
         Copy-Item $coreRoot.FullName (Join-Path $bundle 'core') -Recurse
         $coreName = [IO.Path]::GetFileNameWithoutExtension($CoreZip)
-        $name = "DiceNext-App-with-core-$version-$Build-windows-amd64.zip"
+        $name = "DiceNext-App-with-core-$Version-$Build-windows-amd64.zip"
         Compress-Archive -Path $bundle -DestinationPath (Join-Path $OutDir $name) -Force
         Write-Host "[OK] $name (core: $coreName)"
     }

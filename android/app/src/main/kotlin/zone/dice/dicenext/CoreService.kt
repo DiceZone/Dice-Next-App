@@ -82,6 +82,7 @@ class CoreService : Service() {
                         if (soc.isNotBlank()) Os.setenv("DICENEXT_SOC_MODEL", soc, true)
                     }
                     Native.initDns(getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager)
+                    Os.setenv("DICENEXT_ANDROID_APP_VARIANT", "flutter", true)
                     Native.run(filesDir.absolutePath)
                 } catch (_: UnsatisfiedLinkError) {
                     stopSelf()

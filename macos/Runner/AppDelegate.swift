@@ -36,6 +36,7 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
         let window = self.openSettingsWindow(engine: engine)
         window.title = call.arguments as? String ?? "Settings"
         window.makeKeyAndOrderFront(nil)
+        window.invalidateShadow()
         result((window.contentViewController as? FlutterViewController)?.viewIdentifier)
       case "closeSettings":
         self.closeSettingsWindow()
@@ -60,7 +61,7 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
     )
     window.isOpaque = false
     window.backgroundColor = .clear
-    window.hasShadow = false
+    window.hasShadow = true
     window.contentMinSize = NSSize(width: 720, height: 480)
     window.level = .normal
     window.isMovable = true

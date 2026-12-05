@@ -14,13 +14,13 @@ import '../l10n/app_localizations.dart';
 import '../layout/app_shell.dart';
 import '../platform/android_bridge.dart';
 import '../platform/core_discovery.dart';
-import '../platform/macos_windows.dart';
-import '../platform/windows_settings_window.dart';
+import '../platform/desktop_windows.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/draggable_panel.dart';
 import '../widgets/secret_text_field.dart';
 import '../widgets/v2_ui.dart';
+import '../widgets/windows_frame_style.dart';
 import 'about_page.dart';
 import 'bot_basic_settings_view.dart';
 import 'personalization_settings_view.dart';
@@ -81,46 +81,15 @@ class DesktopSettingsHost extends StatefulWidget {
 class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
   final _portal = OverlayPortalController();
   Completer<void>? _closed;
-  Completer<void>? _windowsClosed;
   bool _settingsInFront = false;
-  MacOsWindows? _macOsWindows;
+  DesktopWindows? _desktopWindows;
   ({String? section, String? scope, String? target}) _request =
       (section: null, scope: null, target: null);
   int _requestRevision = 0;
 
   Future<void> open({String? section, String? scope, String? target}) async {
-    final windows = _macOsWindows = context.read<MacOsWindows?>();
+    final windows = _desktopWindows = context.read<DesktopWindows?>();
     final targeted = section != null || scope != null || target != null;
-    if (supportsWindowsSettingsWindow) {
-      final app = context.read<AppState>();
-      final existing = _windowsClosed;
-      final closed = _windowsClosed ??= Completer<void>();
-      windowsSettingsChannel.setMethodCallHandler((call) async {
-        if (call.method != 'closed' || _windowsClosed != closed) return;
-        _windowsClosed = null;
-        try {
-          if (mounted) await app.reloadDesktopSettings();
-        } finally {
-          closed.complete();
-        }
-      });
-      bool? opened;
-      try {
-        opened = await windowsSettingsChannel.invokeMethod<bool>('open', {
-          'title': context.tr('nav.system'),
-          'replace': existing == null || targeted,
-          'section': section,
-          'scope': scope,
-          'target': target,
-        });
-      } on MissingPluginException {
-        // Native embedding is unavailable, e.g. in widget tests.
-      }
-      if (opened == true) return closed.future;
-      if (_windowsClosed == closed) _windowsClosed = null;
-      if (!closed.isCompleted) closed.complete();
-      if (!mounted) return;
-    }
     if (targeted || (_closed == null && windows?.settingsViewId == null)) {
       setState(() {
         _request = (section: section, scope: scope, target: target);
@@ -132,9 +101,7 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
         title: context.tr('nav.system'),
         page: _buildPage(
           onClose: () => unawaited(windows.closeSettings()),
-          onNativeDrag: (event) {
-            if (event is PointerDownEvent) windows.beginSettingsDrag();
-          },
+          onNativeDrag: windows.dragSettings,
         ),
         replacePage: targeted,
       );
@@ -165,14 +132,8 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
   @override
   void dispose() {
     _closed?.complete();
-    final windows = _macOsWindows;
+    final windows = _desktopWindows;
     if (windows?.settingsViewId != null) unawaited(windows!.closeSettings());
-    if (_windowsClosed case final closed?) {
-      _windowsClosed = null;
-      windowsSettingsChannel.setMethodCallHandler(null);
-      closed.complete();
-      unawaited(windowsSettingsChannel.invokeMethod<void>('close'));
-    }
     super.dispose();
   }
 
@@ -196,8 +157,6 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
       overlayLocation: OverlayChildLocation.rootOverlay,
       overlayChildBuilder: (context) {
         final size = MediaQuery.sizeOf(context);
-        final tokens = AppTokens.of(context);
-        final isDark = Theme.of(context).brightness == Brightness.dark;
         final settings = StudioDraggablePanel(
           alignment: Alignment.centerRight,
           child: SizedBox(
@@ -211,20 +170,8 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
                 backgroundColor: Colors.transparent,
                 elevation: 0,
                 insetPadding: EdgeInsets.zero,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: tokens.background,
-                    borderRadius: BorderRadius.circular(tokens.r(14)),
-                    border: Border.all(color: tokens.border),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.16),
-                        blurRadius: 36,
-                        offset: const Offset(0, 14),
-                      ),
-                    ],
-                  ),
-                  clipBehavior: Clip.antiAlias,
+                child: SettingsWindowSurface(
+                  elevation: 20,
                   child: _buildPage(onClose: _close),
                 ),
               ),
@@ -257,6 +204,58 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
 /// categories (`WebUI 设置`, `基础设置` with Scope, `云服务`, `MCP 服务`,
 /// `通知设置`, `定时任务`, `备份恢复`) plus client appearance, core connection,
 /// Android keep-alive, and split `检查更新` + `关于项目`.
+class SettingsWindowSurface extends StatelessWidget {
+  const SettingsWindowSurface({
+    super.key,
+    this.nativeFrame = false,
+    this.elevation = 0,
+    required this.child,
+  });
+
+  final bool nativeFrame;
+  final double elevation;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (nativeFrame) {
+      final sidebar = _settingsSidebarColor(isDark);
+      return WindowsFrameStyle(
+        settings: true,
+        radius: tokens.windowRadius,
+        colors: [
+          sidebar,
+          tokens.canvasGrouped,
+          sidebar,
+          tokens.canvasGrouped,
+          tokens.border,
+        ],
+        child: ColoredBox(color: tokens.background, child: child),
+      );
+    }
+    return Material(
+      color: tokens.background,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.black.withValues(alpha: isDark ? 0.55 : 0.25),
+      elevation: elevation,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(tokens.r(12)),
+        side: BorderSide(
+          color: tokens.border,
+          width: 1 / MediaQuery.devicePixelRatioOf(context),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+  }
+}
+
+Color _settingsSidebarColor(bool isDark) =>
+    isDark ? const Color(0xFF181A20) : Colors.white;
+
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key,
@@ -974,8 +973,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
             // Desktop two-pane settings with full N-level drill-down support
             // in the right pane + neutral pure-white left sidebar!
-            final sidebarBg =
-                isDark ? const Color(0xFF181A20) : const Color(0xFFFFFFFF);
+            final sidebarBg = _settingsSidebarColor(isDark);
             final subSnapshot = List<_SettingsSubRoute>.unmodifiable(_subPages);
             final isAbout = _activeSection == _SysSection.about;
 

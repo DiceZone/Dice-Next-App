@@ -1,17 +1,66 @@
 #include "flutter_window.h"
 
+#include <commctrl.h>
+#include <dxgi.h>
 #include <flutter/standard_method_codec.h>
+#include <shobjidl.h>
+#include <windowsx.h>
+#include <wrl/client.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdint>
 #include <optional>
 #include <string>
 
 #include "core_host.h"
 #include "flutter/generated_plugin_registrant.h"
+#include "utils.h"
 
 namespace {
 
-constexpr int kSettingsCornerRadius = 12;
+// These logical dimensions match WindowsCaptionBar in Flutter.
+constexpr int kTitleBarHeight = 38;
+constexpr int kTitleBarControlsWidth = 3 * 44;
+// These two exports are part of the pinned Flutter Windows multi-view ABI.
+struct ViewControllerProperties {
+  int width;
+  int height;
+};
+
+using EngineForId = FlutterDesktopEngineRef (*)(int64_t);
+using CreateViewController = FlutterDesktopViewControllerRef (*)(
+    FlutterDesktopEngineRef, const ViewControllerProperties*);
+
+LRESULT MainFrameHitTest(HWND window, LPARAM location, int leading_width) {
+  RECT client;
+  if (!window || !::GetClientRect(window, &client)) return HTCLIENT;
+  POINT point{GET_X_LPARAM(location), GET_Y_LPARAM(location)};
+  ::ScreenToClient(window, &point);
+  const UINT dpi = ::GetDpiForWindow(window);
+  if (!::IsZoomed(window)) {
+    const int padding = ::GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+    const int horizontal = ::GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + padding;
+    const int vertical = ::GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + padding;
+    const bool left = point.x < horizontal;
+    const bool right = point.x >= client.right - horizontal;
+    const bool top = point.y < vertical;
+    const bool bottom = point.y >= client.bottom - vertical;
+    if (top) return left ? HTTOPLEFT : right ? HTTOPRIGHT : HTTOP;
+    if (bottom) return left ? HTBOTTOMLEFT : right ? HTBOTTOMRIGHT : HTBOTTOM;
+    if (left) return HTLEFT;
+    if (right) return HTRIGHT;
+  }
+  const int height = ::MulDiv(kTitleBarHeight, dpi, 96);
+  const int controls_width = ::MulDiv(kTitleBarControlsWidth, dpi, 96);
+  if (point.y >= 0 && point.y < height &&
+      point.x >= ::MulDiv(leading_width, dpi, 96) &&
+      point.x < client.right - controls_width) {
+    return HTCAPTION;
+  }
+  return HTCLIENT;
+}
 
 std::string Utf8(const std::wstring& text) {
   if (text.empty()) return {};
@@ -24,13 +73,70 @@ std::string Utf8(const std::wstring& text) {
   return out;
 }
 
+std::wstring Utf16(const std::string& text) {
+  if (text.empty()) return {};
+  const int length = static_cast<int>(text.size());
+  const int size = ::MultiByteToWideChar(CP_UTF8, 0, text.data(), length, nullptr, 0);
+  std::wstring out(size, L'\0');
+  if (size > 0) ::MultiByteToWideChar(CP_UTF8, 0, text.data(), length, out.data(), size);
+  return out;
+}
+
+HRESULT PickLocalFile(HWND owner, const std::string& title,
+                      const std::string& filter_pattern, std::string* path) {
+  Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
+  HRESULT hr = ::CoCreateInstance(__uuidof(FileOpenDialog), nullptr,
+                                   CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
+  if (FAILED(hr)) return hr;
+
+  FILEOPENDIALOGOPTIONS options;
+  hr = dialog->GetOptions(&options);
+  if (SUCCEEDED(hr)) hr = dialog->SetOptions(options | FOS_FORCEFILESYSTEM);
+  if (FAILED(hr)) return hr;
+
+  const auto wide_title = Utf16(title);
+  if (!wide_title.empty()) dialog->SetTitle(wide_title.c_str());
+  const auto wide_filter = Utf16(filter_pattern);
+  if (!wide_filter.empty()) {
+    const COMDLG_FILTERSPEC filter{wide_title.c_str(), wide_filter.c_str()};
+    hr = dialog->SetFileTypes(1, &filter);
+    if (FAILED(hr)) return hr;
+  }
+
+  hr = dialog->Show(owner);
+  if (FAILED(hr)) return hr;
+  Microsoft::WRL::ComPtr<IShellItem> file;
+  hr = dialog->GetResult(&file);
+  if (FAILED(hr)) return hr;
+  PWSTR wide_path = nullptr;
+  hr = file->GetDisplayName(SIGDN_FILESYSPATH, &wide_path);
+  if (SUCCEEDED(hr)) *path = Utf8FromUtf16(wide_path);
+  ::CoTaskMemFree(wide_path);
+  return hr;
+}
+
 }  // namespace
+
+LRESULT CALLBACK FlutterWindow::MainViewHitTest(
+    HWND child, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR subclass_id,
+    DWORD_PTR reference) {
+  auto* window = reinterpret_cast<FlutterWindow*>(reference);
+  if (message == WM_NCHITTEST &&
+      MainFrameHitTest(window->GetHandle(), lparam,
+                       window->caption_leading_width_) != HTCLIENT) {
+    return HTTRANSPARENT;
+  }
+  if (message == WM_NCDESTROY) {
+    ::RemoveWindowSubclass(child, MainViewHitTest, subclass_id);
+  }
+  return ::DefSubclassProc(child, message, wparam, lparam);
+}
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project,
                              FlutterWindow* settings_owner)
     : project_(project), settings_owner_(settings_owner) {}
 
-FlutterWindow::~FlutterWindow() {}
+FlutterWindow::~FlutterWindow() { Destroy(); }
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
@@ -38,6 +144,20 @@ bool FlutterWindow::OnCreate() {
   }
 
   RECT frame = GetClientArea();
+  if (settings_owner_) {
+    HMODULE flutter = ::GetModuleHandleW(L"flutter_windows.dll");
+    const auto create_view = reinterpret_cast<CreateViewController>(
+        ::GetProcAddress(flutter, "FlutterDesktopEngineCreateViewController"));
+    if (!create_view || !settings_owner_->engine_) return false;
+    const ViewControllerProperties properties{frame.right - frame.left,
+                                               frame.bottom - frame.top};
+    settings_view_ = create_view(settings_owner_->engine_, &properties);
+    if (!settings_view_) return false;
+    SetChildContent(FlutterDesktopViewGetHWND(
+        FlutterDesktopViewControllerGetView(settings_view_)));
+    ConfigureFrame();
+    return true;
+  }
 
   // The size here must match the window dimensions to avoid unnecessary surface
   // creation / destruction in the startup path.
@@ -47,6 +167,15 @@ bool FlutterWindow::OnCreate() {
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
     return false;
   }
+#ifdef _DEBUG
+  Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
+  DXGI_ADAPTER_DESC graphics{};
+  if (flutter_controller_->engine()->GetGraphicsAdapter(adapter.GetAddressOf()) &&
+      SUCCEEDED(adapter->GetDesc(&graphics))) {
+    std::fprintf(stderr, "Dice!Next graphics adapter: %s\n",
+                 Utf8FromUtf16(graphics.Description).c_str());
+  }
+#endif
   RegisterPlugins(flutter_controller_->engine());
   RegisterSettingsChannel();
 
@@ -66,12 +195,58 @@ bool FlutterWindow::OnCreate() {
           info[flutter::EncodableValue("root")] =
               flutter::EncodableValue(Utf8(host.root()));
           result->Success(flutter::EncodableValue(info));
+        } else if (method == "setFrameStyle" ||
+                   method == "setSettingsFrameStyle") {
+          auto* window =
+              method == "setFrameStyle" ? this : settings_window_.get();
+          const auto* style = std::get_if<flutter::EncodableMap>(call.arguments());
+          if (window && style) {
+            const auto radius_arg = style->find(flutter::EncodableValue("radius"));
+            const auto colors_arg = style->find(flutter::EncodableValue("colors"));
+            const auto* radius = radius_arg == style->end()
+                                     ? nullptr
+                                     : std::get_if<double>(&radius_arg->second);
+            const auto* args = colors_arg == style->end()
+                                   ? nullptr
+                                   : std::get_if<flutter::EncodableList>(&colors_arg->second);
+            if (!radius || !std::isfinite(*radius) || !args || args->size() != 5) {
+              result->Error("invalid-frame-style", "Expected radius and five colors");
+              return;
+            }
+            std::array<uint32_t, 5> colors;
+            for (size_t i = 0; i < colors.size(); ++i) {
+              if (!std::holds_alternative<int32_t>((*args)[i]) &&
+                  !std::holds_alternative<int64_t>((*args)[i])) {
+                result->Error("invalid-frame-colors", "Expected ARGB integers");
+                return;
+              }
+              colors[i] = static_cast<uint32_t>((*args)[i].LongValue());
+            }
+            window->frame_.SetStyle(*radius, colors);
+          }
+          result->Success();
         } else if (method == "setCloseToTray") {
           const auto* on = std::get_if<bool>(call.arguments());
           close_to_tray_ = on && *on;
           result->Success();
         } else if (method == "show") {
           ShowAndFocus();
+          result->Success();
+        } else if (!settings_owner_ && method == "isWindowMaximized") {
+          result->Success(flutter::EncodableValue(::IsZoomed(GetHandle()) != FALSE));
+        } else if (!settings_owner_ && method == "setCaptionLeadingWidth") {
+          const auto* width = std::get_if<int32_t>(call.arguments());
+          caption_leading_width_ = width ? std::clamp(*width, 0, 1000) : 0;
+          result->Success();
+        } else if (!settings_owner_ && method == "minimizeWindow") {
+          ::PostMessageW(GetHandle(), WM_SYSCOMMAND, SC_MINIMIZE, 0);
+          result->Success();
+        } else if (!settings_owner_ && method == "toggleWindowMaximized") {
+          ::PostMessageW(GetHandle(), WM_SYSCOMMAND,
+                         ::IsZoomed(GetHandle()) ? SC_RESTORE : SC_MAXIMIZE, 0);
+          result->Success();
+        } else if (!settings_owner_ && method == "closeWindow") {
+          ::PostMessageW(GetHandle(), WM_CLOSE, 0, 0);
           result->Success();
         } else if (method == "quit") {
           quitting_ = true;
@@ -82,13 +257,14 @@ bool FlutterWindow::OnCreate() {
           result->NotImplemented();
         }
       });
-  SetChildContent(flutter_controller_->view()->GetNativeWindow());
-  if (settings_owner_) UpdateSettingsRegion(GetHandle());
+  HWND child = flutter_controller_->view()->GetNativeWindow();
+  SetChildContent(child);
+  // Let Win32 handle drag and resize through the Flutter child HWND.
+  ::SetWindowSubclass(child, MainViewHitTest, 1,
+                      reinterpret_cast<DWORD_PTR>(this));
+  ConfigureFrame();
 
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    if (settings_owner_) ShowAndFocus();
-    else Show();
-  });
+  flutter_controller_->engine()->SetNextFrameCallback([this]() { Show(); });
 
   // Flutter can complete the first frame before the "show window" callback is
   // registered. The following call ensures a frame is pending to ensure the
@@ -96,6 +272,10 @@ bool FlutterWindow::OnCreate() {
   flutter_controller_->ForceRedraw();
 
   return true;
+}
+
+void FlutterWindow::ConfigureFrame() {
+  frame_.Attach(GetHandle(), settings_owner_ != nullptr);
 }
 
 void FlutterWindow::ShowAndFocus() {
@@ -112,50 +292,96 @@ void FlutterWindow::RegisterSettingsChannel() {
           "zone.dice.dicenext/windows_settings",
           &flutter::StandardMethodCodec::GetInstance());
   settings_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
-    if (!settings_owner_ && call.method_name() == "open") {
-      const auto* request = std::get_if<flutter::EncodableMap>(call.arguments());
-      result->Success(flutter::EncodableValue(request && OpenSettings(*request)));
-    } else if (call.method_name() == "close") {
-      auto* window = settings_owner_ ? this : settings_window_.get();
-      if (window && window->GetHandle()) ::PostMessageW(window->GetHandle(), WM_CLOSE, 0, 0);
-      result->Success();
-    } else if (settings_owner_ && call.method_name() == "request") {
-      result->Success(settings_owner_->settings_request_);
-    } else if (settings_owner_ && call.method_name() == "dragStart") {
-      BeginSettingsDrag(call.arguments());
-      result->Success();
-    } else if (settings_owner_ && call.method_name() == "dragMove") {
-      UpdateSettingsDrag(GetHandle());
-      result->Success();
-    } else if (settings_owner_ && call.method_name() == "dragEnd") {
-      settings_drag_active_ = false;
-      result->Success();
+    const auto& method = call.method_name();
+    if (method == "mainViewId") {
+      HMODULE flutter = ::GetModuleHandleW(L"flutter_windows.dll");
+      const auto engine_for_id = reinterpret_cast<EngineForId>(
+          ::GetProcAddress(flutter, "FlutterDesktopEngineForId"));
+      const auto* id = std::get_if<int64_t>(call.arguments());
+      if (engine_for_id && id) engine_ = engine_for_id(*id);
+      if (engine_) {
+        result->Success(flutter::EncodableValue(
+            static_cast<int64_t>(flutter_controller_->view_id())));
+      } else {
+        result->Success();
+      }
+      return;
+    }
+    if (method == "openSettings") {
+      if (const auto id = OpenSettings()) {
+        result->Success(flutter::EncodableValue(*id));
+      } else {
+        result->Success();
+      }
+      return;
+    }
+
+    auto* panel = settings_window_.get();
+    if (method == "pickFile") {
+      const auto* args = std::get_if<flutter::EncodableList>(call.arguments());
+      if (!args || args->size() != 3 ||
+          (!std::holds_alternative<int32_t>((*args)[0]) &&
+           !std::holds_alternative<int64_t>((*args)[0])) ||
+          !std::holds_alternative<std::string>((*args)[1]) ||
+          !std::holds_alternative<std::string>((*args)[2])) {
+        result->Error("invalid-picker-request", "Expected view ID, title and filter");
+        return;
+      }
+      if (!panel || !panel->settings_view_ ||
+          (*args)[0].LongValue() != FlutterDesktopViewControllerGetViewId(
+                                      panel->settings_view_)) {
+        result->Success();
+        return;
+      }
+      // file_selector_windows anchors its modal dialog to the engine's
+      // implicit view. Anchor settings dialogs to the settings HWND instead.
+      std::string path;
+      const HRESULT status = PickLocalFile(
+          panel->GetHandle(), std::get<std::string>((*args)[1]),
+          std::get<std::string>((*args)[2]), &path);
+      if (status == HRESULT_FROM_WIN32(ERROR_CANCELLED)) {
+        result->Success();
+      } else if (FAILED(status) || path.empty()) {
+        result->Error("file-picker-error", "Could not open the selected file");
+      } else {
+        result->Success(flutter::EncodableValue(path));
+      }
+      return;
+    }
+    if (method == "presentSettings") {
+      const int64_t id = call.arguments()->LongValue();
+      if (panel && panel->settings_view_ &&
+          id == FlutterDesktopViewControllerGetViewId(panel->settings_view_)) {
+        panel->ShowAndFocus();
+      }
+    } else if (method == "closeSettings") {
+      if (panel && panel->GetHandle()) {
+        ::PostMessageW(panel->GetHandle(), WM_CLOSE, 0, 0);
+      }
+    } else if (method == "dragStart") {
+      if (panel) panel->BeginSettingsDrag(call.arguments());
+    } else if (method == "dragMove") {
+      if (panel) panel->UpdateSettingsDrag(panel->GetHandle());
+    } else if (method == "dragEnd") {
+      if (panel) panel->settings_drag_active_ = false;
     } else {
       result->NotImplemented();
+      return;
     }
+    result->Success();
   });
 }
 
-bool FlutterWindow::OpenSettings(const flutter::EncodableMap& request) {
-  const auto it = request.find(flutter::EncodableValue("replace"));
-  const auto* replace = it == request.end() ? nullptr : std::get_if<bool>(&it->second);
-  if (settings_window_ && settings_window_->GetHandle()) {
-    if (replace && *replace) {
-      settings_request_ = flutter::EncodableValue(request);
-      settings_window_->settings_channel_->InvokeMethod(
-          "requestChanged", std::make_unique<flutter::EncodableValue>(settings_request_));
-    }
+std::optional<int64_t> FlutterWindow::OpenSettings() {
+  if (settings_window_ && settings_window_->settings_view_) {
     settings_window_->ShowAndFocus();
-    return true;
+    return FlutterDesktopViewControllerGetViewId(settings_window_->settings_view_);
   }
-  settings_request_ = flutter::EncodableValue(request);
-  flutter::DartProject settings_project = project_;
-  settings_project.set_dart_entrypoint_arguments({"--settings-window"});
-  settings_window_ = std::make_unique<FlutterWindow>(settings_project, this);
+  settings_window_ = std::make_unique<FlutterWindow>(project_, this);
   if (!settings_window_->Create(L"Dice!Next Settings", Point(0, 0),
                                 Size(900, 640), true)) {
     settings_window_.reset();
-    return false;
+    return std::nullopt;
   }
   RECT parent, panel;
   if (::GetWindowRect(GetHandle(), &parent) &&
@@ -165,7 +391,7 @@ bool FlutterWindow::OpenSettings(const flutter::EncodableMap& request) {
                    parent.top + ((parent.bottom - parent.top) - (panel.bottom - panel.top)) / 2,
                    0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
   }
-  return true;
+  return FlutterDesktopViewControllerGetViewId(settings_window_->settings_view_);
 }
 
 void FlutterWindow::BeginSettingsDrag(const flutter::EncodableValue* arguments) {
@@ -195,32 +421,21 @@ void FlutterWindow::UpdateSettingsDrag(HWND window) {
   ::SetCursor(::LoadCursor(nullptr, IDC_ARROW));
 }
 
-void FlutterWindow::UpdateSettingsRegion(HWND window) {
-  RECT bounds;
-  if (!::GetWindowRect(window, &bounds)) return;
-  const SIZE size{bounds.right - bounds.left, bounds.bottom - bounds.top};
-  const UINT dpi = ::GetDpiForWindow(window);
-  if (size.cx == settings_region_size_.cx && size.cy == settings_region_size_.cy &&
-      dpi == settings_region_dpi_) return;
-  const int diameter = ::MulDiv(kSettingsCornerRadius * 2, dpi ? dpi : 96, 96);
-  HRGN region = ::CreateRoundRectRgn(0, 0, size.cx, size.cy, diameter, diameter);
-  if (!region) return;
-  settings_region_size_ = size;
-  settings_region_dpi_ = dpi;
-  if (!::SetWindowRgn(window, region, TRUE)) {
-    ::DeleteObject(region);
-    settings_region_size_ = {};
-    settings_region_dpi_ = 0;
-  }
-}
-
 void FlutterWindow::OnDestroy() {
   settings_drag_active_ = false;
-  if (settings_owner_ && settings_channel_ && settings_owner_->settings_channel_) {
-    settings_owner_->settings_channel_->InvokeMethod("closed", nullptr);
+  frame_.Detach();
+  if (settings_view_) {
+    const auto id = FlutterDesktopViewControllerGetViewId(settings_view_);
+    auto view = settings_view_;
+    settings_view_ = nullptr;
+    FlutterDesktopViewControllerDestroy(view);
+    if (settings_owner_ && settings_owner_->settings_channel_) {
+      settings_owner_->settings_channel_->InvokeMethod(
+          "settingsClosed", std::make_unique<flutter::EncodableValue>(id));
+    }
   }
-  settings_channel_.reset();
   settings_window_.reset();
+  settings_channel_.reset();
   channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -233,6 +448,39 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_NCCALCSIZE) {
+    // Let Flutter fill the frame. A maximized Win32 rect extends past the
+    // monitor work area, so limit the drawable area to the current monitor.
+    if (!settings_owner_ && wparam && ::IsZoomed(hwnd)) {
+      auto& bounds = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam)->rgrc[0];
+      MONITORINFO monitor{sizeof(monitor)};
+      if (::GetMonitorInfoW(::MonitorFromRect(&bounds, MONITOR_DEFAULTTONEAREST),
+                            &monitor)) {
+        bounds.left = std::max(bounds.left, monitor.rcWork.left);
+        bounds.top = std::max(bounds.top, monitor.rcWork.top);
+        bounds.right = std::min(bounds.right, monitor.rcWork.right);
+        bounds.bottom = std::min(bounds.bottom, monitor.rcWork.bottom);
+      }
+    }
+    return 0;
+  }
+  if (message == WM_NCPAINT) return 0;
+  if (message == WM_NCACTIVATE) {
+    // Preserve the activation change without painting the system frame.
+    return ::DefWindowProcW(hwnd, message, wparam, -1);
+  }
+  if (!settings_owner_ && message == WM_NCHITTEST) {
+    return MainFrameHitTest(hwnd, lparam, caption_leading_width_);
+  }
+  if (message == WM_WINDOWPOSCHANGED) frame_.Update();
+  if (!settings_owner_ && message == WM_SIZE && channel_) {
+    const bool maximized = ::IsZoomed(hwnd);
+    if (maximized != window_maximized_) {
+      window_maximized_ = maximized;
+      channel_->InvokeMethod("windowMaximizedChanged",
+          std::make_unique<flutter::EncodableValue>(maximized));
+    }
+  }
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =
@@ -243,12 +491,17 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   }
 
+  if (settings_view_) {
+    LRESULT result = 0;
+    if (FlutterDesktopViewControllerHandleTopLevelWindowProc(
+            settings_view_, hwnd, message, wparam, lparam, &result)) {
+      return result;
+    }
+  }
+
   switch (message) {
-    case WM_SIZE:
-      if (settings_owner_) UpdateSettingsRegion(hwnd);
-      break;
     case WM_FONTCHANGE:
-      flutter_controller_->engine()->ReloadSystemFonts();
+      if (flutter_controller_) flutter_controller_->engine()->ReloadSystemFonts();
       break;
     case WM_CLOSE:
       // The close button keeps the App and its core running in the tray.

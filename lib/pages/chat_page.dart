@@ -20,6 +20,7 @@ import '../utils/chat_image_io.dart';
 import '../utils/local_file_io.dart';
 import '../widgets/adapter_avatar.dart';
 import '../widgets/brand_icons.dart';
+import '../widgets/chat_composer.dart';
 import '../widgets/chat_message_content.dart';
 import '../widgets/chat_emoji_picker.dart';
 import '../widgets/entity_avatar.dart';
@@ -28,6 +29,15 @@ import 'data/shared_detail_views.dart';
 import 'settings_page.dart';
 
 enum _RoomKind { simGroup, simPrivate, group, player }
+
+const _composerFontSize = 13.5;
+const _composerLineHeight = 1.5;
+
+class _ComposerViewport {
+  const _ComposerViewport(this.height);
+
+  final double height;
+}
 
 class _ChatRoom {
   const _ChatRoom({
@@ -65,6 +75,7 @@ class _ChatBubble {
     this.platformMessageId = '',
     this.timestamp = '',
     this.recalled = false,
+    this.outgoing,
   });
 
   final String id;
@@ -76,9 +87,46 @@ class _ChatBubble {
   final String platformMessageId;
   final String timestamp;
   final bool recalled;
+  final _OutgoingChatMessage? outgoing;
 
   /// Platform user ID of the speaker (empty for simulator and local bubbles).
   final String senderId;
+}
+
+enum _ChatDelivery { sending, failed, sent }
+
+class _OutgoingChatMessage {
+  _OutgoingChatMessage({
+    required this.draft,
+    required this.nickname,
+    required this.timeLabel,
+    required this.imageLabel,
+    required this.reply,
+  });
+
+  final createdAt = DateTime.now();
+  late final id = 'u-${createdAt.microsecondsSinceEpoch}';
+  final ChatComposerDraft draft;
+  final String nickname;
+  final String timeLabel;
+  final String imageLabel;
+  final _ChatBubble? reply;
+  final uploadedImages = <ChatComposerMedia, String>{};
+  final knownMessageIds = <String>{};
+  _ChatDelivery delivery = _ChatDelivery.sending;
+  String? wireText;
+  String? error;
+
+  _ChatBubble bubble({bool local = true}) => _ChatBubble(
+    id: id,
+    fromSelf: true,
+    senderName: nickname,
+    timeLabel: timeLabel,
+    timestamp: createdAt.toIso8601String(),
+    text: '${reply == null ? '' : '[CQ:reply,id=${reply!.platformMessageId}]'}'
+        '${draft.plainText(imageLabel).trim()}',
+    outgoing: local ? this : null,
+  );
 }
 
 enum _MessageAction {
@@ -175,7 +223,8 @@ class _ChatAdapterState {
   final _hiddenMessages = <String>{};
   final _recalledMessages = <String>{};
   final _replies = <String, _ChatBubble>{};
-  final _attachments = <String, List<ChatAttachment>>{};
+  final _drafts = <String, ChatComposerDraft>{};
+  final _outgoing = <String, List<_OutgoingChatMessage>>{};
   Future<SharedPreferences?>? _messagePreferences;
   Map<String, _ChatRoom> _rosterRooms = const {};
   Map<String, _ChatRoom> _recentRooms = const {};
@@ -183,7 +232,6 @@ class _ChatAdapterState {
   _ChatRoom? _lastSelectedRoom;
   bool _initialRoomSelected = false;
   bool _mobileInRoom = false;
-  TextEditingValue _draft = TextEditingValue.empty;
 }
 
 /// In-memory chat state for the current core connection.
@@ -230,11 +278,12 @@ class _ChatPageState extends State<ChatPage> {
   late final TextEditingController _searchCtrl =
       TextEditingController(text: _session._search)
         ..addListener(() => _session._search = _searchCtrl.text);
-  late final TextEditingController _composerCtrl =
-      TextEditingController.fromValue(_account._draft)
+  late final ChatComposerController _composerCtrl =
+      ChatComposerController(_savedDraft)
         ..addListener(() {
-          _account._draft =
-              _composerCtrl.value.copyWith(composing: TextRange.empty);
+          if (_selectedRoomId case final id?) {
+            _account._drafts[id] = _composerCtrl.draft;
+          }
         });
   late final TextEditingController _nicknameCtrl =
       TextEditingController(text: _session._nickname)
@@ -248,6 +297,8 @@ class _ChatPageState extends State<ChatPage> {
   String? get _activeBotId => _session._activeBotId;
   _ChatAdapterState get _account => _session._account;
   String? get _selectedRoomId => _account._selectedRoomId;
+  ChatComposerDraft get _savedDraft =>
+      _account._drafts[_selectedRoomId] ?? const ChatComposerDraft.empty();
   bool get _mobileInRoom => _account._mobileInRoom;
   String get _filterTab => _session._filterTab;
   ConversationActivity get _activity => _account._activity;
@@ -366,6 +417,7 @@ class _ChatPageState extends State<ChatPage> {
     if (widget.initialRoomId case final String roomId) {
       setState(() {
         _account._selectedRoomId = roomId;
+        _composerCtrl.restore(_savedDraft);
         _account._initialRoomSelected = true;
         _account._mobileInRoom = true;
       });
@@ -922,6 +974,7 @@ class _ChatPageState extends State<ChatPage> {
   Future<void> _selectRoom(_ChatRoom room) async {
     setState(() {
       _account._selectedRoomId = room.id;
+      _composerCtrl.restore(_savedDraft);
       _account._lastSelectedRoom = room;
       _account._initialRoomSelected = true;
       _resetRoomDetails();
@@ -1043,6 +1096,17 @@ class _ChatPageState extends State<ChatPage> {
       final keepAnchor = preserveScroll && account._timelineCenters.containsKey(room.id);
       setState(() {
         account._historyErrors.remove(room.id);
+        final outgoing = account._outgoing[room.id];
+        if (outgoing != null) {
+          for (final message in page.messages.where((message) => message.fromSelf)) {
+            final body = (splitChatReply(message.text)?.body ?? message.text).trim();
+            final acknowledged = outgoing.indexWhere((item) =>
+                item.delivery == _ChatDelivery.sent &&
+                !item.knownMessageIds.contains(message.id) &&
+                item.wireText == body);
+            if (acknowledged >= 0) outgoing.removeAt(acknowledged);
+          }
+        }
         _messagesByRoom[room.id] = keepAnchor
             ? _mergeHistory(_messagesByRoom[room.id] ?? [], page.messages)
             : page.messages;
@@ -1087,21 +1151,28 @@ class _ChatPageState extends State<ChatPage> {
       if (room.kind == _RoomKind.group && room.groupId != null) {
         final plat = Uri.encodeComponent(room.platform);
         final gid = Uri.encodeComponent(room.groupId!);
-        final res = await Future.wait<dynamic>([
-          app.api.getJson('/api/groups/$plat/$gid').catchError((_) => room.rawData),
-          app.api.getJson('/api/groups/$plat/$gid/members').catchError((_) => const []),
-        ]);
+        final bot = _activeBot;
+        final adapterId = bot != null && bot.type == room.platform
+            ? bot.id
+            : _recordAdapterId(room.rawData);
+        final endpointId = '${room.rawData['endpointId'] ?? ''}';
+        final query = Uri(queryParameters: {
+          if (adapterId.isNotEmpty) 'adapterId': adapterId,
+          if (endpointId.isNotEmpty) 'endpointId': endpointId,
+        }).query;
+        // Group settings already come from the roster. This route only reads
+        // members, and the core needs the active account to choose the bot.
+        final membersPath = '/api/groups/$plat/$gid/members';
+        final rawMembers = await app.api.getJson(
+          query.isEmpty ? membersPath : '$membersPath?$query',
+        );
         if (!mounted || _account != account || _selectedRoomId != room.id) return;
-        final rawMembers = res[1];
         final mList = rawMembers is List
             ? rawMembers
             : (rawMembers is Map<String, dynamic> && rawMembers['members'] is List
                 ? rawMembers['members'] as List
                 : const []);
         setState(() {
-          _roomDetail = res[0] is Map<String, dynamic>
-              ? Map<String, dynamic>.from(res[0] as Map<String, dynamic>)
-              : Map<String, dynamic>.from(room.rawData);
           _groupMembers = mList.whereType<Map<String, dynamic>>().toList();
           _loadingDetail = false;
         });
@@ -1915,15 +1986,40 @@ class _ChatPageState extends State<ChatPage> {
     BotAdapter? bot, {
     String? replyTo,
   }) async {
+    final account = bot?.type == room.platform ? bot : null;
+    final endpointId = _outboundEndpoint(room, account);
     await api.postJson(
       _chatHistoryPath(room),
+      timeout: text.contains(chatImageBase64Prefix)
+          ? const Duration(seconds: 60)
+          : const Duration(seconds: 15),
       body: {
         'text': text,
-        'adapterAccount': bot?.type == room.platform ? bot?.id ?? '' : '',
-        'endpointId': '${room.rawData['endpointId'] ?? ''}',
+        'adapterAccount': account?.id ?? '',
+        'endpointId': endpointId,
         'replyTo': ?replyTo,
       },
     );
+  }
+
+  String _outboundEndpoint(_ChatRoom room, BotAdapter? account) {
+    final rosterEndpoint = '${room.rawData['endpointId'] ?? ''}';
+    if (room.platform != 'qq_official') return rosterEndpoint;
+
+    // Group settings can contain the public group ID or a stale OpenID.
+    // The core can resolve a missing endpoint from the selected bot's AppID.
+    final appId = account?.appId;
+    final bindings = room.rawData['bindings'];
+    if (appId == null || appId.isEmpty || bindings is! List) return '';
+    final endpoints = bindings.whereType<Map>().where((binding) {
+      return binding['adapterType'] == 'qq_official' &&
+          '${binding['adapterAccount']}' == appId;
+    }).map((binding) => '${binding['endpointId'] ?? ''}').where(
+      (endpoint) => endpoint.isNotEmpty,
+    );
+    return endpoints.contains(rosterEndpoint)
+        ? rosterEndpoint
+        : endpoints.firstOrNull ?? '';
   }
 
   bool _supportsNativeReply(_ChatRoom room, BotAdapter? bot) {
@@ -2006,7 +2102,8 @@ class _ChatPageState extends State<ChatPage> {
     final prefs = await _messagePreferences(account);
     if (!mounted || _account != account || _selectedRoomId != room.id) return;
     final bot = _activeBot;
-    final available = !_messageRecalled(room, msg);
+    final available = !_messageRecalled(room, msg) &&
+        (msg.outgoing?.delivery ?? _ChatDelivery.sent) == _ChatDelivery.sent;
     final connected = bot?.status == 'connected' && bot?.type == room.platform;
     final canForward =
         available &&
@@ -2230,7 +2327,7 @@ class _ChatPageState extends State<ChatPage> {
           ? _cmdHistory.length - 1
           : (_cmdHistoryIdx > 0 ? _cmdHistoryIdx - 1 : 0);
       _cmdHistoryIdx = next;
-      _composerCtrl.text = _cmdHistory[next];
+      _composerCtrl.text = _encodeComposerFaces(_cmdHistory[next]);
       _composerCtrl.selection =
           TextSelection.collapsed(offset: _composerCtrl.text.length);
       return KeyEventResult.handled;
@@ -2239,7 +2336,7 @@ class _ChatPageState extends State<ChatPage> {
         _cmdHistoryIdx >= 0) {
       if (_cmdHistoryIdx < _cmdHistory.length - 1) {
         _cmdHistoryIdx++;
-        _composerCtrl.text = _cmdHistory[_cmdHistoryIdx];
+        _composerCtrl.text = _encodeComposerFaces(_cmdHistory[_cmdHistoryIdx]);
       } else {
         _cmdHistoryIdx = -1;
         _composerCtrl.clear();
@@ -2252,89 +2349,106 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Future<void> _sendMessage(_ChatRoom room, String rawText) async {
-    final text = rawText.trim();
-    final attachments = List<ChatAttachment>.of(_account._attachments[room.id] ?? const []);
-    if ((text.isEmpty && attachments.isEmpty) || _sending) return;
-    if (attachments.isNotEmpty && !_canSendImages(room)) return;
-
-    final app = context.read<AppState>();
-    final coreUrl = app.coreUrl;
-    final chatAccount = _account;
-    final bot = _activeBot;
-    final reply = chatAccount._replies[room.id];
-    if (reply != null && !_supportsNativeReply(room, bot)) return;
+    if (rawText.trim().isEmpty || _sending || _selectedRoomId != room.id) return;
+    final draft = rawText == _composerCtrl.text
+        ? _composerCtrl.draft
+        : ChatComposerDraft(TextEditingValue(text: rawText));
+    final reply = _account._replies[room.id];
+    if (reply != null && !_supportsNativeReply(room, _activeBot)) return;
+    if (draft.media.values.any((item) => item.attachment != null) &&
+        !_canSendImages(room)) {
+      return;
+    }
     final l10n = AppLocalizations.of(context);
     final nick = _nicknameCtrl.text.trim().isEmpty
         ? l10n.t('playground.default_nick')
         : _nicknameCtrl.text.trim();
 
-    if (text.isNotEmpty) _cmdHistory.add(text);
+    final imageLabel = context.tr('app_native.chat.preview_image');
+    final historyText = draft.plainText('').trim();
+    if (historyText.isNotEmpty) _cmdHistory.add(historyText);
     _cmdHistoryIdx = -1;
+    final outgoing = _OutgoingChatMessage(
+      draft: draft,
+      nickname: nick,
+      timeLabel: _nowLabel(),
+      imageLabel: imageLabel,
+      reply: reply,
+    );
+    _account._outgoing.putIfAbsent(room.id, () => []).add(outgoing);
+    _account._replies.remove(room.id);
+    _composerCtrl.restore(const ChatComposerDraft.empty());
+    _showSlashCommands = false;
+    await _deliverChatMessage(room, outgoing);
+  }
 
+  Future<void> _deliverChatMessage(_ChatRoom room, _OutgoingChatMessage outgoing) async {
+    if (_sending || _selectedRoomId != room.id) return;
+    final app = context.read<AppState>();
+    final api = app.api;
+    final coreUrl = app.coreUrl;
+    final chatAccount = _account;
+    final bot = _activeBot;
+    final l10n = AppLocalizations.of(context);
     final list = _messagesByRoom.putIfAbsent(room.id, () => []);
     final pendingSend = Completer<void>();
-    _composerCtrl.clear();
-    final pendingBubble = _ChatBubble(
-      id: 'u-${DateTime.now().microsecondsSinceEpoch}',
-      fromSelf: true,
-      senderName: nick,
-      text: reply == null ? text : '[CQ:reply,id=${reply.platformMessageId}]$text',
-      timeLabel: _nowLabel(),
-    );
-    list.add(pendingBubble);
+    outgoing.delivery = _ChatDelivery.sending;
+    outgoing.error = null;
+    outgoing.knownMessageIds.addAll(list.map((message) => message.id));
     _session._pendingSend.value = pendingSend.future;
     _scrollToBottom();
 
     try {
-      // Real group / private rooms always send through the bot, exactly like the
-      // WebUI chat tab; only simulator rooms go to the command test bench.
-      final isRealGroup = room.kind == _RoomKind.group && room.groupId != null;
-      final isRealPlayer = room.kind == _RoomKind.player && room.userId != null;
-
-      if (isRealGroup || isRealPlayer) {
-        final parts = [
-          text,
-          for (final image in attachments) await uploadChatImage(app.api, image),
-        ];
-        await _postChatText(app.api, room, parts.join(), bot, replyTo: reply?.platformMessageId);
-        chatAccount._attachments.remove(room.id);
-        if (reply != null && chatAccount._replies[room.id] == reply) {
-          chatAccount._replies.remove(room.id);
+      final parts = <String>[];
+      for (final part in outgoing.draft.parts) {
+        if (part is String) {
+          parts.add(part);
+        } else if (part is ChatComposerMedia) {
+          final attachment = part.attachment;
+          if (attachment == null) {
+            parts.add(part.code);
+          } else if (room.platform == 'onebot_v11') {
+            final data = base64Encode(attachment.bytes);
+            parts.add('[CQ:image,file=$chatImageBase64Prefix$data]');
+          } else {
+            final code = outgoing.uploadedImages[part] ??=
+                await uploadChatImage(api, attachment);
+            parts.add(code);
+          }
         }
-        if (!mounted || app.coreUrl != coreUrl || _account != chatAccount) {
-          return;
+      }
+      final text = parts.join().trim();
+      if (_isLiveRoom(room)) {
+        await _postChatText(
+          api, room, text, bot, replyTo: outgoing.reply?.platformMessageId,
+        );
+        outgoing.wireText = text;
+        outgoing.delivery = _ChatDelivery.sent;
+        if (mounted && app.coreUrl == coreUrl && _account == chatAccount) {
+          await _loadRoomHistory(room);
         }
-        // Show what the platform actually recorded (the bot's own message and
-        // any reply) instead of the optimistic bubble.
-        await _loadRoomHistory(room);
       } else {
-        final res = await app.api.sendPlaygroundMessage(
+        final res = await api.sendPlaygroundMessage(
           text: text,
           platform: room.platform,
-          messageType: (room.kind == _RoomKind.simPrivate || isRealPlayer)
-              ? 'private'
-              : 'group',
-          nickname: nick,
+          messageType: room.kind == _RoomKind.simPrivate ? 'private' : 'group',
+          nickname: outgoing.nickname,
           locale: _resolveLocale(app.languageCode),
           groupId: room.groupId ?? '100001',
           userId: room.userId ?? '10001',
         );
         if (mounted && app.coreUrl == coreUrl) app.markCoreReachable();
+        if (res.error case final error? when error.isNotEmpty) {
+          throw FormatException(error);
+        }
+        chatAccount._outgoing[room.id]?.remove(outgoing);
+        list.add(outgoing.bubble(local: false));
 
         final replyTexts = res.segments.isNotEmpty
             ? res.segments
             : (res.reply.isNotEmpty ? [res.reply] : const <String>[]);
 
-        if (res.error != null && res.error!.isNotEmpty) {
-          list.add(_ChatBubble(
-            id: 'e-${DateTime.now().microsecondsSinceEpoch}',
-            fromSelf: false,
-            senderName: 'Dice!Next',
-            text: res.error!,
-            timeLabel: _nowLabel(),
-            isSystem: true,
-          ));
-        } else if (replyTexts.isEmpty) {
+        if (replyTexts.isEmpty) {
           list.add(_ChatBubble(
             id: 'n-${DateTime.now().microsecondsSinceEpoch}',
             fromSelf: false,
@@ -2356,25 +2470,11 @@ class _ChatPageState extends State<ChatPage> {
         }
       }
     } catch (e) {
-      list.remove(pendingBubble);
-      if (mounted && app.coreUrl == coreUrl && _account == chatAccount &&
-          _isRoomOpen(room.id) && _composerCtrl.text.isEmpty) {
-        _composerCtrl.value = TextEditingValue(
-          text: rawText,
-          selection: TextSelection.collapsed(offset: rawText.length),
-        );
-      }
+      outgoing.delivery = _ChatDelivery.failed;
+      outgoing.error = e is CoreUnreachableException ? e.message : e.toString();
       if (e is CoreUnreachableException && mounted && app.coreUrl == coreUrl) {
         app.markCoreDisconnected();
       }
-      list.add(_ChatBubble(
-        id: 'err-${DateTime.now().microsecondsSinceEpoch}',
-        fromSelf: false,
-        senderName: 'System',
-        text: e is CoreUnreachableException ? e.message : e.toString(),
-        timeLabel: _nowLabel(),
-        isSystem: true,
-      ));
     } finally {
       _session._pendingSend.value = null;
       pendingSend.complete();
@@ -2385,7 +2485,20 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  String _encodeComposerFaces(String text) {
+    final faces = QqFace.loadedCatalog;
+    if (faces == null || !text.contains('[CQ:')) return text;
+    return text.replaceAllMapped(RegExp(r'\[CQ:s?face,id=(\d+)\]'), (match) {
+      final face = faces[int.tryParse(match[1]!)];
+      if (face == null) return match[0]!;
+      return _composerCtrl.register(ChatComposerMedia(
+        code: match[0]!, preview: (_) => QqFaceImage(face, size: 24),
+      ));
+    });
+  }
+
   void _insertAtCursor(String snippet) {
+    snippet = _encodeComposerFaces(snippet);
     final val = _composerCtrl.value;
     final text = val.text;
     final sel = val.selection;
@@ -2426,9 +2539,52 @@ class _ChatPageState extends State<ChatPage> {
       );
 
   void _attachImage(_ChatRoom room, ChatAttachment image) {
-    if (!_canSendImages(room) || _sending) return;
-    setState(() => _account._attachments.putIfAbsent(room.id, () => []).add(image));
-    _composerFocus.requestFocus();
+    if (_selectedRoomId != room.id || !_canSendImages(room)) return;
+    _insertAtCursor(_composerCtrl.register(ChatComposerMedia(
+      attachment: image,
+      preview: (_) => _composerImage(image),
+    )));
+  }
+
+  static Widget _composerImage(ChatAttachment image) => Builder(builder: (context) {
+    const maxWidth = 160.0;
+    const maxHeight = 96.0;
+    final viewport = context.watch<_ComposerViewport?>();
+    final textHeight = MediaQuery.textScalerOf(context).scale(_composerFontSize) *
+        _composerLineHeight;
+    final height = viewport == null
+        ? maxHeight
+        : (viewport.height - textHeight).clamp(0.0, maxHeight);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 3),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: height),
+        child: Image(
+          image: ResizeImage(
+            MemoryImage(image.bytes),
+            width: (maxWidth * 2).round(),
+            height: (maxHeight * 2).round(),
+            policy: ResizeImagePolicy.fit,
+          ),
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => const Icon(LucideIcons.imageOff, size: 18),
+        ),
+      ),
+    );
+  });
+
+  String _composerPlainText(String text) => ChatComposerDraft(
+    TextEditingValue(text: text), _composerCtrl.draft.media,
+  ).plainText(context.tr('app_native.chat.preview_image'));
+
+  void _copyComposerSelection({required bool cut}) {
+    final value = _composerCtrl.value;
+    final selection = value.selection;
+    if (!selection.isValid || selection.isCollapsed) return;
+    unawaited(Clipboard.setData(ClipboardData(
+      text: _composerPlainText(selection.textInside(value.text)),
+    )));
+    if (cut) _insertAtCursor('');
   }
 
   Future<void> _pasteComposer(_ChatRoom room) async {
@@ -2437,6 +2593,9 @@ class _ChatPageState extends State<ChatPage> {
     try {
       final image = _canSendImages(room) ? await readClipboardImage() : null;
       final text = image == null ? (await Clipboard.getData(Clipboard.kTextPlain))?.text : null;
+      if (text != null && (text.contains('[CQ:face,') || text.contains('[CQ:sface,'))) {
+        await QqFace.catalog;
+      }
       if (!mounted || _account != account || _selectedRoomId != room.id ||
           _composerCtrl.value != value) {
         return;
@@ -2503,14 +2662,14 @@ class _ChatPageState extends State<ChatPage> {
             padding: const EdgeInsets.all(5),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               action(LucideIcons.scissors, label('cut'), selected
-                  ? () => editor.cutSelection(SelectionChangedCause.toolbar) : null),
+                  ? () => _copyComposerSelection(cut: true) : null),
               action(LucideIcons.copy, context.tr('common.copy'), selected
-                  ? () => editor.copySelection(SelectionChangedCause.toolbar) : null),
+                  ? () => _copyComposerSelection(cut: false) : null),
               action(LucideIcons.clipboardPaste, label('paste'), () => _pasteComposer(room)),
               action(LucideIcons.save, label('save_as'), value.text.isEmpty
                   ? null
                   : () => saveDownloadedBytes(context, filename: 'draft.txt', bytes: utf8.encode(
-                      selected ? value.selection.textInside(value.text) : value.text))),
+                      _composerPlainText(selected ? value.selection.textInside(value.text) : value.text)))),
               action(LucideIcons.circleCheck, label('select_all'), value.text.isEmpty
                   ? null : () => editor.selectAll(SelectionChangedCause.toolbar)),
               action(LucideIcons.settings2, label('slash_action'),
@@ -2581,7 +2740,10 @@ class _ChatPageState extends State<ChatPage> {
     if (!mounted || _account != account || _selectedRoomId != room.id) return;
     switch (chosen) {
       case final QqFace face:
-        _insertAtCursor(face.code);
+        _insertAtCursor(_composerCtrl.register(ChatComposerMedia(
+          code: face.code,
+          preview: (_) => QqFaceImage(face, size: 24),
+        )));
         await prefs.setStringList('chat.recentQqFaces',
           [face.id, ...recent.where((id) => id != face.id)].take(20).map((id) => '$id').toList());
       case final String unicode:
@@ -2602,160 +2764,19 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  Future<void> _openImageResourcePicker() async {
-    final app = context.read<AppState>();
-    final tokens = AppTokens.of(context);
-    List<Map<String, dynamic>> images = const [];
+  Future<void> _pickComposerImage(_ChatRoom room) async {
+    if (!_canSendImages(room)) return;
+    final account = _account;
     try {
-      final raw = await app.api.getJson(
-        '/api/resources/images?directory=&page=1&size=60&sort=modified&dir=desc&trash=0',
-      );
-      if (raw is List) {
-        images = raw
-            .whereType<Map<String, dynamic>>()
-            .where((e) => e['isDirectory'] != true)
-            .toList();
-      } else if (raw is Map<String, dynamic>) {
-        final list = raw['items'] ?? raw['files'] ?? raw['images'];
-        if (list is List) {
-          images = list
-              .whereType<Map<String, dynamic>>()
-              .where((e) => e['isDirectory'] != true)
-              .toList();
-        }
+      final image = await pickChatImage(context.tr('app_native.ui.chat.s072'));
+      if (image != null && mounted && _account == account) {
+        _attachImage(room, image);
       }
-    } catch (_) {
-      images = const [];
-    }
-    if (!mounted) return;
-    final chosen = await showDialog<String>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.28),
-      builder: (ctx) => Dialog(
-        backgroundColor: tokens.card,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: tokens.hairline),
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440, maxHeight: 420),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Icon(LucideIcons.imagePlus, size: 17, color: tokens.primary),
-                    const SizedBox(width: 8),
-                    Text(
-                      context.tr('app_native.ui.chat.s072'),
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.foreground,
-                      ),
-                    ),
-                    const Spacer(),
-                    V2Button(
-                      variant: V2ButtonVariant.ghost,
-                      size: V2ButtonSize.icon,
-                      icon: LucideIcons.x,
-                      onPressed: () => Navigator.of(ctx).pop(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (images.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 20),
-                    child: Column(
-                      children: [
-                        Text(
-                          context.tr('app_native.ui.chat.s073'),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: tokens.mutedForeground,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        V2Button(
-                          variant: V2ButtonVariant.outline,
-                          size: V2ButtonSize.md,
-                          icon: LucideIcons.code,
-                          label: context.tr('app_native.ui.chat.s074'),
-                          onPressed: () =>
-                              Navigator.of(ctx).pop('{image:example.png}'),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  Flexible(
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: images.length,
-                      separatorBuilder: (_, _) =>
-                          Divider(height: 1, color: tokens.hairline),
-                      itemBuilder: (_, idx) {
-                        final img = images[idx];
-                        final name =
-                            (img['name'] ?? img['path'] ?? img['id'] ?? '')
-                                .toString();
-                        final code =
-                            (img['code'] ?? '{image:$name}').toString();
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () => Navigator.of(ctx).pop(code),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 10,
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  LucideIcons.image,
-                                  size: 16,
-                                  color: tokens.primary,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      color: tokens.foreground,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  code,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontFamily: 'monospace',
-                                    color: tokens.mutedForeground,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    if (chosen != null && mounted) {
-      _insertAtCursor(chosen);
+    } catch (error) {
+      if (!mounted || _account != account || _selectedRoomId != room.id) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${context.tr('common.operation_fail')} · $error')),
+      );
     }
   }
 
@@ -2769,7 +2790,7 @@ class _ChatPageState extends State<ChatPage> {
     _session._activeBotId = bot?.id;
     _session._botSelected = true;
     if (bot != null) _session._simPlatform = bot.type;
-    _composerCtrl.value = _account._draft;
+    _composerCtrl.restore(_savedDraft);
     _cmdHistoryIdx = -1;
     _resetRoomDetails();
     _seedPlaygroundMessages(AppLocalizations.of(context));
@@ -2880,7 +2901,7 @@ class _ChatPageState extends State<ChatPage> {
           _session._groupRemarks[room.id] = remark.trim();
         }
         if (_selectedRoomId == room.id) {
-          _roomDetail = {...?_roomDetail, ...patch};
+          _roomDetail = {...room.rawData, ...?_roomDetail, ...patch};
         }
       });
       await _loadRoster();
@@ -2897,6 +2918,9 @@ class _ChatPageState extends State<ChatPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final tokens = AppTokens.of(context);
+    final hasWallpaper = context.select<AppState, bool>(
+      (app) => app.personalization.hasWallpaper,
+    );
 
     final layout = LayoutBuilder(
       builder: (context, constraints) {
@@ -2992,13 +3016,20 @@ class _ChatPageState extends State<ChatPage> {
           children: [
             SizedBox(
               width: 268,
-              child: _buildConversationListPane(l10n, tokens, isSplit: true),
+              child: _buildConversationListPane(
+                l10n,
+                tokens,
+                isSplit: true,
+                showWallpaper: hasWallpaper,
+              ),
             ),
             VerticalDivider(width: 1, color: tokens.hairline),
             Expanded(
               child: room == null
                   ? Container(
-                      color: isDark ? tokens.rail : const Color(0xFFF4F5F7),
+                      color: hasWallpaper
+                          ? Colors.transparent
+                          : (isDark ? tokens.rail : const Color(0xFFF4F5F7)),
                       alignment: Alignment.center,
                       child: Text(
                         l10n.t('app.chat_empty_select'),
@@ -3033,6 +3064,7 @@ class _ChatPageState extends State<ChatPage> {
                                       l10n,
                                       tokens,
                                       isSplit: true,
+                                      showWallpaper: hasWallpaper,
                                     ),
                                   ),
                                   StudioAnimatedSidePanel(
@@ -3085,6 +3117,7 @@ class _ChatPageState extends State<ChatPage> {
     AppLocalizations l10n,
     AppTokens tokens, {
     required bool isSplit,
+    bool showWallpaper = false,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final active = _activeBot;
@@ -3114,7 +3147,9 @@ class _ChatPageState extends State<ChatPage> {
     }
 
     return Container(
-      color: isDark ? tokens.card : Colors.white,
+      color: showWallpaper
+          ? Colors.transparent
+          : (isDark ? tokens.card : Colors.white),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -3549,10 +3584,9 @@ class _ChatPageState extends State<ChatPage> {
   ) {
     final center = _account._timelineCenters[room.id];
     final index = center == null ? -1 : messages.indexWhere((msg) => msg.id == center);
-    final count = messages.length + (_sending ? 1 : 0);
+    final count = messages.length;
     final keys = <Key>[
       for (final msg in messages) ValueKey(('message', msg.id)),
-      if (_sending) const ValueKey('pending-message'),
     ];
     final indices = {for (final (index, key) in keys.indexed) key: index};
     Widget row(BuildContext context, int index) => KeyedSubtree(
@@ -3618,17 +3652,29 @@ class _ChatPageState extends State<ChatPage> {
     AppLocalizations l10n,
     AppTokens tokens, {
     required bool isSplit,
+    bool showWallpaper = false,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final canvasBg = isDark ? tokens.rail : const Color(0xFFF4F5F7);
-    final messages = (_messagesByRoom[room.id] ?? const <_ChatBubble>[])
+    final canvasBg = showWallpaper
+        ? Colors.transparent
+        : (isDark ? tokens.rail : const Color(0xFFF4F5F7));
+    final history = _messagesByRoom[room.id] ?? const <_ChatBubble>[];
+    final outgoingMessages = <_ChatBubble>[
+      for (final outgoing in _account._outgoing[room.id] ?? const [])
+        outgoing.bubble(),
+    ];
+    final timeline = outgoingMessages.isEmpty
+        ? history
+        : _isLiveRoom(room)
+            ? _mergeHistory(history, outgoingMessages)
+            : [...history, ...outgoingMessages];
+    final messages = timeline
         .where((msg) => !_account._hiddenMessages.contains(_messageKey(room, msg)))
         .toList();
     final selection = messages.where((msg) => _selectedMessageKeys.contains(_messageKey(room, msg))).toList();
     final isSim =
         room.kind == _RoomKind.simGroup || room.kind == _RoomKind.simPrivate;
     final reply = _account._replies[room.id];
-    final attachments = _account._attachments[room.id] ?? const <ChatAttachment>[];
     final historyFailed = _account._historyErrors.contains(room.id);
     final quotes = {
       for (final entry in (_account._quotePreviewsByRoom[room.id] ?? const <String, _ChatBubble>{}).entries)
@@ -3682,43 +3728,10 @@ class _ChatPageState extends State<ChatPage> {
                         ),
                       )
                     : _buildMessageTimeline(room, messages, (ctx, i) {
-                          if (i == messages.length) {
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 12),
-                              child: Row(
-                                children: [
-                                  _CircularRoomAvatar(
-                                    room: room,
-                                    size: 34,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 9,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? tokens.card
-                                          : Colors.white,
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: tokens.primary,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }
                           final msg = messages[i];
+                          final outgoing = msg.outgoing;
                           final reference = splitChatReply(msg.text);
-                          final original = quotes[reference?.id];
+                          final original = outgoing?.reply ?? quotes[reference?.id];
                           final showTime = i == 0 ||
                               (msg.timeLabel.isNotEmpty &&
                                   messages[i - 1].timeLabel != msg.timeLabel);
@@ -3746,6 +3759,9 @@ class _ChatPageState extends State<ChatPage> {
                             onImageMenu: (source, position) =>
                                 _openMessageMenu(room, msg, position, imageSource: source),
                             mentionName: (id) => memberNames[id],
+                            onRetry: outgoing?.delivery == _ChatDelivery.failed && !_sending
+                                ? () => _deliverChatMessage(room, outgoing!)
+                                : null,
                             onSelect: selection.isEmpty ? null : () => _toggleMessageSelection(_messageKey(room, msg)),
                           );
                         }),
@@ -3896,8 +3912,9 @@ class _ChatPageState extends State<ChatPage> {
                             _ComposerToolButton(
                               icon: LucideIcons.imagePlus,
                               tooltip: context.tr('app_native.ui.chat.s072'),
-                              onPressed:
-                                  _sending ? null : _openImageResourcePicker,
+                              onPressed: _sending || !_canSendImages(room)
+                                  ? null
+                                  : () => _pickComposerImage(room),
                             ),
                             if (room.kind == _RoomKind.group ||
                                 room.kind == _RoomKind.simGroup)
@@ -3986,6 +4003,7 @@ class _ChatPageState extends State<ChatPage> {
                       onPressed: () {
                         setState(() {
                           _messagesByRoom[room.id] = [];
+                          _account._outgoing.remove(room.id);
                         });
                       },
                     ),
@@ -4020,78 +4038,65 @@ class _ChatPageState extends State<ChatPage> {
                   ),
                 ],
                 const SizedBox(height: 6),
-                if (attachments.isNotEmpty)
-                  SizedBox(
-                    height: 44,
-                    child: ListView(scrollDirection: Axis.horizontal, children: [
-                      for (final attachment in attachments)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: Stack(children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(6),
-                              child: Image.memory(attachment.bytes, width: 62, height: 42, fit: BoxFit.cover),
-                            ),
-                            Positioned(
-                              right: 0,
-                              top: 0,
-                              child: InkWell(
-                                onTap: _sending ? null : () => setState(() {
-                                  _account._attachments[room.id]?.remove(attachment);
-                                }),
-                                child: const CircleAvatar(
-                                  radius: 9,
-                                  child: Icon(LucideIcons.x, size: 12),
-                                ),
-                              ),
-                            ),
-                          ]),
-                        ),
-                    ]),
-                  ),
                 // Borderless transparent expanding multi-line editor
                 Expanded(
-                  child: Focus(
-                    onKeyEvent: _handleComposerKey,
-                    child: Actions(
-                      actions: {
-                        PasteTextIntent: CallbackAction<PasteTextIntent>(
-                          onInvoke: (_) {
-                            unawaited(_pasteComposer(room));
-                            return null;
-                          },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => Provider.value(
+                        value: _ComposerViewport(constraints.maxHeight),
+                        child: ClipRect(
+                          child: Focus(
+                            onKeyEvent: _handleComposerKey,
+                            child: Actions(
+                              actions: {
+                                CopySelectionTextIntent: CallbackAction<CopySelectionTextIntent>(
+                                  onInvoke: (intent) {
+                                    _copyComposerSelection(cut: intent.collapseSelection);
+                                    return null;
+                                  },
+                                ),
+                                PasteTextIntent: CallbackAction<PasteTextIntent>(
+                                  onInvoke: (_) {
+                                    unawaited(_pasteComposer(room));
+                                    return null;
+                                  },
+                                ),
+                              },
+                              child: TextField(
+                                key: ValueKey(room.id),
+                                controller: _composerCtrl,
+                                contextMenuBuilder: (_, editor) => _composerContextMenu(room, editor),
+                                onChanged: (value) => _onComposerChanged(room, value),
+                                focusNode: _composerFocus,
+                                expands: true,
+                                minLines: null,
+                                maxLines: null,
+                                textAlignVertical: TextAlignVertical.top,
+                                textInputAction: TextInputAction.send,
+                                // Inline images must be able to increase the height of their line.
+                                strutStyle: const StrutStyle(forceStrutHeight: false),
+                                style: TextStyle(
+                                  fontSize: _composerFontSize,
+                                  height: _composerLineHeight,
+                                  color: tokens.foreground,
+                                ),
+                                decoration: InputDecoration(
+                                  hintText: isSim
+                                      ? l10n.t('playground.input_placeholder')
+                                      : l10n.t('app.chat_real_send_hint'),
+                                  isCollapsed: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  filled: false,
+                                ),
+                                onSubmitted: (v) => _sendMessage(room, v),
+                              ),
+                            ),
+                          ),
                         ),
-                      },
-                      child: TextField(
-                      controller: _composerCtrl,
-                      contextMenuBuilder: (_, editor) => _composerContextMenu(room, editor),
-                      onChanged: (value) => _onComposerChanged(room, value),
-                      focusNode: _composerFocus,
-                      expands: true,
-                      minLines: null,
-                      maxLines: null,
-                      textAlignVertical: TextAlignVertical.top,
-                      textInputAction: TextInputAction.send,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        height: 1.5,
-                        color: tokens.foreground,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: isSim
-                            ? l10n.t('playground.input_placeholder')
-                            : l10n.t('app.chat_real_send_hint'),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        filled: false,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 2,
-                          vertical: 4,
-                        ),
-                      ),
-                      onSubmitted: (v) => _sendMessage(room, v),
                       ),
                     ),
                   ),
@@ -5187,7 +5192,10 @@ class _ChatPageState extends State<ChatPage> {
             children: [
               StudioGroupedRow(
                 title: context.tr('app_native.ui.chat.s145'),
-                onTap: () => setState(() => _messagesByRoom[room.id] = []),
+                onTap: () => setState(() {
+                  _messagesByRoom[room.id] = [];
+                  _account._outgoing.remove(room.id);
+                }),
               ),
             ],
           ),
@@ -6584,6 +6592,7 @@ class _MessageBubbleWidget extends StatelessWidget {
     this.onImageMenu,
     this.mentionName,
     this.onSelect,
+    this.onRetry,
   });
 
   final _ChatBubble msg;
@@ -6598,6 +6607,7 @@ class _MessageBubbleWidget extends StatelessWidget {
   final void Function(String, Offset)? onImageMenu;
   final String? Function(String)? mentionName;
   final VoidCallback? onSelect;
+  final VoidCallback? onRetry;
 
   /// The selected bot's picture, for its own lines without a usable ID.
   final String botAvatarUrl;
@@ -6630,7 +6640,9 @@ class _MessageBubbleWidget extends StatelessWidget {
                 quote!,
                 if (body.isNotEmpty) const SizedBox(height: 6),
               ],
-              if (recalled || body.isNotEmpty)
+              if (msg.outgoing case final outgoing? when !recalled)
+                Text.rich(outgoing.draft.span(context, style))
+              else if (recalled || body.isNotEmpty)
                 ChatMessageContent(
                   recalled ? context.tr('app_native.chat.message_recalled') : body,
                   style: style,
@@ -6641,6 +6653,53 @@ class _MessageBubbleWidget extends StatelessWidget {
                   mentionName: mentionName,
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _deliveryIndicator(BuildContext context, AppTokens tokens) {
+    final outgoing = msg.outgoing;
+    if (outgoing == null || outgoing.delivery == _ChatDelivery.sent) {
+      return const SizedBox.shrink();
+    }
+    if (outgoing.delivery == _ChatDelivery.sending) {
+      return SizedBox(
+        width: 30,
+        height: 34,
+        child: Center(
+          child: SizedBox.square(
+            dimension: 14,
+            child: CircularProgressIndicator(
+              key: const ValueKey('chat-message-sending'),
+              strokeWidth: 2,
+              color: tokens.mutedForeground,
+              semanticsLabel: context.tr('app_native.chat.message_sending'),
+            ),
+          ),
+        ),
+      );
+    }
+    final label = context.tr('app_native.chat.message_retry');
+    return Tooltip(
+      message: outgoing.error == null ? label : '$label\n${outgoing.error}',
+      child: SizedBox(
+        width: 30,
+        height: 34,
+        child: IconButton(
+          key: const ValueKey('chat-message-retry'),
+          onPressed: onRetry,
+          padding: EdgeInsets.zero,
+          icon: Container(
+            width: 18,
+            height: 18,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: tokens.destructive, shape: BoxShape.circle),
+            child: const Text(
+              '!',
+              style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700, height: 1),
+            ),
           ),
         ),
       ),
@@ -6700,6 +6759,7 @@ class _MessageBubbleWidget extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.end,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                _deliveryIndicator(context, tokens),
                 Flexible(
                   child: Container(
                     constraints: BoxConstraints(

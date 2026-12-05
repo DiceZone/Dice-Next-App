@@ -5,7 +5,6 @@ import 'personalization.dart';
 /// Native App tonal design tokens with full personalization support:
 /// - Dynamic accent color (`primary` / `ring`)
 /// - Global corner roundness scaling (`radiusScale` + `r(base)`)
-/// - Surface opacity & frosted glass blur (`surfaceOpacity`, `frostBlur`)
 /// - Dedicated lerped surfaces (`railActive`, `listSelected`, `canvasGrouped`,
 ///   `cardGrouped`, `tonalFill`, `tonalHover`) so light↔dark theme switching
 ///   interpolates every surface & selected pill in 100% locked-step unison!
@@ -48,8 +47,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.glass,
     required this.radius,
     this.radiusScale = 1.0,
-    this.surfaceOpacity = 1.0,
-    this.frostBlur = 0.0,
+    this.windowRadius = 12.0,
   });
 
   final Color rail;
@@ -88,8 +86,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final Color glass;
   final double radius;
   final double radiusScale;
-  final double surfaceOpacity;
-  final double frostBlur;
+  final double windowRadius;
 
   /// Scales any component corner radius by the user's global roundness setting.
   double r(double base) => (base * radiusScale).clamp(0.0, 28.0);
@@ -157,8 +154,6 @@ class AppTokens extends ThemeExtension<AppTokens> {
     glass: const Color(0xE0FAFAFC),
     radius: 8.0,
     radiusScale: 1.0,
-    surfaceOpacity: 1.0,
-    frostBlur: 0.0,
   );
 
   /// Dark Mode — authentic AppFlowy calm cool-slate rail + clean dark canvas
@@ -199,8 +194,6 @@ class AppTokens extends ThemeExtension<AppTokens> {
     glass: const Color(0xDC1B1C23),
     radius: 8.0,
     radiusScale: 1.0,
-    surfaceOpacity: 1.0,
-    frostBlur: 0.0,
   );
 
   /// Produces personalized light or dark tokens from [PersonalizationConfig].
@@ -211,24 +204,13 @@ class AppTokens extends ThemeExtension<AppTokens> {
     final isDark = brightness == Brightness.dark;
     final base = isDark ? dark : light;
     final accent = _adaptAccent(config.accentColor, isDark);
-    final op = config.surfaceOpacity.clamp(0.50, 1.0);
-    final hasCustomOpacity = op < 0.995;
-
-    Color applyOp(Color c, {double boost = 0.0}) =>
-        hasCustomOpacity ? c.withValues(alpha: (op + boost).clamp(0.50, 1.0)) : c;
 
     return base.copyWith(
       primary: accent,
       primaryForeground: _foregroundFor(accent),
       ring: accent,
-      rail: applyOp(base.rail, boost: -0.04),
-      background: applyOp(base.background),
-      card: applyOp(base.card, boost: 0.04),
-      canvasGrouped: applyOp(base.canvasGrouped),
-      cardGrouped: applyOp(base.cardGrouped, boost: 0.06),
       radiusScale: config.radiusScale,
-      surfaceOpacity: op,
-      frostBlur: config.frostBlur,
+      windowRadius: 12 * config.windowRadiusScale,
     );
   }
 
@@ -275,8 +257,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? glass,
     double? radius,
     double? radiusScale,
-    double? surfaceOpacity,
-    double? frostBlur,
+    double? windowRadius,
   }) {
     return AppTokens(
       rail: rail ?? this.rail,
@@ -316,8 +297,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
       glass: glass ?? this.glass,
       radius: radius ?? this.radius,
       radiusScale: radiusScale ?? this.radiusScale,
-      surfaceOpacity: surfaceOpacity ?? this.surfaceOpacity,
-      frostBlur: frostBlur ?? this.frostBlur,
+      windowRadius: windowRadius ?? this.windowRadius,
     );
   }
 
@@ -366,9 +346,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
       glass: Color.lerp(glass, other.glass, t)!,
       radius: radius + (other.radius - radius) * t,
       radiusScale: radiusScale + (other.radiusScale - radiusScale) * t,
-      surfaceOpacity:
-          surfaceOpacity + (other.surfaceOpacity - surfaceOpacity) * t,
-      frostBlur: frostBlur + (other.frostBlur - frostBlur) * t,
+      windowRadius: windowRadius + (other.windowRadius - windowRadius) * t,
     );
   }
 }

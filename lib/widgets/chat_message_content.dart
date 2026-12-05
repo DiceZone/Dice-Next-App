@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../api/core_api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
+import '../utils/chat_image_io.dart';
 import 'chat_emoji_picker.dart';
 
 final _messageCode = RegExp(
@@ -77,9 +78,15 @@ String? _cachedImagePath(Uri uri) {
 /// Resolves cached references against the connected core, including old URLs
 /// recorded with a different local core address. Remote URLs receive no cookie.
 String? chatImageSource(Iterable<String> references) {
+  String? inline;
   String? remote;
   for (final value in references) {
-    final uri = Uri.tryParse(_unescapeCq(value.trim()).replaceAll('\\', '/'));
+    final reference = _unescapeCq(value.trim());
+    if (reference.startsWith(chatImageBase64Prefix)) {
+      inline ??= reference;
+      continue;
+    }
+    final uri = Uri.tryParse(reference.replaceAll('\\', '/'));
     if (uri == null || uri.path.isEmpty || uri.path.endsWith('/')) continue;
     final cached = _cachedImagePath(uri);
     if (cached != null) return cached;
@@ -88,7 +95,7 @@ String? chatImageSource(Iterable<String> references) {
       remote ??= uri.toString();
     }
   }
-  return remote;
+  return inline ?? remote;
 }
 
 class ChatMessageContent extends StatelessWidget {
@@ -185,6 +192,7 @@ class ChatMessageContent extends StatelessWidget {
               alignment: PlaceholderAlignment.middle,
               child: FutureBuilder(
                 future: QqFace.catalog,
+                initialData: QqFace.loadedCatalog,
                 builder: (context, snapshot) {
                   final face = snapshot.data?[id];
                   return face == null
@@ -251,6 +259,14 @@ class _ChatImageState extends State<_ChatImage> {
   Future<Uint8List>? _bytes;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.source.startsWith(chatImageBase64Prefix)) {
+      _bytes = Future.sync(() => decodeInlineChatImage(widget.source));
+    }
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!widget.source.startsWith('/')) return;
@@ -296,7 +312,7 @@ class _ChatImageState extends State<_ChatImage> {
           maxWidth: 280,
           maxHeight: 240,
         ),
-        child: widget.source.startsWith('/')
+        child: _bytes != null
             ? FutureBuilder<Uint8List>(
                 future: _bytes,
                 builder: (context, snapshot) => snapshot.hasData

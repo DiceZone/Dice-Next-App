@@ -34,8 +34,6 @@ final List<AccentSwatch> presetAccentSwatches = [
 class PersonalizationConfig {
   const PersonalizationConfig({
     this.accentColorValue = 0xFF5652E5,
-    this.surfaceOpacity = 1.0,
-    this.frostBlur = 0.0,
     this.wallpaperPath = '',
     this.wallpaperOpacity = 0.42,
     this.wallpaperBlur = 4.0,
@@ -45,11 +43,10 @@ class PersonalizationConfig {
     this.customFontPath = '',
     this.customFontFamily = '',
     this.radiusScale = 1.0,
+    this.windowRadiusScale = 1.0,
   });
 
   final int accentColorValue;
-  final double surfaceOpacity;
-  final double frostBlur;
   final String wallpaperPath;
   final double wallpaperOpacity;
   final double wallpaperBlur;
@@ -59,17 +56,14 @@ class PersonalizationConfig {
   final String customFontPath;
   final String customFontFamily;
   final double radiusScale;
+  final double windowRadiusScale;
 
   Color get accentColor => Color(accentColorValue);
 
   bool get hasWallpaper => wallpaperPath.isNotEmpty;
 
-  bool get hasGlassEffect => frostBlur > 0.5 || surfaceOpacity < 0.995;
-
   PersonalizationConfig copyWith({
     int? accentColorValue,
-    double? surfaceOpacity,
-    double? frostBlur,
     String? wallpaperPath,
     double? wallpaperOpacity,
     double? wallpaperBlur,
@@ -79,12 +73,10 @@ class PersonalizationConfig {
     String? customFontPath,
     String? customFontFamily,
     double? radiusScale,
+    double? windowRadiusScale,
   }) {
     return PersonalizationConfig(
       accentColorValue: accentColorValue ?? this.accentColorValue,
-      surfaceOpacity:
-          (surfaceOpacity ?? this.surfaceOpacity).clamp(0.50, 1.0),
-      frostBlur: (frostBlur ?? this.frostBlur).clamp(0.0, 30.0),
       wallpaperPath: wallpaperPath ?? this.wallpaperPath,
       wallpaperOpacity:
           (wallpaperOpacity ?? this.wallpaperOpacity).clamp(0.05, 1.0),
@@ -95,13 +87,13 @@ class PersonalizationConfig {
       customFontPath: customFontPath ?? this.customFontPath,
       customFontFamily: customFontFamily ?? this.customFontFamily,
       radiusScale: (radiusScale ?? this.radiusScale).clamp(0.0, 2.0),
+      windowRadiusScale:
+          (windowRadiusScale ?? this.windowRadiusScale).clamp(0.0, 2.0),
     );
   }
 
   Map<String, dynamic> toJson() => {
         'accentColorValue': accentColorValue,
-        'surfaceOpacity': surfaceOpacity,
-        'frostBlur': frostBlur,
         'wallpaperPath': wallpaperPath,
         'wallpaperOpacity': wallpaperOpacity,
         'wallpaperBlur': wallpaperBlur,
@@ -111,18 +103,17 @@ class PersonalizationConfig {
         'customFontPath': customFontPath,
         'customFontFamily': customFontFamily,
         'radiusScale': radiusScale,
+        'windowRadiusScale': windowRadiusScale,
       };
 
   String toJsonString() => jsonEncode(toJson());
 
   factory PersonalizationConfig.fromJson(Map<String, dynamic> json) {
+    final radiusScale =
+        ((json['radiusScale'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 2.0);
     return PersonalizationConfig(
       accentColorValue:
           (json['accentColorValue'] as num?)?.toInt() ?? 0xFF5652E5,
-      surfaceOpacity:
-          ((json['surfaceOpacity'] as num?)?.toDouble() ?? 1.0).clamp(0.50, 1.0),
-      frostBlur:
-          ((json['frostBlur'] as num?)?.toDouble() ?? 0.0).clamp(0.0, 30.0),
       wallpaperPath: json['wallpaperPath']?.toString() ?? '',
       wallpaperOpacity:
           ((json['wallpaperOpacity'] as num?)?.toDouble() ?? 0.42)
@@ -135,8 +126,10 @@ class PersonalizationConfig {
       customFontName: json['customFontName']?.toString() ?? '',
       customFontPath: json['customFontPath']?.toString() ?? '',
       customFontFamily: json['customFontFamily']?.toString() ?? '',
-      radiusScale:
-          ((json['radiusScale'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 2.0),
+      radiusScale: radiusScale,
+      windowRadiusScale:
+          ((json['windowRadiusScale'] as num?)?.toDouble() ?? radiusScale)
+              .clamp(0.0, 2.0),
     );
   }
 
@@ -155,8 +148,6 @@ class PersonalizationConfig {
     if (identical(this, other)) return true;
     return other is PersonalizationConfig &&
         other.accentColorValue == accentColorValue &&
-        other.surfaceOpacity == surfaceOpacity &&
-        other.frostBlur == frostBlur &&
         other.wallpaperPath == wallpaperPath &&
         other.wallpaperOpacity == wallpaperOpacity &&
         other.wallpaperBlur == wallpaperBlur &&
@@ -165,14 +156,13 @@ class PersonalizationConfig {
         other.customFontName == customFontName &&
         other.customFontPath == customFontPath &&
         other.customFontFamily == customFontFamily &&
-        other.radiusScale == radiusScale;
+        other.radiusScale == radiusScale &&
+        other.windowRadiusScale == windowRadiusScale;
   }
 
   @override
   int get hashCode => Object.hash(
         accentColorValue,
-        surfaceOpacity,
-        frostBlur,
         wallpaperPath,
         wallpaperOpacity,
         wallpaperBlur,
@@ -182,6 +172,7 @@ class PersonalizationConfig {
         customFontPath,
         customFontFamily,
         radiusScale,
+        windowRadiusScale,
       );
 }
 

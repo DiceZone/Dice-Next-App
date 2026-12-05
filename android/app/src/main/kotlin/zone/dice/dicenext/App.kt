@@ -60,6 +60,15 @@ class App : Application() {
     }
 
     private fun startPackageInstall(path: String) {
+        val apk = File(path).canonicalFile
+        require(
+            apk.parentFile == File(filesDir, "updates/pending").canonicalFile &&
+                apk.extension.equals("apk", true),
+        )
+        if (!apk.isFile) throw IllegalStateException(getString(R.string.install_apk_missing))
+        require(packageManager.getPackageArchiveInfo(apk.path, 0)?.packageName == packageName) {
+            getString(R.string.install_apk_mismatch)
+        }
         if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
             startActivity(
                 Intent(
@@ -69,12 +78,6 @@ class App : Application() {
             )
             throw IllegalStateException(getString(R.string.install_unknown_apps))
         }
-        val apk = File(path).canonicalFile
-        require(
-            apk.parentFile == File(filesDir, "updates/pending").canonicalFile &&
-                apk.extension.equals("apk", true),
-        )
-        if (!apk.isFile) throw IllegalStateException(getString(R.string.install_apk_missing))
         runOnMain {
             try {
                 openSystemInstaller(apk)

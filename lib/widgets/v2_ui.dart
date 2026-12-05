@@ -777,6 +777,7 @@ class _StudioDirectionalSwitcherState extends State<StudioDirectionalSwitcher>
     required double dimAlpha,
     required bool ignorePointer,
     required Widget child,
+    double opacity = 1,
   }) {
     return KeyedSubtree(
       key: slotKey,
@@ -800,7 +801,10 @@ class _StudioDirectionalSwitcherState extends State<StudioDirectionalSwitcher>
             child: Stack(
               fit: StackFit.expand,
               children: [
-                child,
+                if (bg == Colors.transparent)
+                  Opacity(opacity: opacity, child: child)
+                else
+                  child,
                 if (dimAlpha > 0.002)
                   IgnorePointer(
                     child: ColoredBox(
@@ -886,7 +890,38 @@ class _StudioDirectionalSwitcherState extends State<StudioDirectionalSwitcher>
                   if (prevKey == activeKey) {
                     prevKey = _slotKeyFor(_previousChild!, prefix: 'prev');
                   }
-                  if (_animForward) {
+                  if (bg == Colors.transparent) {
+                    // Both slots share the workspace canvas. Fade out the
+                    // old content before painting the new content over it.
+                    const handoff = 0.27;
+                    final progress = _slideCtrl.value;
+                    final leaving = const Interval(0, handoff,
+                        curve: Curves.easeOut).transform(progress);
+                    final entering = const Interval(handoff, 1,
+                        curve: Curves.easeOutSine).transform(progress);
+                    layers = [
+                      _buildSlotLayer(
+                        slotKey: prevKey,
+                        dx: 0,
+                        bg: bg,
+                        shadowAlpha: 0,
+                        dimAlpha: 0,
+                        ignorePointer: true,
+                        opacity: 1 - leaving,
+                        child: _previousChild!,
+                      ),
+                      _buildSlotLayer(
+                        slotKey: activeKey,
+                        dx: 0,
+                        bg: bg,
+                        shadowAlpha: 0,
+                        dimAlpha: 0,
+                        ignorePointer: entering == 0,
+                        opacity: entering,
+                        child: widget.child,
+                      ),
+                    ];
+                  } else if (_animForward) {
                     // Push: previous shifts subtly left & dims; new slides in from right (1.0 -> 0.0).
                     // Both keep identical slot ancestor chains -> ZERO remount/flicker on completion!
                     layers = [

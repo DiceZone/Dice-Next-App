@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import '../platform/desktop_windows.dart';
 
 import '../widgets/v2_ui.dart';
 import '../l10n/app_localizations.dart';
@@ -32,13 +34,26 @@ Future<PickedLocalFile?> pickLocalFile(
 
   if (!Platform.environment.containsKey('FLUTTER_TEST')) {
     try {
+      final fileExtensions = [for (final e in extensions) e.replaceAll('.', '')];
       final group = XTypeGroup(
         label: title,
-        extensions: [for (final e in extensions) e.replaceAll('.', '')],
+        extensions: fileExtensions,
       );
-      final file = await openFile(
-        acceptedTypeGroups: extensions.isEmpty ? const [] : [group],
-      );
+      final windows = Platform.isWindows ? context.read<DesktopWindows?>() : null;
+      final viewId = View.maybeOf(context)?.viewId;
+      final XFile? file;
+      if (windows != null && viewId != null && windows.settingsViewId == viewId) {
+        final path = await windows.pickSettingsFile(
+          viewId: viewId,
+          title: title,
+          extensions: fileExtensions,
+        );
+        file = path == null ? null : XFile(path);
+      } else {
+        file = await openFile(
+          acceptedTypeGroups: extensions.isEmpty ? const [] : [group],
+        );
+      }
       if (file == null) return null; // cancelled in the native dialog
       final bytes = await file.readAsBytes();
       return PickedLocalFile(name: file.name, path: file.path, bytes: bytes);
