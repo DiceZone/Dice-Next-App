@@ -135,10 +135,12 @@ jobs:
 
       - uses: android-actions/setup-android@v3
         if: matrix.platform == 'Android'
+        with:
+          packages: platform-tools
       - name: Install Android build tools
         if: matrix.platform == 'Android'
         run: |
-          sdkmanager --install 'ndk;27.2.12479018' 'build-tools;36.0.0'
+          sdkmanager --install 'platforms;android-36' 'ndk;27.2.12479018' 'build-tools;36.0.0'
 
       - uses: subosito/flutter-action@v2
         if: runner.arch != 'ARM64' || matrix.platform == 'macOS'
