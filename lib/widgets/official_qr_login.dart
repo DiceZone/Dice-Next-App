@@ -8,6 +8,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
+import '../platform/android_bridge.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import 'v2_ui.dart';
@@ -113,6 +114,10 @@ class _OfficialQrLoginState extends State<OfficialQrLogin> {
   }
 
   Future<void> _openQq(String url) async {
+    if (AndroidBridge.isAndroid) {
+      await AndroidBridge.openExternalUrl(url);
+      return;
+    }
     final uri = Uri.tryParse(url);
     if (uri != null) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);

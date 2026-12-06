@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -86,6 +88,10 @@ class _AdaptersPageState extends State<AdaptersPage> {
   String? _error;
   final Set<String> _busyIds = {};
   final Set<String> _autoNamedIds = {};
+  late final AppLifecycleListener _lifecycle;
+  Timer? _statusTimer;
+  int _loadRevision = 0;
+  bool _refreshInFlight = false;
 
   _InspectorMode _inspectorMode = _InspectorMode.none;
   String? _selectedId;
@@ -140,7 +146,19 @@ class _AdaptersPageState extends State<AdaptersPage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(_load(background: true)),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_load());
+      _statusTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+        final lifecycle = WidgetsBinding.instance.lifecycleState;
+        if (lifecycle != AppLifecycleState.hidden && lifecycle != AppLifecycleState.paused) {
+          unawaited(_load(background: true));
+        }
+      });
+    });
   }
 
   @override
@@ -156,6 +174,8 @@ class _AdaptersPageState extends State<AdaptersPage> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
+    _statusTimer?.cancel();
     _shell?.unregisterBackHandler(_backReg);
     _nameCtrl.dispose();
     _endpointCtrl.dispose();
@@ -168,15 +188,22 @@ class _AdaptersPageState extends State<AdaptersPage> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    if (!mounted) return;
+  Future<void> _load({bool background = false}) async {
+    if (!mounted || (background && _refreshInFlight)) return;
     final app = context.read<AppState>();
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    final coreUrl = app.coreUrl;
+    final revision = ++_loadRevision;
+    _refreshInFlight = true;
+    bool isCurrent() => mounted && revision == _loadRevision && app.coreUrl == coreUrl;
+    if (!background) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       var list = await app.api.fetchAdapters();
+      if (!isCurrent()) return;
       // Auto-populate empty adapter names once the bot connects:
       // prefer logged-in username (`loginName`), falling back to BotID (`loginId`).
       final toAutoName = list
@@ -190,6 +217,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
             _autoNamedIds.add(a.id);
             try {
               await app.api.updateAdapter(a.id, {'name': resolved});
+              if (!isCurrent()) return;
               updated.add(a.copyWith(name: resolved));
               continue;
             } catch (_) {
@@ -200,11 +228,12 @@ class _AdaptersPageState extends State<AdaptersPage> {
         }
         list = updated;
       }
-      if (!mounted) return;
+      if (!isCurrent()) return;
       app.markCoreReachable();
       setState(() {
         _adapters = list;
         _loading = false;
+        _error = null;
         if (_selectedId != null && !list.any((a) => a.id == _selectedId)) {
           _selectedId = null;
           if (_inspectorMode != _InspectorMode.create) {
@@ -213,18 +242,20 @@ class _AdaptersPageState extends State<AdaptersPage> {
         }
       });
     } on CoreUnreachableException catch (e) {
-      if (!mounted) return;
+      if (!isCurrent() || background) return;
       app.markCoreDisconnected();
       setState(() {
         _error = e.message;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!isCurrent() || background) return;
       setState(() {
         _error = e.toString();
         _loading = false;
       });
+    } finally {
+      if (revision == _loadRevision) _refreshInFlight = false;
     }
   }
 

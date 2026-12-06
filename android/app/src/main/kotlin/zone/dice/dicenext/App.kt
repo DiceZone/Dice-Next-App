@@ -22,6 +22,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        if (!Native.available) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java)
             // Remove legacy IMPORTANCE_LOW channel if present so Xiaomi / HyperOS

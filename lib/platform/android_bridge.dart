@@ -40,6 +40,14 @@ class AndroidBridge {
 
   static bool get isAndroid => !kIsWeb && Platform.isAndroid;
 
+  static Future<List<String>> pickChatPhotos({required int limit, bool camera = false}) async {
+    return await _channel.invokeListMethod<String>('pickChatPhotos', {
+      'camera': camera,
+      'limit': limit,
+    }) ?? const [];
+  }
+
+
   static void setOpenRouteHandler(void Function(String route)? handler) {
     if (!isAndroid) return;
     if (handler == null) {

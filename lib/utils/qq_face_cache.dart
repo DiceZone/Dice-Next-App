@@ -15,6 +15,28 @@ class QqFaceImageProvider extends ImageProvider<QqFaceImageProvider> {
   static final _cache = QqFaceCache();
   final String url;
 
+  /// QQ Official can send the first frame as an ordinary PNG attachment.
+  Future<Uint8List> loadPng() async {
+    final codec = await _cache.load(
+      Uri.parse(url),
+      ui.instantiateImageCodecWithSize,
+    );
+    try {
+      final frame = await codec.getNextFrame();
+      try {
+        final data = await frame.image.toByteData(
+          format: ui.ImageByteFormat.png,
+        );
+        if (data == null) throw const FormatException('PNG');
+        return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      } finally {
+        frame.image.dispose();
+      }
+    } finally {
+      codec.dispose();
+    }
+  }
+
   @override
   Future<QqFaceImageProvider> obtainKey(ImageConfiguration configuration) =>
       SynchronousFuture(this);
@@ -23,10 +45,7 @@ class QqFaceImageProvider extends ImageProvider<QqFaceImageProvider> {
   ImageStreamCompleter loadImage(
     QqFaceImageProvider key,
     ImageDecoderCallback decode,
-  ) => MultiFrameImageStreamCompleter(
-    codec: _load(key, decode),
-    scale: 1,
-  );
+  ) => MultiFrameImageStreamCompleter(codec: _load(key, decode), scale: 1);
 
   Future<ui.Codec> _load(
     QqFaceImageProvider key,
@@ -62,7 +81,8 @@ class QqFaceCache {
   Future<Directory?> _openDirectory() async {
     try {
       final root = await _cacheRoot();
-      return await Directory('${root.path}/qq-faces-v1').create(recursive: true);
+      return await Directory('${root.path}/qq-faces-v1')
+          .create(recursive: true);
     } catch (_) {
       // An unavailable disk cache must not prevent the face from displaying.
       return null;
@@ -81,9 +101,14 @@ class QqFaceCache {
       }
     }
 
-    final response = await _client.get(url).timeout(const Duration(seconds: 20));
+    final response = await _client
+        .get(url)
+        .timeout(const Duration(seconds: 20));
     if (response.statusCode != HttpStatus.ok) {
-      throw NetworkImageLoadException(statusCode: response.statusCode, uri: url);
+      throw NetworkImageLoadException(
+        statusCode: response.statusCode,
+        uri: url,
+      );
     }
     final bytes = response.bodyBytes;
     final codec = await decode(await ui.ImmutableBuffer.fromUint8List(bytes));

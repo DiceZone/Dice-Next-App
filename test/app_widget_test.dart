@@ -24,6 +24,7 @@ import 'package:dice_next_app/l10n/app_localizations.dart';
 import 'package:dice_next_app/main.dart';
 import 'package:dice_next_app/pages/adapters_page.dart';
 import 'package:dice_next_app/pages/chat_page.dart';
+import 'package:dice_next_app/pages/dashboard_page.dart';
 import 'package:dice_next_app/pages/data_pages.dart';
 import 'package:dice_next_app/pages/playground_page.dart';
 import 'package:dice_next_app/pages/runtime_logs_page.dart';
@@ -397,7 +398,7 @@ MockClient _createFullP0MockClient({
 Future<void> _openGroupPlayground(WidgetTester tester) async {
   await tester.tap(find.text('测试台'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('指令测试（群聊）'));
+  await tester.tap(find.text('群测试'));
   await tester.pumpAndSettle();
 }
 
@@ -1200,12 +1201,13 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(clipboard, null));
     var pickerCalls = 0;
     final previousSelector = FileSelectorPlatform.instance;
-    FileSelectorPlatform.instance = _TestFileSelector((types) {
+    XFile chooseImage(List<XTypeGroup>? types) {
       expect(types!.single.extensions, containsAll(['png', 'jpg', 'gif', 'webp']));
       expect(types.single.allowsAny, isFalse);
       pickerCalls++;
       return XFile.fromData(png, name: 'image.png', length: png.length);
-    });
+    }
+    FileSelectorPlatform.instance = _TestFileSelector(chooseImage);
     addTearDown(() => FileSelectorPlatform.instance = previousSelector);
     final sent = <String>[];
     final jar = PersistentCookieJar();
@@ -1315,6 +1317,53 @@ void main() {
     expect(sent, ['$imageCode$imageCode$caption${face.code}']);
     expect(find.byWidgetPredicate((widget) => widget is Image &&
       widget.semanticLabel == '[图片]' && widget.image is MemoryImage), findsNWidgets(2));
+
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    final more = find.byKey(const ValueKey('chat-mobile-more'));
+    final emoji = find.byKey(const ValueKey('chat-mobile-emoji'));
+    final pages = find.byKey(const ValueKey('chat-mobile-tools-pages'));
+    expect(more, findsOneWidget);
+    expect(find.byIcon(LucideIcons.mic), findsNothing);
+    await tester.tap(emoji);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(picker).dy, greaterThan(tester.getBottomLeft(composer).dy));
+    await tester.tap(faceTile);
+    await tester.pumpAndSettle();
+    await tester.tap(faceTile);
+    await tester.pumpAndSettle();
+    expect(picker, findsOneWidget);
+    expect(find.descendant(of: composer, matching: find.byType(QqFaceImage)), findsNWidgets(2));
+    expect(tester.testTextInput.isVisible, isFalse);
+    editor.clear();
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(picker, findsNothing);
+    expect(find.text('照片'), findsOneWidget);
+    expect(find.text('插入变量 / 模板'), findsOneWidget);
+    for (final label in ['语音通话', '视频通话', '位置', '群文件', '红包', '转账']) {
+      expect(find.descendant(of: pages, matching: find.text(label)), findsNothing);
+    }
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.drag(pages, const Offset(-330, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('插入链接'), findsOneWidget);
+    await tester.drag(pages, const Offset(330, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('照片'));
+    await tester.pumpAndSettle();
+    expect(inlineImages, findsNWidgets(2));
+    expect(tester.testTextInput.isVisible, isFalse);
+    final mobileDraft = tester.widget<TextField>(composer).controller!.text;
+    final composerBottom = tester.getBottomLeft(more).dy;
+    await tester.enterText(composer, '$mobileDraft手机图文');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(more).dy, closeTo(composerBottom - 300, 1));
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    expect(sent.last, '$imageCode$imageCode手机图文');
 
     await tester.pumpWidget(const SizedBox.shrink());
     state.dispose();
@@ -2769,11 +2818,12 @@ void main() {
     await tester.tap(find.text('聊天').last);
     await tester.pumpAndSettle();
       await _openGroupPlayground(tester);
-    expect(find.text('.r3d6+2'), findsOneWidget);
+    final mobileComposer = find.byKey(const ValueKey('chat-mobile-more'));
+    expect(mobileComposer, findsOneWidget);
     await tester.drag(find.byType(Scaffold).first, const Offset(150, 0));
     await tester.pumpAndSettle();
       expect(find.text('测试台'), findsOneWidget);
-    expect(find.text('.r3d6+2'), findsNothing);
+    expect(mobileComposer, findsNothing);
 
     state.dispose();
   });
@@ -2884,6 +2934,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Switch to real group room -> verify desktop top-bar quick modal buttons (群文件 / 跑团记录 / 群插件 / AI 记忆)
+    await tester.tap(find.text('全部').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('CoC 跑团测试群').first);
     await tester.pumpAndSettle();
     expect(find.byIcon(LucideIcons.folderOpen), findsWidgets);
@@ -3232,6 +3284,8 @@ void main() {
       await _openGroupPlayground(tester);
     expect(find.text('.r3d6+2'), findsOneWidget);
     // Switch to real group -> quick dice strip disappears
+    await tester.tap(find.text('全部').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('CoC 跑团测试群').first);
     await tester.pumpAndSettle();
     expect(find.text('.r3d6+2'), findsNothing);
@@ -3250,6 +3304,129 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byIcon(LucideIcons.chevronLeft), findsOneWidget);
 
+    state.dispose();
+  });
+
+  testWidgets('An open platform connections page updates to the live adapter status', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    Future<void> setLifecycle(AppLifecycleState lifecycle) async {
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
+        SystemChannels.lifecycle.name,
+        const StringCodec().encodeMessage(lifecycle.toString()),
+        (_) {},
+      );
+      await tester.pump();
+    }
+    await setLifecycle(AppLifecycleState.resumed);
+    var status = 'disconnected';
+    var reads = 0;
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(request.url.path, '/api/adapters');
+        reads++;
+        return _okJson([
+          {'id': 'official', 'type': 'qq_official', 'name': 'Official bot', 'enabled': true, 'status': status},
+        ]);
+      }),
+    );
+    final state = AppState(cookieJar: jar, api: api, ws: CoreWsClient(cookieJar: jar), enableWs: false);
+    await state.initialize(autoProbe: false);
+    await tester.pumpWidget(_wrapWithApp(state, const Scaffold(body: AdaptersPage())));
+    await tester.pumpAndSettle();
+    expect(find.text('连接中'), findsOneWidget);
+
+    status = 'connected';
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(reads, 2);
+    expect(find.text('已连接'), findsOneWidget);
+    expect(find.text('连接中'), findsNothing);
+
+    await setLifecycle(AppLifecycleState.paused);
+    final beforePause = reads;
+    status = 'timeout';
+    await tester.pump(const Duration(seconds: 8));
+    expect(reads, beforePause);
+    await setLifecycle(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(reads, greaterThan(beforePause));
+    expect(find.text('已连接'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    state.dispose();
+  });
+
+  testWidgets('Narrow server card keeps hardware details visible during chart hover', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: MockClient((request) async => switch (request.url.path) {
+        '/api/dashboard/stats' => _okJson({}),
+        '/api/system/sysinfo' => _okJson({
+          'os': 'Android 14',
+          'os_id': 'android',
+          'cpu_model': 'Snapdragon 8+ Gen 1',
+          'cpu_cores': 8,
+          'cpu_mhz': 3187,
+          'cpu_load': 19,
+          'mem_used_mb': 5079,
+          'mem_total_mb': 11195,
+          'mem_load': 45,
+          'mem_speed_mhz': 4800,
+          'disks': [{
+            'mount': '/data/data/zone.dice.dicenext',
+            'total_gb': 223,
+            'used_gb': 55,
+            'load': 24,
+          }],
+          'history': {
+            'samples': [[1796428800, 10, 42], [1796428805, 19, 45]],
+          },
+        }),
+        _ => http.Response('{}', 404),
+      }),
+    );
+    final state = AppState(
+      cookieJar: jar, api: api, ws: CoreWsClient(cookieJar: jar), enableWs: false,
+    );
+    await state.initialize(autoProbe: false);
+    await tester.pumpWidget(_wrapWithApp(state, const Scaffold(body: DashboardPage())));
+    await tester.pumpAndSettle();
+
+    final cpu = find.byKey(const ValueKey('dashboard-cpu-meter'));
+    final memory = find.byKey(const ValueKey('dashboard-memory-meter'));
+    expect(tester.getTopLeft(cpu).dy, tester.getTopLeft(memory).dy);
+    expect(tester.getTopLeft(memory).dx, greaterThan(tester.getTopRight(cpu).dx));
+    expect(tester.getTopLeft(find.text('数据所在分区')).dy, greaterThan(tester.getBottomLeft(memory).dy));
+
+    final cpuDetail = find.text('Snapdragon 8+ Gen 1 · 8 物理核心 · 8 逻辑核心 · 3.19 GHz');
+    final memoryDetail = find.text('5.0 GB / 10.9 GB · 4800 MHz');
+    final chart = find.descendant(
+      of: cpu,
+      matching: find.byWidgetPredicate((widget) => widget is MouseRegion && widget.onHover != null),
+    );
+    expect(tester.getSize(chart).height, 20);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(cpu));
+    await mouse.moveTo(tester.getCenter(chart));
+    await tester.pump();
+    expect(find.textContaining(RegExp(r'\d\d:\d\d:\d\d · 10%')), findsOneWidget);
+    expect(cpuDetail, findsOneWidget);
+    expect(memoryDetail, findsOneWidget);
+    expect(find.descendant(of: cpu, matching: find.text('19%')), findsOneWidget);
+    await mouse.removePointer();
+    await tester.pumpWidget(const SizedBox.shrink());
     state.dispose();
   });
 
@@ -3329,11 +3506,36 @@ void main() {
       reason: 'Opening Drawer must not scale or lift the 4-tab bottom bar',
     );
 
+    final drawer = find.byType(Drawer);
+    final dataGroup = find.descendant(of: drawer, matching: find.text('数据管理'));
+    final groups = find.descendant(of: drawer, matching: find.text('群组管理'));
+    final groupRow = find.ancestor(of: dataGroup, matching: find.byType(GestureDetector)).first;
+    final collapseGroup = find.descendant(of: groupRow, matching: find.byIcon(LucideIcons.chevronDown));
+    final expandGroup = find.descendant(of: groupRow, matching: find.byIcon(LucideIcons.chevronRight));
+    expect(groups, findsOneWidget);
+    await tester.tap(collapseGroup);
+    await tester.pumpAndSettle();
+    expect(groups, findsNothing);
+    await tester.tap(expandGroup);
+    await tester.pumpAndSettle();
+    expect(groups, findsOneWidget);
+    await tester.tap(dataGroup);
+    await tester.pumpAndSettle();
+    expect(groups, findsNothing);
+
     // 3. Closing Drawer only requires a short leftward drag/flick (~90px), NOT all the way to left edge
     await tester.flingFrom(const Offset(260, 400), const Offset(-90, 0), 500);
     await tester.pumpAndSettle();
     // Drawer panel should now be completely closed and unmounted!
     expect(find.byType(Drawer), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('mobile-drawer-trigger')));
+    await tester.pumpAndSettle();
+    expect(groups, findsNothing);
+    await tester.tap(dataGroup);
+    await tester.pumpAndSettle();
+    expect(groups, findsOneWidget);
+    await tester.flingFrom(const Offset(260, 400), const Offset(-90, 0), 500);
+    await tester.pumpAndSettle();
 
     // 4. Switching all 4 primary bottom tabs NEVER hides or blanks the bottom bar mid-transition
     double effectiveOpacity(Finder finder) {
@@ -3402,11 +3604,22 @@ void main() {
       find.descendant(of: bottomBarFinder, matching: find.text('聊天')),
     );
     await tester.pumpAndSettle();
+    final conversationFilters = find.byKey(const ValueKey('chat-conversation-filters'));
+    expect(tester.widget<StudioSegmentedControl<String>>(conversationFilters).value, 'active');
     await tester.tap(find.text('全部').first);
     await tester.pumpAndSettle();
+    expect(tester.widget<StudioSegmentedControl<String>>(conversationFilters).value, 'all');
+    expect(
+      find.descendant(
+        of: conversationFilters,
+        matching: find.text('测试台'),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.text('CoC 跑团测试群').first);
     await tester.pumpAndSettle();
     expect(find.byIcon(LucideIcons.ellipsis), findsOneWidget);
+    expect(bottomBarFinder, findsNothing);
 
     // Record resting X of chat room header action button, tap '<', then advance 2 frames (start + 90ms)
     final restingEllipsisX =
@@ -3423,6 +3636,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('CoC 跑团测试群'), findsOneWidget);
+    expect(bottomBarFinder, findsOneWidget);
 
     // 7. Multi-level Settings-styled AI page & Extensions drill-down + Android system back
     await tester.tap(
@@ -3462,6 +3676,106 @@ void main() {
 
     state.dispose();
   });
+
+  testWidgets('Android tablet keeps the status bar clear and opens settings in the workspace',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding =
+        const FakeViewPadding(top: 48, right: 0, bottom: 24, left: 0);
+    tester.view.viewPadding =
+        const FakeViewPadding(top: 48, right: 0, bottom: 24, left: 0);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+
+    final jar = PersistentCookieJar();
+    final state = AppState(
+      cookieJar: jar,
+      api: CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: _createFullP0MockClient(startAuthed: true),
+      ),
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+    );
+    await state.initialize(autoProbe: true);
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    final rail = find.byKey(const ValueKey('touch-status-gap'));
+    final workspace = find.byKey(const ValueKey('touch-workspace-surface'));
+    expect(tester.widget<Padding>(rail).padding, const EdgeInsets.only(top: 48));
+    expect(tester.getTopLeft(rail).dy, 0);
+    expect(tester.getTopLeft(workspace).dy, 0);
+    expect(tester.getTopLeft(find.byType(BrandWordmark).first).dy, greaterThanOrEqualTo(48));
+
+    await tester.tap(find.text('系统设置').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.text('运行概览'), findsWidgets);
+    expect(find.text('WebUI 设置'), findsOneWidget);
+    expect(find.text('开机自启动'), findsNothing);
+
+    await tester.tap(find.text('基础设置').first);
+    await tester.pumpAndSettle();
+    expect(find.text('开机自启动'), findsOneWidget);
+    expect(find.text('运行概览'), findsWidgets);
+
+    state.dispose();
+  });
+
+  testWidgets('Playground tab lists group and user test rooms and names the search field',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final jar = PersistentCookieJar();
+    final state = AppState(
+      cookieJar: jar,
+      api: CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: _createFullP0MockClient(startAuthed: true),
+      ),
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+    );
+    await state.initialize(autoProbe: true);
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('聊天').first);
+    await tester.pumpAndSettle();
+
+    final search = find.byKey(const ValueKey('chat-conversation-search'));
+    expect(tester.widget<TextField>(search).decoration?.hintText, '搜索群聊或用户…');
+    final searchIcon = find.descendant(
+      of: find.byKey(const ValueKey('chat-conversation-search-bar')),
+      matching: find.byIcon(LucideIcons.search),
+    );
+    expect(
+      tester.getCenter(search).dy,
+      closeTo(tester.getCenter(searchIcon).dy, 1),
+    );
+
+    final filters = find.byKey(const ValueKey('chat-conversation-filters'));
+    await tester.tap(find.descendant(of: filters, matching: find.text('测试台')));
+    await tester.pumpAndSettle();
+    expect(find.text('群测试'), findsOneWidget);
+    expect(find.text('用户测试'), findsOneWidget);
+
+    await tester.tap(find.text('用户测试'));
+    await tester.pumpAndSettle();
+    expect(find.text('用户测试'), findsWidgets);
+
+    state.dispose();
+  });
 }
 
 class _TestFileSelector extends FileSelectorPlatform {
@@ -3475,4 +3789,14 @@ class _TestFileSelector extends FileSelectorPlatform {
     String? initialDirectory,
     String? confirmButtonText,
   }) async => onOpen(acceptedTypeGroups);
+
+  @override
+  Future<List<XFile>> openFiles({
+    List<XTypeGroup>? acceptedTypeGroups,
+    String? initialDirectory,
+    String? confirmButtonText,
+  }) async => [
+    for (var index = 0; index < 2; index++)
+      ?onOpen(acceptedTypeGroups),
+  ];
 }

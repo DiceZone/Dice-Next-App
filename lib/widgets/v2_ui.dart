@@ -1862,12 +1862,14 @@ class StudioSegmentedControl<T> extends StatelessWidget {
     required this.options,
     required this.onChanged,
     this.height = 36,
+    this.segmentPadding = 12,
   });
 
   final T value;
   final List<V2SelectOption<T>> options;
   final ValueChanged<T> onChanged;
   final double height;
+  final double segmentPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -1889,6 +1891,7 @@ class StudioSegmentedControl<T> extends StatelessWidget {
                 option: opt,
                 selected: opt.value == value,
                 onTap: () => onChanged(opt.value),
+                horizontalPadding: segmentPadding,
               ),
           ],
         ),
@@ -1902,11 +1905,13 @@ class _SegmentButton<T> extends StatelessWidget {
     required this.option,
     required this.selected,
     required this.onTap,
+    required this.horizontalPadding,
   });
 
   final V2SelectOption<T> option;
   final bool selected;
   final VoidCallback onTap;
+  final double horizontalPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -1917,38 +1922,43 @@ class _SegmentButton<T> extends StatelessWidget {
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? activeBg : activeBg.withValues(alpha: 0),
-            borderRadius: BorderRadius.circular(tokens.r(7)),
-            boxShadow: selected && !isDark
-                ? [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.06),
-                      blurRadius: 3,
-                      offset: const Offset(0, 1),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (option.leading != null) ...[
-                option.leading!,
-                const SizedBox(width: 5),
-              ],
-              Text(
-                option.label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  color: selected ? tokens.foreground : tokens.mutedForeground,
+        behavior: HitTestBehavior.opaque,
+        child: Semantics(
+          selected: selected,
+          button: true,
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: selected ? activeBg : activeBg.withValues(alpha: 0),
+              borderRadius: BorderRadius.circular(tokens.r(7)),
+              boxShadow: selected && !isDark
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.06),
+                        blurRadius: 3,
+                        offset: const Offset(0, 1),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (option.leading != null) ...[
+                  option.leading!,
+                  const SizedBox(width: 5),
+                ],
+                Text(
+                  option.label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected ? tokens.foreground : tokens.mutedForeground,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -27,8 +27,9 @@ class QqFace {
   static Map<int, QqFace>? get loadedCatalog => _loadedCatalog;
 
   /// The index contains OneBot-compatible numeric IDs from QFace's QQNT list.
-  static Future<Map<int, QqFace>> get catalog => _catalogRequest ??=
-      rootBundle.loadString('assets/qq-faces.json').then((json) {
+  static Future<Map<int, QqFace>> get catalog => _catalogRequest ??= rootBundle
+      .loadString('assets/qq-faces.json')
+      .then((json) {
         return _loadedCatalog = Map.unmodifiable({
           for (final row in jsonDecode(json) as List<dynamic>)
             row[0] as int: QqFace(
@@ -72,7 +73,11 @@ class ChatEmojiPicker extends StatefulWidget {
     required this.unicode,
     required this.recent,
     required this.allowImages,
+    required this.onSelect,
+    required this.onClose,
     this.initialPosition,
+    this.embeddedHeight,
+    this.facesAsImages = false,
   });
 
   final bool qq;
@@ -80,6 +85,10 @@ class ChatEmojiPicker extends StatefulWidget {
   final List<int> recent;
   final bool allowImages;
   final Offset? initialPosition;
+  final double? embeddedHeight;
+  final ValueChanged<Object> onSelect;
+  final VoidCallback onClose;
+  final bool facesAsImages;
 
   @override
   State<ChatEmojiPicker> createState() => _ChatEmojiPickerState();
@@ -121,15 +130,15 @@ class _ChatEmojiPickerState extends State<ChatEmojiPicker> {
     ),
   );
 
-  Widget _face(QqFace face) => _tile(
-    face.name,
-    QqFaceImage(face),
-    () => Navigator.of(context).pop(face),
-  );
+  Widget _face(QqFace face) =>
+      _tile(face.name, QqFaceImage(face), () => widget.onSelect(face));
 
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
+    if (widget.embeddedHeight case final double height) {
+      return SizedBox(height: height, child: _buildPanel(tokens));
+    }
     final size = MediaQuery.sizeOf(context);
     final width = (size.width - 24).clamp(0.0, 446.0);
     final height = (size.height - 44).clamp(0.0, 355.0);
@@ -158,73 +167,78 @@ class _ChatEmojiPickerState extends State<ChatEmojiPicker> {
               child: SizedBox(
                 width: width,
                 height: height,
-                child: Column(
-                  children: [
-                    if (_searching && !_custom)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-                        child: TextField(
-                          autofocus: true,
-                          onChanged: (value) => setState(
-                            () => _query = value.trim().toLowerCase(),
-                          ),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            prefixIcon: const Icon(
-                              LucideIcons.search,
-                              size: 16,
-                            ),
-                            hintText: context.tr(
-                              'app_native.chat.emoji_search',
-                            ),
-                          ),
-                        ),
-                      ),
-                    Expanded(child: _custom ? _buildCustom() : _buildFaces()),
-                    Divider(height: 1, color: tokens.hairline),
-                    Row(
-                      children: [
-                        IconButton(
-                          tooltip: context.tr('app_native.chat.emoji_search'),
-                          onPressed: () => setState(() {
-                            _custom = false;
-                            _searching = !_searching;
-                            if (!_searching) _query = '';
-                          }),
-                          icon: const Icon(LucideIcons.search, size: 20),
-                        ),
-                        IconButton(
-                          tooltip: context.tr('app_native.ui.chat.s071'),
-                          isSelected: !_custom,
-                          onPressed: () => setState(() => _custom = false),
-                          icon: const Icon(LucideIcons.smile, size: 20),
-                        ),
-                        IconButton(
-                          tooltip: context.tr(
-                            'app_native.chat.custom_stickers',
-                          ),
-                          isSelected: _custom,
-                          onPressed: () => setState(() {
-                            _custom = true;
-                            _stickers = listChatStickers();
-                          }),
-                          icon: const Icon(LucideIcons.heart, size: 20),
-                        ),
-                        const Spacer(),
-                        IconButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          tooltip: context.tr('common.close'),
-                          icon: const Icon(LucideIcons.x, size: 18),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                child: _buildPanel(tokens),
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildPanel(AppTokens tokens) {
+    return Column(
+      children: [
+        if (_searching && !_custom)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+            child: TextField(
+              autofocus: true,
+              onChanged: (value) =>
+                  setState(() => _query = value.trim().toLowerCase()),
+              decoration: InputDecoration(
+                isDense: true,
+                prefixIcon: const Icon(LucideIcons.search, size: 16),
+                hintText: context.tr('app_native.chat.emoji_search'),
+              ),
+            ),
+          ),
+        if (widget.facesAsImages && !_custom)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 2),
+            child: Text(
+              context.tr('app_native.chat.qq_faces_as_images'),
+              style: TextStyle(fontSize: 11.5, color: tokens.mutedForeground),
+            ),
+          ),
+        Expanded(child: _custom ? _buildCustom() : _buildFaces()),
+        Divider(height: 1, color: tokens.hairline),
+        Row(
+          children: [
+            IconButton(
+              tooltip: context.tr('app_native.chat.emoji_search'),
+              onPressed: () => setState(() {
+                _custom = false;
+                _searching = !_searching;
+                if (!_searching) _query = '';
+              }),
+              icon: const Icon(LucideIcons.search, size: 20),
+            ),
+            IconButton(
+              tooltip: context.tr('app_native.ui.chat.s071'),
+              isSelected: !_custom,
+              onPressed: () => setState(() => _custom = false),
+              icon: const Icon(LucideIcons.smile, size: 20),
+            ),
+            if (widget.allowImages)
+              IconButton(
+                tooltip: context.tr('app_native.chat.custom_stickers'),
+                isSelected: _custom,
+                onPressed: () => setState(() {
+                  _custom = true;
+                  _stickers = listChatStickers();
+                }),
+                icon: const Icon(LucideIcons.heart, size: 20),
+              ),
+            const Spacer(),
+            IconButton(
+              onPressed: widget.onClose,
+              tooltip: context.tr('common.close'),
+              icon: const Icon(LucideIcons.x, size: 18),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -240,7 +254,7 @@ class _ChatEmojiPickerState extends State<ChatEmojiPicker> {
                 _tile(
                   name,
                   Text(emoji, style: const TextStyle(fontSize: 23)),
-                  () => Navigator.of(context).pop(emoji),
+                  () => widget.onSelect(emoji),
                 ),
           ]),
         ],
@@ -340,13 +354,13 @@ class _ChatEmojiPickerState extends State<ChatEmojiPicker> {
                     const Icon(LucideIcons.imageOff, size: 18),
               ),
               () async {
-                if (!widget.allowImages) return;
                 try {
                   final bytes = await file.readAsBytes();
-                  if (context.mounted) {
-                    Navigator.of(
-                      context,
-                    ).pop((bytes: bytes, extension: chatImageExtension(bytes)));
+                  if (mounted) {
+                    widget.onSelect((
+                      bytes: bytes,
+                      extension: chatImageExtension(bytes),
+                    ));
                   }
                 } on FileSystemException {
                   if (mounted) setState(() => _stickers = listChatStickers());

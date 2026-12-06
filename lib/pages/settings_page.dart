@@ -43,7 +43,7 @@ enum _SysSection {
 }
 
 /// Opens floating System Settings on desktop, or navigates to `/settings`
-/// on narrow screens.
+/// on phones, tablets, and other touch shells.
 Future<void> showSettingsModal(
   BuildContext context, {
   String? section,
@@ -51,7 +51,9 @@ Future<void> showSettingsModal(
   String? target,
 }) async {
   final host = context.findAncestorStateOfType<_DesktopSettingsHostState>();
-  if (MediaQuery.sizeOf(context).width >= 860 && host != null) {
+  if (MediaQuery.sizeOf(context).width >= 860 &&
+      host != null &&
+      !isTouchShell(context)) {
     return host.open(section: section, scope: scope, target: target);
   }
   host?._close();
@@ -669,7 +671,7 @@ class _SettingsPageState extends State<SettingsPage> {
         LucideIcons.link2,
         l10n.t('settings.core_section'),
       ),
-      if (AndroidBridge.isAndroid)
+      if (_androidInfo?.nativeAvailable == true)
         (
           _SysSection.android,
           LucideIcons.smartphone,
@@ -729,7 +731,8 @@ class _SettingsPageState extends State<SettingsPage> {
       groupedSheet: true,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isTwoPane = widget.inModal || constraints.maxWidth >= 700;
+          final isTwoPane = !isTouchShell(context) &&
+              (widget.inModal || constraints.maxWidth >= 700);
 
           return StudioSettingsNavScope(
             isDesktop: isTwoPane,
@@ -750,14 +753,17 @@ class _SettingsPageState extends State<SettingsPage> {
                           SizedBox(height: topSafeInset),
                           _SettingsMobileBar(
                             title: l10n.t('nav.system'),
-                            onBack: () {
-                              final shell = StudioShellScope.maybeOf(context);
-                              if (shell != null) {
-                                shell.goBack();
-                              } else {
-                                context.go('/');
-                              }
-                            },
+                            onBack: MediaQuery.sizeOf(context).width >= 860
+                                ? null
+                                : () {
+                                    final shell =
+                                        StudioShellScope.maybeOf(context);
+                                    if (shell != null) {
+                                      shell.goBack();
+                                    } else {
+                                      context.go('/');
+                                    }
+                                  },
                           ),
                           Expanded(
                             child: SingleChildScrollView(
@@ -960,13 +966,21 @@ class _SettingsPageState extends State<SettingsPage> {
 
                   return ColoredBox(
                     color: canvasBg,
-                    child: StudioDirectionalSwitcher(
-                      forward: _navForward,
-                      surfaceColor: canvasBg,
-                      canSwipeBack: _mobileInDetail && subSnapshot.isEmpty,
-                      underlyingChild: _mobileInDetail ? indexWidget : null,
-                      onSwipeBack: _popSubPage,
-                      child: mobileScreen,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 640),
+                        child: StudioDirectionalSwitcher(
+                          forward: _navForward,
+                          surfaceColor: canvasBg,
+                          canSwipeBack:
+                              _mobileInDetail && subSnapshot.isEmpty,
+                          underlyingChild:
+                              _mobileInDetail ? indexWidget : null,
+                          onSwipeBack: _popSubPage,
+                          child: mobileScreen,
+                        ),
+                      ),
                     ),
                   );
                 }
@@ -1915,11 +1929,11 @@ class _SettingsPageState extends State<SettingsPage> {
 class _SettingsMobileBar extends StatelessWidget {
   const _SettingsMobileBar({
     required this.title,
-    required this.onBack,
+    this.onBack,
   });
 
   final String title;
-  final VoidCallback onBack;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -1928,26 +1942,29 @@ class _SettingsMobileBar extends StatelessWidget {
       height: 52,
       child: Row(
         children: [
-          const SizedBox(width: 4),
-          InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: onBack,
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: Center(
-                child: Icon(
-                  LucideIcons.chevronLeft,
-                  size: 22,
-                  color: tokens.foreground,
+          if (onBack != null) ...[
+            const SizedBox(width: 4),
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: onBack,
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Center(
+                  child: Icon(
+                    LucideIcons.chevronLeft,
+                    size: 22,
+                    color: tokens.foreground,
+                  ),
                 ),
               ),
             ),
-          ),
+          ] else
+            const SizedBox(width: 20),
           Expanded(
             child: Text(
               title,
-              textAlign: TextAlign.center,
+              textAlign: onBack != null ? TextAlign.center : TextAlign.start,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -1957,7 +1974,7 @@ class _SettingsMobileBar extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 48),
+          SizedBox(width: onBack != null ? 48 : 20),
         ],
       ),
     );

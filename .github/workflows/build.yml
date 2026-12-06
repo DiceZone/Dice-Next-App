@@ -34,6 +34,7 @@ jobs:
       app_version: ${{ steps.versions.outputs.app_version }}
       publish: ${{ steps.versions.outputs.publish }}
       ios_signing: ${{ steps.ios.outputs.enabled }}
+      android_signing: ${{ steps.android.outputs.enabled }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,6 +70,11 @@ jobs:
           ENABLED: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 != '' && secrets.IOS_CERTIFICATE_PASSWORD != '' && secrets.IOS_PROVISIONING_PROFILE_BASE64 != '' && secrets.IOS_TEAM_ID != '' }}
         run: printf 'enabled=%s\n' "$ENABLED" >> "$GITHUB_OUTPUT"
 
+      - id: android
+        env:
+          ENABLED: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: printf 'enabled=%s\n' "$ENABLED" >> "$GITHUB_OUTPUT"
+
   packages:
     name: ${{ matrix.platform }} (${{ matrix.arch }})
     needs: prepare
@@ -80,12 +86,25 @@ jobs:
           - platform: Windows
             arch: amd64
             runner: windows-2022
+          - platform: Windows
+            arch: arm64
+            runner: windows-11-arm
           - platform: macOS
             arch: arm64
+            target_arch: arm64
             runner: macos-15
+          - platform: macOS
+            arch: amd64
+            target_arch: x86_64
+            runner: macos-15-intel
           - platform: Linux
             arch: amd64
+            target_arch: x64
             runner: ubuntu-22.04
+          - platform: Linux
+            arch: arm64
+            target_arch: arm64
+            runner: ubuntu-22.04-arm
           - platform: Android
             arch: arm64
             runner: ubuntu-24.04
@@ -114,15 +133,41 @@ jobs:
           go-version: '1.25.x'
           cache: false
 
-      - name: Install Android NDK
+      - uses: android-actions/setup-android@v3
         if: matrix.platform == 'Android'
-        run: sdkmanager 'ndk;27.2.12479018'
+      - name: Install Android build tools
+        if: matrix.platform == 'Android'
+        run: |
+          sdkmanager --install 'ndk;27.2.12479018' 'build-tools;36.0.0'
 
       - uses: subosito/flutter-action@v2
+        if: runner.arch != 'ARM64' || matrix.platform == 'macOS'
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
           cache: true
+
+      # This Flutter release publishes ARM64 engine artifacts for Windows and Linux,
+      # but its SDK archives for these two hosts are x64 only.
+      - uses: actions/checkout@v4
+        if: runner.arch == 'ARM64' && (matrix.platform == 'Windows' || matrix.platform == 'Linux')
+        with:
+          repository: flutter/flutter
+          ref: ${{ env.FLUTTER_VERSION }}
+          path: build/ci-flutter-sdk
+          persist-credentials: false
+      - name: Bootstrap native ARM64 Flutter
+        if: runner.arch == 'ARM64' && (matrix.platform == 'Windows' || matrix.platform == 'Linux')
+        shell: pwsh
+        run: |
+          $flutterBin = Join-Path $env:GITHUB_WORKSPACE 'build/ci-flutter-sdk/bin'
+          $flutter = if ($IsWindows) { Join-Path $flutterBin 'flutter.bat' } else { Join-Path $flutterBin 'flutter' }
+          $env:FLUTTER_HOST_ARCH = 'arm64'
+          'FLUTTER_HOST_ARCH=arm64' | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $flutterBin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & $flutter --version
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to initialize native Flutter' }
 
       - name: Install packages
         run: flutter pub get
@@ -146,30 +191,38 @@ jobs:
         if: matrix.platform == 'Windows'
         shell: pwsh
         run: |
-          ./tool/package_windows.ps1 -Portable -OutDir dist -Version $env:APP_VERSION -Build $env:GITHUB_RUN_NUMBER
+          ./tool/package_windows.ps1 -Portable -OutDir dist -Version $env:APP_VERSION -Build $env:GITHUB_RUN_NUMBER -Architecture '${{ matrix.arch }}'
 
       - name: Build and package macOS App
         if: matrix.platform == 'macOS'
+        env:
+          FLUTTER_XCODE_ARCHS: ${{ matrix.target_arch }}
+          TARGET_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           flutter build macos --release --no-pub --build-name "$APP_VERSION" \
             --build-number "$GITHUB_RUN_NUMBER" --dart-define "APP_VERSION=$APP_VERSION"
           app='build/macos/Build/Products/Release/Dice!Next.app'
-          lipo -verify_arch arm64 "$app/Contents/MacOS/Dice!Next"
+          executable="$app/Contents/MacOS/Dice!Next"
+          test -x "$executable"
+          test "$(lipo -archs "$executable")" = "$FLUTTER_XCODE_ARCHS"
           stage="$RUNNER_TEMP/dice-app-dmg"
           mkdir -p dist "$stage"
           ditto "$app" "$stage/Dice!Next.app"
           ln -s /Applications "$stage/Applications"
           hdiutil create -volname 'Dice!Next App' -srcfolder "$stage" -format UDZO \
-            "dist/DiceNext-App-$APP_VERSION-$GITHUB_RUN_NUMBER-macos-arm64.dmg"
+            "dist/DiceNext-App-$APP_VERSION-$GITHUB_RUN_NUMBER-macos-$TARGET_ARCH.dmg"
 
       - name: Build and package Linux AppImage
         if: matrix.platform == 'Linux'
+        env:
+          FLUTTER_ARCH: ${{ matrix.target_arch }}
+          TARGET_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           flutter build linux --release --no-pub --build-name "$APP_VERSION" \
             --build-number "$GITHUB_RUN_NUMBER" --dart-define "APP_VERSION=$APP_VERSION"
-          bundle=build/linux/x64/release/bundle
+          bundle="build/linux/$FLUTTER_ARCH/release/bundle"
           test -x "$bundle/dice_next_app"
           appdir="$RUNNER_TEMP/DiceNext.AppDir"
           mkdir -p dist "$appdir/usr/lib"
@@ -177,16 +230,48 @@ jobs:
           cp assets/tray/app_icon.png "$appdir/dicenext-app.png"
           cp tool/linux/DiceNext.desktop "$appdir/DiceNext.desktop"
           install -m 0755 tool/linux/AppRun "$appdir/AppRun"
-          bash tool/linux/package_appimage.sh "$appdir" "dist/DiceNext-App-$APP_VERSION-$GITHUB_RUN_NUMBER-linux-amd64.AppImage"
+          bash tool/linux/package_appimage.sh "$appdir" "dist/DiceNext-App-$APP_VERSION-$GITHUB_RUN_NUMBER-linux-$TARGET_ARCH.AppImage" "$TARGET_ARCH"
 
-      - name: Check Android release build
+      - name: Build Android remote client
         if: matrix.platform == 'Android'
+        env:
+          DICENEXT_ANDROID_REMOTE_ONLY: 'true'
+          SIGN_ANDROID: ${{ needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.android_signing == 'true' }}
+          ANDROID_KEYSTORE_BASE64: ${{ needs.prepare.outputs.publish == 'true' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ needs.prepare.outputs.publish == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ needs.prepare.outputs.publish == 'true' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ needs.prepare.outputs.publish == 'true' && secrets.ANDROID_KEY_PASSWORD || '' }}
         run: |
+          set -euo pipefail
+          if [[ "$SIGN_ANDROID" == true ]]; then
+            umask 077
+            ANDROID_KEYSTORE_PATH=$(mktemp "$RUNNER_TEMP/dicenext-app.XXXXXX.keystore")
+            export ANDROID_KEYSTORE_PATH
+            trap 'rm -f -- "$ANDROID_KEYSTORE_PATH"' EXIT
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+            unset ANDROID_KEYSTORE_BASE64
+          fi
           flutter build apk --release --no-pub --target-platform android-arm64 --build-name "$APP_VERSION" \
             --build-number "$GITHUB_RUN_NUMBER" --dart-define "APP_VERSION=$APP_VERSION"
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/remote-badging.txt"
+          grep -q "^package: name='zone.dice.dicenext.app.remote'" "$RUNNER_TEMP/remote-badging.txt"
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/remote-apk-entries.txt"
+          if grep -Eq '^(lib/[^/]+/(libdice-next|libdnexecwrap)\.so$|assets/(web|decks|card-templates|docs|data|i18n)/)' "$RUNNER_TEMP/remote-apk-entries.txt"; then
+            echo '::error::The remote client contains local core binaries or assets.'
+            exit 1
+          fi
+          if [[ "$SIGN_ANDROID" == true ]]; then
+            mkdir -p dist
+            cp "$apk" "dist/DiceNext-App-$APP_VERSION-$GITHUB_RUN_NUMBER-android-arm64-remote.apk"
+          elif [[ "${{ needs.prepare.outputs.publish }}" == true ]]; then
+            echo '::warning::No release signing key is configured for the Android remote client. The APK will not be published.'
+          fi
 
       - uses: actions/upload-artifact@v4
-        if: matrix.platform != 'Android'
+        if: matrix.platform != 'Android' || (needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.android_signing == 'true')
         with:
           name: DiceNext-App-${{ matrix.platform }}-${{ matrix.arch }}
           path: dist/*
@@ -230,31 +315,38 @@ jobs:
           path: release
           merge-multiple: true
 
-      - name: Publish desktop clients
+      - name: Publish App clients
         env:
           GH_TOKEN: ${{ github.token }}
           APP_VERSION: ${{ needs.prepare.outputs.app_version }}
+          SIGN_ANDROID: ${{ needs.prepare.outputs.android_signing }}
         run: |
           set -euo pipefail
           version="$APP_VERSION-$GITHUB_RUN_NUMBER"
-          files=(
-            "release/DiceNext-App-$version-windows-amd64.exe"
-            "release/DiceNext-App-$version-macos-arm64.dmg"
-            "release/DiceNext-App-$version-linux-amd64.AppImage"
+          targets=(
+            windows:amd64:windows-amd64.exe
+            windows:arm64:windows-arm64.exe
+            macos:amd64:macos-amd64.dmg
+            macos:arm64:macos-arm64.dmg
+            linux:amd64:linux-amd64.AppImage
+            linux:arm64:linux-arm64.AppImage
           )
-          for file in "${files[@]}"; do
+          if [[ "$SIGN_ANDROID" == true ]]; then
+            targets+=(android:arm64:android-arm64-remote.apk)
+          fi
+          files=()
+          assets='[]'
+          for target in "${targets[@]}"; do
+            IFS=: read -r os arch suffix <<< "$target"
+            file="release/DiceNext-App-$version-$suffix"
             if [[ ! -s "$file" ]]; then
               echo "::error::Missing release package $file"
               exit 1
             fi
-          done
-          assets='[]'
-          platforms=(windows macos linux)
-          architectures=(amd64 arm64 amd64)
-          for i in "${!files[@]}"; do
-            sha=$(sha256sum "${files[i]}" | cut -d ' ' -f 1)
-            assets=$(jq -c --arg os "${platforms[i]}" --arg arch "${architectures[i]}" \
-              --arg name "${files[i]##*/}" --arg sha "$sha" \
+            files+=("$file")
+            sha=$(sha256sum "$file" | cut -d ' ' -f 1)
+            assets=$(jq -c --arg os "$os" --arg arch "$arch" \
+              --arg name "${file##*/}" --arg sha "$sha" \
               '. + [{os:$os,arch:$arch,name:$name,sha256:$sha}]' <<< "$assets")
           done
           jq -n --arg version "$APP_VERSION" --arg sha "$GITHUB_SHA" --argjson assets "$assets" \

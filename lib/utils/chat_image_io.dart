@@ -8,36 +8,48 @@ import 'package:path_provider/path_provider.dart';
 import 'package:xue_hua_navite_clipboard/xue_hua_navite_clipboard.dart';
 
 import '../api/core_api_client.dart';
+import '../platform/android_bridge.dart';
 
 const _maxImageSize = 20 * 1024 * 1024;
 const chatImageBase64Prefix = 'base64://';
 
 typedef ChatAttachment = ({Uint8List bytes, String extension});
 
+XTypeGroup _imageTypes(String label) => XTypeGroup(
+  label: label,
+  extensions: const ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'],
+  mimeTypes: const ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp'],
+  uniformTypeIdentifiers: const [
+    'public.png', 'public.jpeg', 'com.compuserve.gif', 'org.webmproject.webp', 'com.microsoft.bmp',
+  ],
+);
+
 Future<ChatAttachment?> pickChatImage(String label) async {
-  final file = await openFile(
-    acceptedTypeGroups: [
-      XTypeGroup(
-        label: label,
-        extensions: const ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'],
-        mimeTypes: const [
-          'image/png',
-          'image/jpeg',
-          'image/gif',
-          'image/webp',
-          'image/bmp',
-        ],
-        uniformTypeIdentifiers: const [
-          'public.png',
-          'public.jpeg',
-          'com.compuserve.gif',
-          'org.webmproject.webp',
-          'com.microsoft.bmp',
-        ],
-      ),
-    ],
-  );
-  if (file == null) return null;
+  final file = await openFile(acceptedTypeGroups: [_imageTypes(label)]);
+  return file == null ? null : _readChatImage(file);
+}
+
+Future<List<ChatAttachment>> pickChatImages(String label, {required int limit, bool camera = false}) async {
+  if (AndroidBridge.isAndroid) {
+    final paths = await AndroidBridge.pickChatPhotos(camera: camera, limit: limit);
+    try {
+      return [for (final path in paths) await _readChatImage(XFile(path))];
+    } finally {
+      for (final path in paths) {
+        try {
+          await File(path).delete();
+        } on FileSystemException {
+          // The system may already have cleared the temporary cache.
+        }
+      }
+    }
+  }
+  final files = await openFiles(acceptedTypeGroups: [_imageTypes(label)]);
+  if (files.length > limit) throw FormatException('$limit images');
+  return [for (final file in files) await _readChatImage(file)];
+}
+
+Future<ChatAttachment> _readChatImage(XFile file) async {
   if (await file.length() > _maxImageSize) throw const FormatException('20 MB');
   final bytes = await file.readAsBytes();
   if (bytes.length > _maxImageSize) throw const FormatException('20 MB');

@@ -1739,6 +1739,12 @@
     }
   },
   "chat": {
+    "mobile_photo_limit": "每則訊息最多加入 {{count}} 張圖片",
+    "mobile_tools": "更多聊天工具",
+    "mobile_photos": "相片",
+    "mobile_camera": "拍攝",
+    "qq_faces_as_images": "QQ 官方連線會以圖片傳送這些表情",
+    "search_conversations": "搜尋群聊或使用者…",
     "tab_active": "活躍",
     "message_forward": "轉發",
     "message_favorite": "收藏",

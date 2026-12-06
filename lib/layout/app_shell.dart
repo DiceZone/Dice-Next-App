@@ -209,6 +209,22 @@ const List<_NavItem> _extensionSubRoutes = [
   ),
 ];
 
+/// Android / iOS, including tablets that otherwise use the wide desktop rail.
+///
+/// Widget tests default [defaultTargetPlatform] to Android, so production
+/// Android is detected via [AndroidBridge.isAndroid] and tests opt in with
+/// [debugDefaultTargetPlatformOverride].
+bool isTouchShell(BuildContext context) {
+  if (kIsWeb) return false;
+  if (AndroidBridge.isAndroid) return true;
+  final override = debugDefaultTargetPlatformOverride;
+  if (override != null) {
+    return override == TargetPlatform.android ||
+        override == TargetPlatform.iOS;
+  }
+  return Theme.of(context).platform == TargetPlatform.iOS;
+}
+
 List<_NavItem> get _allSearchableItems => [
       ..._primaryNavItems,
       ..._secondaryDirectItems,
@@ -246,10 +262,12 @@ class StudioBackRegistration {
   const StudioBackRegistration({
     required this.canBack,
     required this.onBack,
+    this.hidesBottomBar,
   });
 
   final bool Function() canBack;
   final VoidCallback onBack;
+  final bool Function()? hidesBottomBar;
 }
 
 /// Immutable per-route mobile chrome metadata provided by
@@ -299,6 +317,7 @@ class StudioShellScope extends InheritedWidget {
     this.isMobileShell = false,
     this.canGoBack = false,
     this.hasLocalBack = false,
+    this.hideBottomBar = false,
     this.inlineBackTarget,
     this.inlineBackLabel,
     super.child = const SizedBox.shrink(),
@@ -320,6 +339,7 @@ class StudioShellScope extends InheritedWidget {
   final bool isMobileShell;
   final bool canGoBack;
   final bool hasLocalBack;
+  final bool hideBottomBar;
   final String? inlineBackTarget;
   final String? inlineBackLabel;
 
@@ -349,6 +369,7 @@ class StudioShellScope extends InheritedWidget {
       isMobileShell != oldWidget.isMobileShell ||
       canGoBack != oldWidget.canGoBack ||
       hasLocalBack != oldWidget.hasLocalBack ||
+      hideBottomBar != oldWidget.hideBottomBar ||
       inlineBackTarget != oldWidget.inlineBackTarget ||
       inlineBackLabel != oldWidget.inlineBackLabel;
 }
@@ -377,7 +398,7 @@ class _AppShellState extends State<AppShell> {
   final ValueNotifier<bool> _mobileDrawerOpen = ValueNotifier<bool>(false);
   final ValueNotifier<int> _backRevision = ValueNotifier<int>(0);
   bool _collapsed = false;
-  final Set<String> _expandedGroups = {'data'};
+  final _expandedGroups = ValueNotifier<Set<String>>(const {'data'});
   final List<String> _locations = [];
   int _locationIndex = 0;
 
@@ -417,7 +438,14 @@ class _AppShellState extends State<AppShell> {
   void dispose() {
     _mobileDrawerOpen.dispose();
     _backRevision.dispose();
+    _expandedGroups.dispose();
     super.dispose();
+  }
+
+  void _toggleGroup(String id) {
+    final expanded = {..._expandedGroups.value};
+    if (!expanded.remove(id)) expanded.add(id);
+    _expandedGroups.value = expanded;
   }
 
   bool get _isMac => !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
@@ -664,9 +692,21 @@ class _AppShellState extends State<AppShell> {
         ? tokens.rail.withValues(alpha: 0.70)
         : tokens.rail;
 
+    final touchTopInset = isDesktop && isTouchShell(context)
+        ? MediaQuery.viewPaddingOf(context).top
+        : 0.0;
     Widget workspace = isDesktop
-        ? _buildDesktopWorkspace(app, tokens, l10n, railBackground, hasWallpaper)
+        ? _buildDesktopWorkspace(
+            app, tokens, l10n, railBackground, hasWallpaper, touchTopInset,
+          )
         : _buildMobileShell(app, l10n);
+    if (touchTopInset > 0) {
+      workspace = MediaQuery.removePadding(
+        context: context,
+        removeTop: true,
+        child: workspace,
+      );
+    }
     if (DesktopShell.supported) {
       final switcherWidth = _collapsed ? 66 : 174;
       final workspaceStart = _collapsed ? 66 : 240;
@@ -735,13 +775,7 @@ class _AppShellState extends State<AppShell> {
               currentPath: widget.currentPath,
               collapsed: false,
               expandedGroups: _expandedGroups,
-              onToggleGroup: (id) => setState(() {
-                if (_expandedGroups.contains(id)) {
-                  _expandedGroups.remove(id);
-                } else {
-                  _expandedGroups.add(id);
-                }
-              }),
+              onToggleGroup: _toggleGroup,
               onToggleCollapse: () {},
               onSelect: (path) => _navigate(context, path),
               onOpenPalette: () {
@@ -778,6 +812,7 @@ class _AppShellState extends State<AppShell> {
       isMobileShell: !isDesktop,
       canGoBack: hasBack,
       hasLocalBack: hasLocalBack,
+      hideBottomBar: _localBackHandlers.any((reg) => reg.hidesBottomBar?.call() ?? false),
       inlineBackTarget: inlineBackTarget,
       inlineBackLabel: inlineBackLabel,
       child: PopScope(
@@ -825,11 +860,22 @@ class _AppShellState extends State<AppShell> {
     AppLocalizations l10n,
     Color railBackground,
     bool hasWallpaper,
+    double touchTopInset,
   ) {
-    final workspaceRadius = Radius.circular(tokens.r(12));
-    final workspaceBackground = hasWallpaper
-        ? tokens.background.withValues(alpha: _wallpaperCanvasAlpha)
-        : tokens.background;
+    final edgeToEdgeTop = touchTopInset > 0;
+    final radius = Radius.circular(tokens.r(12));
+    final workspaceRadius = BorderRadius.vertical(
+      top: edgeToEdgeTop ? Radius.zero : radius,
+      bottom: radius,
+    );
+    final workspaceInsets = edgeToEdgeTop
+        ? _workspaceInsets.copyWith(top: 0)
+        : _workspaceInsets;
+    final workspaceBackground = edgeToEdgeTop && widget.currentPath == '/settings'
+        ? StudioGroupedStyleScope.canvasColor(context)
+        : hasWallpaper
+            ? tokens.background.withValues(alpha: _wallpaperCanvasAlpha)
+            : tokens.background;
 
     return Row(
       children: [
@@ -840,45 +886,50 @@ class _AppShellState extends State<AppShell> {
           child: ClipRect(
             child: ColoredBox(
               color: railBackground,
-              child: LayoutBuilder(
-                builder: (ctx, railBox) {
-                  final showCollapsed = _collapsed || railBox.maxWidth < 176;
-                  return _LeftNavRail(
-                    app: app,
-                    isMac: _isMac,
-                    isDrawer: false,
-                    workspaceInCaption: DesktopShell.supported,
-                    currentPath: widget.currentPath,
-                    collapsed: showCollapsed,
-                    expandedGroups: _expandedGroups,
-                    onToggleGroup: (id) => setState(() {
-                      if (_expandedGroups.contains(id)) {
-                        _expandedGroups.remove(id);
-                      } else {
-                        _expandedGroups.add(id);
-                      }
-                    }),
-                    onToggleCollapse: () =>
-                        setState(() => _collapsed = !_collapsed),
-                    onSelect: (path) => _navigate(context, path),
-                    onOpenPalette: () => _showCommandPalette(context),
-                    onSwitchCore: () =>
-                        showSettingsModal(context, section: 'connection'),
-                    onOpenBrowser: () => _openInBrowser(app),
-                  );
-                },
+              child: Padding(
+                key: edgeToEdgeTop ? const ValueKey('touch-status-gap') : null,
+                padding: EdgeInsets.only(top: touchTopInset),
+                child: LayoutBuilder(
+                  builder: (ctx, railBox) {
+                    final showCollapsed = _collapsed || railBox.maxWidth < 176;
+                    return _LeftNavRail(
+                      app: app,
+                      isMac: _isMac,
+                      isDrawer: false,
+                      workspaceInCaption: DesktopShell.supported,
+                      currentPath: widget.currentPath,
+                      collapsed: showCollapsed,
+                      expandedGroups: _expandedGroups,
+                      onToggleGroup: _toggleGroup,
+                      onToggleCollapse: () =>
+                          setState(() => _collapsed = !_collapsed),
+                      onSelect: (path) => _navigate(context, path),
+                      onOpenPalette: () => _showCommandPalette(context),
+                      onSwitchCore: () =>
+                          showSettingsModal(context, section: 'connection'),
+                      onOpenBrowser: () => _openInBrowser(app),
+                    );
+                  },
+                ),
               ),
             ),
           ),
         ),
         Expanded(
           child: CustomPaint(
-            painter: _WorkspaceGutter(railBackground, workspaceRadius),
+            painter: _WorkspaceGutter(
+              railBackground,
+              workspaceRadius,
+              workspaceInsets,
+            ),
             child: Padding(
-              padding: _workspaceInsets,
+              padding: workspaceInsets,
               child: ClipRRect(
-                borderRadius: BorderRadius.all(workspaceRadius),
+                borderRadius: workspaceRadius,
                 child: DecoratedBox(
+                  key: edgeToEdgeTop
+                      ? const ValueKey('touch-workspace-surface')
+                      : null,
                   decoration: BoxDecoration(
                     color: workspaceBackground,
                     border: Border.all(
@@ -887,6 +938,8 @@ class _AppShellState extends State<AppShell> {
                   ),
                   child: Column(
                     children: [
+                      if (edgeToEdgeTop)
+                        SizedBox(height: touchTopInset + _workspaceTopInset),
                       if (app.coreDisconnected)
                         _DisconnectedStrip(app: app, l10n: l10n),
                       Expanded(child: widget.child),
@@ -920,25 +973,27 @@ class _AppShellState extends State<AppShell> {
 }
 
 class _WorkspaceGutter extends CustomPainter {
-  const _WorkspaceGutter(this.color, this.radius);
+  const _WorkspaceGutter(this.color, this.radius, this.insets);
 
   final Color color;
-  final Radius radius;
+  final BorderRadius radius;
+  final EdgeInsets insets;
 
   @override
   void paint(Canvas canvas, Size size) {
     final bounds = Offset.zero & size;
-    final content = _workspaceInsets.deflateRect(bounds);
+    final content = insets.deflateRect(bounds);
     final gutter = Path()
       ..fillType = PathFillType.evenOdd
       ..addRect(bounds);
-    if (!content.isEmpty) gutter.addRRect(RRect.fromRectAndRadius(content, radius));
+    if (!content.isEmpty) gutter.addRRect(radius.toRRect(content));
     canvas.drawPath(gutter, Paint()..color = color);
   }
 
   @override
   bool shouldRepaint(_WorkspaceGutter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.radius != radius;
+      oldDelegate.color != color || oldDelegate.radius != radius ||
+      oldDelegate.insets != insets;
 }
 
 class _LeftNavRail extends StatelessWidget {
@@ -964,7 +1019,7 @@ class _LeftNavRail extends StatelessWidget {
   final bool workspaceInCaption;
   final String currentPath;
   final bool collapsed;
-  final Set<String> expandedGroups;
+  final ValueListenable<Set<String>> expandedGroups;
   final ValueChanged<String> onToggleGroup;
   final VoidCallback onToggleCollapse;
   final ValueChanged<String> onSelect;
@@ -973,7 +1028,12 @@ class _LeftNavRail extends StatelessWidget {
   final VoidCallback onOpenBrowser;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<Set<String>>(
+    valueListenable: expandedGroups,
+    builder: (context, expanded, _) => _buildRail(context, expanded),
+  );
+
+  Widget _buildRail(BuildContext context, Set<String> expanded) {
     final tokens = AppTokens.of(context);
     final l10n = AppLocalizations.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1077,13 +1137,13 @@ class _LeftNavRail extends StatelessWidget {
                   _RailGroupHeader(
                     icon: group.icon,
                     label: l10n.t(group.labelKey),
-                    expanded: expandedGroups.contains(group.id),
+                    expanded: expanded.contains(group.id),
                     hasActiveChild:
                         group.children.any((c) => c.path == currentPath),
                     large: isDrawer,
                     onTap: () => onToggleGroup(group.id),
                   ),
-                  if (expandedGroups.contains(group.id))
+                  if (expanded.contains(group.id))
                     for (final child in group.children)
                       _RailNavRow(
                         item: child,
@@ -2600,6 +2660,7 @@ class StudioMobilePrimaryShell extends StatelessWidget {
         ? tokens.background.withValues(alpha: _wallpaperCanvasAlpha)
         : tokens.card;
     final activeTab = _effectivePrimaryTab(currentPath);
+    final showBottomBar = activeTab != '/chat' || shell?.hideBottomBar != true;
 
     final Widget tabContent = ColoredBox(
       color: pageBg,
@@ -2607,11 +2668,11 @@ class StudioMobilePrimaryShell extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           Padding(
-            padding: const EdgeInsets.only(bottom: 74),
+            padding: EdgeInsets.only(bottom: showBottomBar ? 74 : 0),
             child: child,
           ),
           // Persistent floating 4-tab bar: stays rock-steady across tab switches!
-          Positioned(
+          if (showBottomBar) Positioned(
             key: const ValueKey('mobile-persistent-bottom-bar'),
             left: 16,
             right: 16,

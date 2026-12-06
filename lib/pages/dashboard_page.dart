@@ -168,6 +168,7 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Color _loadColor(double pct, AppTokens tokens) {
+    if (!pct.isFinite || pct < 0) return tokens.mutedForeground;
     if (pct >= 90) return const Color(0xFFEF4444);
     if (pct >= 70) return const Color(0xFFF59E0B);
     return const Color(0xFF22C55E);
@@ -246,7 +247,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 const SizedBox(height: 18),
 
                 // Server Health Telemetry with handcrafted OS SVG logos
-                _buildTelemetryPanel(sys, l10n, tokens, isWide: w >= 640),
+                _buildTelemetryPanel(sys, l10n, tokens, compact: w < 640),
                 const SizedBox(height: 18),
 
                 // Quick Native Destinations (drill into dedicated full pages)
@@ -404,26 +405,30 @@ class _DashboardPageState extends State<DashboardPage> {
     SystemInfo? sys,
     AppLocalizations l10n,
     AppTokens tokens, {
-    required bool isWide,
+    required bool compact,
   }) {
-    final cpuPct = sys != null && sys.cpuLoad >= 0 ? sys.cpuLoad : 0.0;
-    final memPct = sys?.memLoad ?? 0.0;
-    final memUsedGb = (sys?.memUsedMb ?? 0) / 1024.0;
-    final memTotalGb = (sys?.memTotalMb ?? 0) / 1024.0;
-
-    final cpuMeta = [
-      if (sys != null && sys.cpuModel.isNotEmpty) sys.cpuModel,
-      if (sys != null && sys.cpuPhysical > 0)
-        '${sys.cpuPhysical} ${l10n.t('dashboard.physical')}',
-      if (sys != null && sys.cpuCores > 0)
-        '${sys.cpuCores} ${l10n.t('dashboard.logical')}',
+    final cpuPct = sys?.cpuLoad ?? -1.0;
+    final memPct = sys != null && sys.memTotalMb > 0 ? sys.memLoad : -1.0;
+    final cpuMeta = sys == null ? '' : [
+      if (sys.cpuModel.trim().isNotEmpty) sys.cpuModel.trim(),
+      if (sys.cpuPhysical > 0 || sys.cpuCores > 0)
+        '${sys.cpuPhysical > 0 ? sys.cpuPhysical : sys.cpuCores} ${l10n.t('dashboard.physical')}',
+      if (sys.cpuCores > 0) '${sys.cpuCores} ${l10n.t('dashboard.logical')}',
+      if (sys.cpuMhz >= 1000) '${(sys.cpuMhz / 1000).toStringAsFixed(2)} GHz'
+      else if (sys.cpuMhz > 0) '${sys.cpuMhz.toStringAsFixed(0)} MHz',
+    ].join(' · ');
+    final memMeta = sys == null || sys.memTotalMb <= 0 ? '' : [
+      '${_formatMemory(sys.memUsedMb)} / ${_formatMemory(sys.memTotalMb)}',
+      if (sys.memSpeedMhz case final speed? when speed > 0) '$speed MHz',
     ].join(' · ');
 
     final visibleSamples = _visibleHistory;
     final cpuChart = _InteractiveMetricChart(
+      key: const ValueKey('dashboard-cpu-meter'),
       icon: LucideIcons.cpu,
       label: l10n.t('dashboard.cpu'),
       subtitle: cpuMeta,
+      compact: compact,
       percent: cpuPct,
       color: _loadColor(cpuPct, tokens),
       samples: visibleSamples,
@@ -431,10 +436,11 @@ class _DashboardPageState extends State<DashboardPage> {
       valueSelector: (s) => s.cpuLoad,
     );
     final memChart = _InteractiveMetricChart(
+      key: const ValueKey('dashboard-memory-meter'),
       icon: LucideIcons.memoryStick,
       label: l10n.t('dashboard.memory'),
-      subtitle:
-          '${memUsedGb.toStringAsFixed(1)} GB / ${memTotalGb.toStringAsFixed(1)} GB',
+      subtitle: memMeta,
+      compact: compact,
       percent: memPct,
       color: _loadColor(memPct, tokens),
       samples: visibleSamples,
@@ -443,7 +449,7 @@ class _DashboardPageState extends State<DashboardPage> {
     );
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(compact ? 16 : 20),
       decoration: BoxDecoration(
         color: tokens.card,
         borderRadius: BorderRadius.circular(14),
@@ -452,101 +458,135 @@ class _DashboardPageState extends State<DashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 6,
             children: [
-              Icon(LucideIcons.server, size: 15.5, color: tokens.mutedForeground),
-              const SizedBox(width: 8),
-              Text(
-                l10n.t('dashboard.server_info'),
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: tokens.foreground,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(LucideIcons.server, size: 16, color: tokens.mutedForeground),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      l10n.t('dashboard.server_info'),
+                      style: TextStyle(
+                        fontSize: compact ? 14 : 15,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.foreground,
+                      ),
+                    ),
+                  ),
+                  _cardHelp(tokens, l10n.t('dashboard.history_window', {
+                    'minutes': '${_chartVisibleWindowSec ~/ 60}',
+                  })),
+                ],
               ),
-              const Spacer(),
               if (sys != null && sys.os.isNotEmpty)
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     OsSvgIcon(osId: sys.osId, size: 15),
                     const SizedBox(width: 6),
-                    Text(
-                      sys.os,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w400,
-                        color: tokens.mutedForeground,
+                    Flexible(
+                      child: Text(
+                        sys.os,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: compact ? 12 : 13,
+                          color: tokens.mutedForeground,
+                        ),
                       ),
                     ),
                   ],
                 ),
             ],
           ),
-          const SizedBox(height: 18),
-          if (isWide)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: cpuChart),
-                const SizedBox(width: 24),
-                Expanded(child: memChart),
-              ],
-            )
-          else ...[
-            cpuChart,
-            const SizedBox(height: 20),
-            memChart,
-          ],
-          if (sys != null && sys.disks.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            for (var idx = 0; idx < sys.disks.length; idx++) ...[
-              if (idx > 0) const SizedBox(height: 12),
-              _buildDiskBar(sys.disks[idx], l10n, tokens),
+          SizedBox(height: compact ? 12 : 18),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: cpuChart),
+              SizedBox(width: compact ? 12 : 24),
+              Expanded(child: memChart),
             ],
+          ),
+          SizedBox(height: compact ? 10 : 18),
+          Row(
+            children: [
+              Icon(LucideIcons.hardDrive, size: 16, color: tokens.mutedForeground),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  l10n.t('dashboard.disk'),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: tokens.foreground,
+                  ),
+                ),
+              ),
+              _cardHelp(tokens, l10n.t('dashboard.disk_hint')),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (sys == null || sys.disks.isEmpty)
+            Text(
+              l10n.t('dashboard.disk_unavailable'),
+              style: TextStyle(fontSize: 12, color: tokens.mutedForeground),
+            )
+          else for (var idx = 0; idx < sys.disks.length; idx++) ...[
+            if (idx > 0) const SizedBox(height: 12),
+            _buildDiskBar(sys.disks[idx], tokens),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildDiskBar(
-    DiskInfo disk,
-    AppLocalizations l10n,
-    AppTokens tokens,
-  ) {
+  String _formatMemory(double mb) => mb >= 1024
+      ? '${(mb / 1024).toStringAsFixed(1)} GB'
+      : '${mb.toStringAsFixed(0)} MB';
+
+  Widget _cardHelp(AppTokens tokens, String message) => Tooltip(
+    message: message,
+    triggerMode: TooltipTriggerMode.tap,
+    child: SizedBox.square(
+      dimension: 24,
+      child: Icon(LucideIcons.circleHelp, size: 14, color: tokens.mutedForeground),
+    ),
+  );
+
+  Widget _buildDiskBar(DiskInfo disk, AppTokens tokens) {
     final pct = disk.load.clamp(0.0, 100.0);
     final barColor = _loadColor(pct, tokens);
     final mount = disk.mount.isNotEmpty ? disk.mount : (disk.path ?? '/');
+    final details = [
+      if (disk.label.isNotEmpty) disk.label,
+      if (disk.model.isNotEmpty) disk.model,
+    ].join(' · ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            Icon(LucideIcons.hardDrive, size: 14, color: tokens.mutedForeground),
-            const SizedBox(width: 6),
-            Text(
-              l10n.t('dashboard.disk'),
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                color: tokens.foreground,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
             Expanded(
-              child: Text(
-                mount,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w400,
-                  color: tokens.foreground,
+              child: Tooltip(
+                message: details.isEmpty ? mount : '$mount · $details',
+                triggerMode: TooltipTriggerMode.tap,
+                child: Text.rich(
+                  TextSpan(
+                    text: mount,
+                    children: [
+                      if (details.isNotEmpty)
+                        TextSpan(text: ' · $details', style: TextStyle(color: tokens.mutedForeground)),
+                    ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: tokens.foreground),
                 ),
               ),
             ),
@@ -829,9 +869,11 @@ class _KpiCellState extends State<_KpiCell> {
 
 class _InteractiveMetricChart extends StatefulWidget {
   const _InteractiveMetricChart({
+    super.key,
     required this.icon,
     required this.label,
     required this.subtitle,
+    required this.compact,
     required this.percent,
     required this.color,
     required this.samples,
@@ -842,6 +884,7 @@ class _InteractiveMetricChart extends StatefulWidget {
   final IconData icon;
   final String label;
   final String subtitle;
+  final bool compact;
   final double percent;
   final Color color;
   final List<SystemHistorySample> samples;
@@ -884,29 +927,33 @@ class _InteractiveMetricChartState extends State<_InteractiveMetricChart> {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     final hovered = _hoveredSample();
-    final shownPct = hovered != null
-        ? widget.valueSelector(hovered).clamp(0.0, 100.0)
-        : widget.percent.clamp(0.0, 100.0);
+    final known = widget.percent.isFinite && widget.percent >= 0;
+    final percent = known ? widget.percent.clamp(0.0, 100.0) : 0.0;
+    final subtitle = widget.subtitle.isEmpty ? '—' : widget.subtitle;
+    final chartHeight = widget.compact ? 20.0 : 132.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Row 1: icon + label on left, crisp dark ink percentage on right (matching Figure 1!)
         Row(
           children: [
             Icon(widget.icon, size: 14.5, color: tokens.mutedForeground),
             const SizedBox(width: 6),
-            Text(
-              widget.label,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                color: tokens.foreground,
+            Expanded(
+              child: Text(
+                widget.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  color: tokens.foreground,
+                ),
               ),
             ),
-            const Spacer(),
+            const SizedBox(width: 4),
             Text(
-              '${shownPct.toStringAsFixed(0)}%',
+              known ? '${percent.toStringAsFixed(0)}%' : '—',
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
@@ -916,32 +963,30 @@ class _InteractiveMetricChartState extends State<_InteractiveMetricChart> {
             ),
           ],
         ),
-        const SizedBox(height: 4),
-        // Row 2: hardware subtitle / hover clock
-        Text(
-          hovered != null ? _formatClock(hovered.timestampSec) : widget.subtitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            color: tokens.mutedForeground,
+        const SizedBox(height: 6),
+        Tooltip(
+          message: subtitle,
+          triggerMode: TooltipTriggerMode.tap,
+          child: Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: tokens.mutedForeground),
           ),
         ),
         const SizedBox(height: 8),
-        // Row 3: crisp slim horizontal load bar (matching Figure 1!)
         ClipRRect(
           borderRadius: BorderRadius.circular(999),
           child: SizedBox(
             height: 4.5,
             child: LinearProgressIndicator(
-              value: shownPct / 100.0,
+              value: percent / 100.0,
               backgroundColor: tokens.muted,
               valueColor: AlwaysStoppedAnimation(widget.color),
             ),
           ),
         ),
-        const SizedBox(height: 14),
-        // Row 4: tall 132px crisp hi-tech telemetry area chart (zero gridlines!)
+        SizedBox(height: widget.compact ? 8 : 14),
         LayoutBuilder(
           builder: (ctx, box) => MouseRegion(
             onHover: (ev) {
@@ -954,18 +999,44 @@ class _InteractiveMetricChartState extends State<_InteractiveMetricChart> {
             },
             onExit: (_) => setState(() => _hoverXRatio = null),
             child: SizedBox(
-              height: 132,
+              height: chartHeight,
               width: double.infinity,
-              child: CustomPaint(
-                painter: _SmoothTelemetryPainter(
-                  samples: widget.samples,
-                  windowSec: widget.windowSec,
-                  valueSelector: widget.valueSelector,
-                  color: widget.color,
-                  gridColor: tokens.hairline,
-                  fallbackPercent: widget.percent.clamp(0.0, 100.0),
-                  hoveredSample: hovered,
-                ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CustomPaint(
+                    painter: _SmoothTelemetryPainter(
+                      samples: widget.samples,
+                      windowSec: widget.windowSec,
+                      valueSelector: widget.valueSelector,
+                      color: widget.color,
+                      fallbackPercent: known ? percent : null,
+                      hoveredSample: hovered,
+                    ),
+                  ),
+                  if (hovered != null)
+                    Align(
+                      alignment: AlignmentDirectional.topEnd,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: tokens.card.withValues(alpha: 0.94),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            child: Text(
+                              '${_formatClock(hovered.timestampSec)} · '
+                              '${widget.valueSelector(hovered).clamp(0.0, 100.0).toStringAsFixed(0)}%',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 10, color: tokens.mutedForeground),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -981,7 +1052,6 @@ class _SmoothTelemetryPainter extends CustomPainter {
     required this.windowSec,
     required this.valueSelector,
     required this.color,
-    required this.gridColor,
     required this.fallbackPercent,
     required this.hoveredSample,
   });
@@ -990,8 +1060,7 @@ class _SmoothTelemetryPainter extends CustomPainter {
   final int windowSec;
   final double Function(SystemHistorySample) valueSelector;
   final Color color;
-  final Color gridColor;
-  final double fallbackPercent;
+  final double? fallbackPercent;
   final SystemHistorySample? hoveredSample;
 
   @override
@@ -1000,6 +1069,7 @@ class _SmoothTelemetryPainter extends CustomPainter {
 
     final pts = <Offset>[];
     Offset? hoverPt;
+    final padding = size.height > 24 ? 4.0 : 1.0;
     if (samples.length >= 2) {
       final latestTs = samples.last.timestampSec;
       final span = math.max(windowSec, 60).toDouble();
@@ -1009,7 +1079,7 @@ class _SmoothTelemetryPainter extends CustomPainter {
         final yRatio = (valueSelector(s) / 100.0).clamp(0.0, 1.0);
         final pt = Offset(
           xRatio * size.width,
-          size.height - (yRatio * (size.height - 8)) - 4,
+          size.height - (yRatio * (size.height - 2 * padding)) - padding,
         );
         pts.add(pt);
         if (hoveredSample != null &&
@@ -1017,12 +1087,13 @@ class _SmoothTelemetryPainter extends CustomPainter {
           hoverPt = pt;
         }
       }
-    } else {
-      final yRatio = (fallbackPercent / 100.0).clamp(0.0, 1.0);
-      final y = size.height - (yRatio * (size.height - 8)) - 4;
+    } else if (fallbackPercent case final percent?) {
+      final yRatio = (percent / 100.0).clamp(0.0, 1.0);
+      final y = size.height - (yRatio * (size.height - 2 * padding)) - padding;
       pts.add(Offset(0, y));
       pts.add(Offset(size.width, y));
     }
+    if (pts.isEmpty) return;
 
     // Crisp hi-tech telemetry polyline (matching Figure 1 sharp peaks!)
     final linePath = Path()..moveTo(pts.first.dx, pts.first.dy);

@@ -5,6 +5,7 @@ plugins {
 }
 
 val releaseKeystore = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val remoteOnly = System.getenv("DICENEXT_ANDROID_REMOTE_ONLY") == "true"
 
 android {
     namespace = "zone.dice.dicenext"
@@ -17,7 +18,9 @@ android {
     }
 
     defaultConfig {
-        applicationId = "zone.dice.dicenext.app"
+        applicationId = if (remoteOnly) "zone.dice.dicenext.app.remote" else "zone.dice.dicenext.app"
+        manifestPlaceholders["launcherLabel"] = if (remoteOnly) "@string/app_name_remote" else "@string/app_name"
+        manifestPlaceholders["bundledCoreEnabled"] = (!remoteOnly).toString()
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = providers.environmentVariable("ANDROID_VERSION_CODE")
@@ -56,8 +59,15 @@ android {
         }
     }
 
+    if (remoteOnly) {
+        // The staged WebUI and server defaults belong to the bundled core.
+        // Flutter adds its own assets through the variant's asset pipeline.
+        sourceSets.getByName("main").assets.setSrcDirs(emptyList<String>())
+    }
+
     packaging {
         jniLibs {
+            if (remoteOnly) excludes += setOf("**/libdice-next.so", "**/libdnexecwrap.so")
             // Required so Android extracts libdice-next.so and libdnexecwrap.so
             // into nativeLibraryDir where dladdr() and exec wrappers can invoke them.
             useLegacyPackaging = true

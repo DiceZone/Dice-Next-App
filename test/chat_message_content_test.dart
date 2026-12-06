@@ -104,6 +104,18 @@ void main() {
     expect(chatImageSource(['opaque.image']), isNull);
   });
 
+  testWidgets('incoming QQ face IDs and older official face markers render inline', (tester) async {
+    await tester.runAsync(() => QqFace.catalog);
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: ChatMessageContent(
+      '前[CQ:sface,face_id=5]中<faceType=1,faceId="424",ext="e30=">后<emoji:4>',
+      style: TextStyle(),
+    ))));
+    await tester.pumpAndSettle();
+    expect(tester.widgetList<QqFaceImage>(find.byType(QqFaceImage)).map((image) => image.face.id),
+        [5, 424, 4]);
+    expect(find.textContaining('faceType'), findsNothing);
+  });
+
   testWidgets(
     'mixed image messages show the image menu and open a zoomable preview',
     (tester) async {
@@ -137,7 +149,7 @@ void main() {
           child: MaterialApp(
             home: Scaffold(
               body: ChatMessageContent(
-                '照片[CQ:image,file=http://127.0.0.1:19000/api/chat/images/test.png]',
+                '照片[CQ:mface,url=http://127.0.0.1:19000/api/chat/images/test.png]',
                 style: const TextStyle(),
                 onImageMenu: (source, _) => menuImages.add(source),
               ),

@@ -156,6 +156,7 @@ class _StudioRouteShellProxyState extends State<_StudioRouteShellProxy> {
           isMobileShell: parent.isMobileShell,
           canGoBack: parent.canGoBack || hasLocal,
           hasLocalBack: hasLocal,
+          hideBottomBar: _routeBackHandlers.any((reg) => reg.hidesBottomBar?.call() ?? false),
           inlineBackTarget: parent.inlineBackTarget,
           inlineBackLabel: parent.inlineBackLabel,
           child: child!,

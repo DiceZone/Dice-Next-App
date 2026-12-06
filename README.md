@@ -22,14 +22,15 @@ Dice!Next App 是自托管 TRPG 骰娘的原生管理客户端，使用 Flutter 
 
 ### 下载和运行
 
-在 [App Releases](https://github.com/DiceZone/Dice-Next-App/releases) 下载桌面独立客户端。内置核心的桌面整合包和 Android 版由 [Dice!Next 主项目](https://github.com/DiceZone/Dice-Next/releases) 发布。
+在 [App Releases](https://github.com/DiceZone/Dice-Next-App/releases) 下载独立客户端。内置核心的桌面整合包和 Android 整合版由 [Dice!Next 主项目](https://github.com/DiceZone/Dice-Next/releases) 发布。
 
 | 平台 | 使用方式 |
 | --- | --- |
-| Windows x64 `*-windows-amd64.exe` | 直接运行，首次启动释放 Flutter 运行资源，连接已有核心。 |
-| macOS Apple Silicon `*-macos-arm64.dmg` | 打开 DMG，将 `Dice!Next.app` 拖到「应用程序」，运行后连接已有核心。发布包采用临时签名，尚未经过 Apple 公证。 |
-| Linux x64 `*-linux-amd64.AppImage` | 赋予执行权限后运行，连接已有核心。缺少 FUSE 时可用 `--appimage-extract-and-run` 启动。运行环境需要 GTK 3。 |
-| Android ARM64 `DiceNext-App-*-arm64.apk` | 从主项目安装紫色图标的 Flutter 版，可与 WebView 版共存。 |
+| Windows x64 / ARM64 `*-windows-amd64.exe` / `*-windows-arm64.exe` | 直接运行，首次启动释放 Flutter 运行资源，连接已有核心。 |
+| macOS Apple Silicon / Intel `*-macos-arm64.dmg` / `*-macos-amd64.dmg` | 打开 DMG，将 `Dice!Next.app` 拖到「应用程序」，运行后连接已有核心。发布包采用临时签名，尚未经过 Apple 公证。 |
+| Linux x64 / ARM64 `*-linux-amd64.AppImage` / `*-linux-arm64.AppImage` | 赋予执行权限后运行，连接已有核心。缺少 FUSE 时可用 `--appimage-extract-and-run` 启动。运行环境需要 GTK 3。 |
+| Android ARM64 远程版 `*-android-arm64-remote.apk` | 从 App 仓库下载，启动后填写已有核心的地址。 |
+| Android ARM64 整合版 `DiceNext-App-*-arm64.apk` | 从主项目下载，自带核心。可与 WebView 版和远程版共存。 |
 
 主项目的 Windows 整合包解压后运行 `DiceNext-App.exe`。macOS 和 Linux 整合包请运行包内启动脚本，App 会连接它启动的核心。Windows 关闭窗口会收起到系统托盘，通过托盘退出时会停止 App 启动的核心。
 
@@ -70,7 +71,7 @@ flutter test
 | Android | Android SDK、JDK 21 和 NDK 27.2，目标架构为 `arm64-v8a` | 通过 `flutter devices` 查找设备 ID，再运行 `flutter run -d <设备 ID>` |
 | iOS | Xcode | 保留远程客户端工程。CI 在配置签名后运行构建检查。 |
 
-Windows 可通过 `flutter build windows --release` 构建，用 Go 和[打包脚本](tool/package_windows.ps1)的 `-Portable` 参数生成单文件 EXE。为 Android 打包内置核心时，主项目的发布流程使用同一运行中的核心 APK 准备原生核心库和 WebUI。[Android 核心资源准备脚本](tool/stage_android_core_from_apk.py)
+Windows 可通过 `flutter build windows --release` 构建，用 Go 和[打包脚本](tool/package_windows.ps1)的 `-Portable` 参数生成单文件 EXE。在 Windows ARM64 上构建后传入 `-Architecture arm64`。为 Android 打包内置核心时，主项目的发布流程使用同一运行中的核心 APK 准备原生核心库和 WebUI。[Android 核心资源准备脚本](tool/stage_android_core_from_apk.py)
 
 ## 发布
 
@@ -78,7 +79,9 @@ Windows 可通过 `flutter build windows --release` 构建，用 Go 和[打包�
 
 `version` 留空时，从最大的 `vX.Y.Z` 标签递增，首版为 `1.0.0`。补丁号到 `9` 后，次版本加一、补丁回到 `1`，例如 `1.9.9 → 1.10.1`。主版本由维护者手动指定。发布附件中的 `app-release-manifest.json` 记录客户端源码提交和 SHA-256 摘要，供主项目构建整合包。
 
-Android Flutter 版使用 `zone.dice.dicenext.app`，由主项目复用 WebView 的 `ANDROID_*` 签名配置。iOS 签名未配置时，CI 跳过 iOS 构建。配置 `IOS_CERTIFICATE_P12_BASE64`、`IOS_CERTIFICATE_PASSWORD`、`IOS_PROVISIONING_PROFILE_BASE64` 和 `IOS_TEAM_ID` 后，可在发布运行中执行签名构建检查，iOS 仍暂不发布。
+Android 远程客户端使用 `zone.dice.dicenext.app.remote`。App 仓库配置了 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD` 时，发布附带签名 APK。签名未配齐时仍检查编译，Release 只附带桌面客户端。主项目的 Android 整合版使用 `zone.dice.dicenext.app`，与 WebView 版共享主仓库的签名配置。
+
+iOS 签名未配置时，CI 跳过 iOS 构建。配置 `IOS_CERTIFICATE_P12_BASE64`、`IOS_CERTIFICATE_PASSWORD`、`IOS_PROVISIONING_PROFILE_BASE64` 和 `IOS_TEAM_ID` 后，可在发布运行中执行签名构建检查，iOS 仍暂不发布。
 
 ## 反馈与贡献
 

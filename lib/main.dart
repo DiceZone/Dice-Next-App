@@ -29,6 +29,9 @@ import 'ws/ws_client.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (AndroidBridge.isAndroid) {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
   final windows = await DesktopWindows.initialize();
   MacOsEditBridge.initialize();
 
@@ -278,6 +281,20 @@ class _DiceNextAppState extends State<DiceNextApp> {
                     ),
                     content,
                   ],
+                );
+              }
+
+              if (AndroidBridge.isAndroid) {
+                content = AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: SystemUiOverlayStyle(
+                    statusBarColor: Colors.transparent,
+                    statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+                    systemStatusBarContrastEnforced: false,
+                    systemNavigationBarColor: Colors.transparent,
+                    systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+                    systemNavigationBarContrastEnforced: false,
+                  ),
+                  child: content,
                 );
               }
 

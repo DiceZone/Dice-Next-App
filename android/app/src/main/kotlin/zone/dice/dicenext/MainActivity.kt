@@ -3,6 +3,7 @@ package zone.dice.dicenext
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -11,6 +12,7 @@ import android.util.Base64
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -34,13 +36,26 @@ class MainActivity : FlutterActivity() {
     }
 
     private var coreChannel: MethodChannel? = null
+    private val chatPhotos = AndroidChatPhotos(this)
+    private val intro = AndroidLaunchIntro(this)
 
+    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        if (savedInstanceState == null) intro.show()
         currentRef = WeakReference(this)
-        requestNotificationPermissionIfNeeded()
-        KeepAlive.ensureService(this)
-        maybePromptBatteryOptimizationOnce()
+        if (Native.available) {
+            requestNotificationPermissionIfNeeded()
+            KeepAlive.ensureService(this)
+            maybePromptBatteryOptimizationOnce()
+        }
     }
 
     override fun onResume() {
@@ -61,10 +76,23 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        intro.dispose()
+        chatPhotos.dispose()
         if (currentRef?.get() === this) {
             currentRef = null
         }
         super.onDestroy()
+    }
+
+    override fun onFlutterUiDisplayed() {
+        super.onFlutterUiDisplayed()
+        intro.onFlutterReady()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!chatPhotos.handle(requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -86,6 +114,11 @@ class MainActivity : FlutterActivity() {
         coreChannel = channel
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "pickChatPhotos" -> chatPhotos.open(
+                    call.argument<Boolean>("camera") == true,
+                    call.argument<Int>("limit") ?: 9,
+                    result,
+                )
                 "getCoreInfo" -> {
                     val running = if (Native.available) {
                         try {

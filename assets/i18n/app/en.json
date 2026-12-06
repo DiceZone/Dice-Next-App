@@ -1739,6 +1739,12 @@
     }
   },
   "chat": {
+    "mobile_photo_limit": "Add up to {{count}} photos per message",
+    "mobile_tools": "More chat tools",
+    "mobile_photos": "Photos",
+    "mobile_camera": "Camera",
+    "qq_faces_as_images": "QQ Official sends these faces as images.",
+    "search_conversations": "Search groups or users…",
     "tab_active": "Active",
     "message_forward": "Forward",
     "message_favorite": "Favorite",

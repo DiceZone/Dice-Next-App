@@ -12,8 +12,14 @@ import '../utils/chat_image_io.dart';
 import 'chat_emoji_picker.dart';
 
 final _messageCode = RegExp(
-  r'\[(?:CQ:([a-zA-Z_]+)(?:,([^\]]*))?|img,([^\]]*)|图片?:([^\]]*))\]',
+  r'''\[(?:CQ:([a-zA-Z_]+)(?:,([^\]]*))?|img,([^\]]*)|图片?:([^\]]*))\]|<emoji:(\d+)>|<faceType\s*=\s*["']?1["']?\s*,[^<>]*?\bfaceId\s*=\s*["']?(\d+)["']?(?=\s*[,>])[^<>]*>''',
 );
+
+String? _qqStickerAsset(String? id) {
+  if (id == null || !RegExp(r'^[0-9a-fA-F]{32}$').hasMatch(id)) return null;
+  final hash = id.toLowerCase();
+  return 'https://gxh.vip.qq.com/club/item/parcel/item/${hash.substring(0, 2)}/$hash/raw300.gif';
+}
 
 String _unescapeCq(String text) => text
     .replaceAll('&#91;', '[')
@@ -151,8 +157,10 @@ class ChatMessageContent extends StatelessWidget {
     for (final match in _messageCode.allMatches(text)) {
       addText(text.substring(end, match.start));
       final attrs = _codeAttributes(match[2] ?? match[3]);
-      switch (match[1] ?? 'image') {
-        case 'image' || 'mface':
+      final embeddedFace = match[5] ?? match[6];
+      final type = match[1] ?? (embeddedFace == null ? 'image' : 'face');
+      switch (type) {
+        case 'image' || 'mface' || 'marketface' || 'bface':
           final label = context.tr('app_native.chat.preview_image');
           if (compact) {
             addText(label);
@@ -162,9 +170,13 @@ class ChatMessageContent extends StatelessWidget {
             if (attrs['file'] case final String file) file,
             if (attrs['url'] case final String url) url,
             if (match[4] case final String image) image,
+            if (type != 'image')
+              if (_qqStickerAsset(attrs['emoji_id']) case final String sticker)
+                sticker,
           ]);
-          if (source == null || compact) {
-            addText(label);
+          if (source == null) {
+            final name = attrs['summary'] ?? attrs['name'] ?? '';
+            addText(name.isEmpty ? label : _unescapeCq(name));
           } else {
             flushText();
             children.add(
@@ -186,7 +198,9 @@ class ChatMessageContent extends StatelessWidget {
             ),
           );
         case 'face' || 'sface':
-          final id = int.tryParse(attrs['id'] ?? '');
+          final id = int.tryParse(
+            embeddedFace ?? attrs['id'] ?? attrs['face_id'] ?? '',
+          );
           inline.add(
             WidgetSpan(
               alignment: PlaceholderAlignment.middle,

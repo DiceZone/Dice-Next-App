@@ -17,11 +17,14 @@ import '../state/conversation_activity.dart';
 import '../theme/app_tokens.dart';
 import '../theme/dice_logo.dart';
 import '../utils/chat_image_io.dart';
+import '../utils/qq_face_cache.dart';
 import '../utils/local_file_io.dart';
+import '../platform/android_bridge.dart';
 import '../widgets/adapter_avatar.dart';
 import '../widgets/brand_icons.dart';
 import '../widgets/chat_composer.dart';
 import '../widgets/chat_message_content.dart';
+import '../widgets/chat_mobile_tools.dart';
 import '../widgets/chat_emoji_picker.dart';
 import '../widgets/entity_avatar.dart';
 import '../widgets/v2_ui.dart';
@@ -38,6 +41,8 @@ class _ComposerViewport {
 
   final double height;
 }
+
+enum _MobileComposerPanel { tools, emoji }
 
 class _ChatRoom {
   const _ChatRoom({
@@ -176,14 +181,6 @@ List<(String, String)> get _composerEmojis =>
   ('😡', appTr('app_native.ui.chat.s013')),
   ('😴', appTr('app_native.ui.chat.s014')),
   ('🤯', appTr('app_native.ui.chat.s015')),
-  ('🎲', appTr('commands.categories.掷骰')),
-  ('⚔️', appTr('app_native.ui.chat.s016')),
-  ('🛡️', appTr('app_native.ui.chat.s017')),
-  ('✨', appTr('statistics.result_crit')),
-  ('💀', appTr('statistics.result_fumble')),
-  ('📜', appTr('nav.logs')),
-  ('🔮', appTr('app_native.ui.chat.s018')),
-  ('🐾', appTr('app_native.ui.chat.s019')),
 ];
 
 List<(String, String)> get _composerVariables =>
@@ -338,6 +335,10 @@ class _ChatPageState extends State<ChatPage> {
   bool _resizingComposer = false;
   bool _hoverResizeHandle = false;
   bool _showSlashCommands = false;
+  _MobileComposerPanel? _mobilePanel;
+  List<int> _recentQqFaces = const [];
+  bool _loadingQqFace = false;
+  bool _pickingMobilePhotos = false;
   final _savedImages = <String, String>{};
 
   BotAdapter? get _activeBot {
@@ -373,9 +374,15 @@ class _ChatPageState extends State<ChatPage> {
     canBack: () =>
         mounted &&
         !_splitLayout &&
-        (_showRoomSettings ||
+        (_mobilePanel != null || _showRoomSettings ||
             (_mobileInRoom && widget.initialRoomId == null)),
+    hidesBottomBar: () => !_splitLayout && _mobileInRoom,
     onBack: () {
+      if (_mobilePanel != null) {
+        _setMobilePanel(null);
+        return;
+      }
+      _composerFocus.unfocus();
       if (_showRoomSettings && _roomSettingsSubPage != null) {
         setState(() {
           _mobileNavForward = false;
@@ -399,15 +406,35 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void initState() {
     super.initState();
+    _composerFocus.addListener(_onComposerFocusChanged);
     _session._pendingSend.addListener(_onPendingSendChanged);
     unawaited(SharedPreferences.getInstance().then((prefs) {
-      if (mounted) _session._slashAction = prefs.getString('chat.slashAction') ?? 'commands';
+      if (!mounted) return;
+      _session._slashAction = prefs.getString('chat.slashAction') ?? 'commands';
+      final recent = (prefs.getStringList('chat.recentQqFaces') ?? const [])
+          .map(int.tryParse).whereType<int>().toList();
+      if (recent.isNotEmpty) setState(() => _recentQqFaces = recent);
     }));
     WidgetsBinding.instance.addPostFrameCallback((_) => _initializeChat());
   }
 
   void _onPendingSendChanged() {
     setState(() {});
+  }
+
+  void _setMobilePanel(_MobileComposerPanel? panel) {
+    if (panel == _mobilePanel) return;
+    if (panel != null) _composerFocus.unfocus();
+    setState(() => _mobilePanel = panel);
+    _shell?.notifyBackStateChanged();
+  }
+
+  void _toggleMobilePanel(_MobileComposerPanel panel) {
+    _setMobilePanel(_mobilePanel == panel ? null : panel);
+  }
+
+  void _onComposerFocusChanged() {
+    if (_composerFocus.hasFocus && _mobilePanel != null) _setMobilePanel(null);
   }
 
   Future<void> _initializeChat() async {
@@ -503,6 +530,7 @@ class _ChatPageState extends State<ChatPage> {
     _composerCtrl.dispose();
     _nicknameCtrl.dispose();
     _msgScrollCtrl.dispose();
+    _composerFocus.removeListener(_onComposerFocusChanged);
     _composerFocus.dispose();
     super.dispose();
   }
@@ -907,7 +935,27 @@ class _ChatPageState extends State<ChatPage> {
     return latest;
   }
 
+  List<_ChatRoom> _playgroundRooms() {
+    final l10n = AppLocalizations.of(context);
+    return [
+      for (final id in const ['sim:group', 'sim:private'])
+        if (_findRoom(id, l10n) case final room?) room,
+    ];
+  }
+
   List<_ChatRoom> _visibleRooms() {
+    final q = _searchCtrl.text.trim().toLowerCase();
+    bool matches(_ChatRoom room) {
+      if (q.isEmpty) return true;
+      return _roomDisplayName(room).toLowerCase().contains(q) ||
+          room.title.toLowerCase().contains(q) ||
+          room.subtitle.toLowerCase().contains(q);
+    }
+
+    if (_filterTab == 'playground') {
+      return _playgroundRooms().where(matches).toList();
+    }
+
     final rooms = (_filterTab == 'active' ? _activeRooms : _liveRooms).values;
     final combined = switch (_filterTab) {
       'active' => rooms.where((r) => _activity.isActive(r.id)).toList()
@@ -916,15 +964,7 @@ class _ChatPageState extends State<ChatPage> {
       'private' => rooms.where((r) => r.kind == _RoomKind.player).toList(),
       _ => rooms.toList(),
     };
-
-    final q = _searchCtrl.text.trim().toLowerCase();
-    if (q.isEmpty) return combined;
-    return combined
-        .where((r) =>
-            _roomDisplayName(r).toLowerCase().contains(q) ||
-            r.title.toLowerCase().contains(q) ||
-            r.subtitle.toLowerCase().contains(q))
-        .toList();
+    return combined.where(matches).toList();
   }
 
   String _groupRemark(_ChatRoom room) => room.kind == _RoomKind.group
@@ -960,6 +1000,7 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   void _resetRoomDetails() {
+    _mobilePanel = null;
     _showSlashCommands = false;
     _selectedMessageKeys.clear();
     _showRoomSettings = false;
@@ -1661,7 +1702,9 @@ class _ChatPageState extends State<ChatPage> {
   void _openGroupAppTool(_ChatRoom room, String tool) {
     final isDesktop = MediaQuery.sizeOf(context).width >= 780;
     if (!isDesktop) {
+      _composerFocus.unfocus();
       setState(() {
+        _mobilePanel = null;
         _mobileNavForward = true;
         _showRoomSettings = true;
         _roomSettingsSubPage = tool;
@@ -2031,7 +2074,17 @@ class _ChatPageState extends State<ChatPage> {
   bool _canSendImages(_ChatRoom room) => _isLiveRoom(room) &&
       _activeBot?.type == room.platform && _activeBot?.status == 'connected' &&
       (room.platform == 'onebot_v11' || room.platform == 'milky' ||
+        (room.platform == 'qq_official' && _session._platformCaps[room.platform]?['rich_media'] == true) ||
         _session._platformCaps[room.platform]?['chat_images'] == true);
+
+  int _photoLimit(_ChatRoom room) => room.platform == 'qq_official' ? 3 : 9;
+
+  int get _draftPhotoCount => _composerCtrl.draft.parts.whereType<ChatComposerMedia>()
+      .where((item) => item.attachment != null).length;
+
+  void _showPhotoLimit(_ChatRoom room) => ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(context.tr('app_native.chat.mobile_photo_limit', {'count': '${_photoLimit(room)}'}))),
+  );
 
   Future<void> _forwardMessage(
     _ChatRoom room,
@@ -2349,7 +2402,10 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Future<void> _sendMessage(_ChatRoom room, String rawText) async {
-    if (rawText.trim().isEmpty || _sending || _selectedRoomId != room.id) return;
+    if (rawText.trim().isEmpty || _sending || _loadingQqFace ||
+        _selectedRoomId != room.id) {
+      return;
+    }
     final draft = rawText == _composerCtrl.text
         ? _composerCtrl.draft
         : ChatComposerDraft(TextEditingValue(text: rawText));
@@ -2377,6 +2433,7 @@ class _ChatPageState extends State<ChatPage> {
     );
     _account._outgoing.putIfAbsent(room.id, () => []).add(outgoing);
     _account._replies.remove(room.id);
+    if (!_splitLayout) _setMobilePanel(null);
     _composerCtrl.restore(const ChatComposerDraft.empty());
     _showSlashCommands = false;
     await _deliverChatMessage(room, outgoing);
@@ -2480,7 +2537,7 @@ class _ChatPageState extends State<ChatPage> {
       pendingSend.complete();
       if (mounted && _account == chatAccount && _isRoomOpen(room.id)) {
         _scrollToBottom();
-        _composerFocus.requestFocus();
+        if (_splitLayout) _composerFocus.requestFocus();
       }
     }
   }
@@ -2497,7 +2554,7 @@ class _ChatPageState extends State<ChatPage> {
     });
   }
 
-  void _insertAtCursor(String snippet) {
+  void _insertAtCursor(String snippet, {bool requestFocus = true}) {
     snippet = _encodeComposerFaces(snippet);
     final val = _composerCtrl.value;
     final text = val.text;
@@ -2509,7 +2566,7 @@ class _ChatPageState extends State<ChatPage> {
       text: nextText,
       selection: TextSelection.collapsed(offset: start + snippet.length),
     );
-    _composerFocus.requestFocus();
+    if (requestFocus) _composerFocus.requestFocus();
   }
 
   void _wrapSelection(String prefix, String suffix, String placeholder) {
@@ -2538,12 +2595,17 @@ class _ChatPageState extends State<ChatPage> {
         color: tokens.hairline,
       );
 
-  void _attachImage(_ChatRoom room, ChatAttachment image) {
+  void _attachImage(_ChatRoom room, ChatAttachment image) => _attachImages(room, [image]);
+
+  void _attachImages(_ChatRoom room, List<ChatAttachment> images, {bool requestFocus = true}) {
     if (_selectedRoomId != room.id || !_canSendImages(room)) return;
-    _insertAtCursor(_composerCtrl.register(ChatComposerMedia(
-      attachment: image,
-      preview: (_) => _composerImage(image),
-    )));
+    if (_draftPhotoCount + images.length > _photoLimit(room)) {
+      _showPhotoLimit(room);
+      return;
+    }
+    _insertAtCursor(images.map((image) => _composerCtrl.register(ChatComposerMedia(
+      attachment: image, preview: (_) => _composerImage(image),
+    ))).join(), requestFocus: requestFocus);
   }
 
   static Widget _composerImage(ChatAttachment image) => Builder(builder: (context) {
@@ -2713,43 +2775,113 @@ class _ChatPageState extends State<ChatPage> {
     }
     if (value == '/' && _session._slashAction == 'emoji') {
       _composerCtrl.clear();
-      unawaited(_openEmojiPicker(room));
+      if (_splitLayout) {
+        unawaited(_openEmojiPicker(room));
+      } else {
+        _setMobilePanel(_MobileComposerPanel.emoji);
+      }
     }
+  }
+
+  bool _nativeQqFaces(_ChatRoom room) =>
+      room.platform == 'onebot_v11' || room.platform == 'milky';
+
+  ChatEmojiPicker _emojiPicker(
+    _ChatRoom room, {
+    required ValueChanged<Object> onSelect,
+    required VoidCallback onClose,
+    Offset? position,
+    double? height,
+  }) {
+    final facesAsImages = room.platform == 'qq_official' && _canSendImages(room);
+    return ChatEmojiPicker(
+      qq: _nativeQqFaces(room) || facesAsImages,
+      unicode: _composerEmojis,
+      recent: _recentQqFaces,
+      allowImages: _canSendImages(room),
+      facesAsImages: facesAsImages,
+      initialPosition: position,
+      embeddedHeight: height,
+      onSelect: onSelect,
+      onClose: onClose,
+    );
   }
 
   Future<void> _openEmojiPicker(_ChatRoom room, {Offset? position}) async {
     final account = _account;
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted || _account != account || _selectedRoomId != room.id) return;
-    final recent = (prefs.getStringList('chat.recentQqFaces') ?? const [])
-        .map(int.tryParse).whereType<int>().toList();
     final chosen = await showGeneralDialog<Object>(
       context: context,
       barrierDismissible: true,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: position == null ? Colors.black38 : Colors.transparent,
       transitionDuration: const Duration(milliseconds: 130),
-      pageBuilder: (_, _, _) => ChatEmojiPicker(
-        qq: _isLiveRoom(room) && room.platform == 'onebot_v11',
-        unicode: _composerEmojis,
-        recent: recent,
-        allowImages: _canSendImages(room),
-        initialPosition: position,
+      pageBuilder: (context, _, _) => _emojiPicker(
+        room,
+        position: position,
+        onSelect: (value) => Navigator.of(context).pop(value),
+        onClose: () => Navigator.of(context).pop(),
       ),
     );
-    if (!mounted || _account != account || _selectedRoomId != room.id) return;
+    if (!mounted || _account != account || _selectedRoomId != room.id ||
+        chosen == null) {
+      return;
+    }
+    await _insertEmoji(room, chosen, requestFocus: true);
+  }
+
+  Future<void> _insertEmoji(_ChatRoom room, Object chosen, {
+    required bool requestFocus,
+  }) async {
+    if (_sending) return;
     switch (chosen) {
       case final QqFace face:
-        _insertAtCursor(_composerCtrl.register(ChatComposerMedia(
-          code: face.code,
-          preview: (_) => QqFaceImage(face, size: 24),
-        )));
-        await prefs.setStringList('chat.recentQqFaces',
-          [face.id, ...recent.where((id) => id != face.id)].take(20).map((id) => '$id').toList());
+        if (_nativeQqFaces(room)) {
+          _insertAtCursor(_composerCtrl.register(ChatComposerMedia(
+            code: face.code,
+            preview: (_) => QqFaceImage(face, size: 24),
+          )), requestFocus: requestFocus);
+        } else {
+          if (_loadingQqFace || !_canSendImages(room)) return;
+          if (_draftPhotoCount >= _photoLimit(room)) {
+            _showPhotoLimit(room);
+            return;
+          }
+          final account = _account;
+          setState(() => _loadingQqFace = true);
+          try {
+            final bytes = await QqFaceImageProvider(face.url).loadPng();
+            if (!mounted || _account != account || !_isRoomOpen(room.id) ||
+                _sending) {
+              return;
+            }
+            if (_draftPhotoCount >= _photoLimit(room)) {
+              _showPhotoLimit(room);
+              return;
+            }
+            _insertAtCursor(_composerCtrl.register(ChatComposerMedia(
+              attachment: (bytes: bytes, extension: 'png'),
+              preview: (_) => QqFaceImage(face, size: 24),
+            )), requestFocus: requestFocus);
+          } catch (error) {
+            if (mounted && _account == account && _isRoomOpen(room.id)) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(context.tr('common.operation_fail'))),
+              );
+            }
+            return;
+          } finally {
+            if (mounted) setState(() => _loadingQqFace = false);
+          }
+        }
+        final recent = [face.id, ..._recentQqFaces.where((id) => id != face.id)]
+            .take(20).toList();
+        setState(() => _recentQqFaces = recent);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setStringList('chat.recentQqFaces', recent.map((id) => '$id').toList());
       case final String unicode:
-        _insertAtCursor(unicode);
+        _insertAtCursor(unicode, requestFocus: requestFocus);
       case final ChatAttachment image:
-        _attachImage(room, image);
+        _attachImages(room, [image], requestFocus: requestFocus);
     }
   }
 
@@ -2780,6 +2912,35 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  Future<void> _pickMobilePhotos(_ChatRoom room, {bool camera = false}) async {
+    if (_pickingMobilePhotos || !_canSendImages(room) || _sending) return;
+    final remaining = _photoLimit(room) - _draftPhotoCount;
+    if (remaining <= 0) {
+      _showPhotoLimit(room);
+      return;
+    }
+    final account = _account;
+    _setMobilePanel(null);
+    _composerFocus.unfocus();
+    _pickingMobilePhotos = true;
+    try {
+      final images = await pickChatImages(context.tr('app_native.chat.mobile_photos'),
+        camera: camera, limit: remaining,
+      );
+      if (images.isNotEmpty && mounted && _account == account && _isRoomOpen(room.id)) {
+        _attachImages(room, images, requestFocus: false);
+      }
+    } catch (error) {
+      if (mounted && _account == account && _isRoomOpen(room.id)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${context.tr('common.operation_fail')} · $error')),
+        );
+      }
+    } finally {
+      _pickingMobilePhotos = false;
+    }
+  }
+
   String _botSwitcherLabel(BotAdapter bot) {
     final nickname = bot.loginName?.trim() ?? '';
     final adapterName = bot.name;
@@ -2794,26 +2955,6 @@ class _ChatPageState extends State<ChatPage> {
     _cmdHistoryIdx = -1;
     _resetRoomDetails();
     _seedPlaygroundMessages(AppLocalizations.of(context));
-  }
-
-  Future<void> _openPlaygroundPopover(BuildContext anchorContext) async {
-    final l10n = AppLocalizations.of(context);
-    final chosen = await showStudioPopoverMenu<String>(
-      context: anchorContext,
-      alignRight: true,
-      entries: [
-        for (final id in const ['sim:group', 'sim:private'])
-          if (_findRoom(id, l10n) case final _ChatRoom room)
-            StudioPopoverItem<String>(
-              value: room.id,
-              label: room.title,
-              selected: _selectedRoomId == room.id,
-            ),
-      ],
-    );
-    if (!mounted || chosen == null) return;
-    final room = _findRoom(chosen, AppLocalizations.of(context));
-    if (room != null) await _selectRoom(room);
   }
 
   Future<void> _openBotSwitcherPopover(BuildContext anchorContext) async {
@@ -2982,6 +3123,7 @@ class _ChatPageState extends State<ChatPage> {
           return StudioDirectionalSwitcher(
             forward: _mobileNavForward,
             canSwipeBack: _mobileInRoom &&
+                _mobilePanel == null &&
                 room != null &&
                 (_showRoomSettings || widget.initialRoomId == null),
             underlyingChild: underlying,
@@ -3124,28 +3266,6 @@ class _ChatPageState extends State<ChatPage> {
     final rooms = _visibleRooms();
     final searchFill = isDark ? tokens.surface : const Color(0xFFF2F3F5);
 
-    Widget filterChip(String label, bool selected, VoidCallback onTap) {
-      return InkWell(
-        borderRadius: BorderRadius.circular(6),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-          decoration: BoxDecoration(
-            color: selected ? searchFill : null,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: selected ? tokens.foreground : tokens.mutedForeground,
-            ),
-          ),
-        ),
-      );
-    }
-
     return Container(
       color: showWallpaper
           ? Colors.transparent
@@ -3235,86 +3355,92 @@ class _ChatPageState extends State<ChatPage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                // QQ NT borderless soft-gray search bar + compact square '+' button
-                Row(
-                  children: [
-                    Expanded(
-                      child: Container(
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: searchFill,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        alignment: Alignment.center,
-                        child: TextField(
-                          controller: _searchCtrl,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: tokens.foreground,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: l10n.t('common.search'),
-                            hintStyle: TextStyle(
-                              fontSize: 12.5,
-                              color: tokens.mutedForeground,
-                            ),
-                            prefixIcon: Icon(
-                              LucideIcons.search,
-                              size: 13.5,
-                              color: tokens.mutedForeground,
-                            ),
-                            prefixIconConstraints:
-                                const BoxConstraints(minWidth: 30),
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            filled: false,
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 7,
-                            ),
-                          ),
-                          onChanged: (_) => setState(() {}),
-                        ),
-                      ),
+                SizedBox(
+                  height: 32,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: searchFill,
+                      borderRadius: BorderRadius.circular(6),
                     ),
-                  ],
+                    child: Row(
+                      key: const ValueKey('chat-conversation-search-bar'),
+                      children: [
+                        const SizedBox(width: 8),
+                        Icon(
+                          LucideIcons.search,
+                          size: 14,
+                          color: tokens.mutedForeground,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: TextField(
+                            key: const ValueKey('chat-conversation-search'),
+                            controller: _searchCtrl,
+                            textAlignVertical: TextAlignVertical.center,
+                            strutStyle: const StrutStyle(
+                              fontSize: 13,
+                              height: 1.2,
+                              forceStrutHeight: true,
+                            ),
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.2,
+                              color: tokens.foreground,
+                            ),
+                            decoration: InputDecoration(
+                              isCollapsed: true,
+                              hintText: l10n.t(
+                                'app_native.chat.search_conversations',
+                              ),
+                              hintStyle: TextStyle(
+                                fontSize: 13,
+                                height: 1.2,
+                                color: tokens.mutedForeground,
+                              ),
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              filled: false,
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 8),
-                // Compact filter strip
-                Row(
-                  children: [
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final (key, label) in [
-                              ('active', l10n.t('app_native.chat.tab_active')),
-                              ('all', l10n.t('app.chat_all')),
-                              ('groups', l10n.t('app.chat_groups')),
-                              ('private', l10n.t('app.chat_private')),
-                            ]) ...[
-                              filterChip(
-                                label,
-                                _filterTab == key,
-                                () => setState(() => _session._filterTab = key),
-                              ),
-                              const SizedBox(width: 4),
-                            ],
-                          ],
-                        ),
-                      ),
+                StudioSegmentedControl<String>(
+                  key: const ValueKey('chat-conversation-filters'),
+                  value: _filterTab,
+                  height: 34,
+                  segmentPadding: 8,
+                  options: [
+                    V2SelectOption(
+                      value: 'active',
+                      label: l10n.t('app_native.chat.tab_active'),
                     ),
-                    Builder(
-                      builder: (buttonContext) => filterChip(
-                        l10n.t('app.chat_playground'),
-                        _selectedRoomId?.startsWith('sim:') == true,
-                        () => _openPlaygroundPopover(buttonContext),
-                      ),
+                    V2SelectOption(
+                      value: 'all',
+                      label: l10n.t('app.chat_all'),
+                    ),
+                    V2SelectOption(
+                      value: 'groups',
+                      label: l10n.t('app.chat_groups'),
+                    ),
+                    V2SelectOption(
+                      value: 'private',
+                      label: l10n.t('app.chat_private'),
+                    ),
+                    V2SelectOption(
+                      value: 'playground',
+                      label: l10n.t('app.chat_playground'),
                     ),
                   ],
+                  onChanged: (filter) =>
+                      setState(() => _session._filterTab = filter),
                 ),
               ],
             ),
@@ -3322,7 +3448,10 @@ class _ChatPageState extends State<ChatPage> {
 
           // Conversation list (circular 42px avatars + QQ NT soft gray selection)
           Expanded(
-            child: _loadingRoster && _groupRooms.isEmpty && _playerRooms.isEmpty
+            child: _filterTab != 'playground' &&
+                    _loadingRoster &&
+                    _groupRooms.isEmpty &&
+                    _playerRooms.isEmpty
                 ? Center(
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
@@ -3426,7 +3555,7 @@ class _ChatPageState extends State<ChatPage> {
     required bool canShowMembersRail,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final canvasBg = isDark ? tokens.rail : const Color(0xFFF4F5F7);
+    final canvasBg = !isSplit ? tokens.card : isDark ? tokens.rail : const Color(0xFFF4F5F7);
     final isSim =
         room.kind == _RoomKind.simGroup || room.kind == _RoomKind.simPrivate;
     final isGroupRoom =
@@ -3837,309 +3966,432 @@ class _ChatPageState extends State<ChatPage> {
               ),
             ),
 
-          // Resizable QQ NT / CatOfficial rich composer:
-          // - Top vertical drag handle lets the user pull upward to expand input space
-          // - Rich toolbar (Emoji, Image, @Mention, Variable Picker, Markdown, Quick Dice, Clear)
-          // - Expanding borderless multiline editor
-          // - Unified generous V2ButtonSize.md Send button with comfortable inset
-          MouseRegion(
-            cursor: SystemMouseCursors.resizeRow,
-            onEnter: (_) => setState(() => _hoverResizeHandle = true),
-            onExit: (_) => setState(() => _hoverResizeHandle = false),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onVerticalDragStart: (_) =>
-                  setState(() => _resizingComposer = true),
-              onVerticalDragUpdate: (details) {
-                final maxH = (MediaQuery.sizeOf(context).height * 0.52)
-                    .clamp(220.0, 460.0);
-                setState(() {
-                  _composerHeight =
-                      (_composerHeight - details.delta.dy).clamp(156.0, maxH);
-                });
-              },
-              onVerticalDragEnd: (_) =>
-                  setState(() => _resizingComposer = false),
-              onVerticalDragCancel: () =>
-                  setState(() => _resizingComposer = false),
-              child: SizedBox(
-                height: 10,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Divider(height: 1, color: tokens.hairline),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 140),
-                      width: _resizingComposer || _hoverResizeHandle ? 42 : 28,
-                      height: 3.5,
-                      decoration: BoxDecoration(
-                        color: _resizingComposer
-                            ? tokens.primary
-                            : (_hoverResizeHandle
-                                ? tokens.mutedForeground.withValues(alpha: 0.45)
-                                : tokens.hairline),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Container(
-            height: _composerHeight,
-            color: canvasBg,
-            padding: const EdgeInsets.fromLTRB(16, 2, 20, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Rich Editing Toolbar (CatOfficial + V2 WebUI Replies + Playground)
-                Row(
-                  children: [
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            Builder(builder: (anchorContext) => _ComposerToolButton(
-                              icon: LucideIcons.smile,
-                              tooltip: context.tr('app_native.ui.chat.s071'),
-                              onPressed: _sending ? null : () {
-                                final anchor = anchorContext.findRenderObject() as RenderBox?;
-                                _openEmojiPicker(room, position: anchor?.localToGlobal(Offset.zero));
-                              },
-                            )),
-                            _ComposerToolButton(
-                              icon: LucideIcons.imagePlus,
-                              tooltip: context.tr('app_native.ui.chat.s072'),
-                              onPressed: _sending || !_canSendImages(room)
-                                  ? null
-                                  : () => _pickComposerImage(room),
-                            ),
-                            if (room.kind == _RoomKind.group ||
-                                room.kind == _RoomKind.simGroup)
-                              _ComposerToolButton(
-                                icon: LucideIcons.atSign,
-                                tooltip: context.tr('app_native.ui.chat.s080'),
-                                onPressed: _sending
-                                    ? null
-                                    : () => _insertAtCursor(
-                                          room.platform == 'qq_official'
-                                              ? '<qqbot-at-everyone /> '
-                                              : context.tr('app_native.ui.chat.s081'),
-                                        ),
-                              ),
-                            _ComposerToolButton(
-                              icon: LucideIcons.braces,
-                              tooltip: context.tr('app_native.ui.chat.s082'),
-                              onPressed: _sending ? null : _openVariablePicker,
-                            ),
-                            _composerToolbarDivider(tokens),
-                            _ComposerToolButton(
-                              icon: LucideIcons.bold,
-                              tooltip: context.tr('app_native.ui.chat.s083'),
-                              onPressed: _sending
-                                  ? null
-                                  : () => _wrapSelection('**', '**', context.tr('app_native.ui.chat.s084')),
-                            ),
-                            _ComposerToolButton(
-                              icon: LucideIcons.italic,
-                              tooltip: context.tr('app_native.ui.chat.s085'),
-                              onPressed: _sending
-                                  ? null
-                                  : () => _wrapSelection('*', '*', context.tr('app_native.ui.chat.s086')),
-                            ),
-                            _ComposerToolButton(
-                              icon: LucideIcons.strikethrough,
-                              tooltip: context.tr('app_native.ui.chat.s087'),
-                              onPressed: _sending
-                                  ? null
-                                  : () => _wrapSelection('~~', '~~', context.tr('app_native.ui.chat.s088')),
-                            ),
-                            _ComposerToolButton(
-                              icon: LucideIcons.code,
-                              tooltip: context.tr('app_native.ui.chat.s089'),
-                              onPressed: _sending
-                                  ? null
-                                  : () => _wrapSelection('`', '`', 'code'),
-                            ),
-                            _ComposerToolButton(
-                              icon: LucideIcons.quote,
-                              tooltip: context.tr('app_native.ui.chat.s090'),
-                              onPressed: _sending
-                                  ? null
-                                  : () => _insertAtCursor('> '),
-                            ),
-                            _ComposerToolButton(
-                              icon: LucideIcons.link2,
-                              tooltip: context.tr('app_native.ui.chat.s091'),
-                              onPressed: _sending
-                                  ? null
-                                  : () => _wrapSelection(
-                                        '[',
-                                        '](https://)',
-                                        context.tr('app_native.ui.chat.s092'),
-                                      ),
-                            ),
-                            if (isSim) ...[
-                              _composerToolbarDivider(tokens),
-                              _ComposerToolButton(
-                                icon: LucideIcons.dices,
-                                tooltip: context.tr('app_native.ui.chat.s093'),
-                                active: _showQuickBar,
-                                onPressed: () => setState(
-                                  () => _session._showQuickBar = !_showQuickBar,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    _ComposerToolButton(
-                      icon: LucideIcons.trash2,
-                      tooltip: l10n.t('playground.clear'),
-                      onPressed: () {
-                        setState(() {
-                          _messagesByRoom[room.id] = [];
-                          _account._outgoing.remove(room.id);
-                        });
-                      },
-                    ),
-                  ],
-                ),
-                if ((isSim && _showQuickBar) || _showSlashCommands) ...[
-                  const SizedBox(height: 4),
-                  SizedBox(
-                    height: 26,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _quickRollCommands.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 6),
-                      itemBuilder: (_, idx) {
-                        final cmd = _quickRollCommands[idx];
-                        return _QuickDiceChip(
-                          label: cmd,
-                          onTap: _sending
-                              ? null
-                              : () {
-                                if (_showSlashCommands) {
-                                  _composerCtrl.clear();
-                                  _insertAtCursor(cmd);
-                                  setState(() => _showSlashCommands = false);
-                                } else {
-                                  _sendMessage(room, cmd);
-                                }
-                              },
-                        );
-                      },
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 6),
-                // Borderless transparent expanding multi-line editor
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) => Provider.value(
-                        value: _ComposerViewport(constraints.maxHeight),
-                        child: ClipRect(
-                          child: Focus(
-                            onKeyEvent: _handleComposerKey,
-                            child: Actions(
-                              actions: {
-                                CopySelectionTextIntent: CallbackAction<CopySelectionTextIntent>(
-                                  onInvoke: (intent) {
-                                    _copyComposerSelection(cut: intent.collapseSelection);
-                                    return null;
-                                  },
-                                ),
-                                PasteTextIntent: CallbackAction<PasteTextIntent>(
-                                  onInvoke: (_) {
-                                    unawaited(_pasteComposer(room));
-                                    return null;
-                                  },
-                                ),
-                              },
-                              child: TextField(
-                                key: ValueKey(room.id),
-                                controller: _composerCtrl,
-                                contextMenuBuilder: (_, editor) => _composerContextMenu(room, editor),
-                                onChanged: (value) => _onComposerChanged(room, value),
-                                focusNode: _composerFocus,
-                                expands: true,
-                                minLines: null,
-                                maxLines: null,
-                                textAlignVertical: TextAlignVertical.top,
-                                textInputAction: TextInputAction.send,
-                                // Inline images must be able to increase the height of their line.
-                                strutStyle: const StrutStyle(forceStrutHeight: false),
-                                style: TextStyle(
-                                  fontSize: _composerFontSize,
-                                  height: _composerLineHeight,
-                                  color: tokens.foreground,
-                                ),
-                                decoration: InputDecoration(
-                                  hintText: isSim
-                                      ? l10n.t('playground.input_placeholder')
-                                      : l10n.t('app.chat_real_send_hint'),
-                                  isCollapsed: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  border: InputBorder.none,
-                                  enabledBorder: InputBorder.none,
-                                  focusedBorder: InputBorder.none,
-                                  filled: false,
-                                ),
-                                onSubmitted: (v) => _sendMessage(room, v),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.only(right: 4, bottom: 2),
-                  child: Row(
+          if (!isSplit)
+            _buildMobileComposer(room, l10n, tokens, isSim: isSim)
+          else ...[
+            // Resizable QQ NT / CatOfficial rich composer:
+            // - Top vertical drag handle lets the user pull upward to expand input space
+            // - Rich toolbar (Emoji, Image, @Mention, Variable Picker, Markdown, Quick Dice, Clear)
+            // - Expanding borderless multiline editor
+            // - Unified generous V2ButtonSize.md Send button with comfortable inset
+            MouseRegion(
+              cursor: SystemMouseCursors.resizeRow,
+              onEnter: (_) => setState(() => _hoverResizeHandle = true),
+              onExit: (_) => setState(() => _hoverResizeHandle = false),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onVerticalDragStart: (_) =>
+                    setState(() => _resizingComposer = true),
+                onVerticalDragUpdate: (details) {
+                  final maxH = (MediaQuery.sizeOf(context).height * 0.52)
+                      .clamp(220.0, 460.0);
+                  setState(() {
+                    _composerHeight =
+                        (_composerHeight - details.delta.dy).clamp(156.0, maxH);
+                  });
+                },
+                onVerticalDragEnd: (_) =>
+                    setState(() => _resizingComposer = false),
+                onVerticalDragCancel: () =>
+                    setState(() => _resizingComposer = false),
+                child: SizedBox(
+                  height: 10,
+                  child: Stack(
+                    alignment: Alignment.center,
                     children: [
-                      if (isSplit)
-                        Expanded(
-                          child: Text(
-                            context.tr('app_native.ui.chat.s094'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color:
-                                  tokens.mutedForeground.withValues(alpha: 0.72),
-                            ),
-                          ),
-                        )
-                      else
-                        const Spacer(),
-                      const SizedBox(width: 12),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minWidth: 96),
-                        child: V2Button(
-                          size: V2ButtonSize.md,
-                          icon: LucideIcons.send,
-                          label: l10n.t('playground.send'),
-                          onPressed: _sending
-                              ? null
-                              : () => _sendMessage(room, _composerCtrl.text),
+                      Divider(height: 1, color: tokens.hairline),
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 140),
+                        width: _resizingComposer || _hoverResizeHandle ? 42 : 28,
+                        height: 3.5,
+                        decoration: BoxDecoration(
+                          color: _resizingComposer
+                              ? tokens.primary
+                              : (_hoverResizeHandle
+                                  ? tokens.mutedForeground.withValues(alpha: 0.45)
+                                  : tokens.hairline),
+                          borderRadius: BorderRadius.circular(999),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
+            Container(
+              height: _composerHeight,
+              color: canvasBg,
+              padding: const EdgeInsets.fromLTRB(16, 2, 20, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Rich Editing Toolbar (CatOfficial + V2 WebUI Replies + Playground)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              Builder(builder: (anchorContext) => _ComposerToolButton(
+                                icon: LucideIcons.smile,
+                                tooltip: context.tr('app_native.ui.chat.s071'),
+                                onPressed: _sending ? null : () {
+                                  final anchor = anchorContext.findRenderObject() as RenderBox?;
+                                  _openEmojiPicker(room, position: anchor?.localToGlobal(Offset.zero));
+                                },
+                              )),
+                              _ComposerToolButton(
+                                icon: LucideIcons.imagePlus,
+                                tooltip: context.tr('app_native.ui.chat.s072'),
+                                onPressed: _sending || !_canSendImages(room)
+                                    ? null
+                                    : () => _pickComposerImage(room),
+                              ),
+                              if (room.kind == _RoomKind.group ||
+                                  room.kind == _RoomKind.simGroup)
+                                _ComposerToolButton(
+                                  icon: LucideIcons.atSign,
+                                  tooltip: context.tr('app_native.ui.chat.s080'),
+                                  onPressed: _sending
+                                      ? null
+                                      : () => _insertAtCursor(
+                                            room.platform == 'qq_official'
+                                                ? '<qqbot-at-everyone /> '
+                                                : context.tr('app_native.ui.chat.s081'),
+                                          ),
+                                ),
+                              _ComposerToolButton(
+                                icon: LucideIcons.braces,
+                                tooltip: context.tr('app_native.ui.chat.s082'),
+                                onPressed: _sending ? null : _openVariablePicker,
+                              ),
+                              _composerToolbarDivider(tokens),
+                              _ComposerToolButton(
+                                icon: LucideIcons.bold,
+                                tooltip: context.tr('app_native.ui.chat.s083'),
+                                onPressed: _sending
+                                    ? null
+                                    : () => _wrapSelection('**', '**', context.tr('app_native.ui.chat.s084')),
+                              ),
+                              _ComposerToolButton(
+                                icon: LucideIcons.italic,
+                                tooltip: context.tr('app_native.ui.chat.s085'),
+                                onPressed: _sending
+                                    ? null
+                                    : () => _wrapSelection('*', '*', context.tr('app_native.ui.chat.s086')),
+                              ),
+                              _ComposerToolButton(
+                                icon: LucideIcons.strikethrough,
+                                tooltip: context.tr('app_native.ui.chat.s087'),
+                                onPressed: _sending
+                                    ? null
+                                    : () => _wrapSelection('~~', '~~', context.tr('app_native.ui.chat.s088')),
+                              ),
+                              _ComposerToolButton(
+                                icon: LucideIcons.code,
+                                tooltip: context.tr('app_native.ui.chat.s089'),
+                                onPressed: _sending
+                                    ? null
+                                    : () => _wrapSelection('`', '`', 'code'),
+                              ),
+                              _ComposerToolButton(
+                                icon: LucideIcons.quote,
+                                tooltip: context.tr('app_native.ui.chat.s090'),
+                                onPressed: _sending
+                                    ? null
+                                    : () => _insertAtCursor('> '),
+                              ),
+                              _ComposerToolButton(
+                                icon: LucideIcons.link2,
+                                tooltip: context.tr('app_native.ui.chat.s091'),
+                                onPressed: _sending
+                                    ? null
+                                    : () => _wrapSelection(
+                                          '[',
+                                          '](https://)',
+                                          context.tr('app_native.ui.chat.s092'),
+                                        ),
+                              ),
+                              if (isSim) ...[
+                                _composerToolbarDivider(tokens),
+                                _ComposerToolButton(
+                                  icon: LucideIcons.dices,
+                                  tooltip: context.tr('app_native.ui.chat.s093'),
+                                  active: _showQuickBar,
+                                  onPressed: () => setState(
+                                    () => _session._showQuickBar = !_showQuickBar,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      _ComposerToolButton(
+                        icon: LucideIcons.trash2,
+                        tooltip: l10n.t('playground.clear'),
+                        onPressed: () {
+                          setState(() {
+                            _messagesByRoom[room.id] = [];
+                            _account._outgoing.remove(room.id);
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                  if ((isSim && _showQuickBar) || _showSlashCommands) ...[
+                    const SizedBox(height: 4),
+                    SizedBox(
+                      height: 26,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _quickRollCommands.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 6),
+                        itemBuilder: (_, idx) {
+                          final cmd = _quickRollCommands[idx];
+                          return _QuickDiceChip(
+                            label: cmd,
+                            onTap: _sending
+                                ? null
+                                : () {
+                                  if (_showSlashCommands) {
+                                    _composerCtrl.clear();
+                                    _insertAtCursor(cmd);
+                                    setState(() => _showSlashCommands = false);
+                                  } else {
+                                    _sendMessage(room, cmd);
+                                  }
+                                },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  // Borderless transparent expanding multi-line editor
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => Provider.value(
+                          value: _ComposerViewport(constraints.maxHeight),
+                          child: _buildComposerEditor(room, l10n, tokens, isSim: isSim),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4, bottom: 2),
+                    child: Row(
+                      children: [
+                        if (isSplit)
+                          Expanded(
+                            child: Text(
+                              context.tr('app_native.ui.chat.s094'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color:
+                                    tokens.mutedForeground.withValues(alpha: 0.72),
+                              ),
+                            ),
+                          )
+                        else
+                          const Spacer(),
+                        const SizedBox(width: 12),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minWidth: 96),
+                          child: V2Button(
+                            size: V2ButtonSize.md,
+                            icon: LucideIcons.send,
+                            label: l10n.t('playground.send'),
+                            onPressed: _sending
+                                ? null
+                                : () => _sendMessage(room, _composerCtrl.text),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildComposerEditor(_ChatRoom room, AppLocalizations l10n, AppTokens tokens, {
+    required bool isSim,
+    bool compact = false,
+  }) => ClipRect(
+    child: Focus(
+      onKeyEvent: _handleComposerKey,
+      child: Actions(
+        actions: {
+          CopySelectionTextIntent: CallbackAction<CopySelectionTextIntent>(onInvoke: (intent) {
+            _copyComposerSelection(cut: intent.collapseSelection);
+            return null;
+          }),
+          PasteTextIntent: CallbackAction<PasteTextIntent>(onInvoke: (_) {
+            unawaited(_pasteComposer(room));
+            return null;
+          }),
+        },
+        child: TextField(
+          key: ValueKey(room.id),
+          controller: _composerCtrl,
+          contextMenuBuilder: (_, editor) => _composerContextMenu(room, editor),
+          onChanged: (value) => _onComposerChanged(room, value),
+          focusNode: _composerFocus,
+          expands: !compact,
+          minLines: compact ? 1 : null,
+          maxLines: compact ? 4 : null,
+          textAlignVertical: compact ? TextAlignVertical.center : TextAlignVertical.top,
+          textInputAction: TextInputAction.send,
+          strutStyle: const StrutStyle(forceStrutHeight: false),
+          style: TextStyle(
+            fontSize: _composerFontSize, height: _composerLineHeight, color: tokens.foreground,
+          ),
+          decoration: InputDecoration(
+            hintText: isSim ? l10n.t('playground.input_placeholder') : l10n.t('app.chat_real_send_hint'),
+            isCollapsed: true,
+            contentPadding: compact ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8) : EdgeInsets.zero,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            filled: false,
+          ),
+          onSubmitted: (value) => _sendMessage(room, value),
+        ),
+      ),
+    ),
+  );
+
+  Widget _buildMobileComposer(_ChatRoom room, AppLocalizations l10n, AppTokens tokens, {
+    required bool isSim,
+  }) {
+    final toolHeight = (MediaQuery.sizeOf(context).height * 0.30).clamp(120.0, 252.0);
+    final photosEnabled = !_sending && _canSendImages(room);
+    final group = room.kind == _RoomKind.group || room.kind == _RoomKind.simGroup;
+    String label(String key) => l10n.t('app_native.chat.mobile_$key');
+    String tool(String id) => l10n.t('app_native.ui.chat.$id');
+    VoidCallback edit(VoidCallback action) => () {
+      _setMobilePanel(null);
+      action();
+    };
+
+    return Material(
+      color: tokens.card,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Divider(height: 1, color: tokens.hairline),
+            if (_showSlashCommands)
+              SizedBox(
+                height: 32,
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _quickRollCommands.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 6),
+                  itemBuilder: (_, index) => _QuickDiceChip(
+                    label: _quickRollCommands[index],
+                    onTap: _sending ? null : () {
+                      _composerCtrl.clear();
+                      _insertAtCursor(_quickRollCommands[index]);
+                      setState(() => _showSlashCommands = false);
+                    },
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 5, 8, 5),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: tokens.muted, borderRadius: BorderRadius.circular(tokens.r(12))),
+                      child: Provider.value(
+                        value: const _ComposerViewport(80),
+                        child: _buildComposerEditor(room, l10n, tokens, isSim: isSim, compact: true),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    key: const ValueKey('chat-mobile-emoji'),
+                    tooltip: tool('s071'),
+                    isSelected: _mobilePanel == _MobileComposerPanel.emoji,
+                    icon: const Icon(LucideIcons.smile, size: 23),
+                    onPressed: _sending ? null : () => _toggleMobilePanel(_MobileComposerPanel.emoji),
+                  ),
+                  IconButton(
+                    key: const ValueKey('chat-mobile-more'),
+                    tooltip: _mobilePanel == _MobileComposerPanel.tools
+                        ? l10n.t('common.close') : label('tools'),
+                    icon: Icon(_mobilePanel == _MobileComposerPanel.tools
+                        ? LucideIcons.circleX : LucideIcons.circlePlus, size: 23),
+                    onPressed: _sending ? null : () => _toggleMobilePanel(_MobileComposerPanel.tools),
+                  ),
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _composerCtrl,
+                    builder: (_, value, _) => value.text.trim().isEmpty
+                        ? const SizedBox.shrink()
+                        : V2Button(
+                            size: V2ButtonSize.md,
+                            label: l10n.t('playground.send'),
+                            onPressed: _sending || _loadingQqFace ? null : () => _sendMessage(room, value.text),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+            if (_mobilePanel == _MobileComposerPanel.emoji)
+              _emojiPicker(
+                room,
+                height: toolHeight,
+                onSelect: (value) => _insertEmoji(room, value, requestFocus: false),
+                onClose: () => _setMobilePanel(null),
+              ),
+            if (_mobilePanel == _MobileComposerPanel.tools)
+              ChatMobileTools(
+                height: toolHeight,
+                pages: [
+                  [
+                    if (photosEnabled)
+                      (LucideIcons.image, label('photos'), () => _pickMobilePhotos(room)),
+                    if (photosEnabled && AndroidBridge.isAndroid)
+                      (LucideIcons.camera, label('camera'), () => _pickMobilePhotos(room, camera: true)),
+                    if (group && (_nativeQqFaces(room) || room.platform == 'qq_official'))
+                      (LucideIcons.atSign, tool('s080'), edit(() => _insertAtCursor(
+                        room.platform == 'qq_official' ? '<qqbot-at-everyone /> ' : '[CQ:at,qq=all] ',
+                      ))),
+                    (LucideIcons.braces, tool('s082'), edit(_openVariablePicker)),
+                    (LucideIcons.dices, tool('s093'), edit(() {
+                      _composerFocus.requestFocus();
+                      setState(() => _showSlashCommands = true);
+                    })),
+                  ],
+                  [
+                    (LucideIcons.bold, tool('s083'), edit(() => _wrapSelection('**', '**', tool('s084')))),
+                    (LucideIcons.italic, tool('s085'), edit(() => _wrapSelection('*', '*', tool('s086')))),
+                    (LucideIcons.strikethrough, tool('s087'), edit(() => _wrapSelection('~~', '~~', tool('s088')))),
+                    (LucideIcons.code, tool('s089'), edit(() => _wrapSelection('`', '`', 'code'))),
+                    (LucideIcons.link2, tool('s091'), edit(() => _wrapSelection('[', '](https://)', tool('s092')))),
+                  ],
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }

@@ -1739,6 +1739,12 @@
     }
   },
   "chat": {
+    "mobile_photo_limit": "1 件のメッセージに追加できる写真は最大 {{count}} 枚です",
+    "mobile_tools": "チャットツール",
+    "mobile_photos": "写真",
+    "mobile_camera": "撮影",
+    "qq_faces_as_images": "QQ 公式接続では、この絵文字は画像として送信されます。",
+    "search_conversations": "グループまたはユーザーを検索…",
     "tab_active": "アクティブ",
     "message_forward": "転送",
     "message_favorite": "お気に入りに追加",

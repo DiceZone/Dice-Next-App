@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Dice!Next App</string>
+    <string name="app_name_remote">Dice!Next App Remote</string>
     <string name="install_apk_mismatch">更新包与 Dice!Next App 不匹配</string>
     <string name="notification_channel">Dice!Next 后台保活服务</string>
     <string name="notification_running">骰子核心正在后台运行</string>

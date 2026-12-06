@@ -1739,6 +1739,12 @@
     }
   },
   "chat": {
+    "mobile_photo_limit": "每条消息最多添加 {{count}} 张图片",
+    "mobile_tools": "更多聊天工具",
+    "mobile_photos": "照片",
+    "mobile_camera": "拍摄",
+    "qq_faces_as_images": "QQ 官方连接会以图片发送这些表情",
+    "search_conversations": "搜索群聊或用户…",
     "tab_active": "活跃",
     "message_forward": "转发",
     "message_favorite": "收藏",
