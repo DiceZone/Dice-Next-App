@@ -939,7 +939,7 @@ class _ChatPageState extends State<ChatPage> {
     final l10n = AppLocalizations.of(context);
     return [
       for (final id in const ['sim:group', 'sim:private'])
-        if (_findRoom(id, l10n) case final room?) room,
+        ?_findRoom(id, l10n),
     ];
   }
 
