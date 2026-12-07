@@ -701,6 +701,13 @@ class _SettingsPageState extends State<SettingsPage> {
         ? 30.0
         : MediaQuery.paddingOf(context).top;
 
+    void openAboutUpdates() {
+      _pushSubPage(
+        title: l10n.t('about.update_section'),
+        builder: (_) => const UpdateSettingsView(),
+      );
+    }
+
     Widget activeBody(BuildContext paneCtx) => switch (_activeSection) {
           _SysSection.webui =>
             _buildWebuiAndNetworkPane(paneCtx, app, l10n, tokens),
@@ -913,9 +920,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             mobileMode: true,
                             topSafeInset: topSafeInset,
                             onBack: _popSubPage,
-                            onOpenUpdates: () => setState(() {
-                              _activeSection = _SysSection.updates;
-                            }),
+                            onOpenUpdates: openAboutUpdates,
                           )
                         : Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -973,8 +978,9 @@ class _SettingsPageState extends State<SettingsPage> {
                         child: StudioDirectionalSwitcher(
                           forward: _navForward,
                           surfaceColor: canvasBg,
-                          canSwipeBack:
-                              _mobileInDetail && subSnapshot.isEmpty,
+                          canSwipeBack: _mobileInDetail &&
+                              !_openedDirectlyToSection &&
+                              subSnapshot.isEmpty,
                           underlyingChild:
                               _mobileInDetail ? indexWidget : null,
                           onSwipeBack: _popSubPage,
@@ -1068,9 +1074,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     mobileMode: false,
                     onCloseModal: widget.onCloseModal,
                     onNativeDrag: widget.onNativeDrag,
-                    onOpenUpdates: () => setState(() {
-                      _activeSection = _SysSection.updates;
-                    }),
+                    onOpenUpdates: openAboutUpdates,
                   )
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1410,13 +1414,15 @@ class _SettingsPageState extends State<SettingsPage> {
               title: l10n.t('settings.switch_core'),
               value: app.activeConnection?.name,
               showChevron: true,
-              onTap: () {
-                if (nav?.isDesktop == true) {
-                  _selectDesktopSection(_SysSection.connection);
-                } else {
-                  _openMobileSection(_SysSection.connection);
-                }
-              },
+              onTap: () => _pushSubPage(
+                title: l10n.t('settings.core_section'),
+                builder: (ctx) => _buildConnectionPane(
+                  ctx,
+                  ctx.watch<AppState>(),
+                  AppLocalizations.of(ctx),
+                  AppTokens.of(ctx),
+                ),
+              ),
             ),
             if (showLogout)
               StudioGroupedRow(
@@ -2156,10 +2162,10 @@ class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
       _displayedSub = widget.subPages.last;
     }
     if (!_hadSubs && hasSubs) {
-      _coverCtrl.forward(from: _coverCtrl.value);
+      _coverCtrl.animateTo(1.0, curve: Curves.easeOutCubic);
     } else if (_hadSubs && !hasSubs) {
       if (_coverCtrl.value > 0.001) {
-        _coverCtrl.reverse(from: _coverCtrl.value);
+        _coverCtrl.animateBack(0.0, curve: Curves.easeOutCubic);
       } else {
         _displayedSub = null;
       }
@@ -2193,15 +2199,7 @@ class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
     setState(() => _draggingCover = false);
 
     if (shouldPop) {
-      final remainingMs = ((1.0 - progress) * 260).round().clamp(140, 260);
-      await _coverCtrl.animateTo(
-        0.0,
-        duration: Duration(milliseconds: remainingMs),
-        curve: Curves.easeOutCubic,
-      );
-      if (mounted) {
-        widget.onSwipeBack?.call();
-      }
+      widget.onSwipeBack?.call();
     } else {
       final backMs = (progress * 220).round().clamp(120, 220);
       await _coverCtrl.animateTo(
@@ -2242,9 +2240,7 @@ class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
           animation: _coverCtrl,
           child: widget.root,
           builder: (context, rootChild) {
-            final v = _draggingCover
-                ? _coverCtrl.value
-                : Curves.easeOutCubic.transform(_coverCtrl.value);
+            final v = _coverCtrl.value;
             final hideRoot = widget.subPages.isNotEmpty &&
                 !_draggingCover &&
                 _coverCtrl.status == AnimationStatus.completed;

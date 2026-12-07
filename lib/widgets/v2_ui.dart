@@ -230,6 +230,7 @@ class StudioGroupedRow extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.subtitleMaxLines,
     this.leading,
     this.trailing,
     this.value,
@@ -241,6 +242,7 @@ class StudioGroupedRow extends StatelessWidget {
     this.badge,
     this.onTap,
     this.padding,
+    this.minHeight = 0,
     this.destructive = false,
     this.tintColor,
     this.titleColor,
@@ -248,6 +250,7 @@ class StudioGroupedRow extends StatelessWidget {
 
   final String title;
   final String? subtitle;
+  final int? subtitleMaxLines;
   final Widget? leading;
   final Widget? trailing;
   final String? value;
@@ -259,6 +262,7 @@ class StudioGroupedRow extends StatelessWidget {
   final Widget? badge;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry? padding;
+  final double minHeight;
   final bool destructive;
   final Color? tintColor;
   final Color? titleColor;
@@ -426,6 +430,10 @@ class StudioGroupedRow extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     subtitle!,
+                    maxLines: subtitleMaxLines,
+                    overflow: subtitleMaxLines == null
+                        ? null
+                        : TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12.5,
                       height: 1.45,
@@ -446,6 +454,7 @@ class StudioGroupedRow extends StatelessWidget {
 
     final row = Container(
       color: tintColor?.withValues(alpha: 0.06),
+      constraints: BoxConstraints(minHeight: minHeight),
       padding: padding ?? defaultPad,
       child: content,
     );
@@ -1479,6 +1488,7 @@ Future<Map<String, String>?> showStudioFormDialog(
   String? cancelLabel,
   String? confirmLabel,
   String? Function(Map<String, String> values)? validator,
+  Future<void> Function(Map<String, String> values)? onSubmit,
   String? destructiveActionLabel,
   Future<void> Function()? onDestructiveAction,
 }) {
@@ -1494,6 +1504,7 @@ Future<Map<String, String>?> showStudioFormDialog(
       cancelLabel: cancel,
       confirmLabel: confirm,
       validator: validator,
+      onSubmit: onSubmit,
       destructiveActionLabel: destructiveActionLabel,
       onDestructiveAction: onDestructiveAction,
     ),
@@ -1508,6 +1519,7 @@ class _StudioFormDialog extends StatefulWidget {
     required this.cancelLabel,
     required this.confirmLabel,
     this.validator,
+    this.onSubmit,
     this.destructiveActionLabel,
     this.onDestructiveAction,
   });
@@ -1518,6 +1530,7 @@ class _StudioFormDialog extends StatefulWidget {
   final String cancelLabel;
   final String confirmLabel;
   final String? Function(Map<String, String> values)? validator;
+  final Future<void> Function(Map<String, String> values)? onSubmit;
   final String? destructiveActionLabel;
   final Future<void> Function()? onDestructiveAction;
 
@@ -1548,7 +1561,7 @@ class _StudioFormDialogState extends State<_StudioFormDialog> {
     super.dispose();
   }
 
-  void _confirm() {
+  Future<void> _confirm() async {
     if (_busy) return;
     final values = {
       for (final f in widget.fields)
@@ -1559,7 +1572,25 @@ class _StudioFormDialogState extends State<_StudioFormDialog> {
       setState(() => _error = err);
       return;
     }
-    Navigator.of(context).pop(values);
+    final submit = widget.onSubmit;
+    if (submit != null) {
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+      try {
+        await submit(values);
+      } catch (e) {
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _error = e.toString();
+          });
+        }
+        return;
+      }
+    }
+    if (mounted) Navigator.of(context).pop(values);
   }
 
   Future<void> _runDestructive() async {

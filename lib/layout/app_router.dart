@@ -566,10 +566,17 @@ Page<void> _studioPage(
     path: path,
     useOpaqueSlide: useOpaqueSlide,
     isPrimaryTabRoot: !isSubPage && !isPushed && _isPrimaryTabPath(path),
-    isFullBleedTop: path == '/settings' ||
-        path == '/about' ||
-        path == '/ai' ||
-        path == '/replies',
+    isFullBleedTop: const {
+      '/settings',
+      '/about',
+      '/ai',
+      '/replies',
+      '/modules',
+      '/rules',
+      '/decks',
+      '/commands',
+      '/help',
+    }.contains(path),
   );
 }
 

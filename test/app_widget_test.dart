@@ -22,6 +22,7 @@ import 'package:dice_next_app/api/core_api_client.dart';
 import 'package:dice_next_app/auth/auth_gate.dart';
 import 'package:dice_next_app/l10n/app_localizations.dart';
 import 'package:dice_next_app/main.dart';
+import 'package:dice_next_app/pages/about_page.dart';
 import 'package:dice_next_app/pages/adapters_page.dart';
 import 'package:dice_next_app/pages/chat_page.dart';
 import 'package:dice_next_app/pages/dashboard_page.dart';
@@ -39,6 +40,7 @@ import 'package:dice_next_app/widgets/chat_message_content.dart';
 import 'package:dice_next_app/widgets/chat_emoji_picker.dart';
 import 'package:dice_next_app/widgets/draggable_panel.dart';
 import 'package:dice_next_app/widgets/secret_text_field.dart';
+import 'package:dice_next_app/widgets/studio_drilldown.dart';
 import 'package:dice_next_app/widgets/v2_ui.dart';
 import 'package:dice_next_app/widgets/windows_caption_bar.dart';
 import 'package:dice_next_app/ws/ws_client.dart';
@@ -80,6 +82,14 @@ http.Response _okJson(Object? data, {Map<String, String>? extraHeaders}) {
   );
 }
 
+const _moduleDescription = '插件完整简介，包含用法与配置说明。';
+const _commandSummary = '执行一次测试掷骰。';
+const _commandDescription = '$_commandSummary\n可指定骰子数量和面数。';
+const _commandExample = '.sample 4d17';
+const _sampleReplyKey = 'dice.sample';
+const _baseReply = '全局测试回复';
+const _personaReply = '人设测试回复';
+
 MockClient _createFullP0MockClient({
   bool startAuthed = false,
   bool initialAllowExternal = true,
@@ -90,6 +100,17 @@ MockClient _createFullP0MockClient({
 }) {
   var authed = startAuthed;
   var allowExternal = initialAllowExternal;
+  final personas = <Map<String, dynamic>>[
+    {'id': 7, 'name': '测试人设', 'description': '用于测试文案作用域'},
+  ];
+  final personaEntries = <String, Map<String, dynamic>>{
+    'en': {
+      'locale': 'en',
+      'key': _sampleReplyKey,
+      'value': _personaReply,
+      'format': 'markdown',
+    },
+  };
   return MockClient((request) async {
     final path = request.url.path;
     if (path == '/api/auth/status') {
@@ -382,11 +403,66 @@ MockClient _createFullP0MockClient({
         path == '/api/system/ai') {
       return _okJson({});
     }
-    if (path == '/api/plugins/js' ||
-        path == '/api/mod/lua' ||
+    if (path == '/api/plugins/js') {
+      return _okJson([
+        {
+          'name': '示例插件',
+          'filename': 'example.js',
+          'version': '1.2.3',
+          'author': '测试作者',
+          'desc': _moduleDescription,
+        },
+      ]);
+    }
+    if (path == '/api/commands') {
+      return _okJson([
+        {
+          'cmd': '.sample',
+          'title': request.url.queryParameters['lang'] == 'en'
+              ? 'Sample roll'
+              : '测试掷骰',
+          'desc': _commandDescription,
+          'example': _commandExample,
+          'category': '测试分类',
+          'replies': [
+            {'key': _sampleReplyKey, 'default': _baseReply},
+          ],
+        },
+      ]);
+    }
+    if (path == '/api/i18n/all') {
+      return _okJson([
+        {'key': _sampleReplyKey, 'default': _baseReply, 'override': null},
+      ]);
+    }
+    if (path == '/api/personas/active') {
+      return _okJson({'globalId': 0, 'pool': []});
+    }
+    if (path == '/api/personas') {
+      if (request.method == 'POST') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final id = personas.length + 7;
+        personas.add({'id': id, ...body});
+        return _okJson({'id': id});
+      }
+      return _okJson(personas);
+    }
+    if (path == '/api/personas/7/entries') {
+      if (request.method == 'GET') return _okJson(personaEntries.values.toList());
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      final locale = body['locale'] as String;
+      expect(body['key'], _sampleReplyKey);
+      if (request.method == 'PUT') {
+        expect(body['format'], 'markdown');
+        personaEntries[locale] = body;
+      } else if (request.method == 'DELETE') {
+        personaEntries.remove(locale);
+      }
+      return _okJson(null);
+    }
+    if (path == '/api/mod/lua' ||
         path == '/api/decks' ||
         path == '/api/causal/rules' ||
-        path == '/api/commands' ||
         path == '/api/help/files') {
       return _okJson([]);
     }
@@ -2158,6 +2234,19 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await tester.tap(find.text('关于项目').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+      of: find.byType(AboutScrollHost),
+      matching: find.text('核心更新'),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(UpdateSettingsView), findsOneWidget);
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(AboutScrollHost), findsOneWidget);
+    expect(find.byType(UpdateSettingsView), findsNothing);
+
     // Verify 基础设置 is pure global system config (NO 配置作用域, NO Master/Prefixes!) with selectable city timezone
     await tester.tap(find.text('基础设置').first);
     await tester.pumpAndSettle();
@@ -2265,6 +2354,50 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(extLabel).first);
       await tester.pumpAndSettle();
+      expect(find.byType(StudioSettingsPageShell), findsOneWidget);
+      if (extLabel == '插件') {
+        expect(find.text('v1.2.3 · 测试作者'), findsOneWidget);
+        expect(find.text(_moduleDescription), findsNothing);
+        expect(find.text('上传 JS'), findsOneWidget);
+        expect(find.text('重载'), findsOneWidget);
+        await tester.tap(find.text('示例插件'));
+        await tester.pumpAndSettle();
+        expect(find.text(_moduleDescription), findsOneWidget);
+      }
+      if (extLabel == '指令列表') {
+        final search = find.byType(StudioSearchField);
+        final export = find.widgetWithText(V2Button, '导出文案');
+        expect(tester.getSize(search).height, tester.getSize(export).height);
+        final summary = find.text(_commandSummary);
+        expect(summary, findsOneWidget);
+        expect(tester.widget<Text>(summary).maxLines, 1);
+        expect(find.text(_commandDescription), findsNothing);
+        expect(find.textContaining(_commandExample), findsNothing);
+        expect(find.text('测试分类'), findsNothing);
+        await tester.tap(find.text('.sample · 测试掷骰'));
+        await tester.pumpAndSettle();
+        expect(find.text(_commandDescription), findsOneWidget);
+        expect(find.text(_commandExample), findsOneWidget);
+        expect(find.text('测试分类'), findsOneWidget);
+        await tester.tap(find.descendant(
+          of: find.byType(StudioSettingsPageShell),
+          matching: find.byIcon(LucideIcons.chevronLeft),
+        ));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('人设管理'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('新建人设'));
+        await tester.pumpAndSettle();
+        final dialog = find.byType(Dialog);
+        expect(dialog, findsOneWidget);
+        final fields = find.descendant(of: dialog, matching: find.byType(TextField));
+        expect(fields, findsNWidgets(2));
+        await tester.enterText(fields.first, '新建测试人设');
+        await tester.tap(find.text('创建人设'));
+        await tester.pumpAndSettle();
+        expect(dialog, findsNothing);
+        expect(find.text('新建测试人设'), findsOneWidget);
+      }
     }
 
     // Chat: open top-right Room Settings (`...`) AND top-left Bot Switcher modal
@@ -2626,7 +2759,17 @@ void main() {
     expect(copiedText, 'http://192.168.1.25:18088');
     expect(find.byType(Dialog), findsNothing);
 
+    final switchCore = find.text('切换核心');
+    await tester.ensureVisible(switchCore);
+    await tester.tap(switchCore);
+    await tester.pumpAndSettle();
+    expect(find.text('核心连接'), findsOneWidget);
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    await tester.pumpAndSettle();
+    expect(lanTitle, findsOneWidget);
+
     // Tap 监听地址 -> pushes 3rd-level StudioSettingsFormPage (NOT a dialog!)
+    await tester.ensureVisible(find.text('监听地址').first);
     await tester.tap(find.text('监听地址').first);
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
@@ -2702,7 +2845,33 @@ void main() {
     await tester.tap(find.text('项目介绍').first);
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
-    expect(find.text('项目介绍'), findsOneWidget);
+    final introTitle = find.text('项目介绍');
+    expect(introTitle, findsOneWidget);
+    final introX = tester.getTopLeft(introTitle).dx;
+    final swipe = await tester.startGesture(const Offset(8, 300));
+    await swipe.moveBy(const Offset(25, 0));
+    await swipe.moveBy(const Offset(165, 0));
+    await tester.pump();
+    final draggedX = tester.getTopLeft(introTitle.last).dx;
+    expect(draggedX, greaterThan(introX + 120));
+    await swipe.up();
+    await tester.pump();
+    expect(tester.getTopLeft(introTitle.last).dx, closeTo(draggedX, 1.0));
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(tester.getTopLeft(introTitle.last).dx, greaterThan(draggedX));
+    await tester.pumpAndSettle();
+    expect(find.byType(AboutScrollHost), findsOneWidget);
+
+    final updateRow = find.text('核心更新');
+    await Scrollable.ensureVisible(tester.element(updateRow), alignment: 0.45);
+    await tester.pumpAndSettle();
+    await tester.tap(updateRow);
+    await tester.pumpAndSettle();
+    expect(find.byType(UpdateSettingsView), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(AboutScrollHost), findsOneWidget);
+    expect(find.byType(UpdateSettingsView), findsNothing);
 
     state.dispose();
   });
@@ -3673,6 +3842,133 @@ void main() {
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+
+    void expectSectionActions(List<String> labels) {
+      final group = find.ancestor(
+        of: find.widgetWithText(StudioGroupedRow, labels.first),
+        matching: find.byType(StudioGroupedSection),
+      );
+      expect(group, findsOneWidget);
+      final card = tester.widget<StudioGroupedSection>(group);
+      final rows = card.children.cast<StudioGroupedRow>();
+      expect(rows.map((row) => row.title), labels);
+      for (final row in rows) {
+        expect(row.leading, isA<Icon>());
+        expect(row.showChevron, isTrue);
+        expect(row.onTap, isNotNull);
+      }
+      expect(
+        tester.getTopLeft(group).dy,
+        greaterThanOrEqualTo(
+          tester.getBottomLeft(find.byType(StudioSubPageBar)).dy,
+        ),
+      );
+      final search = find.byType(StudioSearchField);
+      if (search.evaluate().isNotEmpty) {
+        expect(
+          tester.getBottomLeft(group).dy,
+          lessThan(tester.getTopLeft(search).dy),
+        );
+      }
+    }
+
+    for (final (page, category, actions) in [
+      ('插件', 'Lua 模组', ['上传 Lua', '重载']),
+      ('规则', '规则整合包', ['导入整合包']),
+      ('指令列表', '指令表', ['导出文案']),
+      ('帮助文档', '帮助文档文件', ['新建帮助文件']),
+    ]) {
+      await tester.tap(find.text(page).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(category));
+      await tester.pumpAndSettle();
+      expectSectionActions(actions);
+      if (page == '指令列表') {
+        final search = find.byType(StudioSearchField);
+        final export = find.widgetWithText(StudioGroupedRow, '导出文案');
+        final language = find.widgetWithText(StudioGroupedRow, '语言作用域');
+        expect(tester.getSize(search), tester.getSize(export));
+        expect(tester.getSize(language), tester.getSize(search));
+        expect(tester.widget<StudioGroupedRow>(language).value, '简体中文');
+        await tester.enterText(
+          find.descendant(of: search, matching: find.byType(TextField)),
+          '.sample',
+        );
+        await tester.tap(language);
+        await tester.pumpAndSettle();
+        expect(find.byType(StudioSettingsChoicePage<String>), findsOneWidget);
+        expect(find.byIcon(LucideIcons.check), findsOneWidget);
+        await tester.tap(find.text('English'));
+        await tester.pumpAndSettle();
+        expect(find.byType(StudioSettingsChoicePage<String>), findsNothing);
+        expect(tester.widget<StudioGroupedRow>(language).value, 'English');
+        expect(tester.widget<StudioSearchField>(search).controller.text, '.sample');
+        expect(find.text('.sample · Sample roll'), findsOneWidget);
+        final scope = find.widgetWithText(StudioGroupedRow, '人设作用域');
+        expect(tester.widget<StudioGroupedRow>(scope).value, '默认（全局）');
+        await tester.tap(scope);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('测试人设'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<StudioGroupedRow>(scope).value, '测试人设');
+        await tester.tap(find.text('.sample · Sample roll'));
+        await tester.pumpAndSettle();
+        expect(find.text(_personaReply), findsOneWidget);
+        await tester.tap(find.text(_sampleReplyKey));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), '修改后的人设回复');
+        await tester.tap(find.text('保存文案模板'));
+        await tester.pumpAndSettle();
+        expect(find.text('修改后的人设回复'), findsOneWidget);
+        await tester.tap(find.text(_sampleReplyKey));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('恢复继承文案'));
+        await tester.pumpAndSettle();
+        expect(find.text(_baseReply), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('人设管理'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('新建人设'));
+        await tester.pumpAndSettle();
+        expect(find.byType(StudioSettingsFormPage), findsOneWidget);
+        await tester.tap(find.text('创建人设'));
+        await tester.pumpAndSettle();
+        expect(find.text('请输入人设名称'), findsOneWidget);
+        await tester.enterText(find.byType(TextField).first, '窄屏新建人设');
+        await tester.tap(find.text('创建人设'));
+        await tester.pumpAndSettle();
+        expect(find.text('窄屏新建人设'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(tester.widget<StudioGroupedRow>(scope).value, '测试人设');
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.text('牌堆').first);
+    await tester.pumpAndSettle();
+    expect(find.text('自定义'), findsOneWidget);
+    expect(find.text('内置'), findsOneWidget);
+    expect(find.text('新建牌堆'), findsNothing);
+    await tester.tap(find.text('自定义'));
+    await tester.pumpAndSettle();
+    expectSectionActions(['新建牌堆', '导入', '重载']);
+    await tester.tap(find.text('新建牌堆'));
+    await tester.pumpAndSettle();
+    expect(find.text('新建自定义牌堆'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expectSectionActions(['新建牌堆', '导入', '重载']);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('内置'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('高级回复'), findsOneWidget);
 
     state.dispose();
   });

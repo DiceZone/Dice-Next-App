@@ -110,18 +110,18 @@ class _ModulesPageState extends State<ModulesPage> {
     }
   }
 
-  Future<void> _reloadAll() async {
+  Future<void> _reloadAll({required bool isJs}) async {
     final api = context.read<AppState>().api;
     setState(() => _busy = true);
     try {
       await api.postJson(
-        _tab == 'js' ? '/api/plugins/js/reload' : '/api/mod/lua/reload',
+        isJs ? '/api/plugins/js/reload' : '/api/mod/lua/reload',
       );
       await _load();
       if (mounted) {
         showExtToast(
           context,
-          context.tr('app_native.ui.modules_rules_decks.s001', {'p0': _tab == 'js' ? context.tr('app_native.ui.modules_rules_decks.f01') : context.tr('app_native.ui.modules_rules_decks.f02')}),
+          context.tr('app_native.ui.modules_rules_decks.s001', {'p0': isJs ? context.tr('app_native.ui.modules_rules_decks.f01') : context.tr('app_native.ui.modules_rules_decks.f02')}),
         );
       }
     } catch (e) {
@@ -131,8 +131,7 @@ class _ModulesPageState extends State<ModulesPage> {
     }
   }
 
-  Future<void> _uploadModule() async {
-    final isJs = _tab == 'js';
+  Future<void> _uploadModule({required bool isJs}) async {
     final picked = await pickLocalFile(
       context,
       title: isJs ? context.tr('app_native.ui.modules_rules_decks.s003') : context.tr('app_native.ui.modules_rules_decks.s004'),
@@ -478,159 +477,122 @@ class _ModulesPageState extends State<ModulesPage> {
     );
   }
 
+  Widget _buildSection(BuildContext context, String categoryId) {
+    final l10n = AppLocalizations.of(context);
+    final iconInk = AppTokens.of(context).foreground.withValues(alpha: 0.82);
+    final isJs = categoryId == 'js';
+    final q = _searchCtrl.text.trim().toLowerCase();
+    final source = isJs ? _jsPlugins : _luaMods;
+    final filtered = q.isEmpty
+        ? source
+        : source.where((p) {
+            return '${p['name'] ?? ''} ${p['author'] ?? ''} ${p['desc'] ?? ''} ${p['description'] ?? ''}'
+                .toLowerCase()
+                .contains(q);
+          }).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StudioFilterToolbar(
+          search: StudioSearchField(
+            controller: _searchCtrl,
+            hintText: l10n.t('common.search'),
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (_loading)
+          const StudioDelayedSpinner()
+        else if (filtered.isEmpty)
+          V2EmptyState(
+            icon: LucideIcons.puzzle,
+            title: l10n.t('common.none'),
+            description: isJs ? 'data/plugins/js' : 'data/mod/lua',
+          )
+        else
+          StudioGroupedSection(
+            children: filtered.map((item) {
+              final version = '${item['version'] ?? ''}'.trim();
+              final author = '${item['author'] ?? ''}'.trim();
+              final subtitle = [
+                if (version.isNotEmpty) 'v$version',
+                if (author.isNotEmpty) author,
+              ].join(' · ');
+              return StudioGroupedRow(
+                leading: Icon(
+                  isJs ? LucideIcons.fileCode2 : LucideIcons.sparkles,
+                  size: 19,
+                  color: iconInk,
+                ),
+                title:
+                    item['name']?.toString() ??
+                    item['filename']?.toString() ??
+                    '—',
+                subtitle: subtitle.isEmpty ? null : subtitle,
+                subtitleMaxLines: 1,
+                badge: item['builtin'] == true
+                    ? V2Badge(
+                        label: context.tr('decks.builtin'),
+                        variant: V2BadgeVariant.info,
+                      )
+                    : null,
+                trailing: V2Switch(
+                  value: item['enabled'] != false,
+                  onChanged: (v) => _togglePlugin(item, v, isJs: isJs),
+                ),
+                showChevron: true,
+                onTap: () => _openModuleDetail(item, isJs: isJs),
+              );
+            }).toList(),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final tokens = AppTokens.of(context);
+    List<StudioSettingsAction> actionsFor({required bool isJs}) => [
+      StudioSettingsAction(
+        icon: LucideIcons.upload,
+        label: context.tr(
+          isJs
+              ? 'app_native.ui.modules_rules_decks.s036'
+              : 'app_native.ui.modules_rules_decks.s037',
+        ),
+        onPressed: _busy ? null : () => _uploadModule(isJs: isJs),
+      ),
+      StudioSettingsAction(
+        variant: V2ButtonVariant.outline,
+        icon: LucideIcons.refreshCw,
+        label: context.tr('common.reload'),
+        onPressed: _busy ? null : () => _reloadAll(isJs: isJs),
+      ),
+    ];
 
-    return StudioDrillDownScaffold(
-      controller: _drill,
-      rootBuilder: (context) {
-        final q = _searchCtrl.text.trim().toLowerCase();
-        final source = _tab == 'js' ? _jsPlugins : _luaMods;
-        final filtered = q.isEmpty
-            ? source
-            : source.where((p) {
-                return '${p['name'] ?? ''} ${p['author'] ?? ''} ${p['desc'] ?? ''} ${p['description'] ?? ''}'
-                    .toLowerCase()
-                    .contains(q);
-              }).toList();
-
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final hPad = constraints.maxWidth >= 640 ? 28.0 : 16.0;
-            return RefreshIndicator(
-              color: tokens.primary,
-              onRefresh: _load,
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 32),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 960),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        V2PageHeader(
-                          title: l10n.t('nav.modules'),
-                          actions: Wrap(
-                            spacing: 8,
-                            children: [
-                              V2Button(
-                                size: V2ButtonSize.sm,
-                                icon: LucideIcons.upload,
-                                label: _tab == 'js' ? context.tr('app_native.ui.modules_rules_decks.s036') : context.tr('app_native.ui.modules_rules_decks.s037'),
-                                onPressed: _busy ? null : _uploadModule,
-                              ),
-                              V2Button(
-                                variant: V2ButtonVariant.outline,
-                                size: V2ButtonSize.sm,
-                                icon: LucideIcons.refreshCw,
-                                label: l10n.t('common.reload'),
-                                onPressed: _busy ? null : _reloadAll,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        StudioFilterToolbar(
-                          tabs: StudioSegmentedControl<String>(
-                            value: _tab,
-                            options: [
-                              V2SelectOption(
-                                value: 'js',
-                                label: context.tr('app_native.ui.modules_rules_decks.s038', {'p0': '${_jsPlugins.length}'}),
-                              ),
-                              V2SelectOption(
-                                value: 'lua',
-                                label: context.tr('app_native.ui.modules_rules_decks.s039', {'p0': '${_luaMods.length}'}),
-                              ),
-                            ],
-                            onChanged: (v) => setState(() => _tab = v),
-                          ),
-                          search: StudioSearchField(
-                            controller: _searchCtrl,
-                            hintText: l10n.t('common.search'),
-                            onChanged: (_) => setState(() {}),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        if (_loading)
-                          const StudioDelayedSpinner()
-                        else if (filtered.isEmpty)
-                          V2EmptyState(
-                            icon: LucideIcons.puzzle,
-                            title: l10n.t('common.none'),
-                            description: _tab == 'js'
-                                ? 'data/plugins/js'
-                                : 'data/mod/lua',
-                          )
-                        else
-                          StudioGroupedSection(
-                            children: [
-                              for (final item in filtered)
-                                StudioGroupedRow(
-                                  leading: Container(
-                                    width: 34,
-                                    height: 34,
-                                    decoration: BoxDecoration(
-                                      color:
-                                          tokens.primary.withValues(alpha: 0.12),
-                                      borderRadius:
-                                          BorderRadius.circular(tokens.r(9)),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Icon(
-                                      _tab == 'js'
-                                          ? LucideIcons.fileCode2
-                                          : LucideIcons.sparkles,
-                                      size: 16,
-                                      color: tokens.primary,
-                                    ),
-                                  ),
-                                  title: item['name']?.toString() ??
-                                      item['filename']?.toString() ??
-                                      '—',
-                                  subtitle: [
-                                    if ('${item['version'] ?? ''}'.isNotEmpty)
-                                      'v${item['version']}',
-                                    if ('${item['author'] ?? ''}'.isNotEmpty)
-                                      '${item['author']}',
-                                    if ('${item['desc'] ?? item['description'] ?? ''}'
-                                        .isNotEmpty)
-                                      '${item['desc'] ?? item['description']}',
-                                  ].join(' · '),
-                                  badge: item['builtin'] == true
-                                      ? V2Badge(
-                                          label: context.tr('decks.builtin'),
-                                          variant: V2BadgeVariant.info,
-                                        )
-                                      : null,
-                                  trailing: V2Switch(
-                                    value: item['enabled'] != false,
-                                    onChanged: (v) => _togglePlugin(
-                                      item,
-                                      v,
-                                      isJs: _tab == 'js',
-                                    ),
-                                  ),
-                                  showChevron: true,
-                                  onTap: () => _openModuleDetail(
-                                    item,
-                                    isJs: _tab == 'js',
-                                  ),
-                                ),
-                            ],
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+    return StudioSettingsPageShell(
+      pageTitle: context.tr('nav.modules'),
+      categories: [
+        StudioSettingsCategory(
+          id: 'js',
+          icon: LucideIcons.fileCode2,
+          title: context.tr('app_native.ui.modules_rules_decks.s038'),
+          value: '${_jsPlugins.length}',
+          actions: actionsFor(isJs: true),
+        ),
+        StudioSettingsCategory(
+          id: 'lua',
+          icon: LucideIcons.sparkles,
+          title: context.tr('app_native.ui.modules_rules_decks.s039'),
+          value: '${_luaMods.length}',
+          actions: actionsFor(isJs: false),
+        ),
+      ],
+      activeCategoryId: _tab,
+      onSelectCategory: (id) => setState(() => _tab = id),
+      drillController: _drill,
+      sectionBuilder: _buildSection,
+      onRefresh: _load,
     );
   }
 }
@@ -984,172 +946,151 @@ class _RulesPageState extends State<RulesPage> {
     );
   }
 
+  Widget _buildSection(BuildContext context, String categoryId) {
+    final l10n = AppLocalizations.of(context);
+    final iconInk = AppTokens.of(context).foreground.withValues(alpha: 0.82);
+    final isBundle = categoryId == 'bundles';
+    final q = _searchCtrl.text.trim().toLowerCase();
+    final filteredPacks = q.isEmpty || isBundle
+        ? _packs
+        : _packs.where(
+            (p) => '${p['name'] ?? ''} ${p['file'] ?? ''}'
+                .toLowerCase()
+                .contains(q),
+          );
+    final filteredBundles = q.isEmpty || !isBundle
+        ? _bundles
+        : _bundles.where(
+            (b) =>
+                '${b['name'] ?? ''} ${b['author'] ?? ''} ${b['description'] ?? ''}'
+                    .toLowerCase()
+                    .contains(q),
+          );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StudioFilterToolbar(
+          search: StudioSearchField(
+            controller: _searchCtrl,
+            hintText: context.tr('app_native.ui.modules_rules_decks.s067'),
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (_loading)
+          const StudioDelayedSpinner()
+        else if (isBundle)
+          filteredBundles.isEmpty
+              ? V2EmptyState(
+                  icon: LucideIcons.package,
+                  title: context.tr('app_native.ui.modules_rules_decks.s068'),
+                )
+              : StudioGroupedSection(
+                  children: [
+                    for (final b in filteredBundles)
+                      StudioGroupedRow(
+                        leading: Icon(
+                          LucideIcons.package,
+                          size: 17,
+                          color: iconInk,
+                        ),
+                        title:
+                            '${b['name'] ?? b['id'] ?? context.tr('app_native.ui.modules_rules_decks.f05')}',
+                        subtitle:
+                            '${b['version'] ?? ''} · ${b['author'] ?? ''} ${b['description'] ?? ''}'
+                                .trim(),
+                        trailing: V2Switch(
+                          value: b['enabled'] != false,
+                          onChanged: (v) async {
+                            await context.read<AppState>().api.postJson(
+                              '/api/rulepacks/toggle',
+                              body: {'id': b['id'], 'enabled': v},
+                            );
+                            await _load();
+                          },
+                        ),
+                        showChevron: true,
+                        onTap: () => _openBundleDetail(b),
+                      ),
+                  ],
+                )
+        else if (filteredPacks.isEmpty)
+          V2EmptyState(icon: LucideIcons.scroll, title: l10n.t('common.none'))
+        else
+          StudioGroupedSection(
+            children: [
+              for (final p in filteredPacks)
+                StudioGroupedRow(
+                  leading: Icon(LucideIcons.scroll, size: 17, color: iconInk),
+                  title: p['name']?.toString() ?? p['file']?.toString() ?? '—',
+                  subtitle: [
+                    if (p['file'] != null) p['file'].toString(),
+                    if (p['helpCount'] != null)
+                      context.tr('app_native.ui.modules_rules_decks.s069', {
+                        'p0': '${p['helpCount']}',
+                      }),
+                    if (p['aliasGroups'] != null)
+                      context.tr('app_native.ui.modules_rules_decks.s070', {
+                        'p0': '${p['aliasGroups']}',
+                      }),
+                  ].join(' · '),
+                  badge: p['builtin'] == true
+                      ? V2Badge(
+                          label: context.tr('decks.builtin'),
+                          variant: V2BadgeVariant.info,
+                        )
+                      : null,
+                  trailing: V2Switch(
+                    value: p['enabled'] != false,
+                    onChanged: (v) => _togglePack(p, v),
+                  ),
+                  showChevron: true,
+                  onTap: () => _openPackDetail(p),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final tokens = AppTokens.of(context);
-
-    return StudioDrillDownScaffold(
-      controller: _drill,
-      rootBuilder: (context) {
-        final q = _searchCtrl.text.trim().toLowerCase();
-        final filteredPacks = q.isEmpty
-            ? _packs
-            : _packs
-                .where((p) => '${p['name'] ?? ''} ${p['file'] ?? ''}'
-                    .toLowerCase()
-                    .contains(q))
-                .toList();
-        final filteredBundles = q.isEmpty
-            ? _bundles
-            : _bundles
-                .where((b) =>
-                    '${b['name'] ?? ''} ${b['author'] ?? ''} ${b['description'] ?? ''}'
-                        .toLowerCase()
-                        .contains(q))
-                .toList();
-
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final hPad = constraints.maxWidth >= 640 ? 28.0 : 16.0;
-            return RefreshIndicator(
-              color: tokens.primary,
-              onRefresh: _load,
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 32),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 960),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        V2PageHeader(
-                          title: l10n.t('nav.rules'),
-                          actions: V2Button(
-                            size: V2ButtonSize.sm,
-                            icon: LucideIcons.upload,
-                            label: _tab == 'packs' ? context.tr('app_native.ui.modules_rules_decks.s063') : context.tr('app_native.ui.modules_rules_decks.s064'),
-                            onPressed: _tab == 'packs'
-                                ? _uploadRuleJson
-                                : _uploadBundle,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        StudioFilterToolbar(
-                          tabs: StudioSegmentedControl<String>(
-                            value: _tab,
-                            options: [
-                              V2SelectOption(
-                                value: 'packs',
-                                label: context.tr('app_native.ui.modules_rules_decks.s065', {'p0': '${_packs.length}'}),
-                              ),
-                              V2SelectOption(
-                                value: 'bundles',
-                                label: context.tr('app_native.ui.modules_rules_decks.s066', {'p0': '${_bundles.length}'}),
-                              ),
-                            ],
-                            onChanged: (v) => setState(() => _tab = v),
-                          ),
-                          search: StudioSearchField(
-                            controller: _searchCtrl,
-                            hintText: context.tr('app_native.ui.modules_rules_decks.s067'),
-                            onChanged: (_) => setState(() {}),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        if (_loading)
-                          const StudioDelayedSpinner()
-                        else if (_tab == 'bundles')
-                          filteredBundles.isEmpty
-                              ? V2EmptyState(
-                                  icon: LucideIcons.package,
-                                  title: context.tr('app_native.ui.modules_rules_decks.s068'),
-                                )
-                              : StudioGroupedSection(
-                                  children: [
-                                    for (final b in filteredBundles)
-                                      StudioGroupedRow(
-                                        leading: Icon(
-                                          LucideIcons.package,
-                                          size: 17,
-                                          color: tokens.primary,
-                                        ),
-                                        title:
-                                            '${b['name'] ?? b['id'] ?? context.tr('app_native.ui.modules_rules_decks.f05')}',
-                                        subtitle:
-                                            '${b['version'] ?? ''} · ${b['author'] ?? ''} ${b['description'] ?? ''}'
-                                                .trim(),
-                                        trailing: V2Switch(
-                                          value: b['enabled'] != false,
-                                          onChanged: (v) async {
-                                            await context
-                                                .read<AppState>()
-                                                .api
-                                                .postJson(
-                                              '/api/rulepacks/toggle',
-                                              body: {
-                                                'id': b['id'],
-                                                'enabled': v,
-                                              },
-                                            );
-                                            await _load();
-                                          },
-                                        ),
-                                        showChevron: true,
-                                        onTap: () => _openBundleDetail(b),
-                                      ),
-                                  ],
-                                )
-                        else if (filteredPacks.isEmpty)
-                          V2EmptyState(
-                            icon: LucideIcons.scroll,
-                            title: l10n.t('common.none'),
-                          )
-                        else
-                          StudioGroupedSection(
-                            children: [
-                              for (final p in filteredPacks)
-                                StudioGroupedRow(
-                                  leading: Icon(
-                                    LucideIcons.scroll,
-                                    size: 17,
-                                    color: tokens.primary,
-                                  ),
-                                  title: p['name']?.toString() ??
-                                      p['file']?.toString() ??
-                                      '—',
-                                  subtitle: [
-                                    if (p['file'] != null) p['file'].toString(),
-                                    if (p['helpCount'] != null)
-                                      context.tr('app_native.ui.modules_rules_decks.s069', {'p0': '${p['helpCount']}'}),
-                                    if (p['aliasGroups'] != null)
-                                      context.tr('app_native.ui.modules_rules_decks.s070', {'p0': '${p['aliasGroups']}'}),
-                                  ].join(' · '),
-                                  badge: p['builtin'] == true
-                                      ? V2Badge(
-                                          label: context.tr('decks.builtin'),
-                                          variant: V2BadgeVariant.info,
-                                        )
-                                      : null,
-                                  trailing: V2Switch(
-                                    value: p['enabled'] != false,
-                                    onChanged: (v) => _togglePack(p, v),
-                                  ),
-                                  showChevron: true,
-                                  onTap: () => _openPackDetail(p),
-                                ),
-                            ],
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+    return StudioSettingsPageShell(
+      pageTitle: context.tr('nav.rules'),
+      categories: [
+        StudioSettingsCategory(
+          id: 'packs',
+          icon: LucideIcons.scroll,
+          title: context.tr('app_native.ui.modules_rules_decks.s065'),
+          value: '${_packs.length}',
+          actions: [
+            StudioSettingsAction(
+              icon: LucideIcons.upload,
+              label: context.tr('app_native.ui.modules_rules_decks.s063'),
+              onPressed: _uploadRuleJson,
+            ),
+          ],
+        ),
+        StudioSettingsCategory(
+          id: 'bundles',
+          icon: LucideIcons.package,
+          title: context.tr('app_native.ui.modules_rules_decks.s066'),
+          value: '${_bundles.length}',
+          actions: [
+            StudioSettingsAction(
+              icon: LucideIcons.upload,
+              label: context.tr('app_native.ui.modules_rules_decks.s064'),
+              onPressed: _uploadBundle,
+            ),
+          ],
+        ),
+      ],
+      activeCategoryId: _tab,
+      onSelectCategory: (id) => setState(() => _tab = id),
+      drillController: _drill,
+      sectionBuilder: _buildSection,
+      onRefresh: _load,
     );
   }
 }
@@ -1388,142 +1329,116 @@ class _DecksPageState extends State<DecksPage> {
     return d['filename']?.toString() ?? '';
   }
 
+  Widget _buildSection(BuildContext context, String categoryId) {
+    final l10n = AppLocalizations.of(context);
+    final iconInk = AppTokens.of(context).foreground.withValues(alpha: 0.82);
+    final q = _searchCtrl.text.trim().toLowerCase();
+    final filtered = _decks.where((d) {
+      if (categoryId == 'custom' && d['readonly'] == true) return false;
+      if (categoryId == 'builtin' && d['readonly'] != true) return false;
+      if (q.isEmpty) return true;
+      return '${d['title'] ?? ''} ${d['name'] ?? ''} ${d['filename'] ?? ''} ${d['entries'] ?? ''}'
+          .toLowerCase()
+          .contains(q);
+    }).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StudioFilterToolbar(
+          search: StudioSearchField(
+            controller: _searchCtrl,
+            hintText: context.tr('app_native.ui.modules_rules_decks.s087'),
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (_loading)
+          const StudioDelayedSpinner()
+        else if (filtered.isEmpty)
+          V2EmptyState(icon: LucideIcons.layers, title: l10n.t('common.none'))
+        else
+          StudioGroupedSection(
+            children: [
+              for (final deck in filtered)
+                StudioGroupedRow(
+                  leading: Icon(LucideIcons.layers, size: 17, color: iconInk),
+                  title:
+                      deck['title']?.toString() ??
+                      deck['name']?.toString() ??
+                      deck['filename']?.toString() ??
+                      '—',
+                  subtitle: _deckSubtitle(deck),
+                  badge: deck['readonly'] == true
+                      ? V2Badge(
+                          label: context.tr('decks.builtin'),
+                          variant: V2BadgeVariant.neutral,
+                        )
+                      : V2Badge(
+                          label: context.tr('settings.imghost_custom'),
+                          variant: V2BadgeVariant.primary,
+                        ),
+                  showChevron: true,
+                  onTap: () => _openDeckDetail(deck),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final tokens = AppTokens.of(context);
-
-    return StudioDrillDownScaffold(
-      controller: _drill,
-      rootBuilder: (context) {
-        final q = _searchCtrl.text.trim().toLowerCase();
-        final filtered = _decks.where((d) {
-          if (_scope == 'custom' && d['readonly'] == true) return false;
-          if (_scope == 'builtin' && d['readonly'] != true) return false;
-          if (q.isEmpty) return true;
-          return '${d['title'] ?? ''} ${d['name'] ?? ''} ${d['filename'] ?? ''} ${d['entries'] ?? ''}'
-              .toLowerCase()
-              .contains(q);
-        }).toList();
-
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final hPad = constraints.maxWidth >= 640 ? 28.0 : 16.0;
-            return RefreshIndicator(
-              color: tokens.primary,
-              onRefresh: _load,
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 32),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 960),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        V2PageHeader(
-                          title: l10n.t('nav.decks'),
-                          actions: Wrap(
-                            spacing: 8,
-                            children: [
-                              V2Button(
-                                size: V2ButtonSize.sm,
-                                icon: LucideIcons.plus,
-                                label: context.tr('app_native.ui.modules_rules_decks.s082'),
-                                onPressed:
-                                    _busy ? null : _openCreateDeckSubPage,
-                              ),
-                              V2Button(
-                                variant: V2ButtonVariant.outline,
-                                size: V2ButtonSize.sm,
-                                icon: LucideIcons.upload,
-                                label: context.tr('luamod.import'),
-                                onPressed: _busy ? null : _importDeckFile,
-                              ),
-                              V2Button(
-                                variant: V2ButtonVariant.outline,
-                                size: V2ButtonSize.sm,
-                                icon: LucideIcons.refreshCw,
-                                label: context.tr('app_native.ui.modules_rules_decks.s083'),
-                                onPressed: _busy ? null : _reloadDecks,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        StudioFilterToolbar(
-                          tabs: StudioSegmentedControl<String>(
-                            value: _scope,
-                            options: [
-                              V2SelectOption(
-                                value: 'all',
-                                label: context.tr('app_native.ui.modules_rules_decks.s084', {'p0': '${_decks.length}'}),
-                              ),
-                              V2SelectOption(
-                                value: 'custom',
-                                label:
-                                    context.tr('app_native.ui.modules_rules_decks.s085', {'p0': '${_decks.where((d) => d['readonly'] != true).length}'}),
-                              ),
-                              V2SelectOption(
-                                value: 'builtin',
-                                label:
-                                    context.tr('app_native.ui.modules_rules_decks.s086', {'p0': '${_decks.where((d) => d['readonly'] == true).length}'}),
-                              ),
-                            ],
-                            onChanged: (v) => setState(() => _scope = v),
-                          ),
-                          search: StudioSearchField(
-                            controller: _searchCtrl,
-                            hintText: context.tr('app_native.ui.modules_rules_decks.s087'),
-                            onChanged: (_) => setState(() {}),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        if (_loading)
-                          const StudioDelayedSpinner()
-                        else if (filtered.isEmpty)
-                          V2EmptyState(
-                            icon: LucideIcons.layers,
-                            title: l10n.t('common.none'),
-                          )
-                        else
-                          StudioGroupedSection(
-                            children: [
-                              for (final deck in filtered)
-                                StudioGroupedRow(
-                                  leading: Icon(
-                                    LucideIcons.layers,
-                                    size: 17,
-                                    color: tokens.primary,
-                                  ),
-                                  title: deck['title']?.toString() ??
-                                      deck['name']?.toString() ??
-                                      deck['filename']?.toString() ??
-                                      '—',
-                                  subtitle: _deckSubtitle(deck),
-                                  badge: deck['readonly'] == true
-                                      ? V2Badge(
-                                          label: context.tr('decks.builtin'),
-                                          variant: V2BadgeVariant.neutral,
-                                        )
-                                      : V2Badge(
-                                          label: context.tr('settings.imghost_custom'),
-                                          variant: V2BadgeVariant.primary,
-                                        ),
-                                  showChevron: true,
-                                  onTap: () => _openDeckDetail(deck),
-                                ),
-                            ],
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+    final builtinCount = _decks.where((d) => d['readonly'] == true).length;
+    final actions = [
+      StudioSettingsAction(
+        icon: LucideIcons.plus,
+        label: context.tr('app_native.ui.modules_rules_decks.s082'),
+        onPressed: _busy ? null : _openCreateDeckSubPage,
+      ),
+      StudioSettingsAction(
+        variant: V2ButtonVariant.outline,
+        icon: LucideIcons.upload,
+        label: context.tr('luamod.import'),
+        onPressed: _busy ? null : _importDeckFile,
+      ),
+      StudioSettingsAction(
+        variant: V2ButtonVariant.outline,
+        icon: LucideIcons.refreshCw,
+        label: context.tr('app_native.ui.modules_rules_decks.s083'),
+        onPressed: _busy ? null : _reloadDecks,
+      ),
+    ];
+    return StudioSettingsPageShell(
+      pageTitle: context.tr('nav.decks'),
+      categories: [
+        StudioSettingsCategory(
+          id: 'all',
+          icon: LucideIcons.layers,
+          title: context.tr('app_native.ui.modules_rules_decks.s084'),
+          value: '${_decks.length}',
+          actions: actions,
+        ),
+        StudioSettingsCategory(
+          id: 'custom',
+          icon: LucideIcons.folderOpen,
+          title: context.tr('app_native.ui.modules_rules_decks.s085'),
+          value: '${_decks.length - builtinCount}',
+          actions: actions,
+        ),
+        StudioSettingsCategory(
+          id: 'builtin',
+          icon: LucideIcons.lock,
+          title: context.tr('app_native.ui.modules_rules_decks.s086'),
+          value: '$builtinCount',
+          actions: actions,
+        ),
+      ],
+      activeCategoryId: _scope,
+      onSelectCategory: (id) => setState(() => _scope = id),
+      drillController: _drill,
+      sectionBuilder: _buildSection,
+      onRefresh: _load,
     );
   }
 }

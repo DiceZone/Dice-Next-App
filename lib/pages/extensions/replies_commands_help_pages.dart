@@ -1255,19 +1255,43 @@ class CommandsPage extends StatefulWidget {
   State<CommandsPage> createState() => _CommandsPageState();
 }
 
+typedef _CommandText = ({
+  String value,
+  String format,
+  bool overridden,
+  String? locale,
+});
+
 class _CommandsPageState extends State<CommandsPage> {
+  static const _languageKeys = {
+    'zh-Hans': 'language.zh-Hans',
+    'zh-Hant': 'language.zh-Hant',
+    'en': 'language.en',
+    'ja': 'language.ja',
+  };
+  static const _legacyLocales = {
+    'zh-CN': 'zh-Hans',
+    'zh-TW': 'zh-Hant',
+    'en-US': 'en',
+    'ja-JP': 'ja',
+  };
+
   final StudioDrillController _drill = StudioDrillController();
   final ValueNotifier<int> _rev = ValueNotifier<int>(0);
-  String _tab = 'commands'; // commands | texts | personas
-  String _lang = 'zh-CN';
+  String _tab = 'commands'; // commands | texts
+  String _lang = 'zh-Hans';
+  int? _editingPersonaId;
   final TextEditingController _searchCtrl = TextEditingController();
   List<Map<String, dynamic>> _commands = const [];
-  Map<String, dynamic> _allTexts = const {};
+  Map<String, _CommandText> _allTexts = const {};
+  Map<String, _CommandText> _personaTexts = const {};
   List<Map<String, dynamic>> _personas = const [];
-  String? _activePersonaId;
-  Set<String> _personaPool = const {};
+  int? _activePersonaId;
+  Map<int, int> _personaPool = const {};
+  bool _savingPool = false;
   bool _loading = true;
-  final LoadTracker _loads = LoadTracker();
+  int _loadRequest = 0;
+  LoadTracker _loads = LoadTracker();
 
   @override
   void initState() {
@@ -1283,78 +1307,202 @@ class _CommandsPageState extends State<CommandsPage> {
     super.dispose();
   }
 
+  static int? _personaId(Map<String, dynamic> persona) =>
+      int.tryParse('${persona['id']}');
+
+  static _CommandText _baseText(Map<String, dynamic> row) {
+    final override = row['override'];
+    return (
+      value: '${override ?? row['default'] ?? ''}',
+      format:
+          '${row[override == null ? 'defaultFormat' : 'format'] ?? 'plain'}',
+      overridden: override != null,
+      locale: null,
+    );
+  }
+
+  static Map<String, _CommandText> _readGlobalTexts(dynamic data) {
+    final rows = extractExtMaps(data);
+    if (rows.isEmpty && data is Map<String, dynamic>) {
+      return {
+        for (final entry in data.entries)
+          if (entry.value is String)
+            entry.key: (
+              value: entry.value as String,
+              format: 'plain',
+              overridden: true,
+              locale: null,
+            ),
+      };
+    }
+    return {
+      for (final row in rows)
+        if (row['key'] case final String key when key.isNotEmpty)
+          key: _baseText(row),
+    };
+  }
+
+  static Map<String, _CommandText> _readPersonaTexts(
+    dynamic data,
+    String lang,
+  ) {
+    final texts = <String, _CommandText>{};
+    for (final row in extractExtMaps(data)) {
+      final key = row['key'];
+      final locale = row['locale']?.toString();
+      if (key is! String || key.isEmpty || locale == null) continue;
+      if ((_legacyLocales[locale] ?? locale) != lang) continue;
+      if (locale != lang && texts.containsKey(key)) continue;
+      texts[key] = (
+        value: '${row['value'] ?? ''}',
+        format: '${row['format'] ?? 'plain'}',
+        overridden: true,
+        locale: locale,
+      );
+    }
+    return texts;
+  }
+
   Future<void> _load() async {
     if (!mounted) return;
     final api = context.read<AppState>().api;
-    _loads.reset();
+    final request = ++_loadRequest;
+    final loads = LoadTracker();
+    final lang = _lang;
+    final personaId = _editingPersonaId;
     try {
-      final encLang = Uri.encodeQueryComponent(_lang);
+      final encLang = Uri.encodeQueryComponent(lang);
       final res = await Future.wait<dynamic>([
         api.getJson('/api/commands?lang=$encLang').catchError((_) => const []),
-        _loads.track('/api/i18n/all', api.getJson('/api/i18n/all?lang=$encLang'), const {}),
-        api.getJson('/api/personas').catchError((_) => const []),
-        _loads.track('/api/personas/active', api.getJson('/api/personas/active'), const {}),
+        loads.track(
+          '/api/i18n/all',
+          api.getJson('/api/i18n/all?lang=$encLang'),
+          const {},
+        ),
+        loads.track('/api/personas', api.getJson('/api/personas'), const []),
+        loads.track(
+          '/api/personas/active',
+          api.getJson('/api/personas/active'),
+          const {},
+        ),
+        if (personaId != null)
+          loads.track(
+            '/api/personas/$personaId/entries',
+            api.getJson('/api/personas/$personaId/entries'),
+            const [],
+          ),
       ]);
-      if (!mounted) return;
+      if (!mounted || request != _loadRequest) return;
       final activeMap = res[3] is Map<String, dynamic>
           ? res[3] as Map<String, dynamic>
           : const {};
       final rawPool = activeMap['pool'];
+      final personas = extractExtMaps(res[2]);
+      final personaRemoved =
+          personaId != null &&
+          !loads.failed('/api/personas') &&
+          !personas.any((p) => _personaId(p) == personaId);
       setState(() {
         _commands = extractExtMaps(res[0]);
-        _allTexts = res[1] is Map<String, dynamic>
-            ? Map<String, dynamic>.from(res[1] as Map)
-            : const {};
-        _personas = extractExtMaps(res[2]);
-        _activePersonaId = activeMap['activeId']?.toString() ??
-            activeMap['globalId']?.toString() ??
-            activeMap['id']?.toString();
+        _allTexts = _readGlobalTexts(res[1]);
+        _personas = personas;
+        if (personaRemoved) _editingPersonaId = null;
+        _personaTexts = personaId == null || personaRemoved
+            ? const {}
+            : _readPersonaTexts(res[4], lang);
+        _activePersonaId = int.tryParse(
+          '${activeMap['globalId'] ?? activeMap['activeId'] ?? activeMap['id']}',
+        );
         _personaPool = rawPool is List
-            ? rawPool.map((e) => e.toString()).toSet()
+            ? {
+                for (final entry in rawPool)
+                  if (entry is Map<String, dynamic> &&
+                      _personaId(entry) != null &&
+                      entry['weight'] is int)
+                    _personaId(entry)!: entry['weight'] as int,
+              }
             : const {};
+        _loads = loads;
         _loading = false;
       });
       _rev.value++;
     } catch (_) {
-      _loads.failAll();
-      if (mounted) setState(() => _loading = false);
+      if (!mounted || request != _loadRequest) return;
+      loads.failAll();
+      setState(() {
+        _loads = loads;
+        _loading = false;
+      });
     }
   }
 
-  Future<void> _togglePool(String pid) async {
+  Future<void> _togglePool(int pid) async {
     // The whole pool is written back; an unread pool would drop every entry.
-    if (refuseUnreadSave(context, _loads, '/api/personas/active')) return;
-    final next = Set<String>.from(_personaPool);
-    if (next.contains(pid)) {
+    if (_savingPool ||
+        refuseUnreadSave(context, _loads, '/api/personas/active')) {
+      return;
+    }
+    final next = Map<int, int>.of(_personaPool);
+    if (next.containsKey(pid)) {
       next.remove(pid);
     } else {
-      next.add(pid);
+      next[pid] = 1;
     }
+    setState(() => _savingPool = true);
     try {
-      await context
-          .read<AppState>()
-          .api
-          .putJson('/api/personas/pool', body: {'pool': next.toList()});
+      await context.read<AppState>().api.putJson(
+        '/api/personas/pool',
+        body: {
+          'pool': [
+            for (final entry in next.entries)
+              {'id': entry.key, 'weight': entry.value},
+          ],
+        },
+      );
       await _load();
     } catch (e) {
-      if (mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s089', {'p0': '$e'}));
+      if (mounted) {
+        showExtToast(
+          context,
+          context.tr('app_native.ui.replies_commands_help.s089', {'p0': '$e'}),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingPool = false);
     }
   }
 
-  void _openTemplateEditorSubPage(String key, String currentText) {
-    if (refuseUnreadSave(context, _loads, '/api/i18n/all')) return;
+  void _openTemplateEditorSubPage(String key, _CommandText baseText) {
+    final personaId = _editingPersonaId;
+    if (refuseUnreadSave(context, _loads, '/api/i18n/all') ||
+        (personaId != null &&
+            refuseUnreadSave(
+              context,
+              _loads,
+              '/api/personas/$personaId/entries',
+            ))) {
+      return;
+    }
+    final override = _personaTexts[key];
+    final current = override ?? baseText;
+    final locale = override?.locale ?? _lang;
+    late final String editorId;
     _drill.push(
       title: context.tr('app_native.ui.replies_commands_help.s090'),
       builder: (_) => _TemplateKeyEditorSubPage(
         templateKey: key,
-        lang: _lang,
-        initialText: currentText,
+        lang: locale,
+        personaId: personaId,
+        format: current.format,
+        initialText: current.value,
+        canReset: personaId == null ? baseText.overridden : override != null,
         onSaved: () async {
           await _load();
-          if (mounted) _drill.pop();
+          if (mounted && _drill.stack.lastOrNull?.id == editorId) _drill.pop();
         },
       ),
     );
+    editorId = _drill.stack.last.id;
   }
 
   void _openCommandDetail(Map<String, dynamic> cmd) {
@@ -1364,17 +1512,17 @@ class _CommandsPageState extends State<CommandsPage> {
     final example = '${cmd['example'] ?? ''}'.trim();
     final category = '${cmd['category'] ?? ''}'.trim();
     final rawReplies = cmd['replies'];
-    final replyKeys = <(String, String)>[];
+    final replyKeys = <(String, String, _CommandText)>[];
     if (rawReplies is List) {
       for (final r in rawReplies) {
-        if (r is Map) {
+        if (r is Map<String, dynamic>) {
           final k = '${r['key'] ?? ''}';
           if (k.isNotEmpty) {
-            replyKeys.add((k, '${r['label'] ?? r['desc'] ?? k}'));
+            replyKeys.add((k, '${r['label'] ?? r['desc'] ?? k}', _baseText(r)));
           }
         } else {
           final k = r.toString();
-          if (k.isNotEmpty) replyKeys.add((k, k));
+          if (k.isNotEmpty) replyKeys.add((k, k, _baseText(const {})));
         }
       }
     }
@@ -1409,7 +1557,9 @@ class _CommandsPageState extends State<CommandsPage> {
                         size: 18,
                         color: tokens.primary,
                       ),
-                      title: context.tr('app_native.ui.replies_commands_help.s092'),
+                      title: context.tr(
+                        'app_native.ui.replies_commands_help.s092',
+                      ),
                       subtitle: example,
                       trailing: V2Button(
                         variant: V2ButtonVariant.outline,
@@ -1418,7 +1568,12 @@ class _CommandsPageState extends State<CommandsPage> {
                         label: context.tr('about.update_error_copy'),
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: example));
-                          showExtToast(c, context.tr('app_native.ui.replies_commands_help.s093'));
+                          showExtToast(
+                            c,
+                            context.tr(
+                              'app_native.ui.replies_commands_help.s093',
+                            ),
+                          );
                         },
                       ),
                     ),
@@ -1427,17 +1582,23 @@ class _CommandsPageState extends State<CommandsPage> {
               if (replyKeys.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 StudioGroupedSection(
-                  title: context.tr('app_native.ui.replies_commands_help.s094', {'p0': '${replyKeys.length}'}),
-                  footer: context.tr('app_native.ui.replies_commands_help.s095'),
+                  title: context.tr(
+                    'app_native.ui.replies_commands_help.s094',
+                    {'p0': '${replyKeys.length}'},
+                  ),
+                  footer: context.tr(
+                    'app_native.ui.replies_commands_help.s095',
+                  ),
                   children: [
-                    for (final (k, lbl) in replyKeys)
+                    for (final (k, lbl, reply) in replyKeys)
                       StudioGroupedRow(
                         title: lbl,
-                        subtitle: '${_allTexts[k] ?? k}',
+                        subtitle:
+                            (_personaTexts[k] ?? _allTexts[k] ?? reply).value,
                         showChevron: true,
                         onTap: () => _openTemplateEditorSubPage(
                           k,
-                          '${_allTexts[k] ?? ''}',
+                          _allTexts[k] ?? reply,
                         ),
                       ),
                   ],
@@ -1451,21 +1612,23 @@ class _CommandsPageState extends State<CommandsPage> {
   }
 
   void _openPersonaDetail(Map<String, dynamic> initialPersona) {
-    final pid = '${initialPersona['id'] ?? ''}';
+    final pid = _personaId(initialPersona);
+    if (pid == null || pid <= 0) return;
     _drill.push(
-      title: initialPersona['name']?.toString() ?? context.tr('app_native.ui.replies_commands_help.s096'),
+      title:
+          initialPersona['name']?.toString() ??
+          context.tr('app_native.ui.replies_commands_help.s096'),
       builder: (_) => ListenableBuilder(
         listenable: _rev,
         builder: (c, _) {
           final tokens = AppTokens.of(c);
           final p = _personas.firstWhere(
-            (x) => '${x['id'] ?? ''}' == pid,
+            (x) => _personaId(x) == pid,
             orElse: () => initialPersona,
           );
-          final isActive =
-              p['id']?.toString() == _activePersonaId || p['active'] == true;
-          final inPool = _personaPool.contains(pid);
-          final builtin = p['builtin'] == true;
+          final isActive = pid == _activePersonaId || p['active'] == true;
+          final inPool = _personaPool.containsKey(pid);
+          final builtin = p['isBuiltin'] == true || p['builtin'] == true;
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1484,18 +1647,24 @@ class _CommandsPageState extends State<CommandsPage> {
                     subtitle: p['author']?.toString(),
                     badge: isActive
                         ? V2Badge(
-                            label: context.tr('app_native.ui.replies_commands_help.s098'),
+                            label: context.tr(
+                              'app_native.ui.replies_commands_help.s098',
+                            ),
                             variant: V2BadgeVariant.success,
                             dot: true,
                           )
                         : null,
                   ),
                   StudioGroupedRow(
-                    title: context.tr('app_native.ui.replies_commands_help.s099'),
-                    subtitle: context.tr('app_native.ui.replies_commands_help.s100'),
+                    title: context.tr(
+                      'app_native.ui.replies_commands_help.s099',
+                    ),
+                    subtitle: context.tr(
+                      'app_native.ui.replies_commands_help.s100',
+                    ),
                     trailing: V2Switch(
                       value: inPool,
-                      onChanged: (_) => _togglePool(pid),
+                      onChanged: _savingPool ? null : (_) => _togglePool(pid),
                     ),
                   ),
                 ],
@@ -1507,14 +1676,14 @@ class _CommandsPageState extends State<CommandsPage> {
                   icon: LucideIcons.check,
                   fullWidth: true,
                   onPressed: () async {
-                    await context
-                        .read<AppState>()
-                        .api
-                        .postJson('/api/personas/$pid/activate');
+                    await context.read<AppState>().api.postJson(
+                      '/api/personas/$pid/activate',
+                      body: const {},
+                    );
                     await _load();
                   },
                 ),
-              if (!builtin && pid.isNotEmpty) ...[
+              if (!builtin) ...[
                 const SizedBox(height: 14),
                 StudioGroupedSection(
                   children: [
@@ -1524,13 +1693,14 @@ class _CommandsPageState extends State<CommandsPage> {
                         size: 18,
                         color: tokens.destructive,
                       ),
-                      title: context.tr('app_native.ui.replies_commands_help.s102'),
+                      title: context.tr(
+                        'app_native.ui.replies_commands_help.s102',
+                      ),
                       destructive: true,
                       onTap: () async {
-                        await context
-                            .read<AppState>()
-                            .api
-                            .deleteJson('/api/personas/$pid');
+                        await context.read<AppState>().api.deleteJson(
+                          '/api/personas/$pid',
+                        );
                         await _load();
                         if (mounted) _drill.pop();
                       },
@@ -1545,239 +1715,411 @@ class _CommandsPageState extends State<CommandsPage> {
     );
   }
 
-  void _openCreatePersonaSubPage() {
+  void _openPersonaManagement({required bool compact}) {
     _drill.push(
-      title: context.tr('app_native.ui.replies_commands_help.s103'),
-      builder: (_) => _CreatePersonaSubPage(
-        onCreated: () async {
-          await _load();
-          if (mounted) _drill.pop();
+      title: context.tr('app_native.ui.replies_commands_help.persona_manage'),
+      builder: (_) => ListenableBuilder(
+        listenable: _rev,
+        builder: (context, _) {
+          final l10n = AppLocalizations.of(context);
+          final iconInk = AppTokens.of(context).foreground
+              .withValues(alpha: 0.82);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              StudioGroupedSection(
+                children: [
+                  StudioGroupedRow(
+                    leading: Icon(LucideIcons.plus, size: 19, color: iconInk),
+                    title: l10n.t('app_native.ui.replies_commands_help.s104'),
+                    showChevron: true,
+                    onTap: () => _openCreatePersona(compact: compact),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (_loads.failed('/api/personas'))
+                LoadFailureBanner(onRetry: _load)
+              else if (_personas.isEmpty)
+                V2EmptyState(
+                  icon: LucideIcons.sparkles,
+                  title: l10n.t('common.none'),
+                )
+              else
+                StudioGroupedSection(
+                  title: l10n.t('app_native.ui.replies_commands_help.s112', {
+                    'p0': '${_personaPool.length}',
+                  }),
+                  children: [
+                    for (final persona in _personas)
+                      StudioGroupedRow(
+                        title:
+                            persona['name']?.toString() ?? '#${persona['id']}',
+                        subtitle:
+                            persona['description']?.toString() ??
+                            persona['author']?.toString(),
+                        subtitleMaxLines: 1,
+                        badge:
+                            _personaId(persona) == _activePersonaId ||
+                                persona['active'] == true
+                            ? V2Badge(
+                                label: l10n.t(
+                                  'app_native.ui.replies_commands_help.s098',
+                                ),
+                                variant: V2BadgeVariant.success,
+                                dot: true,
+                              )
+                            : _personaPool.containsKey(_personaId(persona))
+                            ? V2Badge(
+                                label: l10n.t(
+                                  'app_native.ui.replies_commands_help.s113',
+                                ),
+                                variant: V2BadgeVariant.info,
+                              )
+                            : null,
+                        showChevron: true,
+                        onTap: () => _openPersonaDetail(persona),
+                      ),
+                  ],
+                ),
+            ],
+          );
         },
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Future<void> _openCreatePersona({required bool compact}) async {
+    final l10n = AppLocalizations.of(context);
+    final title = l10n.t('app_native.ui.replies_commands_help.s104');
+    final saveLabel = l10n.t('app_native.ui.replies_commands_help.s124');
+    final fields = [
+      StudioFormFieldSpec(
+        key: 'name',
+        label: l10n.t('app_native.ui.replies_commands_help.s119'),
+        hintText: l10n.t('app_native.ui.replies_commands_help.s120'),
+      ),
+      StudioFormFieldSpec(
+        key: 'description',
+        label: l10n.t('app_native.ui.replies_commands_help.s122'),
+        hintText: l10n.t('persona.desc_ph'),
+        maxLines: 3,
+      ),
+    ];
+
+    String? validate(Map<String, String> values) => values['name']!.isEmpty
+        ? l10n.t('app_native.ui.replies_commands_help.s125')
+        : null;
+
+    Future<void> create(Map<String, String> values) async {
+      await context.read<AppState>().api.postJson(
+        '/api/personas',
+        body: values,
+      );
+      await _load();
+    }
+
+    if (!compact) {
+      await showStudioFormDialog(
+        context,
+        title: title,
+        fields: fields,
+        confirmLabel: saveLabel,
+        validator: validate,
+        onSubmit: create,
+      );
+      return;
+    }
+
+    late final String formId;
+    _drill.push(
+      title: title,
+      builder: (_) => StudioSettingsFormPage(
+        fields: fields,
+        saveLabel: saveLabel,
+        validator: validate,
+        popOnSave: false,
+        onSave: (values) async {
+          await create(values);
+          if (mounted && _drill.stack.lastOrNull?.id == formId) _drill.pop();
+        },
+      ),
+    );
+    formId = _drill.stack.last.id;
+  }
+
+  Future<void> _exportTemplates() async {
+    final language = _lang;
+    final personaId = _editingPersonaId;
+    try {
+      final bytes = await context.read<AppState>().api.getBytes(
+        personaId == null
+            ? '/api/templates/export'
+            : '/api/personas/$personaId/export',
+      );
+      if (!mounted) return;
+      await saveDownloadedBytes(
+        context,
+        filename: personaId == null
+            ? 'templates_$language.json'
+            : 'persona_$personaId.json',
+        bytes: bytes,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showExtToast(
+        context,
+        context.tr('app_native.ui.replies_commands_help.s106', {'p0': '$e'}),
+      );
+    }
+  }
+
+  void _openLanguagePicker(BuildContext context) {
+    _drill.push(
+      title: context.tr('app_native.ui.replies_commands_help.language_scope'),
+      builder: (context) => StudioSettingsChoicePage<String>(
+        selectedValue: _lang,
+        options: [
+          for (final entry in _languageKeys.entries)
+            StudioChoiceOption(
+              value: entry.key,
+              label: context.tr(entry.value),
+            ),
+        ],
+        popOnSelect: false,
+        onSelected: (language) => _applyScope(language, _editingPersonaId),
+      ),
+    );
+  }
+
+  void _openPersonaScope(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    _drill.push(
+      title: l10n.t('app_native.ui.replies_commands_help.persona_scope'),
+      builder: (_) => StudioSettingsChoicePage<int?>(
+        selectedValue: _editingPersonaId,
+        footer: l10n.t(
+          'app_native.ui.replies_commands_help.persona_scope_hint',
+        ),
+        options: [
+          StudioChoiceOption(
+            value: null,
+            label: l10n.t('commands.persona_default'),
+          ),
+          for (final persona in _personas)
+            if (_personaId(persona) case final int id when id > 0)
+              StudioChoiceOption(
+                value: id,
+                label: persona['name']?.toString() ?? '#$id',
+              ),
+        ],
+        popOnSelect: false,
+        onSelected: (personaId) => _applyScope(_lang, personaId),
+      ),
+    );
+  }
+
+  Future<void> _applyScope(String language, int? personaId) async {
+    if (_lang == language && _editingPersonaId == personaId) {
+      _drill.pop();
+      return;
+    }
+    setState(() {
+      _lang = language;
+      _editingPersonaId = personaId;
+      _personaTexts = const {};
+      _loading = true;
+    });
+    _drill.pop();
+    await _load();
+  }
+
+  Widget _buildSection(
+    BuildContext context,
+    String categoryId, {
+    required bool compact,
+  }) {
     final l10n = AppLocalizations.of(context);
     final tokens = AppTokens.of(context);
+    final iconInk = tokens.foreground.withValues(alpha: 0.82);
+    final personaId = _editingPersonaId;
+    final persona = _personas
+        .where((p) => _personaId(p) == personaId)
+        .firstOrNull;
+    final q = _searchCtrl.text.trim().toLowerCase();
+    final filteredCmds = q.isEmpty
+        ? _commands
+        : _commands.where((c) {
+            return '${c['cmd'] ?? c['name'] ?? ''} ${c['title'] ?? ''} ${c['category'] ?? ''} ${c['desc'] ?? ''}'
+                .toLowerCase()
+                .contains(q);
+          }).toList();
 
-    return StudioDrillDownScaffold(
-      controller: _drill,
-      rootBuilder: (context) {
-        final q = _searchCtrl.text.trim().toLowerCase();
-        final filteredCmds = q.isEmpty
-            ? _commands
-            : _commands.where((c) {
-                return '${c['cmd'] ?? c['name'] ?? ''} ${c['title'] ?? ''} ${c['category'] ?? ''} ${c['desc'] ?? ''}'
-                    .toLowerCase()
-                    .contains(q);
-              }).toList();
+    final scopedTexts = {..._allTexts, ..._personaTexts};
+    final textEntries = scopedTexts.entries.where((e) {
+      if (q.isEmpty) return true;
+      return '${e.key} ${e.value.value}'.toLowerCase().contains(q);
+    }).toList()..sort((a, b) => a.key.compareTo(b.key));
 
-        final textEntries = _allTexts.entries.where((e) {
-          if (q.isEmpty) return true;
-          return '${e.key} ${e.value}'.toLowerCase().contains(q);
-        }).toList()
-          ..sort((a, b) => a.key.compareTo(b.key));
-
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final hPad = constraints.maxWidth >= 640 ? 28.0 : 16.0;
-            return RefreshIndicator(
-              color: tokens.primary,
-              onRefresh: _load,
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 32),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 960),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        V2PageHeader(
-                          title: l10n.t('nav.commands'),
-                          actions: _tab == 'personas'
-                              ? V2Button(
-                                  size: V2ButtonSize.sm,
-                                  icon: LucideIcons.plus,
-                                  label: context.tr('app_native.ui.replies_commands_help.s104'),
-                                  onPressed: _openCreatePersonaSubPage,
-                                )
-                              : V2Button(
-                                  variant: V2ButtonVariant.outline,
-                                  size: V2ButtonSize.sm,
-                                  icon: LucideIcons.download,
-                                  label: context.tr('app_native.ui.replies_commands_help.s105'),
-                                  onPressed: () async {
-                                    try {
-                                      final bytes = await context
-                                          .read<AppState>()
-                                          .api
-                                          .getBytes('/api/templates/export');
-                                      if (context.mounted) {
-                                        await saveDownloadedBytes(
-                                          context,
-                                          filename: 'templates_$_lang.json',
-                                          bytes: bytes,
-                                        );
-                                      }
-                                    } catch (e) {
-                                      if (context.mounted) {
-                                        showExtToast(context, context.tr('app_native.ui.replies_commands_help.s106', {'p0': '$e'}));
-                                      }
-                                    }
-                                  },
-                                ),
-                        ),
-                        const SizedBox(height: 16),
-                        StudioFilterToolbar(
-                          tabs: StudioSegmentedControl<String>(
-                            value: _tab,
-                            options: [
-                              V2SelectOption(
-                                value: 'commands',
-                                label: context.tr('app_native.ui.replies_commands_help.s107', {'p0': '${_commands.length}'}),
-                              ),
-                              V2SelectOption(
-                                value: 'texts',
-                                label: context.tr('app_native.ui.replies_commands_help.s108', {'p0': '${_allTexts.length}'}),
-                              ),
-                              V2SelectOption(
-                                value: 'personas',
-                                label: context.tr('app_native.ui.replies_commands_help.s109', {'p0': '${_personas.length}'}),
-                              ),
-                            ],
-                            onChanged: (v) => setState(() => _tab = v),
-                          ),
-                          search: _tab != 'personas'
-                              ? StudioSearchField(
-                                  controller: _searchCtrl,
-                                  hintText: l10n.t('common.search'),
-                                  onChanged: (_) => setState(() {}),
-                                )
-                              : null,
-                          trailing: _tab != 'personas'
-                              ? [
-                                  V2Select<String>(
-                                    value: _lang,
-                                    width: 120,
-                                    height: 36,
-                                    options: [
-                                      V2SelectOption(
-                                          value: 'zh-CN', label: context.tr('language.zh-Hans')),
-                                      V2SelectOption(
-                                          value: 'zh-TW', label: context.tr('language.zh-Hant')),
-                                      V2SelectOption(
-                                          value: 'en-US', label: 'English'),
-                                      V2SelectOption(
-                                          value: 'ja-JP', label: context.tr('language.ja')),
-                                    ],
-                                    onChanged: (v) {
-                                      setState(() => _lang = v);
-                                      _load();
-                                    },
-                                  ),
-                                ]
-                              : const [],
-                        ),
-                        const SizedBox(height: 16),
-                        if (!_loading && _loads.hasFailures)
-                          LoadFailureBanner(onRetry: _load),
-                        if (_loading)
-                          const StudioDelayedSpinner()
-                        else if (_tab == 'commands')
-                          filteredCmds.isEmpty
-                              ? V2EmptyState(
-                                  icon: LucideIcons.bookText,
-                                  title: l10n.t('common.none'),
-                                )
-                              : StudioGroupedSection(
-                                  children: [
-                                    for (final c in filteredCmds)
-                                      StudioGroupedRow(
-                                        title:
-                                            '${c['cmd'] ?? c['name'] ?? '—'}${c['title'] != null ? ' · ${c['title']}' : ''}',
-                                        subtitle: [
-                                          if ('${c['desc'] ?? ''}'.isNotEmpty)
-                                            '${c['desc']}',
-                                          if ('${c['example'] ?? ''}'.isNotEmpty)
-                                            context.tr('app_native.ui.replies_commands_help.s110', {'p0': '${c['example']}'}),
-                                        ].join(' · '),
-                                        badge: c['category'] != null
-                                            ? V2Badge(
-                                                label: '${c['category']}',
-                                                variant: V2BadgeVariant.neutral,
-                                              )
-                                            : null,
-                                        showChevron: true,
-                                        onTap: () => _openCommandDetail(c),
-                                      ),
-                                  ],
-                                )
-                        else if (_tab == 'texts')
-                          textEntries.isEmpty
-                              ? V2EmptyState(
-                                  icon: LucideIcons.fileText,
-                                  title: l10n.t('common.none'),
-                                )
-                              : StudioGroupedSection(
-                                  title: context.tr('app_native.ui.replies_commands_help.s111'),
-                                  children: [
-                                    for (final e in textEntries.take(150))
-                                      StudioGroupedRow(
-                                        title: e.key,
-                                        subtitle: '${e.value}',
-                                        showChevron: true,
-                                        onTap: () => _openTemplateEditorSubPage(
-                                          e.key,
-                                          '${e.value}',
-                                        ),
-                                      ),
-                                  ],
-                                )
-                        else if (_personas.isEmpty)
-                          V2EmptyState(
-                            icon: LucideIcons.sparkles,
-                            title: l10n.t('common.none'),
-                          )
-                        else
-                          StudioGroupedSection(
-                            title: context.tr('app_native.ui.replies_commands_help.s112', {'p0': '${_personaPool.length}'}),
-                            children: [
-                              for (final p in _personas)
-                                StudioGroupedRow(
-                                  title: p['name']?.toString() ?? '#${p['id']}',
-                                  subtitle: p['description']?.toString() ??
-                                      p['author']?.toString(),
-                                  badge: p['id']?.toString() ==
-                                              _activePersonaId ||
-                                          p['active'] == true
-                                      ? V2Badge(
-                                          label: context.tr('app_native.ui.replies_commands_help.s098'),
-                                          variant: V2BadgeVariant.success,
-                                          dot: true,
-                                        )
-                                      : (_personaPool.contains('${p['id']}')
-                                          ? V2Badge(
-                                              label: context.tr('app_native.ui.replies_commands_help.s113'),
-                                              variant: V2BadgeVariant.info,
-                                            )
-                                          : null),
-                                  showChevron: true,
-                                  onTap: () => _openPersonaDetail(p),
-                                ),
-                            ],
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StudioGroupedSection(
+          children: [
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.languages, size: 19, color: iconInk),
+              title: l10n.t(
+                'app_native.ui.replies_commands_help.language_scope',
               ),
-            );
-          },
-        );
-      },
+              value: l10n.t(_languageKeys[_lang]!),
+              minHeight: compact
+                  ? StudioSettingsPageShell.compactControlHeight
+                  : 0,
+              padding: compact
+                  ? StudioSettingsPageShell.compactControlPadding
+                  : null,
+              showChevron: true,
+              onTap: () => _openLanguagePicker(context),
+            ),
+            StudioGroupedRow(
+              leading: Icon(
+                LucideIcons.userRound,
+                size: 19,
+                color: personaId == null ? iconInk : tokens.destructive,
+              ),
+              title: l10n.t(
+                'app_native.ui.replies_commands_help.persona_scope',
+              ),
+              value: personaId == null
+                  ? l10n.t('commands.persona_default')
+                  : persona?['name']?.toString() ?? '#$personaId',
+              tintColor: personaId == null ? null : tokens.destructive,
+              minHeight: compact
+                  ? StudioSettingsPageShell.compactControlHeight
+                  : 0,
+              padding: compact
+                  ? StudioSettingsPageShell.compactControlPadding
+                  : null,
+              showChevron: true,
+              onTap: () => _openPersonaScope(context),
+            ),
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.users, size: 19, color: iconInk),
+              title: l10n.t(
+                'app_native.ui.replies_commands_help.persona_manage',
+              ),
+              minHeight: compact
+                  ? StudioSettingsPageShell.compactControlHeight
+                  : 0,
+              padding: compact
+                  ? StudioSettingsPageShell.compactControlPadding
+                  : null,
+              showChevron: true,
+              onTap: () => _openPersonaManagement(compact: compact),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        StudioSearchField(
+          controller: _searchCtrl,
+          hintText: l10n.t('common.search'),
+          height: compact ? StudioSettingsPageShell.compactControlHeight : 36,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 16),
+        if (!_loading && _loads.hasFailures) LoadFailureBanner(onRetry: _load),
+        if (_loading)
+          const StudioDelayedSpinner()
+        else if (categoryId == 'commands')
+          filteredCmds.isEmpty
+              ? V2EmptyState(
+                  icon: LucideIcons.bookText,
+                  title: l10n.t('common.none'),
+                )
+              : StudioGroupedSection(
+                  children: [
+                    for (final c in filteredCmds)
+                      StudioGroupedRow(
+                        title:
+                            '${c['cmd'] ?? c['name'] ?? '—'}${c['title'] != null ? ' · ${c['title']}' : ''}',
+                        subtitle: c['desc']
+                            ?.toString()
+                            .trim()
+                            .split('\n')
+                            .first
+                            .trim(),
+                        subtitleMaxLines: 1,
+                        showChevron: true,
+                        onTap: () => _openCommandDetail(c),
+                      ),
+                  ],
+                )
+        else
+          textEntries.isEmpty
+              ? V2EmptyState(
+                  icon: LucideIcons.fileText,
+                  title: l10n.t('common.none'),
+                )
+              : StudioGroupedSection(
+                  title: context.tr('app_native.ui.replies_commands_help.s111'),
+                  children: [
+                    for (final e in textEntries.take(150))
+                      StudioGroupedRow(
+                        title: e.key,
+                        subtitle: e.value.value,
+                        showChevron: true,
+                        onTap: () => _openTemplateEditorSubPage(
+                          e.key,
+                          _allTexts[e.key] ?? _baseText(const {}),
+                        ),
+                      ),
+                  ],
+                ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final exportActions = [
+      StudioSettingsAction(
+        variant: V2ButtonVariant.outline,
+        icon: LucideIcons.download,
+        label: context.tr('app_native.ui.replies_commands_help.s105'),
+        onPressed: _exportTemplates,
+      ),
+    ];
+    final categories = [
+      StudioSettingsCategory(
+        id: 'commands',
+        icon: LucideIcons.bookText,
+        title: context.tr('app_native.ui.replies_commands_help.s107'),
+        value: '${_commands.length}',
+        actions: exportActions,
+      ),
+      StudioSettingsCategory(
+        id: 'texts',
+        icon: LucideIcons.fileText,
+        title: context.tr('app_native.ui.replies_commands_help.s108'),
+        value: '${_allTexts.length}',
+        actions: exportActions,
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) => StudioSettingsPageShell(
+        pageTitle: context.tr('nav.commands'),
+        categories: categories,
+        activeCategoryId: _tab,
+        onSelectCategory: (id) => setState(() => _tab = id),
+        drillController: _drill,
+        sectionBuilder: (context, id) => _buildSection(
+          context,
+          id,
+          compact:
+              constraints.maxWidth < StudioSettingsPageShell.compactBreakpoint,
+        ),
+        onRefresh: _load,
+      ),
     );
   }
 }
@@ -1786,13 +2128,19 @@ class _TemplateKeyEditorSubPage extends StatefulWidget {
   const _TemplateKeyEditorSubPage({
     required this.templateKey,
     required this.lang,
+    required this.personaId,
+    required this.format,
     required this.initialText,
+    required this.canReset,
     required this.onSaved,
   });
 
   final String templateKey;
   final String lang;
+  final int? personaId;
+  final String format;
   final String initialText;
+  final bool canReset;
   final Future<void> Function() onSaved;
 
   @override
@@ -1814,6 +2162,43 @@ class _TemplateKeyEditorSubPageState extends State<_TemplateKeyEditorSubPage> {
   void dispose() {
     _ctrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _save({bool reset = false}) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    final api = context.read<AppState>().api;
+    final personaId = widget.personaId;
+    final path = personaId == null
+        ? '/api/templates'
+        : '/api/personas/$personaId/entries';
+    final target = {'locale': widget.lang, 'key': widget.templateKey};
+    try {
+      if (reset) {
+        if (personaId == null) {
+          await api.deleteJson(
+            '$path/${Uri.encodeComponent(widget.lang)}/${Uri.encodeComponent(widget.templateKey)}',
+          );
+        } else {
+          await api.deleteJson(path, body: target);
+        }
+      } else {
+        await api.putJson(
+          path,
+          body: {...target, 'value': _ctrl.text, 'format': widget.format},
+        );
+      }
+      if (mounted) await widget.onSaved();
+    } catch (e) {
+      if (mounted) {
+        showExtToast(
+          context,
+          context.tr('app_native.ui.replies_commands_help.s047', {'p0': '$e'}),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -1844,157 +2229,35 @@ class _TemplateKeyEditorSubPageState extends State<_TemplateKeyEditorSubPage> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? context.tr('app_native.ui.replies_commands_help.s058') : context.tr('app_native.ui.replies_commands_help.s116'),
+          label: _saving
+              ? context.tr('app_native.ui.replies_commands_help.s058')
+              : context.tr('app_native.ui.replies_commands_help.s116'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,
-          onPressed: _saving
-              ? null
-              : () async {
-                  final lines = _ctrl.text
-                      .split('\n')
-                      .map((s) => s.trim())
-                      .where((s) => s.isNotEmpty)
-                      .toList();
-                  setState(() => _saving = true);
-                  try {
-                    await context.read<AppState>().api.putJson(
-                      '/api/templates',
-                      body: {
-                        'key': widget.templateKey,
-                        'lang': widget.lang,
-                        'value': lines.length == 1 ? lines.first : lines,
-                        'entries': [
-                          for (final l in lines) {'text': l, 'weight': 1},
-                        ],
-                      },
-                    );
-                    await widget.onSaved();
-                  } catch (e) {
-                    if (context.mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s047', {'p0': '$e'}));
-                  } finally {
-                    if (mounted) setState(() => _saving = false);
-                  }
-                },
+          onPressed: _saving ? null : _save,
         ),
-        const SizedBox(height: 14),
-        StudioGroupedSection(
-          children: [
-            StudioGroupedRow(
-              leading: Icon(
-                LucideIcons.rotateCcw,
-                size: 18,
-                color: tokens.destructive,
+        if (widget.canReset) ...[
+          const SizedBox(height: 14),
+          StudioGroupedSection(
+            children: [
+              StudioGroupedRow(
+                leading: Icon(
+                  LucideIcons.rotateCcw,
+                  size: 18,
+                  color: tokens.destructive,
+                ),
+                title: context.tr(
+                  widget.personaId == null
+                      ? 'app_native.ui.replies_commands_help.s117'
+                      : 'app_native.ui.replies_commands_help.persona_reset',
+                ),
+                destructive: true,
+                onTap: _saving ? null : () => _save(reset: true),
               ),
-              title: context.tr('app_native.ui.replies_commands_help.s117'),
-              destructive: true,
-              onTap: () async {
-                await context.read<AppState>().api.deleteJson(
-                      '/api/templates/${Uri.encodeComponent(widget.templateKey)}',
-                    );
-                await widget.onSaved();
-              },
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _CreatePersonaSubPage extends StatefulWidget {
-  const _CreatePersonaSubPage({required this.onCreated});
-
-  final Future<void> Function() onCreated;
-
-  @override
-  State<_CreatePersonaSubPage> createState() => _CreatePersonaSubPageState();
-}
-
-class _CreatePersonaSubPageState extends State<_CreatePersonaSubPage> {
-  final TextEditingController _nameCtrl = TextEditingController();
-  final TextEditingController _authorCtrl = TextEditingController();
-  final TextEditingController _descCtrl = TextEditingController();
-  bool _saving = false;
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _authorCtrl.dispose();
-    _descCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.replies_commands_help.s118'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(context.tr('app_native.ui.replies_commands_help.s119'),
-                      style: TextStyle(
-                          fontSize: 12.5, color: tokens.mutedForeground)),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _nameCtrl,
-                    decoration: InputDecoration(hintText: context.tr('app_native.ui.replies_commands_help.s120')),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(context.tr('app_native.ui.replies_commands_help.s121'),
-                      style: TextStyle(
-                          fontSize: 12.5, color: tokens.mutedForeground)),
-                  const SizedBox(height: 6),
-                  TextField(controller: _authorCtrl),
-                  const SizedBox(height: 12),
-                  Text(context.tr('app_native.ui.replies_commands_help.s122'),
-                      style: TextStyle(
-                          fontSize: 12.5, color: tokens.mutedForeground)),
-                  const SizedBox(height: 6),
-                  TextField(controller: _descCtrl, maxLines: 3),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        V2Button(
-          label: _saving ? context.tr('app_native.ui.replies_commands_help.s123') : context.tr('app_native.ui.replies_commands_help.s124'),
-          icon: LucideIcons.check,
-          fullWidth: true,
-          loading: _saving,
-          onPressed: _saving
-              ? null
-              : () async {
-                  if (_nameCtrl.text.trim().isEmpty) {
-                    showExtToast(context, context.tr('app_native.ui.replies_commands_help.s125'));
-                    return;
-                  }
-                  setState(() => _saving = true);
-                  try {
-                    await context
-                        .read<AppState>()
-                        .api
-                        .postJson('/api/personas', body: {
-                      'name': _nameCtrl.text.trim(),
-                      'author': _authorCtrl.text.trim(),
-                      'description': _descCtrl.text.trim(),
-                    });
-                    await widget.onCreated();
-                  } catch (e) {
-                    if (context.mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s126', {'p0': '$e'}));
-                  } finally {
-                    if (mounted) setState(() => _saving = false);
-                  }
-                },
-        ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -2129,127 +2392,109 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
     );
   }
 
+  Widget _buildSection(BuildContext context, String categoryId) {
+    final l10n = AppLocalizations.of(context);
+    final iconInk = AppTokens.of(context).foreground.withValues(alpha: 0.82);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (categoryId == 'catalog') ...[
+          StudioFilterToolbar(
+            search: StudioSearchField(
+              controller: _searchCtrl,
+              hintText: context.tr('app_native.ui.replies_commands_help.s132'),
+              onSubmitted: (_) => _load(),
+              onClear: _load,
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (_loading)
+          const StudioDelayedSpinner()
+        else if (categoryId == 'catalog')
+          _catalog.isEmpty
+              ? V2EmptyState(
+                  icon: LucideIcons.circleHelp,
+                  title: l10n.t('common.none'),
+                )
+              : StudioGroupedSection(
+                  children: [
+                    for (final item in _catalog)
+                      StudioGroupedRow(
+                        leading: Icon(
+                          LucideIcons.bookOpen,
+                          size: 16,
+                          color: iconInk,
+                        ),
+                        title:
+                            '${item['title'] ?? item['topic'] ?? item['key'] ?? '—'}',
+                        subtitle:
+                            '${item['group'] ?? ''} · ${item['content'] ?? item['summary'] ?? ''}',
+                        showChevron: true,
+                        onTap: () => _openCatalogItemDetail(item),
+                      ),
+                  ],
+                )
+        else if (_files.isEmpty)
+          V2EmptyState(
+            icon: LucideIcons.circleHelp,
+            title: l10n.t('common.none'),
+          )
+        else
+          StudioGroupedSection(
+            children: [
+              for (final f in _files)
+                StudioGroupedRow(
+                  leading: Icon(LucideIcons.fileText, size: 16, color: iconInk),
+                  title: f['name']?.toString() ?? f['file']?.toString() ?? '—',
+                  badge: f['builtin'] == true
+                      ? V2Badge(
+                          label: context.tr('decks.builtin'),
+                          variant: V2BadgeVariant.info,
+                        )
+                      : null,
+                  showChevron: true,
+                  onTap: () => _openHelpFileSubPage(f),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final tokens = AppTokens.of(context);
-
-    return StudioDrillDownScaffold(
-      controller: _drill,
-      rootBuilder: (context) {
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final hPad = constraints.maxWidth >= 640 ? 28.0 : 16.0;
-            return RefreshIndicator(
-              color: tokens.primary,
-              onRefresh: _load,
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 32),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 960),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        V2PageHeader(
-                          title: l10n.t('nav.help'),
-                          actions: V2Button(
-                            size: V2ButtonSize.sm,
-                            icon: LucideIcons.plus,
-                            label: context.tr('app_native.ui.replies_commands_help.s129'),
-                            onPressed: _openCreateFileSubPage,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        StudioFilterToolbar(
-                          tabs: StudioSegmentedControl<String>(
-                            value: _tab,
-                            options: [
-                              V2SelectOption(
-                                value: 'catalog',
-                                label: context.tr('app_native.ui.replies_commands_help.s130', {'p0': '${_catalog.length}'}),
-                              ),
-                              V2SelectOption(
-                                value: 'files',
-                                label: context.tr('app_native.ui.replies_commands_help.s131', {'p0': '${_files.length}'}),
-                              ),
-                            ],
-                            onChanged: (v) => setState(() => _tab = v),
-                          ),
-                          search: StudioSearchField(
-                            controller: _searchCtrl,
-                            hintText: context.tr('app_native.ui.replies_commands_help.s132'),
-                            onSubmitted: (_) => _load(),
-                            onClear: _load,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        if (_loading)
-                          const StudioDelayedSpinner()
-                        else if (_tab == 'catalog')
-                          _catalog.isEmpty
-                              ? V2EmptyState(
-                                  icon: LucideIcons.circleHelp,
-                                  title: l10n.t('common.none'),
-                                )
-                              : StudioGroupedSection(
-                                  children: [
-                                    for (final item in _catalog)
-                                      StudioGroupedRow(
-                                        leading: Icon(
-                                          LucideIcons.bookOpen,
-                                          size: 16,
-                                          color: tokens.primary,
-                                        ),
-                                        title:
-                                            '${item['title'] ?? item['topic'] ?? item['key'] ?? '—'}',
-                                        subtitle:
-                                            '${item['group'] ?? ''} · ${item['content'] ?? item['summary'] ?? ''}',
-                                        showChevron: true,
-                                        onTap: () =>
-                                            _openCatalogItemDetail(item),
-                                      ),
-                                  ],
-                                )
-                        else if (_files.isEmpty)
-                          V2EmptyState(
-                            icon: LucideIcons.circleHelp,
-                            title: l10n.t('common.none'),
-                          )
-                        else
-                          StudioGroupedSection(
-                            children: [
-                              for (final f in _files)
-                                StudioGroupedRow(
-                                  leading: Icon(
-                                    LucideIcons.fileText,
-                                    size: 16,
-                                    color: tokens.primary,
-                                  ),
-                                  title: f['name']?.toString() ??
-                                      f['file']?.toString() ??
-                                      '—',
-                                  badge: f['builtin'] == true
-                                      ? V2Badge(
-                                          label: context.tr('decks.builtin'),
-                                          variant: V2BadgeVariant.info,
-                                        )
-                                      : null,
-                                  showChevron: true,
-                                  onTap: () => _openHelpFileSubPage(f),
-                                ),
-                            ],
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+    final actions = [
+      StudioSettingsAction(
+        icon: LucideIcons.plus,
+        label: context.tr('app_native.ui.replies_commands_help.s129'),
+        onPressed: _openCreateFileSubPage,
+      ),
+    ];
+    return StudioSettingsPageShell(
+      pageTitle: context.tr('nav.help'),
+      categories: [
+        StudioSettingsCategory(
+          id: 'catalog',
+          icon: LucideIcons.bookOpen,
+          title: context.tr('app_native.ui.replies_commands_help.s130'),
+          value: '${_catalog.length}',
+          actions: actions,
+        ),
+        StudioSettingsCategory(
+          id: 'files',
+          icon: LucideIcons.fileText,
+          title: context.tr('app_native.ui.replies_commands_help.s131'),
+          value: '${_files.length}',
+          actions: actions,
+        ),
+      ],
+      activeCategoryId: _tab,
+      onSelectCategory: (id) => setState(() => _tab = id),
+      drillController: _drill,
+      sectionBuilder: _buildSection,
+      onRefresh: _load,
     );
   }
 }

@@ -308,16 +308,31 @@ class _StudioDrillDownScaffoldState extends State<StudioDrillDownScaffold> {
   }
 }
 
+class StudioSettingsAction {
+  const StudioSettingsAction({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    this.variant = V2ButtonVariant.primary,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final V2ButtonVariant variant;
+}
+
 /// Settings-style category metadata for [StudioSettingsPageShell].
 class StudioSettingsCategory {
   const StudioSettingsCategory({
     required this.id,
-    required this.group,
+    this.group = '',
     required this.icon,
     required this.title,
     this.subtitle,
     this.value,
     this.badgeDot = false,
+    this.actions = const [],
   });
 
   final String id;
@@ -327,6 +342,7 @@ class StudioSettingsCategory {
   final String? subtitle;
   final String? value;
   final bool badgeDot;
+  final List<StudioSettingsAction> actions;
 }
 
 /// Authentic QQ-NT / Settings-style two-pane (Desktop) & multi-level grouped
@@ -340,6 +356,11 @@ class StudioSettingsCategory {
 ///   level-2..N sub-pages with `<` back bar, 1:1 finger swipe-back, and
 ///   automatic Android system back (`PopScope`)!
 class StudioSettingsPageShell extends StatefulWidget {
+  static const compactBreakpoint = 760.0;
+  static const compactControlHeight = 50.0;
+  static const compactControlPadding =
+      EdgeInsets.symmetric(horizontal: 16, vertical: 10);
+
   const StudioSettingsPageShell({
     super.key,
     required this.pageTitle,
@@ -350,6 +371,7 @@ class StudioSettingsPageShell extends StatefulWidget {
     required this.sectionBuilder,
     this.mobileIndexTopBuilder,
     this.headerTrailing,
+    this.onRefresh,
     this.fullBleedTop = true,
   });
 
@@ -361,6 +383,7 @@ class StudioSettingsPageShell extends StatefulWidget {
   final Widget Function(BuildContext context, String categoryId) sectionBuilder;
   final WidgetBuilder? mobileIndexTopBuilder;
   final Widget? headerTrailing;
+  final RefreshCallback? onRefresh;
   final bool fullBleedTop;
 
   @override
@@ -464,6 +487,13 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
     final sidebarBg = tokens.rail;
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
 
+    Widget actionButton(StudioSettingsAction action) => V2Button(
+          variant: action.variant,
+          icon: action.icon,
+          label: action.label,
+          onPressed: action.onPressed,
+        );
+
     // Group categories in insertion order
     final groupOrder = <String>[];
     final grouped = <String, List<StudioSettingsCategory>>{};
@@ -479,8 +509,27 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
       groupedSheet: true,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isNarrow = constraints.maxWidth < 760;
+          final isNarrow =
+              constraints.maxWidth < StudioSettingsPageShell.compactBreakpoint;
           final stack = widget.drillController.stack;
+
+          Widget buildSectionScroll(Widget child, EdgeInsets padding) {
+            final onRefresh = widget.onRefresh;
+            final scrollView = SingleChildScrollView(
+              primary: onRefresh == null ? null : false,
+              physics: onRefresh == null
+                  ? null
+                  : const AlwaysScrollableScrollPhysics(),
+              padding: padding,
+              child: child,
+            );
+            if (onRefresh == null) return scrollView;
+            return RefreshIndicator(
+              color: tokens.primary,
+              onRefresh: onRefresh,
+              child: scrollView,
+            );
+          }
 
           if (isNarrow) {
             final topSafe = widget.fullBleedTop
@@ -501,9 +550,8 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                     trailing: widget.headerTrailing,
                   ),
                   Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 36),
-                      child: Column(
+                    child: buildSectionScroll(
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (widget.mobileIndexTopBuilder != null) ...[
@@ -533,25 +581,59 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                           ],
                         ],
                       ),
+                      const EdgeInsets.fromLTRB(16, 6, 16, 36),
                     ),
                   ),
                 ],
               );
             }
 
-            Widget buildSectionRoot(String catId, String title) {
+            Widget buildSectionRoot(StudioSettingsCategory category) {
+              final section = widget.sectionBuilder(context, category.id);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (topSafe > 0) SizedBox(height: topSafe),
                   StudioSubPageBar(
-                    title: title,
+                    title: category.title,
                     onBack: _handleBack,
                   ),
                   Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 36),
-                      child: widget.sectionBuilder(context, catId),
+                    child: buildSectionScroll(
+                      category.actions.isEmpty
+                          ? section
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                StudioGroupedSection(
+                                  children: [
+                                    for (final action in category.actions)
+                                      StudioGroupedRow(
+                                        title: action.label,
+                                        minHeight:
+                                            StudioSettingsPageShell.compactControlHeight,
+                                        padding:
+                                            StudioSettingsPageShell.compactControlPadding,
+                                        leading: Icon(
+                                          action.icon,
+                                          size: 19,
+                                          color: action.onPressed == null
+                                              ? tokens.mutedForeground
+                                              : iconInk,
+                                        ),
+                                        titleColor: action.onPressed == null
+                                            ? tokens.mutedForeground
+                                            : null,
+                                        showChevron: true,
+                                        onTap: action.onPressed,
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 16),
+                                section,
+                              ],
+                            ),
+                      const EdgeInsets.fromLTRB(16, 6, 16, 36),
                     ),
                   ),
                 ],
@@ -591,7 +673,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
               final cat = _activeCategory;
               activeChild = KeyedSubtree(
                 key: ValueKey('settings-shell-cat:${cat.id}'),
-                child: buildSectionRoot(cat.id, cat.title),
+                child: buildSectionRoot(cat),
               );
               underlying = buildIndex();
             } else {
@@ -603,8 +685,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
               if (stack.length >= 2) {
                 underlying = buildSub(stack[stack.length - 2]);
               } else {
-                final cat = _activeCategory;
-                underlying = buildSectionRoot(cat.id, cat.title);
+                underlying = buildSectionRoot(_activeCategory);
               }
             }
 
@@ -629,23 +710,27 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
               ? stack.last.trailingBuilder?.call(context)
               : widget.headerTrailing;
 
-          Widget buildDesktopPane(Widget body, {bool scrollable = true}) {
+          Widget buildDesktopPane(
+            Widget body, {
+            bool scrollable = true,
+            bool sectionRoot = false,
+          }) {
+            final content = Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: body,
+              ),
+            );
             if (!scrollable) {
-              return Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 680),
-                  child: body,
-                ),
-              );
+              return content;
+            }
+            const padding = EdgeInsets.fromLTRB(28, 18, 28, 36);
+            if (sectionRoot) {
+              return buildSectionScroll(content, padding);
             }
             return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(28, 18, 28, 36),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 680),
-                  child: body,
-                ),
-              ),
+              padding: padding,
+              child: content,
             );
           }
 
@@ -654,6 +739,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                   key: ValueKey('desk-cat:${activeCat.id}'),
                   child: buildDesktopPane(
                     widget.sectionBuilder(context, activeCat.id),
+                    sectionRoot: true,
                   ),
                 )
               : KeyedSubtree(
@@ -673,6 +759,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                     )
                   : buildDesktopPane(
                       widget.sectionBuilder(context, activeCat.id),
+                      sectionRoot: true,
                     ));
 
           return ColoredBox(
@@ -715,17 +802,18 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               for (final group in groupOrder) ...[
-                                Padding(
-                                  padding:
-                                      const EdgeInsets.fromLTRB(10, 12, 10, 5),
-                                  child: Text(
-                                    group,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: tokens.mutedForeground,
+                                if (group.isNotEmpty)
+                                  Padding(
+                                    padding:
+                                        const EdgeInsets.fromLTRB(10, 12, 10, 5),
+                                    child: Text(
+                                      group,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: tokens.mutedForeground,
+                                      ),
                                     ),
                                   ),
-                                ),
                                 for (final item in grouped[group]!)
                                   _DesktopCategoryItem(
                                     icon: item.icon,
@@ -799,6 +887,11 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                                 ),
                               ),
                             ),
+                            if (stack.isEmpty)
+                              for (final action in activeCat.actions) ...[
+                                const SizedBox(width: 8),
+                                actionButton(action),
+                              ],
                             ?currentTrailing,
                           ],
                         ),
