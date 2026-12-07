@@ -41,6 +41,10 @@ class CoreApiClient {
   final http.Client _client;
   final void Function()? onUnauthorized;
 
+  /// Called when the core has no route for an `/api/` request: it answers
+  /// those with its plain 404 page, while its own errors are JSON.
+  void Function(String path)? onEndpointMissing;
+
   String _baseUrl;
   String get baseUrl => _baseUrl;
 
@@ -143,6 +147,11 @@ class CoreApiClient {
 
     if (response.statusCode == 401 && notifyUnauthorized) {
       onUnauthorized?.call();
+    }
+    if (response.statusCode == 404 &&
+        uri.path.startsWith('/api/') &&
+        !(response.headers['content-type'] ?? '').contains('json')) {
+      onEndpointMissing?.call(uri.path);
     }
     return response;
   }
@@ -581,7 +590,7 @@ class CoreApiClient {
   Future<VersionInfo> fetchSystemStatus() async {
     final resp = await _send('GET', '/api/system/status');
     final data = _unwrapEnvelope(resp);
-    return VersionInfo.fromJson(
+    return VersionInfo.fromStatus(
       data is Map<String, dynamic> ? data : const {},
     );
   }
@@ -614,17 +623,10 @@ class CoreApiClient {
     );
   }
 
-  Future<ServerConfig> setExternalWebui(bool allowExternal) async {
-    final resp = await _send(
-      'PUT',
-      '/api/system/external-webui',
-      body: {'allow_external': allowExternal},
-    );
-    final data = _unwrapEnvelope(resp);
-    return ServerConfig.fromJson(
-      data is Map<String, dynamic> ? data : const {},
-    );
-  }
+  /// Allows or stops access from other devices by changing the address the
+  /// core listens on. Takes effect after the core restarts.
+  Future<ServerConfig> setExternalWebui(bool allowExternal, {required int port}) =>
+      updateServerConfig(host: allowExternal ? '0.0.0.0' : '127.0.0.1', port: port);
 
   Future<bool> updatePanelPassword(String password) async {
     final resp = await _send(
@@ -718,10 +720,19 @@ class CoreApiClient {
     );
   }
 
+  /// [action] is check, download, install or cancel. The paths are spelled
+  /// out so the API contract test can see each one.
   Future<UpdateStatus> runUpdateAction(String action) async {
+    final path = switch (action) {
+      'check' => '/api/system/update/check',
+      'download' => '/api/system/update/download',
+      'install' => '/api/system/update/install',
+      'cancel' => '/api/system/update/cancel',
+      _ => throw ArgumentError.value(action, 'action'),
+    };
     final resp = await _send(
       'POST',
-      '/api/system/update/$action',
+      path,
       timeout: const Duration(seconds: 20),
     );
     final data = _unwrapEnvelope(resp);

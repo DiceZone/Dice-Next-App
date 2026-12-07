@@ -14,6 +14,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -34,7 +36,18 @@ func main() {
 	}
 }
 
+// waitPidFlag is passed by the App when it starts its replacement after an
+// update: the new launcher waits for the old App to exit before it starts.
+const waitPidFlag = "--dicenext-wait-pid="
+
 func run() error {
+	args := os.Args[1:]
+	if len(args) > 0 && strings.HasPrefix(args[0], waitPidFlag) {
+		if pid, err := strconv.ParseUint(strings.TrimPrefix(args[0], waitPidFlag), 10, 32); err == nil {
+			waitForExit(uint32(pid))
+		}
+		args = args[1:]
+	}
 	archive, err := zip.NewReader(bytes.NewReader(payload), int64(len(payload)))
 	if err != nil {
 		return err
@@ -52,13 +65,28 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	command := exec.Command(filepath.Join(root, "dice_next_app.exe"), os.Args[1:]...)
+	// Left behind when the App replaced this launcher with a newer one.
+	os.Remove(launcher + ".old")
+	command := exec.Command(filepath.Join(root, "dice_next_app.exe"), args...)
 	command.Dir = root
+	// The App replaces this file when it updates itself.
+	command.Env = append(os.Environ(), "DICENEXT_APP_LAUNCHER="+launcher)
 	core := filepath.Join(filepath.Dir(launcher), "core")
 	if _, err := os.Stat(filepath.Join(core, "dice-next.exe")); err == nil {
-		command.Env = append(os.Environ(), "DICENEXT_BUNDLED_CORE_DIR="+core)
+		command.Env = append(command.Env, "DICENEXT_BUNDLED_CORE_DIR="+core)
 	}
 	return command.Start()
+}
+
+// waitForExit returns once the process has exited, or after a minute.
+func waitForExit(pid uint32) {
+	const synchronize = 0x00100000
+	handle, _, _ := kernel32.NewProc("OpenProcess").Call(synchronize, 0, uintptr(pid))
+	if handle == 0 {
+		return // already gone
+	}
+	defer syscall.CloseHandle(syscall.Handle(handle))
+	kernel32.NewProc("WaitForSingleObject").Call(handle, 60000)
 }
 
 func ensureRuntime(root, version string, entries []*zip.File) error {

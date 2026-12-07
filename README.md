@@ -32,7 +32,11 @@ Dice!Next App 是自托管 TRPG 骰娘的原生管理客户端，使用 Flutter 
 | Android ARM64 远程版 `*-android-arm64-remote.apk` | 从 App 仓库下载，启动后填写已有核心的地址。 |
 | Android ARM64 整合版 `DiceNext-App-*-arm64.apk` | 从主项目下载，自带核心。可与 WebView 版和远程版共存。 |
 
-主项目的 Windows 整合包解压后运行 `DiceNext-App.exe`。macOS 和 Linux 整合包请运行包内启动脚本，App 会连接它启动的核心。Windows 关闭窗口会收起到系统托盘，通过托盘退出时会停止 App 启动的核心。
+主项目的整合包：
+
+- Windows：解压后运行 `DiceNext-App.exe`。关闭窗口会收起到系统托盘，通过托盘退出时会停止 App 启动的核心。
+- macOS：打开 DMG，将 `Dice!Next.app` 拖到「应用程序」。核心位于 App 内部，打开 App 时自动启动，退出 App 时停止。数据保存在 `~/Library/Application Support/DiceNext/Core`。首次打开会被系统拦截，请在「系统设置 › 隐私与安全性」中选择「仍要打开」。
+- Linux：解压后运行 `Launch DiceNext App.sh`，App 会连接它启动的核心。
 
 ### 连接已有核心
 

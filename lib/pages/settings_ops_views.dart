@@ -1415,7 +1415,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
     final auto = b['automatic'] == true ? '1' : '0';
     try {
       final bytes = await context.read<AppState>().api.getBytes(
-            '/api/backup/download/${Uri.encodeComponent(name)}?automatic=$auto',
+            '/api/backup/download?name=${Uri.encodeQueryComponent(name)}&automatic=$auto',
           );
       if (mounted) {
         await saveDownloadedBytes(context, filename: name, bytes: bytes);

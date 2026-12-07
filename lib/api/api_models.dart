@@ -1,4 +1,5 @@
 import '../l10n/app_localizations.dart';
+import 'generated/core_wire.g.dart';
 // Typed API models aligned with Dice-Next C++ server responses (beta.992+).
 
 class AuthStatus {
@@ -10,8 +11,6 @@ class AuthStatus {
     required this.role,
     this.setupOnDevice = false,
     this.hasPassword = true,
-    this.allowExternal = true,
-    this.externalSetupBlocked = false,
     this.identityLabel,
   });
 
@@ -22,32 +21,22 @@ class AuthStatus {
   final bool passwordless;
   final String role;
   final bool hasPassword;
-  final bool allowExternal;
-  final bool externalSetupBlocked;
   final String? identityLabel;
 
   factory AuthStatus.fromJson(Map<String, dynamic> json) {
-    final identity = json['identity'];
-    String? label;
-    if (identity is Map<String, dynamic>) {
-      label = identity['label'] as String?;
-    }
-    final needSetup = json['need_setup'] == true;
+    final w = AuthStatusWire.fromJson(json);
+    final needSetup = w.needSetup ?? false;
+    final setupOnDevice = w.setupOnDevice ?? false;
     return AuthStatus(
-      required: json['required'] == true,
-      authed: json['authed'] == true,
+      required: w.required ?? false,
+      authed: w.authed ?? false,
       needSetup: needSetup,
-      setupOnDevice: json['setup_on_device'] == true,
-      passwordless: json['passwordless'] == true,
-      role: json['role'] as String? ?? 'none',
-      hasPassword: json.containsKey('has_password')
-          ? json['has_password'] == true
-          : !needSetup && json['setup_on_device'] != true,
-      allowExternal: json.containsKey('allow_external')
-          ? json['allow_external'] == true
-          : true,
-      externalSetupBlocked: json['external_setup_blocked'] == true,
-      identityLabel: label,
+      setupOnDevice: setupOnDevice,
+      passwordless: w.passwordless ?? false,
+      role: w.role ?? 'none',
+      // The core asks for a first password exactly when none is set.
+      hasPassword: !needSetup && !setupOnDevice,
+      identityLabel: w.identity?.label,
     );
   }
 }
@@ -552,23 +541,24 @@ class ServerConfig {
   final bool? hasPassword;
   final bool restartRequired;
 
-  bool get isLoopbackOnly =>
-      loopbackOnly ??
-      (host == '127.0.0.1' ||
-          host.toLowerCase() == 'localhost' ||
-          host == '::1' ||
-          host == '[::1]');
+  bool get isLoopbackOnly => loopbackOnly ?? _loopbackHost(host);
+
+  static bool _loopbackHost(String host) =>
+      host == '127.0.0.1' ||
+      host.toLowerCase() == 'localhost' ||
+      host == '::1' ||
+      host == '[::1]';
 
   factory ServerConfig.fromJson(Map<String, dynamic> json) {
+    final w = ServerConfigWire.fromJson(json);
+    final host = w.host ?? '0.0.0.0';
     return ServerConfig(
-      host: json['host'] as String? ?? '0.0.0.0',
-      port: (json['port'] as num?)?.toInt() ?? 18088,
-      allowExternal: json.containsKey('allow_external')
-          ? json['allow_external'] == true
-          : true,
-      loopbackOnly: json['loopback_only'] as bool?,
-      hasPassword: json['has_password'] as bool?,
-      restartRequired: json['restart_required'] == true,
+      host: host,
+      port: w.port ?? 18088,
+      // The core reports no separate switch: listening beyond the loopback
+      // address is what lets other devices reach the panel.
+      allowExternal: !_loopbackHost(host),
+      restartRequired: w.restartRequired ?? false,
     );
   }
 }
@@ -580,9 +570,10 @@ class LogModeConfig {
   final bool raw;
 
   factory LogModeConfig.fromJson(Map<String, dynamic> json) {
+    final w = LogModeWire.fromJson(json);
     return LogModeConfig(
-      level: (json['level'] as String? ?? 'info').toLowerCase(),
-      raw: json['raw'] == true,
+      level: (w.level ?? 'info').toLowerCase(),
+      raw: w.raw ?? false,
     );
   }
 }
@@ -599,17 +590,11 @@ class NetworkInfo {
   final bool refreshing;
 
   factory NetworkInfo.fromJson(Map<String, dynamic> json) {
-    List<String> parseAddresses(dynamic block) {
-      if (block is Map<String, dynamic> && block['addresses'] is List) {
-        return (block['addresses'] as List).map((e) => e.toString()).toList();
-      }
-      return const [];
-    }
-
+    final w = NetworkInfoWire.fromJson(json);
     return NetworkInfo(
-      lanAddresses: parseAddresses(json['lan']),
-      wanAddresses: parseAddresses(json['wan']),
-      refreshing: json['refreshing'] == true,
+      lanAddresses: w.lan?.addresses ?? const [],
+      wanAddresses: w.wan?.addresses ?? const [],
+      refreshing: w.refreshing ?? false,
     );
   }
 }
@@ -624,6 +609,8 @@ class VersionInfo {
     this.assetName,
     this.assetSize,
     this.assetSha256,
+    this.apiLevel,
+    this.minClientApiLevel,
   });
 
   final String version;
@@ -635,6 +622,10 @@ class VersionInfo {
   final int? assetSize;
   final String? assetSha256;
 
+  /// Reported by `/api/system/status`; null from cores that predate it.
+  final int? apiLevel;
+  final int? minClientApiLevel;
+
   String formatted() {
     if (version.isEmpty) return '—';
     final isPre = prerelease ?? (tag?.contains('-beta.') ?? true);
@@ -642,24 +633,29 @@ class VersionInfo {
     return '${isPre ? 'beta-' : 'v'}$version($b)';
   }
 
-  factory VersionInfo.fromJson(Map<String, dynamic> json) {
-    final rawBuild = json['build'] ?? json['buildNumber'];
-    int? parsedBuild;
-    if (rawBuild is num) {
-      parsedBuild = rawBuild.toInt();
-    } else if (rawBuild is String) {
-      parsedBuild = int.tryParse(rawBuild);
-    }
-    final asset = json['asset'] as Map<String, dynamic>?;
+  /// From `/api/system/status`.
+  factory VersionInfo.fromStatus(Map<String, dynamic> json) {
+    final w = SystemStatusWire.fromJson(json);
     return VersionInfo(
-      version: json['version'] as String? ?? '',
-      build: parsedBuild,
-      prerelease: json['prerelease'] as bool?,
-      tag: json['tag'] as String?,
-      buildTime: json['buildTime'] as String?,
-      assetName: asset?['name'] as String?,
-      assetSize: (asset?['size'] as num?)?.toInt(),
-      assetSha256: asset?['sha256'] as String?,
+      version: w.version ?? '',
+      build: int.tryParse(w.buildNumber ?? ''),
+      prerelease: w.prerelease,
+      buildTime: w.buildTime,
+      apiLevel: w.apiLevel,
+      minClientApiLevel: w.minClientApiLevel,
+    );
+  }
+
+  /// A release inside `/api/system/update` (`current` or `latest`).
+  factory VersionInfo.fromRelease(CoreReleaseWire w) {
+    return VersionInfo(
+      version: w.version ?? '',
+      build: w.build,
+      prerelease: w.prerelease,
+      tag: w.tag,
+      assetName: w.asset?.name,
+      assetSize: w.asset?.size,
+      assetSha256: w.asset?.sha256,
     );
   }
 }
@@ -708,27 +704,26 @@ class UpdateStatus {
       }.contains(phase);
 
   factory UpdateStatus.fromJson(Map<String, dynamic> json) {
-    final platform = json['platform'] as Map<String, dynamic>? ?? const {};
-    final latestMap = json['latest'];
+    final w = UpdateStatusWire.fromJson(json);
+    final current = w.current;
+    final latest = w.latest;
     return UpdateStatus(
-      current: VersionInfo.fromJson(
-        json['current'] as Map<String, dynamic>? ?? const {},
-      ),
-      os: platform['os'] as String? ?? '',
-      arch: platform['arch'] as String? ?? '',
-      latest: latestMap is Map<String, dynamic>
-          ? VersionInfo.fromJson(latestMap)
-          : null,
-      updateAvailable: json['updateAvailable'] == true,
-      phase: json['phase'] as String? ?? 'idle',
-      error: json['error'] as String? ?? '',
-      downloadedBytes: (json['downloadedBytes'] as num?)?.toInt() ?? 0,
-      totalBytes: (json['totalBytes'] as num?)?.toInt() ?? 0,
-      installSupported: json['installSupported'] == true,
-      downloadSupported: json['downloadSupported'] != false,
-      canCancel: json['canCancel'] == true,
-      source: json['source'] as String?,
-      checkedAt: (json['checkedAt'] as num?)?.toInt(),
+      current: current == null
+          ? const VersionInfo(version: '')
+          : VersionInfo.fromRelease(current),
+      os: w.platform?.os ?? '',
+      arch: w.platform?.arch ?? '',
+      latest: latest == null ? null : VersionInfo.fromRelease(latest),
+      updateAvailable: w.updateAvailable ?? false,
+      phase: w.phase ?? 'idle',
+      error: w.error ?? '',
+      downloadedBytes: w.downloadedBytes ?? 0,
+      totalBytes: w.totalBytes ?? 0,
+      installSupported: w.installSupported ?? false,
+      downloadSupported: w.downloadSupported ?? true,
+      canCancel: w.canCancel ?? false,
+      source: w.source,
+      checkedAt: w.checkedAt,
     );
   }
 }

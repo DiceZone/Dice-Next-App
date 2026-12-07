@@ -246,31 +246,18 @@ class _GroupsPageState extends State<GroupsPage> {
   }
 
   Future<void> _openGroupDetail(Map<String, dynamic> g) async {
-    final plat = g['platform']?.toString() ?? 'onebot_v11';
     final gid = g['groupId']?.toString() ?? g['id']?.toString() ?? '';
     if (gid.isEmpty) return;
     setState(() {
       _navForward = true;
       _activeGroup = g;
       _detailTab = 'settings';
+      // The group list already carries every setting; the core has no
+      // per-group GET (the WebUI reads the list entry too).
       _detailData = Map<String, dynamic>.from(g);
-      _loadingDetail = true;
+      _loadingDetail = false;
     });
     _shell?.notifyBackStateChanged();
-    try {
-      final raw = await context.read<AppState>().api.getJson(
-            '/api/groups/${Uri.encodeComponent(plat)}/${Uri.encodeComponent(gid)}',
-          );
-      if (!mounted) return;
-      setState(() {
-        if (raw is Map<String, dynamic>) {
-          _detailData = {...g, ...raw};
-        }
-        _loadingDetail = false;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _loadingDetail = false);
-    }
   }
 
   Future<void> _patchGroup(

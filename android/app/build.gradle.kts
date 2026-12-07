@@ -6,6 +6,8 @@ plugins {
 
 val releaseKeystore = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
 val remoteOnly = System.getenv("DICENEXT_ANDROID_REMOTE_ONLY") == "true"
+// One ABI per APK: arm64-v8a (default) or x86_64, matching the bundled core.
+val targetAbi = System.getenv("DICENEXT_ANDROID_ABI")?.takeIf { it.isNotBlank() } ?: "arm64-v8a"
 
 android {
     namespace = "zone.dice.dicenext"
@@ -22,7 +24,9 @@ android {
         manifestPlaceholders["launcherLabel"] = if (remoteOnly) "@string/app_name_remote" else "@string/app_name"
         manifestPlaceholders["bundledCoreEnabled"] = (!remoteOnly).toString()
         minSdk = 26
-        targetSdk = flutter.targetSdkVersion
+        // Keep in step with the WebView shell (Dice-Next/android) so the bundled
+        // core runs under the same platform restrictions in both shells.
+        targetSdk = 35
         versionCode = providers.environmentVariable("ANDROID_VERSION_CODE")
             .map { it.toInt() }
             .orElse(flutter.versionCode)
@@ -31,7 +35,7 @@ android {
             .orElse(flutter.versionName)
             .get()
         ndk {
-            abiFilters += "arm64-v8a"
+            abiFilters += targetAbi
         }
     }
 
@@ -68,6 +72,11 @@ android {
     packaging {
         jniLibs {
             if (remoteOnly) excludes += setOf("**/libdice-next.so", "**/libdnexecwrap.so")
+            // Plugin AARs bring prebuilt libraries for other ABIs that
+            // abiFilters does not remove.
+            excludes += setOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+                .filter { it != targetAbi }
+                .map { "**/$it/*.so" }
             // Required so Android extracts libdice-next.so and libdnexecwrap.so
             // into nativeLibraryDir where dladdr() and exec wrappers can invoke them.
             useLegacyPackaging = true

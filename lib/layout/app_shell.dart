@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../api/api_compat.dart';
 import '../l10n/app_localizations.dart';
 import '../pages/settings_page.dart';
 import '../platform/android_bridge.dart';
@@ -942,6 +943,12 @@ class _AppShellState extends State<AppShell> {
                         SizedBox(height: touchTopInset + _workspaceTopInset),
                       if (app.coreDisconnected)
                         _DisconnectedStrip(app: app, l10n: l10n),
+                      if (app.compat != CompatNotice.none)
+                        _CompatStrip(
+                          app: app,
+                          l10n: l10n,
+                          onOpenUpdates: () => _navigate(context, '/updates'),
+                        ),
                       Expanded(child: widget.child),
                     ],
                   ),
@@ -966,6 +973,12 @@ class _AppShellState extends State<AppShell> {
     return Column(
       children: [
         if (app.coreDisconnected) _DisconnectedStrip(app: app, l10n: l10n),
+        if (app.compat != CompatNotice.none)
+          _CompatStrip(
+            app: app,
+            l10n: l10n,
+            onOpenUpdates: () => _navigate(context, '/updates'),
+          ),
         Expanded(child: widget.child),
       ],
     );
@@ -1754,6 +1767,60 @@ class _DisconnectedStrip extends StatelessWidget {
             size: V2ButtonSize.sm,
             label: l10n.t('common.retry'),
             onPressed: () => app.probeCore(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Asks for an App or core update when the two do not fully work together.
+class _CompatStrip extends StatelessWidget {
+  const _CompatStrip({
+    required this.app,
+    required this.l10n,
+    required this.onOpenUpdates,
+  });
+
+  final AppState app;
+  final AppLocalizations l10n;
+  final VoidCallback onOpenUpdates;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final updateApp = app.compat == CompatNotice.updateApp;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 5, 6, 5),
+      decoration: BoxDecoration(
+        color: tokens.warning.withValues(alpha: 0.12),
+        border: Border(bottom: BorderSide(color: tokens.hairline)),
+      ),
+      child: Row(
+        children: [
+          Icon(LucideIcons.circleArrowUp, size: 14, color: tokens.warning),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              l10n.t(updateApp ? 'app_native.compat.update_app' : 'app_native.compat.update_core'),
+              style: TextStyle(fontSize: 12.5, color: tokens.foreground),
+            ),
+          ),
+          V2Button(
+            variant: V2ButtonVariant.ghost,
+            size: V2ButtonSize.sm,
+            label: l10n.t(updateApp
+                ? 'app_native.compat.update_app_action'
+                : 'app_native.compat.update_core_action'),
+            onPressed: onOpenUpdates,
+          ),
+          IconButton(
+            tooltip: l10n.t('app_native.compat.dismiss'),
+            iconSize: 14,
+            visualDensity: VisualDensity.compact,
+            icon: Icon(LucideIcons.x, color: tokens.mutedForeground),
+            onPressed: app.dismissCompatNotice,
           ),
         ],
       ),

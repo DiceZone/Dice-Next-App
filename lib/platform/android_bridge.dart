@@ -64,6 +64,13 @@ class AndroidBridge {
     });
   }
 
+  /// Opens the system installer for a downloaded update of this App. The APK
+  /// must be in `filesDir/updates/pending`. Returns an error message, or ''.
+  static Future<String> installUpdate(String path) async {
+    if (!isAndroid) return 'not Android';
+    return await _channel.invokeMethod<String>('installUpdate', {'path': path}) ?? '';
+  }
+
   /// Ensures `CoreService` is started on Android and returns current status.
   static Future<AndroidCoreInfo?> getCoreInfo() async {
     if (!isAndroid) return null;

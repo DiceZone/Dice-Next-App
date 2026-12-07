@@ -24,6 +24,7 @@ import 'platform/desktop_windows.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_tokens.dart';
+import 'update/app_updater.dart';
 import 'widgets/windows_caption_bar.dart';
 import 'ws/ws_client.dart';
 
@@ -56,6 +57,9 @@ Future<void> main(List<String> args) async {
   await AppLocalizations.preloadAll();
   await appState.initialize(autoProbe: true);
   await DesktopShell.instance.initTray(webUrl: () => appState.coreUrl);
+  AppUpdater.instance
+    ..coreBuild = (() => appState.coreVersion?.build)
+    ..startAutoCheck();
 
   if (windows == null) {
     runApp(DiceNextApp(appState: appState));

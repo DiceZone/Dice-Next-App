@@ -181,6 +181,10 @@ class MainActivity : FlutterActivity() {
                 "openBatterySettings" -> {
                     result.success(openBatterySettings())
                 }
+                "installUpdate" -> {
+                    val path = call.argument<String>("path").orEmpty()
+                    result.success(App.installUpdate(path))
+                }
                 "openExternalUrl" -> {
                     val url = call.argument<String>("url")
                     if (!url.isNullOrBlank()) openExternal(url)

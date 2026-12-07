@@ -315,11 +315,8 @@ class _AiPageState extends State<AiPage> {
         onSave: (body) async {
           final api = context.read<AppState>().api;
           try {
-            if (existing != null && existing['id'] != null) {
-              await api.putJson('/api/knowledge/entries', body: body);
-            } else {
-              await api.postJson('/api/knowledge/entries', body: body);
-            }
+            // POST creates or, when the entry carries an id, updates.
+            await api.postJson('/api/knowledge/entries', body: body);
             await _load();
             if (mounted) _drill.pop();
           } catch (e) {

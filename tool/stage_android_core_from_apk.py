@@ -16,9 +16,9 @@ ASSET_PREFIXES = (
 ASSET_FILES = {"assets/cacert.pem", "assets/update-mirrors.json"}
 
 
-def stage_core(apk_path: Path, destination: Path) -> None:
+def stage_core(apk_path: Path, destination: Path, abi: str = "arm64-v8a") -> None:
     with ZipFile(apk_path) as apk:
-        libraries = [f"lib/arm64-v8a/{name}" for name in CORE_LIBRARIES]
+        libraries = [f"lib/{abi}/{name}" for name in CORE_LIBRARIES]
         required = ["assets/web/dist/index.html", *libraries]
         members = {entry.filename: entry for entry in apk.infolist() if not entry.is_dir()}
         for name in required:
@@ -29,7 +29,7 @@ def stage_core(apk_path: Path, destination: Path) -> None:
             if name in ASSET_FILES or name.startswith(ASSET_PREFIXES):
                 apk.extract(entry, destination)
 
-        native_dir = destination / "jniLibs" / "arm64-v8a"
+        native_dir = destination / "jniLibs" / abi
         native_dir.mkdir(parents=True, exist_ok=True)
         for name, entry in zip(CORE_LIBRARIES, libraries):
             with apk.open(entry) as source, (native_dir / name).open("wb") as output:
@@ -40,5 +40,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
     parser.add_argument("destination", type=Path)
+    parser.add_argument("--abi", default="arm64-v8a", choices=("arm64-v8a", "x86_64"))
     args = parser.parse_args()
-    stage_core(args.apk, args.destination)
+    stage_core(args.apk, args.destination, args.abi)

@@ -1206,7 +1206,6 @@
       "s001": "新增自定义回复",
       "s002": "编辑自定义回复",
       "s003": "新增因果规则",
-      "s004": "新建计数器",
       "s005": "编辑计数器",
       "s006": "自定义回复规则 ({p0})",
       "s007": "支持关键词、前缀、精确匹配与正则表达式，每行一条随机抽取文案。",
@@ -1812,5 +1811,38 @@
     "window_restore": "还原窗口",
     "window_close": "关闭窗口",
     "local_core": "本机核心"
+  },
+  "app_update": {
+    "section": "App 更新",
+    "current": "当前版本",
+    "latest": "最新版本",
+    "checking": "检查中",
+    "available": "有新版本",
+    "downloading": "下载中",
+    "installing": "正在安装",
+    "installer_opened": "等待确认安装",
+    "reopen_required": "已更新",
+    "failed": "更新失败",
+    "up_to_date": "已是最新",
+    "not_checked": "未检查",
+    "installer_opened_hint": "已打开系统安装界面，请在手机上确认安装。",
+    "reopen_required_hint": "新版本已安装，重新运行整合包的启动脚本后生效。",
+    "with_core_android": "此 App 与核心一同更新，请使用下方的核心更新。",
+    "with_core_macos": "核心位于 App 内部，更新 App 时一并更新核心。",
+    "with_core_linux": "更新后需重新运行整合包的启动脚本才会生效。",
+    "manual": "此版本不支持自动更新，请从发布页下载新版。",
+    "check": "检查 App 更新",
+    "open_page": "打开发布页",
+    "install": "下载并安装",
+    "install_android": "下载并打开安装界面",
+    "cancel": "取消下载",
+    "core_in_app": "核心位于 App 内部，随上方的 App 更新一同更新。"
+  },
+  "compat": {
+    "update_app": "当前 App 版本过旧，与此核心配合时部分功能可能无法正常使用，请更新 App。",
+    "update_core": "当前核心版本过旧，此 App 的部分功能可能无法使用，请更新核心。",
+    "update_app_action": "更新 App",
+    "update_core_action": "更新核心",
+    "dismiss": "关闭提示"
   }
 }

@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "comment": [
+    "App 自我更新使用的 GitHub 加速镜像，按顺序竞速。",
+    "与核心的 server/resources/update-mirrors.json 保持一致。"
+  ],
+  "mirrors": [
+    "https://github.chenc.dev",
+    "https://ghproxy.cfd",
+    "https://github.tbedu.top",
+    "https://ghproxy.cc",
+    "https://gh.monlor.com",
+    "https://cdn.akaere.online",
+    "https://git.yylx.win",
+    "https://gh-proxy.com"
+  ]
+}

@@ -12,13 +12,12 @@ import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../theme/dice_logo.dart';
+import '../update/app_update_section.dart';
+import '../update/app_updater.dart';
 import '../widgets/draggable_panel.dart';
 import '../widgets/v2_ui.dart';
 
-const String _kAppVersion = String.fromEnvironment(
-  'APP_VERSION',
-  defaultValue: '0.1.0',
-);
+const String _kAppVersion = appVersion;
 
 const List<(String, String)> _acknowledgments = [
   ('CatOfficial', 'https://github.com/CatOfficial'),
@@ -207,13 +206,19 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
     final currentVer = upd?.current ?? _status;
     final (badgeLabel, badgeVar) = _updateBadge(upd, l10n);
     final busy = _actionBusy || (upd?.isBusy ?? false);
+    // The core inside the macOS App is replaced together with the App.
+    final coreInApp = AppUpdater.instance.target?.coreInside == true;
     final canDownload = upd != null &&
+        !coreInApp &&
         !busy &&
         upd.updateAvailable &&
         upd.downloadSupported &&
         upd.phase != 'ready';
-    final canInstall =
-        upd != null && !busy && upd.phase == 'ready' && upd.installSupported;
+    final canInstall = upd != null &&
+        !coreInApp &&
+        !busy &&
+        upd.phase == 'ready' &&
+        upd.installSupported;
 
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
     final disabledInk = tokens.mutedForeground.withValues(alpha: 0.45);
@@ -234,11 +239,14 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const AppUpdateSection(),
         StudioGroupedSection(
           title: l10n.t('about.update_section'),
-          footer: (upd != null && !upd.installSupported)
-              ? l10n.t('about.direct_core_notice')
-              : null,
+          footer: coreInApp
+              ? l10n.t('app_native.app_update.core_in_app')
+              : (upd != null && !upd.installSupported)
+                  ? l10n.t('about.direct_core_notice')
+                  : null,
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.tag, size: 19, color: iconInk),

@@ -111,6 +111,13 @@ jobs:
             runner: ubuntu-22.04-arm
           - platform: Android
             arch: arm64
+            abi: arm64-v8a
+            target_arch: android-arm64
+            runner: ubuntu-24.04
+          - platform: Android
+            arch: amd64
+            abi: x86_64
+            target_arch: android-x64
             runner: ubuntu-24.04
     env:
       APP_VERSION: ${{ needs.prepare.outputs.app_version }}
@@ -186,6 +193,20 @@ jobs:
         if: matrix.platform == 'Windows'
         run: flutter test --no-pub
 
+      # The core's CI enforces the contract; this only reports a stale copy.
+      - name: Compare API contract with Dice-Next
+        if: matrix.platform == 'Windows' && matrix.arch == 'amd64'
+        shell: pwsh
+        run: |
+          $url = 'https://raw.githubusercontent.com/DiceZone/Dice-Next/main/server/api/app-contract.json'
+          try { $upstream = (Invoke-WebRequest -Uri $url -UseBasicParsing).Content } catch {
+            Write-Output "::warning::Could not fetch the Dice-Next API contract: $_"; exit 0
+          }
+          $local = Get-Content -Raw -Encoding utf8 api/app-contract.json
+          if (($upstream -replace "`r`n", "`n") -ne ($local -replace "`r`n", "`n")) {
+            Write-Output '::warning::api/app-contract.json differs from Dice-Next main. Copy it and run: dart run tool/api_contract/generate.dart'
+          }
+
       - name: Build Windows App
         if: matrix.platform == 'Windows'
         shell: pwsh
@@ -242,6 +263,7 @@ jobs:
         if: matrix.platform == 'Android'
         env:
           DICENEXT_ANDROID_REMOTE_ONLY: 'true'
+          DICENEXT_ANDROID_ABI: ${{ matrix.abi }}
           SIGN_ANDROID: ${{ needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.android_signing == 'true' }}
           ANDROID_KEYSTORE_BASE64: ${{ needs.prepare.outputs.publish == 'true' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
           ANDROID_KEYSTORE_PASSWORD: ${{ needs.prepare.outputs.publish == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
@@ -257,7 +279,7 @@ jobs:
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
             unset ANDROID_KEYSTORE_BASE64
           fi
-          flutter build apk --release --no-pub --target-platform android-arm64 --build-name "$APP_VERSION" \
+          flutter build apk --release --no-pub --target-platform ${{ matrix.target_arch }} --build-name "$APP_VERSION" \
             --build-number "$GITHUB_RUN_NUMBER" --dart-define "APP_VERSION=$APP_VERSION"
           apk=build/app/outputs/flutter-apk/app-release.apk
           tools="$ANDROID_HOME/build-tools/36.0.0"
@@ -271,7 +293,7 @@ jobs:
           fi
           if [[ "$SIGN_ANDROID" == true ]]; then
             mkdir -p dist
-            cp "$apk" "dist/DiceNext-App-$APP_VERSION-$GITHUB_RUN_NUMBER-android-arm64-remote.apk"
+            cp "$apk" "dist/DiceNext-App-$APP_VERSION-$GITHUB_RUN_NUMBER-android-${{ matrix.arch }}-remote.apk"
           elif [[ "${{ needs.prepare.outputs.publish }}" == true ]]; then
             echo '::warning::No release signing key is configured for the Android remote client. The APK will not be published.'
           fi
@@ -339,7 +361,7 @@ jobs:
             linux:arm64:linux-arm64.AppImage
           )
           if [[ "$SIGN_ANDROID" == true ]]; then
-            targets+=(android:arm64:android-arm64-remote.apk)
+            targets+=(android:arm64:android-arm64-remote.apk android:amd64:android-amd64-remote.apk)
           fi
           files=()
           assets='[]'

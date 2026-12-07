@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../api/api_compat.dart';
 import '../api/api_models.dart';
 import '../api/cookie_jar.dart';
 import '../api/core_api_client.dart';
@@ -13,6 +14,7 @@ import '../platform/android_bridge.dart';
 import '../platform/core_discovery.dart';
 import '../platform/desktop_shell.dart';
 import '../theme/personalization.dart';
+import '../update/app_updater.dart';
 import '../ws/ws_client.dart';
 
 enum AuthGatePhase {
@@ -82,7 +84,10 @@ class AppState extends ChangeNotifier {
     required this.ws,
     this.enableWs = true,
     this._prefs,
-  });
+  }) {
+    AppUpdater.instance.addListener(_onAppUpdater);
+    api.onEndpointMissing = _onEndpointMissing;
+  }
 
   static const _prefCoreUrl = 'dicenext_core_url';
   static const _prefCoreConnections = 'dicenext_core_connections';
@@ -123,7 +128,19 @@ class AppState extends ChangeNotifier {
   VersionInfo? get coreVersion => _coreVersion;
 
   bool _updateAvailable = false;
-  bool get updateAvailable => _updateAvailable;
+  bool _appUpdateAvailable = false;
+
+  /// A newer core or a newer App is available.
+  bool get updateAvailable => _updateAvailable || _appUpdateAvailable;
+
+  // Only the availability matters here; download progress would otherwise
+  // rebuild everything that watches this state.
+  void _onAppUpdater() {
+    final available = AppUpdater.instance.updateAvailable;
+    if (available == _appUpdateAvailable) return;
+    _appUpdateAvailable = available;
+    notifyListeners();
+  }
 
   String? _connectionError;
   String? get connectionError => _connectionError;
@@ -133,6 +150,36 @@ class AppState extends ChangeNotifier {
 
   bool _coreDisconnected = false;
   bool get coreDisconnected => _coreDisconnected;
+
+  int? _coreApiLevel;
+  int? _minClientApiLevel;
+  bool _missingEndpoint = false;
+  bool _compatDismissed = false;
+
+  /// Whether the App or the core should be updated to work together in full.
+  CompatNotice get compat {
+    if (_compatDismissed || _coreDisconnected || _coreVersion == null) {
+      return CompatNotice.none;
+    }
+    return compatNotice(
+      coreApiLevel: _coreApiLevel,
+      minClientApiLevel: _minClientApiLevel,
+      missingEndpoint: _missingEndpoint,
+    );
+  }
+
+  /// Hides the notice until the App connects to a core again.
+  void dismissCompatNotice() {
+    _compatDismissed = true;
+    notifyListeners();
+  }
+
+  void _onEndpointMissing(String path) {
+    debugPrint('Core has no API route for $path');
+    if (_missingEndpoint) return;
+    _missingEndpoint = true;
+    notifyListeners();
+  }
 
   ThemeMode _themeMode = ThemeMode.system;
   ThemeMode get themeMode => _themeMode;
@@ -450,6 +497,8 @@ class AppState extends ChangeNotifier {
     try {
       final ver = await api.fetchSystemStatus();
       _coreVersion = ver;
+      _coreApiLevel = ver.apiLevel;
+      _minClientApiLevel = ver.minClientApiLevel;
       notifyListeners();
     } catch (_) {}
     try {
@@ -463,6 +512,8 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> probeCore({bool allowAutoLogin = true}) async {
+    _missingEndpoint = false;
+    _compatDismissed = false;
     _authPhase = AuthGatePhase.loading;
     _connectionError = null;
     notifyListeners();

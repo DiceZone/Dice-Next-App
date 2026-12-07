@@ -504,8 +504,13 @@ class _SettingsPageState extends State<SettingsPage> {
     final l10n = AppLocalizations.of(context);
     setState(() => _togglingExternal = true);
     try {
-      final updated = await app.api.setExternalWebui(nextValue);
+      final updated = await app.api.setExternalWebui(
+        nextValue,
+        port: _serverConfig?.port ?? 18088,
+      );
       if (!mounted) return;
+      _restartRequired = _restartRequired || updated.restartRequired;
+      if (updated.restartRequired) _toast(l10n.t('settings.restart_required'));
       setState(() {
         _serverConfig = ServerConfig(
           host: updated.host,

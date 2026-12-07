@@ -93,7 +93,6 @@ const _personaReply = '人设测试回复';
 MockClient _createFullP0MockClient({
   bool startAuthed = false,
   bool initialAllowExternal = true,
-  bool initialLoopbackOnly = false,
   List<Map<String, dynamic>>? recentChats,
   List<Map<String, dynamic>>? groups,
   List<Map<String, dynamic>>? players,
@@ -306,26 +305,20 @@ MockClient _createFullP0MockClient({
       return _okJson([]);
     }
     if (path == '/api/system/server-config') {
-      return _okJson({
-        'host': initialLoopbackOnly ? '127.0.0.1' : '0.0.0.0',
-        'port': 18088,
-        'allow_external': allowExternal,
-        'loopback_only': initialLoopbackOnly,
-        'has_password': true,
-        'restart_required': false,
-      });
-    }
-    if (path == '/api/system/external-webui') {
+      // Mirrors the core handler: PUT stores host/port and reports that a
+      // restart is needed; the App derives "external access" from the host.
+      var changed = false;
       if (request.method == 'PUT') {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
-        allowExternal = body['allow_external'] == true;
+        if (body['host'] is String) {
+          allowExternal = body['host'] != '127.0.0.1';
+          changed = true;
+        }
       }
       return _okJson({
-        'allow_external': allowExternal,
-        'loopback_only': initialLoopbackOnly,
-        'host': initialLoopbackOnly ? '127.0.0.1' : '0.0.0.0',
+        'host': allowExternal ? '0.0.0.0' : '127.0.0.1',
         'port': 18088,
-        'has_password': true,
+        'restart_required': changed,
       });
     }
     if (path == '/api/system/network-info') {

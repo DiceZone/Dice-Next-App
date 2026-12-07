@@ -143,29 +143,26 @@ class _RepliesPageState extends State<RepliesPage> {
     );
   }
 
-  void _openCounterEditor({Map<String, dynamic>? existing}) {
+  // Counters are created by causal rules; the core only edits or resets them.
+  void _openCounterEditor(Map<String, dynamic> existing) {
+    final key = Uri.encodeComponent('${existing['key'] ?? ''}');
     _drill.push(
-      title: existing == null ? context.tr('app_native.ui.replies_commands_help.s004') : context.tr('app_native.ui.replies_commands_help.s005'),
+      title: context.tr('app_native.ui.replies_commands_help.s005'),
       builder: (_) => _CounterEditorSubPage(
         existing: existing,
-        onSave: (name, val) async {
-          await context.read<AppState>().api.postJson('/api/counters', body: {
-            'name': name,
-            'value': val,
-          });
+        onSave: (_, val) async {
+          await context
+              .read<AppState>()
+              .api
+              .putJson('/api/counters/$key', body: {'value': val});
           await _load();
           if (mounted) _drill.pop();
         },
-        onDelete: existing == null
-            ? null
-            : () async {
-                final n = Uri.encodeComponent(
-                  '${existing['name'] ?? existing['key'] ?? ''}',
-                );
-                await context.read<AppState>().api.deleteJson('/api/counters/$n');
-                await _load();
-                if (mounted) _drill.pop();
-              },
+        onDelete: () async {
+          await context.read<AppState>().api.deleteJson('/api/counters/$key');
+          await _load();
+          if (mounted) _drill.pop();
+        },
       ),
     );
   }
@@ -297,19 +294,12 @@ class _RepliesPageState extends State<RepliesPage> {
             else
               for (final c in _counters)
                 StudioGroupedRow(
-                  title: '${c['name'] ?? c['key'] ?? ''}',
+                  title: '${c['counterName'] ?? c['key'] ?? ''}',
                   value: '${c['value'] ?? 0}',
                   valueMono: true,
                   showChevron: true,
-                  onTap: () => _openCounterEditor(existing: c),
+                  onTap: () => _openCounterEditor(c),
                 ),
-            StudioGroupedRow(
-              leading: Icon(LucideIcons.plus, size: 18, color: tokens.primary),
-              title: context.tr('app_native.ui.replies_commands_help.s004'),
-              titleColor: tokens.primary,
-              showChevron: true,
-              onTap: () => _openCounterEditor(),
-            ),
           ],
         );
 
@@ -902,7 +892,7 @@ class _CounterEditorSubPageState extends State<_CounterEditorSubPage> {
   void initState() {
     super.initState();
     _nameCtrl = TextEditingController(
-      text: '${widget.existing?['name'] ?? widget.existing?['key'] ?? ''}',
+      text: '${widget.existing?['counterName'] ?? widget.existing?['key'] ?? ''}',
     );
     _valCtrl = TextEditingController(text: '${widget.existing?['value'] ?? 0}');
   }

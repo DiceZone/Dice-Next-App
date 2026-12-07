@@ -1009,7 +1009,6 @@
       "s001": "New custom reply",
       "s002": "Edit custom reply",
       "s003": "New causal rule",
-      "s004": "New counter",
       "s005": "Edit counter",
       "s006": "Custom reply rules ({p0})",
       "s007": "Match by keyword, prefix, exact text or regular expression. Write one reply per line; one is picked at random.",
@@ -1812,5 +1811,38 @@
     "window_restore": "Restore window",
     "window_close": "Close window",
     "local_core": "Local core"
+  },
+  "app_update": {
+    "section": "App update",
+    "current": "Current version",
+    "latest": "Latest version",
+    "checking": "Checking",
+    "available": "Update available",
+    "downloading": "Downloading",
+    "installing": "Installing",
+    "installer_opened": "Awaiting confirmation",
+    "reopen_required": "Updated",
+    "failed": "Update failed",
+    "up_to_date": "Up to date",
+    "not_checked": "Not checked",
+    "installer_opened_hint": "The system installer is open. Confirm the installation on the phone.",
+    "reopen_required_hint": "The new version is installed and takes effect the next time the package launch script runs.",
+    "with_core_android": "This App is updated together with its core. Use the core update below.",
+    "with_core_macos": "The core is inside the App and is updated together with it.",
+    "with_core_linux": "The update takes effect the next time the package launch script runs.",
+    "manual": "This copy cannot update itself. Download the new version from the release page.",
+    "check": "Check for App updates",
+    "open_page": "Open release page",
+    "install": "Download and install",
+    "install_android": "Download and open installer",
+    "cancel": "Cancel download",
+    "core_in_app": "The core is inside the App and is updated with the App update above."
+  },
+  "compat": {
+    "update_app": "This App version is too old for the connected core, and some features may not work correctly. Update the App.",
+    "update_core": "The connected core is too old, and some features of this App may be unavailable. Update the core.",
+    "update_app_action": "Update App",
+    "update_core_action": "Update core",
+    "dismiss": "Dismiss"
   }
 }

@@ -442,21 +442,48 @@ class _ModulesPageState extends State<ModulesPage> {
     );
   }
 
+  static Object _decodeTemplate(String value) {
+    try {
+      final parsed = jsonDecode(value);
+      if (parsed is List) return parsed;
+    } catch (_) {}
+    return value;
+  }
+
   void _openJsConfigSubPage(Map<String, dynamic> item, String file) {
+    var configs = <Map>[];
     _drill.push(
       title: context.tr('app_native.ui.modules_rules_decks.s032', {'p0': '${item['name'] ?? file}'}),
+      // Config items come with the plugin list; saving sends {ext, key, value}
+      // per item, the same as the WebUI. The core stores non-string values as
+      // JSON text, so template lists round-trip as arrays.
       builder: (_) => _JsonRemoteEditorSubPage(
         loadFn: () async {
-          final raw = await context.read<AppState>().api.getJson(
-                '/api/plugins/js/config?file=${Uri.encodeQueryComponent(file)}',
-              );
-          return const JsonEncoder.withIndent('  ').convert(raw ?? const {});
+          final list = await context.read<AppState>().api.getJson('/api/plugins/js');
+          final plugin = (list is List ? list : const [])
+              .whereType<Map>()
+              .firstWhere((p) => p['file'] == file, orElse: () => const {});
+          configs = (plugin['configs'] as List? ?? const []).whereType<Map>().toList();
+          final values = <String, dynamic>{};
+          for (final c in configs) {
+            final value = '${c['value'] ?? ''}';
+            values['${c['key']}'] =
+                c['type'] == 'template' ? _decodeTemplate(value) : value;
+          }
+          return const JsonEncoder.withIndent('  ').convert(values);
         },
         saveFn: (text) async {
           final decoded = jsonDecode(text);
+          if (decoded is! Map) throw const FormatException('{}');
           await context.read<AppState>().api.postJson(
             '/api/plugins/js/config',
-            body: {'file': file, 'filename': file, 'config': decoded},
+            body: {
+              'items': [
+                for (final c in configs)
+                  if (decoded.containsKey(c['key']))
+                    {'ext': c['ext'], 'key': c['key'], 'value': decoded[c['key']]},
+              ],
+            },
           );
         },
         validateJson: true,

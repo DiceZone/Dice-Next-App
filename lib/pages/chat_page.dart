@@ -1387,7 +1387,6 @@ class _ChatPageState extends State<ChatPage> {
     final app = context.read<AppState>();
     final plat = Uri.encodeComponent(room.platform);
     final gid = room.groupId != null ? Uri.encodeComponent(room.groupId!) : '';
-    final encUid = Uri.encodeComponent(uid);
 
     switch (chosen) {
       case 'mention':
@@ -1410,8 +1409,8 @@ class _ChatPageState extends State<ChatPage> {
         if (isRealGroup && uid.isNotEmpty) {
           try {
             await app.api.postJson(
-              '/api/groups/$plat/$gid/members/$encUid/poke',
-              body: const {},
+              '/api/groups/$plat/$gid/poke',
+              body: {'userId': uid},
             );
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -1472,9 +1471,9 @@ class _ChatPageState extends State<ChatPage> {
         );
         if (vals == null || !mounted) return;
         try {
-          await app.api.putJson(
-            '/api/groups/$plat/$gid/members/$encUid/card',
-            body: {'card': vals['card'] ?? ''},
+          await app.api.postJson(
+            '/api/groups/$plat/$gid/member-action',
+            body: {'userId': uid, 'action': 'card', 'card': vals['card'] ?? ''},
           );
           await _loadRoomSettingsDetail(room, silent: true);
         } catch (e) {
@@ -1492,8 +1491,10 @@ class _ChatPageState extends State<ChatPage> {
         final dur = chosen == 'unmute' ? 0 : (chosen == 'mute_1h' ? 3600 : 600);
         try {
           await app.api.postJson(
-            '/api/groups/$plat/$gid/members/$encUid/ban',
-            body: {'duration': dur},
+            '/api/groups/$plat/$gid/member-action',
+            body: dur == 0
+                ? {'userId': uid, 'action': 'unban'}
+                : {'userId': uid, 'action': 'ban', 'duration': dur},
           );
           await _loadRoomSettingsDetail(room, silent: true);
         } catch (e) {
@@ -1513,7 +1514,10 @@ class _ChatPageState extends State<ChatPage> {
         );
         if (!ok || !mounted) return;
         try {
-          await app.api.deleteJson('/api/groups/$plat/$gid/members/$encUid');
+          await app.api.postJson(
+            '/api/groups/$plat/$gid/member-action',
+            body: {'userId': uid, 'action': 'kick'},
+          );
           await _loadRoomSettingsDetail(room, silent: true);
         } catch (e) {
           if (mounted) {
@@ -1532,12 +1536,13 @@ class _ChatPageState extends State<ChatPage> {
         );
         if (!ok || !mounted) return;
         try {
+          // listType 0 is the blacklist; targetType 0 is a user.
           await app.api.postJson(
-            '/api/permissions/blacklist',
+            '/api/banlist',
             body: {
-              'type': 'user',
-              'platform': room.platform,
-              'id': uid,
+              'targetType': 0,
+              'listType': 0,
+              'targetId': uid,
               'reason': context.tr('app_native.ui.chat.s061', {'p0': room.title}),
             },
           );
