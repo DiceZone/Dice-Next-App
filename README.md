@@ -75,7 +75,7 @@ Windows 可通过 `flutter build windows --release` 构建，用 Go 和[打包�
 
 ## 发布
 
-在 [Build and release App](https://github.com/DiceZone/Dice-Next-App/actions/workflows/build.yml) 中选择 **Run workflow**。默认在桌面打包和移动端编译检查通过后发布纯客户端预发布版。取消 `publish` 可只构建。推送 `vX.Y.Z` 标签同样会发布，普通的 `main` 推送和 PR 只生成构建产物。
+在 [Build and release App](https://github.com/DiceZone/Dice-Next-App/actions/workflows/build.yml) 中选择 **Run workflow**。默认在打包通过后发布纯客户端预发布版。关闭 `prerelease` 可发布正式版，关闭 `publish` 可只构建。推送 `vX.Y.Z` 标签会发布预发布版，普通的 `main` 推送和 PR 只生成构建产物。
 
 `version` 留空时，从最大的 `vX.Y.Z` 标签递增，首版为 `1.0.0`。补丁号到 `9` 后，次版本加一、补丁回到 `1`，例如 `1.9.9 → 1.10.1`。主版本由维护者手动指定。发布附件中的 `app-release-manifest.json` 记录客户端源码提交和 SHA-256 摘要，供主项目构建整合包。
 

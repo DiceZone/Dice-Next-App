@@ -8,7 +8,11 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish a GitHub pre-release after all packages are built
+        description: Publish a GitHub release after all packages are built
+        type: boolean
+        default: true
+      prerelease:
+        description: Mark the release as a pre-release
         type: boolean
         default: true
       version:
@@ -304,7 +308,7 @@ jobs:
         run: bash tool/build_signed_ios.sh
 
   release:
-    name: Publish App pre-release
+    name: Publish App release
     needs: [prepare, packages]
     if: needs.prepare.outputs.publish == 'true'
     runs-on: ubuntu-24.04
@@ -322,6 +326,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           APP_VERSION: ${{ needs.prepare.outputs.app_version }}
           SIGN_ANDROID: ${{ needs.prepare.outputs.android_signing }}
+          PRERELEASE: ${{ github.event_name != 'workflow_dispatch' || inputs.prerelease }}
         run: |
           set -euo pipefail
           version="$APP_VERSION-$GITHUB_RUN_NUMBER"
@@ -353,6 +358,10 @@ jobs:
           done
           jq -n --arg version "$APP_VERSION" --arg sha "$GITHUB_SHA" --argjson assets "$assets" \
             '{schema:1,version:$version,source_sha:$sha,assets:$assets}' > release/app-release-manifest.json
+          release_kind=--latest
+          if [[ "$PRERELEASE" == true ]]; then
+            release_kind=--prerelease
+          fi
           gh release create "v$APP_VERSION" "${files[@]}" release/app-release-manifest.json --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --prerelease --title "Dice!Next App v$APP_VERSION" \
+            --target "$GITHUB_SHA" "$release_kind" --title "Dice!Next App v$APP_VERSION" \
             --generate-notes
