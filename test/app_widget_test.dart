@@ -481,6 +481,160 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  test(
+    'core switches verify the target before changing the active profile',
+    () async {
+      const badUrl = 'http://offline.test:18088';
+      const newUrl = 'http://other-core.test:18088';
+      final offlineStatus = Completer<http.Response>();
+      final jar = PersistentCookieJar();
+      final statusRequests = <String>[];
+      final api = CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: MockClient((request) async {
+          if (request.url.path != '/api/auth/status') {
+            return http.Response('{}', 404);
+          }
+          statusRequests.add(request.url.host);
+          if (request.url.host == 'offline.test') return offlineStatus.future;
+          if (request.url.host == 'other-core.test') {
+            expect(request.headers['cookie'], 'target_session=saved');
+            expect(request.followRedirects, isFalse);
+          }
+          return _okJson({
+            'required': false,
+            'authed': true,
+            'passwordless': true,
+          });
+        }),
+      );
+      final state = AppState(
+        cookieJar: jar,
+        api: api,
+        ws: CoreWsClient(cookieJar: jar),
+        enableWs: false,
+      );
+      addTearDown(state.dispose);
+      await state.initialize(discoverLocalCore: false);
+      final original = state.activeConnection!;
+      final offline = await state.addConnection(name: '无法使用的核心', url: badUrl);
+      final prefs = await SharedPreferences.getInstance();
+      final before = prefs.getString('dicenext_core_connections');
+
+      final pending = state.selectConnection(offline.id);
+      final rejected = expectLater(
+        pending,
+        throwsA(isA<CoreUnreachableException>()),
+      );
+      expect(state.changingCoreConnection, isTrue);
+      expect(state.authPhase, AuthGatePhase.authenticated);
+      expect(state.activeConnectionId, original.id);
+      expect(api.baseUrl, original.url);
+      expect(prefs.getString('dicenext_active_core_id'), original.id);
+      offlineStatus.complete(_okJson({}));
+      await rejected;
+      expect(state.changingCoreConnection, isFalse);
+      expect(state.authPhase, AuthGatePhase.authenticated);
+      expect(prefs.getString('dicenext_core_connections'), before);
+      expect(prefs.getString('dicenext_active_core_id'), original.id);
+
+      await expectLater(
+        state.updateConnection(original.id, name: '改坏的地址', url: badUrl),
+        throwsA(isA<CoreUnreachableException>()),
+      );
+      expect(state.activeConnection!.url, original.url);
+      expect(prefs.getString('dicenext_core_connections'), before);
+
+      await jar.saveFromResponse(
+        Uri.parse(newUrl),
+        'target_session=saved; Path=/',
+      );
+      await state.setCoreUrl(newUrl);
+      expect(state.authPhase, AuthGatePhase.authenticated);
+      expect(api.baseUrl, newUrl);
+      expect(prefs.getString('dicenext_core_url'), newUrl);
+      expect(
+        state.connections.map((c) => c.url),
+        containsAll([original.url, badUrl, newUrl]),
+      );
+      expect(
+        statusRequests.where((host) => host == 'other-core.test'),
+        hasLength(1),
+      );
+
+      await state.selectConnection(original.id);
+      expect(state.activeConnectionId, original.id);
+      expect(api.baseUrl, original.url);
+    },
+  );
+
+  testWidgets(
+    'unreachable core shows saved addresses and keeps invalid edits open',
+    (tester) async {
+      const badUrl = 'http://offline.test:18088';
+      const otherBadUrl = 'http://also-offline.test:18088';
+      const healthyUrl = 'http://working.test:18088';
+      const switchError = '无法连接目标核心，已保留当前连接。';
+      SharedPreferences.setMockInitialValues({
+        'dicenext_language_code': 'zh-Hans',
+        'dicenext_active_core_id': 'offline',
+        'dicenext_core_connections': jsonEncode([
+          {'id': 'offline', 'name': '原核心', 'url': badUrl},
+          {'id': 'healthy', 'name': '正常核心', 'url': healthyUrl},
+        ]),
+      });
+      final jar = PersistentCookieJar();
+      final app = AppState(
+        cookieJar: jar,
+        api: CoreApiClient(
+          baseUrl: badUrl,
+          cookieJar: jar,
+          httpClient: MockClient((request) async {
+            if (request.url.path != '/api/auth/status') {
+              return http.Response('{}', 404);
+            }
+            if (request.url.host != 'working.test') {
+              return http.Response('{}', 503);
+            }
+            return _okJson({
+              'required': false,
+              'authed': true,
+              'passwordless': true,
+            });
+          }),
+        ),
+        ws: CoreWsClient(cookieJar: jar),
+        enableWs: false,
+      );
+      addTearDown(app.dispose);
+      await app.initialize(discoverLocalCore: false);
+      await tester.pumpWidget(
+        _wrapWithApp(app, const AuthGate(child: Scaffold(body: Text('核心已连接')))),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('无法连接到核心'), findsOneWidget);
+      expect(find.text('正常核心'), findsOneWidget);
+      await tester.tap(find.text('切换核心地址'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), otherBadUrl);
+      await tester.tap(find.text('连接核心'));
+      await tester.pumpAndSettle();
+      expect(find.text(switchError), findsOneWidget);
+      expect(find.text(otherBadUrl), findsOneWidget);
+      expect(app.coreUrl, badUrl);
+      await tester.tap(find.text('放弃'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('正常核心'));
+      await tester.pumpAndSettle();
+      expect(find.text('核心已连接'), findsOneWidget);
+      expect(app.coreUrl, healthyUrl);
+      expect(app.activeConnectionId, 'healthy');
+    },
+  );
+
   testWidgets('Game logs show metadata and support cross-group export, upload, and ending',
       (tester) async {
     tester.view.physicalSize = const Size(1050, 800);
@@ -807,7 +961,7 @@ void main() {
   );
 
   testWidgets(
-    'Active chats switch between adapter accounts on the same platform',
+    'Active chats separate OpenOPQ and OneBot accounts on the same platform',
     (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -820,6 +974,7 @@ void main() {
       const firstPortrait = 'https://q1.qlogo.cn/g?b=qq&nk=50001&s=100';
       const secondPortrait = 'https://example.test/second-bot.png';
       final requestedAccounts = <String?>[];
+      final historyAccounts = <String?>[];
       final memberQueries = <Map<String, String>>[];
       var groupDetailRequests = 0;
       final jar = PersistentCookieJar();
@@ -833,7 +988,7 @@ void main() {
                 {
                   'id': 'a1',
                   'name': '骰娘甲',
-                  'type': 'onebot_v11',
+                  'type': 'openopq',
                   'status': 'connected',
                   'loginId': '50001',
                 },
@@ -867,6 +1022,11 @@ void main() {
             case '/api/groups/onebot_v11/88001234/members':
               memberQueries.add(request.url.queryParameters);
               return _okJson({'members': []});
+            case '/api/players/onebot_v11/10099/messages':
+              historyAccounts.add(
+                request.url.queryParameters['adapterAccount'],
+              );
+              return _okJson([]);
             case '/api/chat/recent':
               final account = request.url.queryParameters['adapterAccount'];
               requestedAccounts.add(account);
@@ -933,6 +1093,8 @@ void main() {
       expect(find.text('乙的群聊'), findsAtLeastNWidgets(2));
       expect(find.text('甲的私聊联系人'), findsNothing);
       expect(requestedAccounts, ['a1', 'a2']);
+      expect(historyAccounts, isNotEmpty);
+      expect(historyAccounts, everyElement('a1'));
       expect(groupDetailRequests, 0);
       expect(memberQueries, [
         {'adapterId': 'a2', 'endpointId': '88001235'},
@@ -943,6 +1105,59 @@ void main() {
       state.dispose();
     },
   );
+
+  testWidgets('File controls share a row below search in portrait', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 760);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(
+      _wrapWithApp(state, const Scaffold(body: FilesPage())),
+    );
+    await tester.pumpAndSettle();
+
+    final tabs = find.byType(StudioSegmentedControl<String>);
+    final official = find.text('官机图床');
+    final search = find.byType(StudioSearchField);
+    final sort = tester.getRect(find.byType(V2Select<String>));
+    final sortDirection = tester.getRect(find.byIcon(LucideIcons.arrowUpNarrowWide));
+    final gridToggle = tester.getRect(find.byIcon(LucideIcons.layoutGrid));
+    final upload = find.byIcon(LucideIcons.upload).first;
+    final createFolder = find.byIcon(LucideIcons.folderPlus).first;
+    final searchBottom = tester.getBottomLeft(search).dy;
+    expect(
+      tester.getBottomRight(official).dx,
+      lessThan(tester.getBottomRight(tabs).dx),
+    );
+    expect(sort.top, greaterThan(searchBottom));
+    expect(sortDirection.center.dy, sort.center.dy);
+    expect(gridToggle.center.dy, sort.center.dy);
+    expect(sortDirection.left, greaterThan(sort.right));
+    expect(gridToggle.left, greaterThan(sortDirection.right));
+    expect(tester.getTopLeft(upload).dy, greaterThan(searchBottom));
+    expect(tester.getTopLeft(createFolder).dy, greaterThan(searchBottom));
+
+    await tester.tap(official);
+    await tester.pumpAndSettle();
+    expect(tester.widget<StudioSegmentedControl<String>>(tabs).value, 'official');
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    state.dispose();
+  });
 
   testWidgets('QQ Official sends to the selected bot binding when the group roster is stale', (
     tester,

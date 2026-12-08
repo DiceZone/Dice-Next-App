@@ -1628,6 +1628,7 @@ class _SettingsPageState extends State<SettingsPage> {
         paneCtx,
         title: l10n.t('core.edit_connection'),
         saveLabel: l10n.t('common.save'),
+        saveInDialog: true,
         cancelLabel: l10n.t('common.cancel'),
         fields: [
           StudioFormFieldSpec(
@@ -1667,8 +1668,9 @@ class _SettingsPageState extends State<SettingsPage> {
             await _loadAll();
           }
         },
-        destructiveActionLabel:
-            profiles.length > 1 ? l10n.t('core.delete_connection') : null,
+        destructiveActionLabel: profiles.length > 1
+            ? l10n.t('core.delete_connection')
+            : null,
         onDestructiveAction: profiles.length > 1
             ? () async {
                 final wasActive = profile.id == app.activeConnectionId;
@@ -1696,8 +1698,9 @@ class _SettingsPageState extends State<SettingsPage> {
               value: app.coreDisconnected
                   ? l10n.t('header.disconnected')
                   : l10n.t('header.connected'),
-              valueColor:
-                  app.coreDisconnected ? tokens.warning : tokens.success,
+              valueColor: app.coreDisconnected
+                  ? tokens.warning
+                  : tokens.success,
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.externalLink, size: 19, color: iconInk),
@@ -1739,15 +1742,23 @@ class _SettingsPageState extends State<SettingsPage> {
                       size: V2ButtonSize.icon,
                       icon: LucideIcons.pencil,
                       tooltip: l10n.t('core.edit_connection'),
-                      onPressed: () => openEditConnection(profile),
+                      onPressed: app.changingCoreConnection
+                          ? null
+                          : () => openEditConnection(profile),
                     ),
                   ],
                 ),
-                onTap: profile.id == app.activeConnectionId
+                onTap:
+                    app.changingCoreConnection ||
+                        profile.id == app.activeConnectionId
                     ? null
                     : () async {
-                        await app.selectConnection(profile.id);
-                        await _loadAll();
+                        try {
+                          await app.selectConnection(profile.id);
+                          if (mounted) await _loadAll();
+                        } catch (e) {
+                          _toast(e.toString());
+                        }
                       },
               ),
             StudioGroupedRow(
@@ -1755,7 +1766,7 @@ class _SettingsPageState extends State<SettingsPage> {
               title: l10n.t('core.add_connection'),
               tintColor: tokens.primary,
               showChevron: true,
-              onTap: openAddConnection,
+              onTap: app.changingCoreConnection ? null : openAddConnection,
             ),
           ],
         ),

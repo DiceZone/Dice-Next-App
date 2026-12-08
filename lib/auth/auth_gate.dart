@@ -50,7 +50,9 @@ class _AuthGateState extends State<AuthGate> {
   bool _trustDevice = false;
   bool _submitting = false;
   bool _editingCoreUrl = false;
+  bool _showSavedCores = false;
   String? _error;
+  String? _coreSwitchError;
 
   @override
   void dispose() {
@@ -62,6 +64,7 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _handleSetup(AppState app, AppLocalizations l10n) async {
+    if (_submitting || app.changingCoreConnection) return;
     final pw = _newPasswordController.text;
     final confirm = _confirmController.text;
     if (!isStrongPanelPassword(pw)) {
@@ -93,6 +96,7 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _handleLogin(AppState app, AppLocalizations l10n) async {
+    if (_submitting || app.changingCoreConnection) return;
     final pw = _passwordController.text;
     if (pw.isEmpty) return;
     setState(() {
@@ -119,6 +123,7 @@ class _AuthGateState extends State<AuthGate> {
     AppState app,
     AppLocalizations l10n,
   ) async {
+    if (_submitting || app.changingCoreConnection) return;
     final newPw = _newPasswordController.text;
     final confirm = _confirmController.text;
     if (!isStrongPanelPassword(newPw)) {
@@ -152,16 +157,50 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _applyCoreUrl(AppState app, AppLocalizations l10n) async {
+    if (app.changingCoreConnection) return;
     final raw = _coreUrlController.text.trim();
     if (!CoreDiscovery.isValidCoreUrl(raw)) {
-      setState(() => _error = l10n.t('core.url_invalid'));
+      setState(() => _coreSwitchError = l10n.t('core.url_invalid'));
       return;
     }
+    if (await _tryCoreSwitch(app, () => app.setCoreUrl(raw)) && mounted) {
+      setState(() {
+        _editingCoreUrl = false;
+        _showSavedCores = false;
+      });
+    }
+  }
+
+  Future<bool> _tryCoreSwitch(
+    AppState app,
+    Future<void> Function() connect,
+  ) async {
+    final previousConnection = app.activeConnectionId;
+    setState(() => _coreSwitchError = null);
+    try {
+      await connect();
+      if (mounted && app.activeConnectionId != previousConnection) {
+        _passwordController.clear();
+        _newPasswordController.clear();
+        _confirmController.clear();
+        setState(() {
+          _trustDevice = false;
+          _error = null;
+        });
+      }
+      return true;
+    } catch (e) {
+      if (mounted) setState(() => _coreSwitchError = e.toString());
+      return false;
+    }
+  }
+
+  void _editCoreUrl(AppState app) {
+    _coreUrlController.text = app.coreUrl;
     setState(() {
-      _error = null;
-      _editingCoreUrl = false;
+      _coreSwitchError = null;
+      _editingCoreUrl = true;
     });
-    await app.setCoreUrl(raw);
   }
 
   @override
@@ -226,7 +265,9 @@ class _AuthGateState extends State<AuthGate> {
           IgnorePointer(
             child: CustomPaint(
               painter: _DotGridPainter(
-                color: tokens.foreground.withValues(alpha: isDark ? 0.06 : 0.045),
+                color: tokens.foreground.withValues(
+                  alpha: isDark ? 0.06 : 0.045,
+                ),
               ),
             ),
           ),
@@ -271,15 +312,17 @@ class _AuthGateState extends State<AuthGate> {
                         border: Border.all(color: tokens.hairline),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black
-                                .withValues(alpha: isDark ? 0.45 : 0.06),
+                            color: Colors.black.withValues(
+                              alpha: isDark ? 0.45 : 0.06,
+                            ),
                             blurRadius: 32,
                             spreadRadius: -6,
                             offset: const Offset(0, 18),
                           ),
                           BoxShadow(
-                            color: Colors.black
-                                .withValues(alpha: isDark ? 0.25 : 0.03),
+                            color: Colors.black.withValues(
+                              alpha: isDark ? 0.25 : 0.03,
+                            ),
                             blurRadius: 10,
                             offset: const Offset(0, 4),
                           ),
@@ -288,16 +331,18 @@ class _AuthGateState extends State<AuthGate> {
                       child: cardContent,
                     ),
                     const SizedBox(height: 18),
-                    if (!_editingCoreUrl)
+                    if (!_editingCoreUrl &&
+                        app.authPhase != AuthGatePhase.unreachable)
                       InkWell(
                         borderRadius: BorderRadius.circular(999),
-                        onTap: () {
-                          _coreUrlController.text = app.coreUrl;
-                          setState(() {
-                            _error = null;
-                            _editingCoreUrl = true;
-                          });
-                        },
+                        onTap: _submitting || app.changingCoreConnection
+                            ? null
+                            : () {
+                                setState(() {
+                                  _coreSwitchError = null;
+                                  _showSavedCores = !_showSavedCores;
+                                });
+                              },
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
@@ -315,24 +360,26 @@ class _AuthGateState extends State<AuthGate> {
                                 width: 6,
                                 height: 6,
                                 decoration: BoxDecoration(
-                                  color: app.authPhase == AuthGatePhase.unreachable
-                                      ? tokens.warning
-                                      : tokens.success,
+                                  color: tokens.success,
                                   shape: BoxShape.circle,
                                 ),
                               ),
                               const SizedBox(width: 7),
-                              Text(
-                                app.coreUrl,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontFamily: 'monospace',
-                                  color: tokens.mutedForeground,
+                              Flexible(
+                                child: Text(
+                                  app.coreUrl,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontFamily: 'monospace',
+                                    color: tokens.mutedForeground,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 7),
                               Text(
-                                l10n.t('core.change_url'),
+                                l10n.t('settings.switch_core'),
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w500,
@@ -343,6 +390,12 @@ class _AuthGateState extends State<AuthGate> {
                           ),
                         ),
                       ),
+                    if (_showSavedCores &&
+                        !_editingCoreUrl &&
+                        app.authPhase != AuthGatePhase.unreachable) ...[
+                      const SizedBox(height: 12),
+                      _buildCoreSwitcher(app, l10n, tokens),
+                    ],
                   ],
                 ),
               ),
@@ -393,8 +446,9 @@ class _AuthGateState extends State<AuthGate> {
     );
   }
 
-  Widget _errorText(AppTokens tokens) {
-    if (_error == null) return const SizedBox.shrink();
+  Widget _errorText(AppTokens tokens, {bool coreSwitch = false}) {
+    final error = coreSwitch ? _coreSwitchError : _error;
+    if (error == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Row(
@@ -411,7 +465,7 @@ class _AuthGateState extends State<AuthGate> {
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              _error!,
+              error,
               style: TextStyle(fontSize: 12.5, color: tokens.destructive),
             ),
           ),
@@ -486,7 +540,9 @@ class _AuthGateState extends State<AuthGate> {
                 label: _submitting
                     ? l10n.t('auth.logging_in')
                     : l10n.t('auth.login'),
-                onPressed: _submitting ? null : () => _handleLogin(app, l10n),
+                onPressed: _submitting || app.changingCoreConnection
+                    ? null
+                    : () => _handleLogin(app, l10n),
               ),
             );
           },
@@ -529,7 +585,9 @@ class _AuthGateState extends State<AuthGate> {
         V2Button(
           fullWidth: true,
           label: l10n.t('auth.setup_submit'),
-          onPressed: _submitting ? null : () => _handleSetup(app, l10n),
+          onPressed: _submitting || app.changingCoreConnection
+              ? null
+              : () => _handleSetup(app, l10n),
         ),
       ],
     );
@@ -610,8 +668,9 @@ class _AuthGateState extends State<AuthGate> {
         V2Button(
           fullWidth: true,
           label: l10n.t('auth.change_submit'),
-          onPressed:
-              _submitting ? null : () => _handleChangePassword(app, l10n),
+          onPressed: _submitting || app.changingCoreConnection
+              ? null
+              : () => _handleChangePassword(app, l10n),
         ),
       ],
     );
@@ -654,10 +713,80 @@ class _AuthGateState extends State<AuthGate> {
         const SizedBox(height: 18),
         V2Button(
           fullWidth: true,
+          variant: V2ButtonVariant.outline,
           icon: LucideIcons.refreshCw,
           label: l10n.t('common.retry'),
-          onPressed: () => app.probeCore(),
+          onPressed: app.changingCoreConnection
+              ? null
+              : () {
+                  setState(() => _coreSwitchError = null);
+                  app.probeCore();
+                },
         ),
+        const SizedBox(height: 12),
+        _buildCoreSwitcher(app, l10n, tokens),
+      ],
+    );
+  }
+
+  Widget _buildCoreSwitcher(
+    AppState app,
+    AppLocalizations l10n,
+    AppTokens tokens,
+  ) {
+    final busy = _submitting || app.changingCoreConnection;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        V2Button(
+          fullWidth: true,
+          icon: LucideIcons.arrowLeftRight,
+          label: l10n.t('header.switch_core'),
+          loading: app.changingCoreConnection,
+          onPressed: busy ? null : () => _editCoreUrl(app),
+        ),
+        if (app.connections.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          StudioGroupedStyleScope(
+            groupedSheet: true,
+            child: StudioGroupedSection(
+              title: l10n.t('core.saved_connections'),
+              children: [
+                for (final profile in app.connections)
+                  StudioGroupedRow(
+                    leading: Icon(
+                      LucideIcons.server,
+                      size: 19,
+                      color: tokens.mutedForeground,
+                    ),
+                    title: profile.name.isEmpty ? profile.url : profile.name,
+                    subtitle: profile.url,
+                    subtitleMaxLines: 1,
+                    trailing: profile.id == app.activeConnectionId
+                        ? Icon(
+                            LucideIcons.check,
+                            size: 18,
+                            color: tokens.primary,
+                          )
+                        : null,
+                    showChevron: true,
+                    onTap: busy || profile.id == app.activeConnectionId
+                        ? null
+                        : () async {
+                            if (await _tryCoreSwitch(
+                                  app,
+                                  () => app.selectConnection(profile.id),
+                                ) &&
+                                mounted) {
+                              setState(() => _showSavedCores = false);
+                            }
+                          },
+                  ),
+              ],
+            ),
+          ),
+        ],
+        _errorText(tokens, coreSwitch: true),
       ],
     );
   }
@@ -682,10 +811,11 @@ class _AuthGateState extends State<AuthGate> {
         TextField(
           controller: _coreUrlController,
           autofocus: true,
+          readOnly: app.changingCoreConnection,
           decoration: InputDecoration(hintText: l10n.t('core.url_hint')),
           onSubmitted: (_) => _applyCoreUrl(app, l10n),
         ),
-        _errorText(tokens),
+        _errorText(tokens, coreSwitch: true),
         const SizedBox(height: 18),
         Row(
           children: [
@@ -693,17 +823,22 @@ class _AuthGateState extends State<AuthGate> {
               child: V2Button(
                 variant: V2ButtonVariant.outline,
                 label: l10n.t('common.cancel'),
-                onPressed: () => setState(() {
-                  _error = null;
-                  _editingCoreUrl = false;
-                }),
+                onPressed: app.changingCoreConnection
+                    ? null
+                    : () => setState(() {
+                        _coreSwitchError = null;
+                        _editingCoreUrl = false;
+                      }),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: V2Button(
                 label: l10n.t('core.connect_btn'),
-                onPressed: () => _applyCoreUrl(app, l10n),
+                loading: app.changingCoreConnection,
+                onPressed: app.changingCoreConnection
+                    ? null
+                    : () => _applyCoreUrl(app, l10n),
               ),
             ),
           ],

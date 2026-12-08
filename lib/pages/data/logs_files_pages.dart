@@ -924,6 +924,91 @@ class _FilesPageState extends State<FilesPage> {
     );
   }
 
+  List<Widget> _fileActions(BuildContext context) {
+    if (_tab == 'official') {
+      return [
+        if (_qqAdapters.isNotEmpty)
+          V2Button(
+            size: V2ButtonSize.md,
+            icon: LucideIcons.upload,
+            label: context.tr('app_native.ui.logs_files.s089'),
+            onPressed: _busy ? null : _uploadQqMaterial,
+          ),
+      ];
+    }
+    return [
+      if (!_trash) ...[
+        V2Button(
+          size: V2ButtonSize.md,
+          icon: LucideIcons.upload,
+          label: context.tr('app_native.ui.logs_files.s082'),
+          onPressed: _busy ? null : _uploadFile,
+        ),
+        V2Button(
+          variant: V2ButtonVariant.outline,
+          size: V2ButtonSize.md,
+          icon: LucideIcons.folderPlus,
+          label: context.tr('app_native.ui.logs_files.s042'),
+          onPressed: _busy ? null : _createFolder,
+        ),
+      ],
+      Builder(
+        builder: (context) => V2Button(
+          variant: V2ButtonVariant.outline,
+          size: V2ButtonSize.md,
+          icon: LucideIcons.ellipsis,
+          tooltip: context.tr('app_native.ui.logs_files.s083'),
+          onPressed: _busy ? null : () => _showFileMenu(context),
+        ),
+      ),
+    ];
+  }
+
+  Future<void> _showFileMenu(BuildContext context) async {
+    final action = await showStudioPopoverMenu<String>(
+      context: context,
+      alignRight: true,
+      minWidth: 184,
+      entries: [
+        if (!_trash)
+          StudioPopoverItem(
+            value: 'import_zip',
+            label: context.tr('app_native.ui.logs_files.s084'),
+            icon: LucideIcons.folderInput,
+          ),
+        StudioPopoverItem(
+          value: 'trash',
+          label: _trash
+              ? context.tr('app_native.ui.logs_files.s085')
+              : context.tr('app_native.ui.logs_files.s086'),
+          icon: _trash ? LucideIcons.folderOpen : LucideIcons.trash2,
+        ),
+        const StudioPopoverDivider(),
+        StudioPopoverItem(
+          value: 'scan',
+          label: context.tr('app_native.ui.logs_files.s087'),
+          icon: LucideIcons.scanSearch,
+        ),
+        StudioPopoverItem(
+          value: 'migrate',
+          label: context.tr('app_native.ui.logs_files.s088'),
+          icon: LucideIcons.arrowRightLeft,
+        ),
+      ],
+    );
+    if (!mounted) return;
+    switch (action) {
+      case 'import_zip':
+        await _importZip();
+      case 'trash':
+        await _load(trash: !_trash, directory: '', page: 1);
+      case 'scan':
+        await _scanReferences();
+      case 'migrate':
+        await _migrateLegacy();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -931,11 +1016,92 @@ class _FilesPageState extends State<FilesPage> {
     final allSelectablePaths = _items.map(_itemPath).where((p) => p.isNotEmpty).toList();
     final allSelected = allSelectablePaths.isNotEmpty &&
         allSelectablePaths.every(_selectedPaths.contains);
+    final fileActions = _fileActions(context);
+    final tabs = StudioSegmentedControl<String>(
+      value: _tab,
+      options: [
+        V2SelectOption(
+          value: 'images',
+          label: l10n.t('image_resources.images'),
+        ),
+        V2SelectOption(
+          value: 'official',
+          label: l10n.t('image_resources.official_host'),
+        ),
+      ],
+      onChanged: (v) {
+        setState(() => _tab = v);
+        if (v == 'official' && _selectedQqAdapterId.isNotEmpty) {
+          _loadQqMaterials(_selectedQqAdapterId);
+        }
+      },
+    );
+    final imageViewControls = Row(
+      children: [
+        Expanded(
+          child: V2Select<String>(
+            value: _sort,
+            tonal: true,
+            options: [
+              V2SelectOption(
+                value: 'name',
+                label: context.tr('app_native.ui.logs_files.s017'),
+              ),
+              V2SelectOption(
+                value: 'modified',
+                label: context.tr('app_native.ui.logs_files.s091'),
+              ),
+              V2SelectOption(
+                value: 'size',
+                label: context.tr('app_native.ui.logs_files.s092'),
+              ),
+              V2SelectOption(
+                value: 'path',
+                label: context.tr('app_native.ui.logs_files.s093'),
+              ),
+            ],
+            onChanged: (v) {
+              setState(() => _sort = v);
+              _load(page: 1);
+            },
+          ),
+        ),
+        const SizedBox(width: 8),
+        V2Button(
+          variant: V2ButtonVariant.secondary,
+          size: V2ButtonSize.md,
+          icon: _descending
+              ? LucideIcons.arrowDownWideNarrow
+              : LucideIcons.arrowUpNarrowWide,
+          tooltip: context.tr(
+            _descending ? 'workspace.descending' : 'workspace.ascending',
+          ),
+          onPressed: () {
+            setState(() => _descending = !_descending);
+            _load(page: 1);
+          },
+        ),
+        const SizedBox(width: 8),
+        V2Button(
+          variant: V2ButtonVariant.secondary,
+          size: V2ButtonSize.md,
+          icon: _gridView ? LucideIcons.list : LucideIcons.layoutGrid,
+          tooltip: context.tr(
+            _gridView
+                ? 'app_native.ui.logs_files.s094'
+                : 'app_native.ui.logs_files.s095',
+          ),
+          onPressed: () => setState(() => _gridView = !_gridView),
+        ),
+      ],
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final w = constraints.maxWidth;
-        final hPad = w >= 640 ? 28.0 : 16.0;
+        final stackActions =
+            w < 640 || MediaQuery.orientationOf(context) == Orientation.portrait;
+        final hPad = w < 640 ? 16.0 : 28.0;
         final gridCols = w >= 980 ? 5 : (w >= 720 ? 4 : (w >= 480 ? 3 : 2));
 
         return RefreshIndicator(
@@ -958,124 +1124,25 @@ class _FilesPageState extends State<FilesPage> {
                             : '${_qqTotal ?? _qqMaterials.length}',
                         variant: V2BadgeVariant.neutral,
                       ),
-                      actions: _tab == 'images'
-                          ? Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (!_trash) ...[
-                                  V2Button(
-                                    size: V2ButtonSize.md,
-                                    icon: LucideIcons.upload,
-                                    label: context.tr('app_native.ui.logs_files.s082'),
-                                    onPressed: _busy ? null : _uploadFile,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  V2Button(
-                                    variant: V2ButtonVariant.outline,
-                                    size: V2ButtonSize.md,
-                                    icon: LucideIcons.folderPlus,
-                                    label: context.tr('app_native.ui.logs_files.s042'),
-                                    onPressed: _busy ? null : _createFolder,
-                                  ),
-                                  const SizedBox(width: 8),
-                                ],
-                                Builder(
-                                  builder: (btnCtx) => V2Button(
-                                    variant: V2ButtonVariant.outline,
-                                    size: V2ButtonSize.md,
-                                    icon: LucideIcons.ellipsis,
-                                    tooltip: context.tr('app_native.ui.logs_files.s083'),
-                                    onPressed: _busy
-                                        ? null
-                                        : () async {
-                                            final act =
-                                                await showStudioPopoverMenu<
-                                                    String>(
-                                              context: btnCtx,
-                                              alignRight: true,
-                                              minWidth: 184,
-                                              entries: [
-                                                if (!_trash)
-                                                  StudioPopoverItem(
-                                                    value: 'import_zip',
-                                                    label: context.tr('app_native.ui.logs_files.s084'),
-                                                    icon:
-                                                        LucideIcons.folderInput,
-                                                  ),
-                                                StudioPopoverItem(
-                                                  value: 'trash',
-                                                  label: _trash
-                                                      ? context.tr('app_native.ui.logs_files.s085')
-                                                      : context.tr('app_native.ui.logs_files.s086'),
-                                                  icon: _trash
-                                                      ? LucideIcons.folderOpen
-                                                      : LucideIcons.trash2,
-                                                ),
-                                                const StudioPopoverDivider(),
-                                                StudioPopoverItem(
-                                                  value: 'scan',
-                                                  label: context.tr('app_native.ui.logs_files.s087'),
-                                                  icon: LucideIcons.scanSearch,
-                                                ),
-                                                StudioPopoverItem(
-                                                  value: 'migrate',
-                                                  label: context.tr('app_native.ui.logs_files.s088'),
-                                                  icon: LucideIcons.arrowRightLeft,
-                                                ),
-                                              ],
-                                            );
-                                            if (act == null || !mounted) return;
-                                            if (act == 'import_zip') {
-                                              await _importZip();
-                                            } else if (act == 'trash') {
-                                              await _load(
-                                                trash: !_trash,
-                                                directory: '',
-                                                page: 1,
-                                              );
-                                            } else if (act == 'scan') {
-                                              await _scanReferences();
-                                            } else if (act == 'migrate') {
-                                              await _migrateLegacy();
-                                            }
-                                          },
-                                  ),
-                                ),
-                              ],
-                            )
-                          : (_qqAdapters.isNotEmpty
-                              ? V2Button(
-                                  size: V2ButtonSize.md,
-                                  icon: LucideIcons.upload,
-                                  label: context.tr('app_native.ui.logs_files.s089'),
-                                  onPressed: _busy ? null : _uploadQqMaterial,
-                                )
-                              : null),
+                      actions: stackActions || fileActions.isEmpty
+                          ? null
+                          : Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: fileActions,
+                            ),
                     ),
                     const SizedBox(height: 16),
-
-                    // Unified 36px Filter Toolbar
-                    StudioFilterToolbar(
-                      tabs: StudioSegmentedControl<String>(
-                        value: _tab,
-                        options: [
-                          V2SelectOption(
-                            value: 'images',
-                            label: l10n.t('image_resources.images'),
-                          ),
-                          V2SelectOption(
-                            value: 'official',
-                            label: l10n.t('image_resources.official_host'),
-                          ),
-                        ],
-                        onChanged: (v) {
-                          setState(() => _tab = v);
-                          if (v == 'official' &&
-                              _selectedQqAdapterId.isNotEmpty) {
-                            _loadQqMaterials(_selectedQqAdapterId);
-                          }
-                        },
+                    if (stackActions) ...[
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: tabs,
                       ),
+                      if (_tab == 'images' || _qqAdapters.isNotEmpty)
+                        const SizedBox(height: 10),
+                    ],
+                    StudioFilterToolbar(
+                      tabs: stackActions ? null : tabs,
                       search: _tab == 'images'
                           ? StudioSearchField(
                               controller: _searchCtrl,
@@ -1086,24 +1153,8 @@ class _FilesPageState extends State<FilesPage> {
                           : null,
                       filters: _tab == 'images'
                           ? [
-                              V2Select<String>(
-                                value: _sort,
-                                width: 122,
-                                tonal: true,
-                                options: [
-                                  V2SelectOption(value: 'name', label: context.tr('app_native.ui.logs_files.s017')),
-                                  V2SelectOption(
-                                    value: 'modified',
-                                    label: context.tr('app_native.ui.logs_files.s091'),
-                                  ),
-                                  V2SelectOption(value: 'size', label: context.tr('app_native.ui.logs_files.s092')),
-                                  V2SelectOption(value: 'path', label: context.tr('app_native.ui.logs_files.s093')),
-                                ],
-                                onChanged: (v) {
-                                  setState(() => _sort = v);
-                                  _load(page: 1);
-                                },
-                              ),
+                              if (!stackActions)
+                                SizedBox(width: 226, child: imageViewControls),
                             ]
                           : (_qqAdapters.isNotEmpty
                               ? [
@@ -1125,33 +1176,19 @@ class _FilesPageState extends State<FilesPage> {
                                   ),
                                 ]
                               : const []),
-                      trailing: _tab == 'images'
-                          ? [
-                              V2Button(
-                                variant: V2ButtonVariant.secondary,
-                                size: V2ButtonSize.md,
-                                icon: _descending
-                                    ? LucideIcons.arrowDownWideNarrow
-                                    : LucideIcons.arrowUpNarrowWide,
-                                tooltip: _descending ? context.tr('workspace.descending') : context.tr('workspace.ascending'),
-                                onPressed: () {
-                                  setState(() => _descending = !_descending);
-                                  _load(page: 1);
-                                },
-                              ),
-                              V2Button(
-                                variant: V2ButtonVariant.secondary,
-                                size: V2ButtonSize.md,
-                                icon: _gridView
-                                    ? LucideIcons.list
-                                    : LucideIcons.layoutGrid,
-                                tooltip: _gridView ? context.tr('app_native.ui.logs_files.s094') : context.tr('app_native.ui.logs_files.s095'),
-                                onPressed: () =>
-                                    setState(() => _gridView = !_gridView),
-                              ),
-                            ]
-                          : const [],
                     ),
+                    if (stackActions && _tab == 'images') ...[
+                      const SizedBox(height: 10),
+                      imageViewControls,
+                    ],
+                    if (stackActions && fileActions.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: fileActions,
+                      ),
+                    ],
 
                     if (_tab == 'images') ...[
                       const SizedBox(height: 12),

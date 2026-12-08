@@ -108,11 +108,11 @@ class CoreApiClient {
     bool forceJsonContentType = false,
     Duration timeout = const Duration(seconds: 12),
     bool notifyUnauthorized = true,
+    Uri? probeUri,
   }) async {
-    final uri = resolve(path);
-    final reqHeaders = <String, String>{
-      'Accept': 'application/json',
-    };
+    final baseUrl = _baseUrl;
+    final uri = probeUri ?? resolve(path);
+    final reqHeaders = <String, String>{'Accept': 'application/json'};
     if (body != null || forceJsonContentType) {
       reqHeaders['Content-Type'] = 'application/json';
     }
@@ -126,7 +126,9 @@ class CoreApiClient {
 
     http.Response response;
     try {
-      final request = http.Request(method, uri)..headers.addAll(reqHeaders);
+      final request = http.Request(method, uri)
+        ..followRedirects = probeUri == null
+        ..headers.addAll(reqHeaders);
       if (body != null) {
         request.body = jsonEncode(body);
       }
@@ -140,10 +142,14 @@ class CoreApiClient {
       throw CoreUnreachableException(e.message);
     }
 
+    // A candidate check may read that origin's session without changing it.
+    if (probeUri != null) return response;
+
     final setCookie = response.headers['set-cookie'];
     if (setCookie != null) {
       await cookieJar.saveFromResponse(uri, setCookie);
     }
+    if (baseUrl != _baseUrl) return response;
 
     if (response.statusCode == 401 && notifyUnauthorized) {
       onUnauthorized?.call();
@@ -432,13 +438,34 @@ class CoreApiClient {
 
   // ── Auth (/api/auth/*) ──────────────────────────────────────────────
 
-  Future<AuthStatus> fetchAuthStatus() async {
-    final resp = await _send('GET', '/api/auth/status',
-        notifyUnauthorized: false);
-    final data = _unwrapEnvelope(resp);
-    return AuthStatus.fromJson(
-      data is Map<String, dynamic> ? data : const {},
+  Future<AuthStatus> probeCoreAddress(String url) async {
+    const path = '/api/auth/status';
+    final response = await _send(
+      'GET',
+      path,
+      probeUri: Uri.parse('${normalizeBaseUrl(url)}$path'),
+      timeout: const Duration(seconds: 5),
     );
+    return _parseAuthStatus(response);
+  }
+
+  AuthStatus _parseAuthStatus(http.Response response) {
+    final data = _unwrapEnvelope(response);
+    if (data is! Map<String, dynamic> ||
+        data['required'] is! bool ||
+        data['authed'] is! bool) {
+      throw const CoreUnreachableException('Unexpected core status response');
+    }
+    return AuthStatus.fromJson(data);
+  }
+
+  Future<AuthStatus> fetchAuthStatus() async {
+    final resp = await _send(
+      'GET',
+      '/api/auth/status',
+      notifyUnauthorized: false,
+    );
+    return _parseAuthStatus(resp);
   }
 
   Future<LoginResult> setupPassword({

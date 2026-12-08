@@ -651,18 +651,22 @@ class _ChatPageState extends State<ChatPage> {
   Map<String, _ChatRoom> _rosterRoomsForBot(BotAdapter? bot) {
     final rooms = [..._groupRooms, ..._playerRooms];
     if (bot == null) return {for (final room in rooms) room.id: room};
-    final onlyBotOnPlatform =
-        !_adapters.any((other) => other.type == bot.type && other.id != bot.id);
+    final platform = bot.chatPlatform;
+    final onlyBotOnPlatform = !_adapters.any(
+      (other) => other.chatPlatform == platform && other.id != bot.id,
+    );
     final result = <String, _ChatRoom>{};
     for (final room in rooms) {
       final records = _roomAdapterRecords(room).toList();
-      if (records.isEmpty && onlyBotOnPlatform && room.platform == bot.type) {
+      if (records.isEmpty && onlyBotOnPlatform && room.platform == platform) {
         result[room.id] = room;
         continue;
       }
       bool matches(Map<String, dynamic> record) {
-        final platform = record['platform'] ?? record['adapterType'];
-        return (platform == null || platform == bot.type) &&
+        final recordPlatform = record['platform'] ?? record['adapterType'];
+        return (recordPlatform == null ||
+                recordPlatform == platform ||
+                recordPlatform == bot.type) &&
             _matchesAdapter(bot, _recordAdapterId(record));
       }
 
@@ -674,16 +678,16 @@ class _ChatPageState extends State<ChatPage> {
         ...room.rawData,
         ...matching,
         'adapterId': bot.id,
-        'platform': bot.type,
+        'platform': platform,
         if (group) 'lastCommandAt': matching['lastCommandAt'],
         if (!group && records.any((record) => !matches(record))) 'lastCmdAt': null,
       };
       final scoped = _ChatRoom(
-        id: '${group ? 'group' : 'player'}:${bot.type}:$id',
+        id: '${group ? 'group' : 'player'}:$platform:$id',
         kind: room.kind,
         title: room.title,
-        subtitle: '$id · ${platformDisplayName(bot.type)}',
-        platform: bot.type,
+        subtitle: '$id · ${platformDisplayName(platform)}',
+        platform: platform,
         groupId: room.groupId,
         userId: room.userId,
         enabled: data['enabled'] != false && data['left'] != true,
@@ -743,7 +747,7 @@ class _ChatPageState extends State<ChatPage> {
         final scoped = account._rosterRooms[roomId];
         final source = _recordAdapterId(it);
         if (bot != null) {
-          if (plat != bot.type) continue;
+          if (plat != bot.chatPlatform) continue;
           if (source.isNotEmpty && !_matchesAdapter(bot, source)) continue;
           if (source.isEmpty &&
               scoped == null &&
@@ -799,7 +803,7 @@ class _ChatPageState extends State<ChatPage> {
   /// core reports (official bots), else the QQ avatar of its account.
   String _botAvatarUrl(String platform) {
     final bot = _activeBot;
-    if (bot == null || bot.type != platform) return '';
+    if (bot == null || bot.chatPlatform != platform) return '';
     return entityAvatarUrl(
           group: false,
           id: bot.loginId ?? bot.qqNumber ?? '',
@@ -1050,7 +1054,8 @@ class _ChatPageState extends State<ChatPage> {
   }) async {
     final query = Uri(queryParameters: {
       'includeQuotes': '1',
-      if (bot != null && bot.type == room.platform) 'adapterAccount': bot.id,
+      if (bot != null && bot.chatPlatform == room.platform)
+        'adapterAccount': bot.id,
       'aroundMessageId': ?around,
     }).query;
     final data = await api.getJson('${_chatHistoryPath(room)}?$query');
@@ -1061,7 +1066,7 @@ class _ChatPageState extends State<ChatPage> {
 
     bool matchesAccount(Map<String, dynamic> item) {
       final source = _recordAdapterId(item);
-      return bot == null || bot.type != room.platform || source.isEmpty ||
+      return bot == null || bot.chatPlatform != room.platform || source.isEmpty ||
           _matchesAdapter(bot, source);
     }
 
@@ -1193,7 +1198,7 @@ class _ChatPageState extends State<ChatPage> {
         final plat = Uri.encodeComponent(room.platform);
         final gid = Uri.encodeComponent(room.groupId!);
         final bot = _activeBot;
-        final adapterId = bot != null && bot.type == room.platform
+        final adapterId = bot != null && bot.chatPlatform == room.platform
             ? bot.id
             : _recordAdapterId(room.rawData);
         final endpointId = '${room.rawData['endpointId'] ?? ''}';
@@ -2034,7 +2039,7 @@ class _ChatPageState extends State<ChatPage> {
     BotAdapter? bot, {
     String? replyTo,
   }) async {
-    final account = bot?.type == room.platform ? bot : null;
+    final account = bot?.chatPlatform == room.platform ? bot : null;
     final endpointId = _outboundEndpoint(room, account);
     await api.postJson(
       _chatHistoryPath(room),
@@ -2072,12 +2077,12 @@ class _ChatPageState extends State<ChatPage> {
 
   bool _supportsNativeReply(_ChatRoom room, BotAdapter? bot) {
     final caps = _session._platformCaps[room.platform];
-    return _isLiveRoom(room) && bot?.type == room.platform &&
+    return _isLiveRoom(room) && bot?.chatPlatform == room.platform &&
         bot?.status == 'connected' && caps is Map && caps['message_reply'] == true;
   }
 
   bool _canSendImages(_ChatRoom room) => _isLiveRoom(room) &&
-      _activeBot?.type == room.platform && _activeBot?.status == 'connected' &&
+      _activeBot?.chatPlatform == room.platform && _activeBot?.status == 'connected' &&
       (room.platform == 'onebot_v11' || room.platform == 'milky' ||
         (room.platform == 'qq_official' && _session._platformCaps[room.platform]?['rich_media'] == true) ||
         _session._platformCaps[room.platform]?['chat_images'] == true);
@@ -2100,7 +2105,7 @@ class _ChatPageState extends State<ChatPage> {
     final targets = _activeRooms.values
         .where(
           (target) =>
-              target.platform == bot.type && target.rawData['left'] != true,
+              target.platform == bot.chatPlatform && target.rawData['left'] != true,
         )
         .toList()
       ..sort((a, b) {
@@ -2162,7 +2167,8 @@ class _ChatPageState extends State<ChatPage> {
     final bot = _activeBot;
     final available = !_messageRecalled(room, msg) &&
         (msg.outgoing?.delivery ?? _ChatDelivery.sent) == _ChatDelivery.sent;
-    final connected = bot?.status == 'connected' && bot?.type == room.platform;
+    final connected =
+        bot?.status == 'connected' && bot?.chatPlatform == room.platform;
     final canForward =
         available &&
         connected &&

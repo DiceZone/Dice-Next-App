@@ -1095,6 +1095,7 @@ class StudioSettingsNavScope extends InheritedWidget {
     String? cancelLabel,
     String? Function(Map<String, String> values)? validator,
     required Future<void> Function(Map<String, String> values) onSave,
+    bool saveInDialog = false,
     String? destructiveActionLabel,
     Future<void> Function()? onDestructiveAction,
   }) async {
@@ -1108,10 +1109,11 @@ class StudioSettingsNavScope extends InheritedWidget {
         cancelLabel: cancelLabel,
         confirmLabel: saveLabel,
         validator: validator,
+        onSubmit: saveInDialog ? onSave : null,
         destructiveActionLabel: destructiveActionLabel,
         onDestructiveAction: onDestructiveAction,
       );
-      if (res != null) {
+      if (res != null && !saveInDialog) {
         await onSave(res);
       }
       return;

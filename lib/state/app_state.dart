@@ -111,6 +111,10 @@ class AppState extends ChangeNotifier {
   String _activeConnectionId = '';
   String get activeConnectionId => _activeConnectionId;
 
+  bool _changingCoreConnection = false;
+  bool get changingCoreConnection => _changingCoreConnection;
+  int _authProbeRevision = 0;
+
   CoreConnectionProfile? get activeConnection {
     for (final c in _connections) {
       if (c.id == _activeConnectionId) return c;
@@ -334,34 +338,81 @@ class AppState extends ChangeNotifier {
     await _prefs?.setString(_prefCoreUrl, _coreUrl);
   }
 
+  Future<void> _applyConnections(
+    List<CoreConnectionProfile> profiles, {
+    CoreConnectionProfile? activate,
+    bool reconnect = false,
+  }) async {
+    if (_changingCoreConnection) {
+      throw CoreUnreachableException(appTr('header.connecting'));
+    }
+    _changingCoreConnection = true;
+    notifyListeners();
+    try {
+      final addressChanged = activate != null && activate.url != _coreUrl;
+      AuthStatus? verifiedStatus;
+      if (addressChanged) {
+        try {
+          verifiedStatus = await api.probeCoreAddress(activate.url);
+        } catch (_) {
+          throw CoreUnreachableException(appTr('core.switch_failed'));
+        }
+      }
+      if (reconnect) {
+        await ws.disconnect();
+        _wsConnected = false;
+        _authPhase = AuthGatePhase.loading;
+      }
+      if (addressChanged || reconnect) _authProbeRevision++;
+      _connections = profiles;
+      if (activate != null) {
+        _activeConnectionId = activate.id;
+        _coreUrl = activate.url;
+        api.setBaseUrl(activate.url);
+      }
+      if (addressChanged) {
+        _authStatus = null;
+        _coreVersion = null;
+        _coreApiLevel = null;
+        _minClientApiLevel = null;
+        _updateAvailable = false;
+      }
+      notifyListeners();
+      await _persistConnections();
+      if (reconnect) await _probeCore(verifiedStatus: verifiedStatus);
+    } finally {
+      _changingCoreConnection = false;
+      notifyListeners();
+    }
+  }
+
+  CoreConnectionProfile _newConnection(
+    String normalized, {
+    String name = '',
+    String password = '',
+  }) => CoreConnectionProfile(
+    id: 'conn-${DateTime.now().microsecondsSinceEpoch}',
+    name: name.trim().isEmpty ? _defaultNameForUrl(normalized) : name.trim(),
+    url: normalized,
+    password: password,
+  );
+
   Future<CoreConnectionProfile> addConnection({
     required String name,
     required String url,
     String password = '',
     bool activate = false,
   }) async {
-    final normalized = CoreApiClient.normalizeBaseUrl(url);
-    final label =
-        name.trim().isNotEmpty ? name.trim() : _defaultNameForUrl(normalized);
-    final prof = CoreConnectionProfile(
-      id: 'conn-${DateTime.now().microsecondsSinceEpoch}',
-      name: label,
-      url: normalized,
+    final prof = _newConnection(
+      CoreApiClient.normalizeBaseUrl(url),
+      name: name,
       password: password,
     );
-    _connections = [..._connections, prof];
-    if (activate) {
-      _activeConnectionId = prof.id;
-      _coreUrl = normalized;
-      api.setBaseUrl(normalized);
-    }
-    await _persistConnections();
-    notifyListeners();
-    if (activate) {
-      await ws.disconnect();
-      _wsConnected = false;
-      await probeCore();
-    }
+    await _applyConnections(
+      [..._connections, prof],
+      activate: activate ? prof : null,
+      reconnect: activate,
+    );
     return prof;
   }
 
@@ -372,80 +423,51 @@ class AppState extends ChangeNotifier {
     String? password,
   }) async {
     final normalized = CoreApiClient.normalizeBaseUrl(url);
-    final label =
-        name.trim().isNotEmpty ? name.trim() : _defaultNameForUrl(normalized);
-    bool urlChangedOnActive = false;
-    _connections = [
-      for (final c in _connections)
-        if (c.id == id)
-          () {
-            if (id == _activeConnectionId && c.url != normalized) {
-              urlChangedOnActive = true;
-            }
-            return c.copyWith(
-              name: label,
-              url: normalized,
-              password: password ?? c.password,
-            );
-          }()
-        else
-          c,
-    ];
-    if (urlChangedOnActive) {
-      _coreUrl = normalized;
-      api.setBaseUrl(normalized);
-    }
-    await _persistConnections();
-    notifyListeners();
-    if (urlChangedOnActive) {
-      await ws.disconnect();
-      _wsConnected = false;
-      await probeCore();
-    }
+    final profile = _connections.where((c) => c.id == id).firstOrNull;
+    if (profile == null) return;
+    final label = name.trim().isNotEmpty
+        ? name.trim()
+        : _defaultNameForUrl(normalized);
+    final updated = profile.copyWith(
+      name: label,
+      url: normalized,
+      password: password,
+    );
+    final reconnect = id == _activeConnectionId && normalized != _coreUrl;
+    await _applyConnections(
+      [for (final c in _connections) c.id == id ? updated : c],
+      activate: reconnect ? updated : null,
+      reconnect: reconnect,
+    );
   }
 
   Future<void> deleteConnection(String id) async {
     if (_connections.length <= 1) return;
     final wasActive = id == _activeConnectionId;
-    _connections = _connections.where((c) => c.id != id).toList();
-    if (wasActive) {
-      final fallback = _connections.first;
-      _activeConnectionId = fallback.id;
-      _coreUrl = fallback.url;
-      api.setBaseUrl(fallback.url);
-    }
-    await _persistConnections();
-    notifyListeners();
-    if (wasActive) {
-      await ws.disconnect();
-      _wsConnected = false;
-      await probeCore();
-    }
+    final remaining = _connections.where((c) => c.id != id).toList();
+    await _applyConnections(
+      remaining,
+      activate: wasActive ? remaining.first : null,
+      reconnect: wasActive,
+    );
   }
 
   Future<void> selectConnection(String id, {bool reconnect = true}) async {
-    CoreConnectionProfile? target;
-    for (final c in _connections) {
-      if (c.id == id) {
-        target = c;
-        break;
-      }
-    }
+    final target = _connections.where((c) => c.id == id).firstOrNull;
     if (target == null) return;
-    _activeConnectionId = target.id;
-    _coreUrl = target.url;
-    api.setBaseUrl(target.url);
-    await _persistConnections();
-    notifyListeners();
-    if (reconnect) {
-      await ws.disconnect();
-      _wsConnected = false;
-      await probeCore();
-    }
+    await _applyConnections(
+      _connections,
+      activate: target,
+      reconnect: reconnect,
+    );
   }
 
   /// Makes the core started with the App the active connection.
-  void _adoptLocalCore(String? discovered, {required String id, required String name}) {
+  void _adoptLocalCore(
+    String? discovered, {
+    required String id,
+    required String name,
+  }) {
     if (discovered == null || !CoreDiscovery.isValidCoreUrl(discovered)) return;
     final norm = CoreApiClient.normalizeBaseUrl(discovered);
     _coreUrl = norm;
@@ -461,48 +483,33 @@ class AppState extends ChangeNotifier {
 
   Future<void> setCoreUrl(String url, {bool reconnect = true}) async {
     final normalized = CoreApiClient.normalizeBaseUrl(url);
-    // Reuse matching profile if already saved; otherwise update active or append
-    final existing = _connections.where((c) => c.url == normalized).toList();
-    if (existing.isNotEmpty) {
-      _activeConnectionId = existing.first.id;
-    } else if (_connections.isEmpty) {
-      final prof = CoreConnectionProfile(
-        id: 'default',
-        name: _defaultNameForUrl(normalized),
-        url: normalized,
-      );
-      _connections = [prof];
-      _activeConnectionId = prof.id;
-    } else {
-      _connections = [
-        for (final c in _connections)
-          if (c.id == _activeConnectionId)
-            c.copyWith(url: normalized)
-          else
-            c,
-      ];
+    final existing = _connections.where((c) => c.url == normalized).firstOrNull;
+    if (existing != null) {
+      await selectConnection(existing.id, reconnect: reconnect);
+      return;
     }
-    _coreUrl = normalized;
-    api.setBaseUrl(normalized);
-    await _persistConnections();
-    notifyListeners();
-    if (reconnect) {
-      await ws.disconnect();
-      _wsConnected = false;
-      await probeCore();
-    }
+    final profile = _newConnection(normalized);
+    await _applyConnections(
+      [..._connections, profile],
+      activate: profile,
+      reconnect: reconnect,
+    );
   }
 
   Future<void> refreshCoreMeta() async {
+    final url = _coreUrl;
     try {
       final ver = await api.fetchSystemStatus();
+      if (url != _coreUrl) return;
       _coreVersion = ver;
       _coreApiLevel = ver.apiLevel;
       _minClientApiLevel = ver.minClientApiLevel;
       notifyListeners();
     } catch (_) {}
+    if (url != _coreUrl) return;
     try {
       final upd = await api.fetchUpdateStatus();
+      if (url != _coreUrl) return;
       _updateAvailable = upd.updateAvailable;
       if (upd.current.version.isNotEmpty) {
         _coreVersion = upd.current;
@@ -511,7 +518,14 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> probeCore({bool allowAutoLogin = true}) async {
+  Future<void> probeCore({bool allowAutoLogin = true}) =>
+      _probeCore(allowAutoLogin: allowAutoLogin);
+
+  Future<void> _probeCore({
+    bool allowAutoLogin = true,
+    AuthStatus? verifiedStatus,
+  }) async {
+    final revision = ++_authProbeRevision;
     _missingEndpoint = false;
     _compatDismissed = false;
     _authPhase = AuthGatePhase.loading;
@@ -519,7 +533,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final status = await api.fetchAuthStatus();
+      final status = verifiedStatus ?? await api.fetchAuthStatus();
+      if (revision != _authProbeRevision) return;
       _authStatus = status;
       _coreDisconnected = false;
       if (status.passwordless) {
@@ -536,10 +551,11 @@ class AppState extends ChangeNotifier {
         final savedPw = activeConnection?.password ?? '';
         if (allowAutoLogin && savedPw.isNotEmpty) {
           final res = await api.login(password: savedPw, trustDevice: true);
+          if (revision != _authProbeRevision) return;
           if (res.mustChangePassword) {
             _authPhase = AuthGatePhase.changePassword;
           } else if (res.ok) {
-            await probeCore(allowAutoLogin: false);
+            await _probeCore(allowAutoLogin: false);
             return;
           } else {
             _authPhase = AuthGatePhase.login;
@@ -555,10 +571,12 @@ class AppState extends ChangeNotifier {
         }
       }
     } on CoreUnreachableException catch (e) {
+      if (revision != _authProbeRevision) return;
       _connectionError = e.message;
       _coreDisconnected = true;
       _authPhase = AuthGatePhase.unreachable;
     } catch (e) {
+      if (revision != _authProbeRevision) return;
       _connectionError = e.toString();
       _coreDisconnected = true;
       _authPhase = AuthGatePhase.unreachable;

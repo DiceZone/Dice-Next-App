@@ -403,6 +403,9 @@ class BotAdapter {
   final bool heartApiKeyConfigured;
   final String? heartApiKeyTail;
 
+  /// The platform key the core uses for this adapter's real conversations.
+  String get chatPlatform => type == 'openopq' ? 'onebot_v11' : type;
+
   /// Resolved display name: explicit name -> logged-in username -> BotID -> platform fallback.
   String get name {
     if (rawName.trim().isNotEmpty) return rawName.trim();

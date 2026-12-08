@@ -651,22 +651,27 @@ class _AppShellState extends State<AppShell> {
 
   Future<void> _showCoreUrlDialog(BuildContext context, AppState app) async {
     final l10n = AppLocalizations.of(context);
-    final result = await showStudioInputDialog(
+    await showStudioFormDialog(
       context,
       title: l10n.t('core.connect_title'),
       description: l10n.t('core.connect_desc'),
-      fieldLabel: l10n.t('core.url_label'),
-      hintText: l10n.t('core.url_hint'),
-      initialValue: app.coreUrl,
+      fields: [
+        StudioFormFieldSpec(
+          key: 'url',
+          label: l10n.t('core.url_label'),
+          hintText: l10n.t('core.url_hint'),
+          initialValue: app.coreUrl,
+          monospace: true,
+          autofocus: true,
+        ),
+      ],
       cancelLabel: l10n.t('common.cancel'),
       confirmLabel: l10n.t('core.connect_btn'),
-      monospace: true,
-      validator: (v) =>
-          CoreDiscovery.isValidCoreUrl(v) ? null : l10n.t('core.url_invalid'),
+      validator: (v) => CoreDiscovery.isValidCoreUrl(v['url'] ?? '')
+          ? null
+          : l10n.t('core.url_invalid'),
+      onSubmit: (v) => app.setCoreUrl(v['url']!),
     );
-    if (result != null && result.isNotEmpty) {
-      await app.setCoreUrl(result);
-    }
   }
 
   @override
