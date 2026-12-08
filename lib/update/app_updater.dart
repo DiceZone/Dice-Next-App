@@ -202,11 +202,12 @@ class AppUpdater extends ChangeNotifier {
     return 'linux';
   }
 
-  /// Release assets exist for arm64 and amd64 (x86_64) only; other ABIs such
-  /// as 32-bit Android match no asset and are offered no download.
+  /// Release assets exist for arm64, amd64 (x86_64) and 32-bit Android ARM
+  /// (armv7); other ABIs match no asset and are offered no download.
   static String get _arch => switch (Abi.current()) {
         Abi.windowsArm64 || Abi.macosArm64 || Abi.linuxArm64 || Abi.androidArm64 => 'arm64',
         Abi.windowsX64 || Abi.macosX64 || Abi.linuxX64 || Abi.androidX64 => 'amd64',
+        Abi.androidArm => 'armv7',
         _ => 'unsupported',
       };
 

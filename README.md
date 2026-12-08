@@ -29,8 +29,10 @@ Dice!Next App 是自托管 TRPG 骰娘的原生管理客户端，使用 Flutter 
 | Windows x64 / ARM64 `*-windows-amd64.exe` / `*-windows-arm64.exe` | 直接运行，首次启动释放 Flutter 运行资源，连接已有核心。 |
 | macOS Apple Silicon / Intel `*-macos-arm64.dmg` / `*-macos-amd64.dmg` | 打开 DMG，将 `Dice!Next.app` 拖到「应用程序」，运行后连接已有核心。发布包采用临时签名，尚未经过 Apple 公证。 |
 | Linux x64 / ARM64 `*-linux-amd64.AppImage` / `*-linux-arm64.AppImage` | 赋予执行权限后运行，连接已有核心。缺少 FUSE 时可用 `--appimage-extract-and-run` 启动。运行环境需要 GTK 3。 |
-| Android ARM64 远程版 `*-android-arm64-remote.apk` | 从 App 仓库下载，启动后填写已有核心的地址。 |
-| Android ARM64 整合版 `DiceNext-App-*-arm64.apk` | 从主项目下载，自带核心。可与 WebView 版和远程版共存。 |
+| Android 远程版 `*-android-arm64-remote.apk` / `*-android-armv7-remote.apk` / `*-android-amd64-remote.apk` | 从 App 仓库下载，启动后填写已有核心的地址。 |
+| Android 整合版 `DiceNext-App-*-arm64.apk` / `DiceNext-App-*-armv7.apk` / `DiceNext-App-*-x86_64.apk` | 从主项目下载，自带核心。可与 WebView 版和远程版共存。 |
+
+Android 最低支持 7.0。手机和平板请下载 arm64 版；armv7 版用于 32 位系统的电视盒子等设备；amd64（x86_64）版用于电脑上的安卓模拟器和 x86 Chromebook。
 
 主项目的整合包：
 
@@ -72,7 +74,7 @@ flutter test
 | Windows | Visual Studio 的 C++ 桌面开发工具链 | `flutter run -d windows` |
 | macOS | Xcode，插件依赖由 Swift Package Manager 管理 | `flutter run -d macos` |
 | Linux | Flutter Linux 桌面工具链和 GTK 3 开发库 | `flutter run -d linux` |
-| Android | Android SDK、JDK 21 和 NDK 27.2，目标架构为 `arm64-v8a` | 通过 `flutter devices` 查找设备 ID，再运行 `flutter run -d <设备 ID>` |
+| Android | Android SDK、JDK 21 和 NDK 27.2，默认目标架构为 `arm64-v8a`，可用环境变量 `DICENEXT_ANDROID_ABI` 改为 `x86_64` 或 `armeabi-v7a` | 通过 `flutter devices` 查找设备 ID，再运行 `flutter run -d <设备 ID>` |
 | iOS | Xcode | 保留远程客户端工程。CI 在配置签名后运行构建检查。 |
 
 Windows 可通过 `flutter build windows --release` 构建，用 Go 和[打包脚本](tool/package_windows.ps1)的 `-Portable` 参数生成单文件 EXE。在 Windows ARM64 上构建后传入 `-Architecture arm64`。为 Android 打包内置核心时，主项目的发布流程使用同一运行中的核心 APK 准备原生核心库和 WebUI。[Android 核心资源准备脚本](tool/stage_android_core_from_apk.py)

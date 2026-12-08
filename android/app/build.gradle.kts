@@ -6,7 +6,8 @@ plugins {
 
 val releaseKeystore = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
 val remoteOnly = System.getenv("DICENEXT_ANDROID_REMOTE_ONLY") == "true"
-// One ABI per APK: arm64-v8a (default) or x86_64, matching the bundled core.
+// One ABI per APK, matching the bundled core: "arm64-v8a" (default), "x86_64"
+// or "armeabi-v7a" (32-bit TV boxes).
 val targetAbi = System.getenv("DICENEXT_ANDROID_ABI")?.takeIf { it.isNotBlank() } ?: "arm64-v8a"
 
 android {
@@ -23,7 +24,8 @@ android {
         applicationId = if (remoteOnly) "zone.dice.dicenext.app.remote" else "zone.dice.dicenext.app"
         manifestPlaceholders["launcherLabel"] = if (remoteOnly) "@string/app_name_remote" else "@string/app_name"
         manifestPlaceholders["bundledCoreEnabled"] = (!remoteOnly).toString()
-        minSdk = 26
+        // Flutter's own minimum; Android 7 TV boxes run the App with its core.
+        minSdk = 24
         // Keep in step with the WebView shell (Dice-Next/android) so the bundled
         // core runs under the same platform restrictions in both shells.
         targetSdk = 35

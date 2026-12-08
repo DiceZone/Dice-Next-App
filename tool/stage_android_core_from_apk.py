@@ -40,6 +40,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
     parser.add_argument("destination", type=Path)
-    parser.add_argument("--abi", default="arm64-v8a", choices=("arm64-v8a", "x86_64"))
+    parser.add_argument("--abi", default="arm64-v8a", choices=("arm64-v8a", "x86_64", "armeabi-v7a"))
     args = parser.parse_args()
     stage_core(args.apk, args.destination, args.abi)

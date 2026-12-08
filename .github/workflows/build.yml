@@ -119,6 +119,12 @@ jobs:
             abi: x86_64
             target_arch: android-x64
             runner: ubuntu-24.04
+          # 32-bit TV boxes.
+          - platform: Android
+            arch: armv7
+            abi: armeabi-v7a
+            target_arch: android-arm
+            runner: ubuntu-24.04
     env:
       APP_VERSION: ${{ needs.prepare.outputs.app_version }}
     steps:
@@ -367,7 +373,7 @@ jobs:
             linux:arm64:linux-arm64.AppImage
           )
           if [[ "$SIGN_ANDROID" == true ]]; then
-            targets+=(android:arm64:android-arm64-remote.apk android:amd64:android-amd64-remote.apk)
+            targets+=(android:arm64:android-arm64-remote.apk android:amd64:android-amd64-remote.apk android:armv7:android-armv7-remote.apk)
           fi
           files=()
           assets='[]'
