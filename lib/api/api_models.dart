@@ -679,6 +679,12 @@ class UpdateStatus {
     this.latest,
     this.source,
     this.checkedAt,
+    this.pending = false,
+    this.pendingTag = '',
+    this.scheduledInstallSupported = false,
+    this.scheduledInstallAt = 0,
+    this.timezoneMinutes = 0,
+    this.settings,
   });
 
   final VersionInfo current;
@@ -695,6 +701,20 @@ class UpdateStatus {
   final bool canCancel;
   final String? source;
   final int? checkedAt;
+
+  /// A downloaded and verified package is staged and waiting to be installed.
+  final bool pending;
+  final String pendingTag;
+  final bool scheduledInstallSupported;
+  final int scheduledInstallAt;
+  final int timezoneMinutes;
+  final UpdateSettings? settings;
+
+  bool get isAndroid => os == 'android';
+
+  /// The staged package is already the latest release.
+  bool get latestStaged =>
+      pending && pendingTag.isNotEmpty && pendingTag == latest?.tag;
 
   bool get isBusy => const {
         'checking',
@@ -727,6 +747,50 @@ class UpdateStatus {
       canCancel: w.canCancel ?? false,
       source: w.source,
       checkedAt: w.checkedAt,
+      pending: w.pending ?? false,
+      pendingTag: w.pendingTag ?? '',
+      scheduledInstallSupported: w.scheduledInstallSupported ?? false,
+      scheduledInstallAt: w.scheduledInstallAt ?? 0,
+      timezoneMinutes: w.timezoneMinutes ?? 0,
+      settings: w.settings == null ? null : UpdateSettings.fromWire(w.settings!),
     );
   }
+}
+
+/// Automatic update settings stored by the core (`settings` in
+/// `/api/system/update`, written with PUT).
+class UpdateSettings {
+  const UpdateSettings({
+    this.autoCheck = true,
+    this.intervalHours = 6,
+    this.autoAction = 'notify',
+    this.scheduledInstall = false,
+    this.installTime = '04:00',
+    this.source = 'auto',
+    this.customMirror = '',
+  });
+
+  final bool autoCheck;
+  final int intervalHours;
+
+  /// notify, download or install.
+  final String autoAction;
+  final bool scheduledInstall;
+
+  /// HH:MM in the core's time zone.
+  final String installTime;
+
+  /// auto, direct, mirror or custom.
+  final String source;
+  final String customMirror;
+
+  factory UpdateSettings.fromWire(UpdateSettingsWire w) => UpdateSettings(
+        autoCheck: w.autoCheck ?? true,
+        intervalHours: w.intervalHours ?? 6,
+        autoAction: w.autoAction ?? 'notify',
+        scheduledInstall: w.scheduledInstall ?? false,
+        installTime: w.installTime ?? '04:00',
+        source: w.source ?? 'auto',
+        customMirror: w.customMirror ?? '',
+      );
 }

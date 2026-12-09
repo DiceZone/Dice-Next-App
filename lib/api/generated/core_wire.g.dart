@@ -108,7 +108,13 @@ class UpdateStatusWire {
         downloadSupported = _bool(json['downloadSupported']),
         canCancel = _bool(json['canCancel']),
         source = _string(json['source']),
-        checkedAt = _int(json['checkedAt']);
+        checkedAt = _int(json['checkedAt']),
+        pending = _bool(json['pending']),
+        pendingTag = _string(json['pendingTag']),
+        scheduledInstallSupported = _bool(json['scheduledInstallSupported']),
+        scheduledInstallAt = _int(json['scheduledInstallAt']),
+        timezoneMinutes = _int(json['timezoneMinutes']),
+        settings = _model(json['settings'], UpdateSettingsWire.fromJson);
 
   /// `current`
   final CoreReleaseWire? current;
@@ -136,6 +142,46 @@ class UpdateStatusWire {
   final String? source;
   /// `checkedAt`
   final int? checkedAt;
+  /// `pending`
+  final bool? pending;
+  /// `pendingTag`
+  final String? pendingTag;
+  /// `scheduledInstallSupported`
+  final bool? scheduledInstallSupported;
+  /// `scheduledInstallAt`
+  final int? scheduledInstallAt;
+  /// `timezoneMinutes`
+  final int? timezoneMinutes;
+  /// `settings`
+  final UpdateSettingsWire? settings;
+}
+
+/// Response fields of `UpdateSettings`. A field is null when the core
+/// leaves it out or sends a value of another type.
+class UpdateSettingsWire {
+  UpdateSettingsWire.fromJson(Map<String, dynamic> json)
+      : autoCheck = _bool(json['autoCheck']),
+        intervalHours = _int(json['intervalHours']),
+        autoAction = _string(json['autoAction']),
+        scheduledInstall = _bool(json['scheduledInstall']),
+        installTime = _string(json['installTime']),
+        source = _string(json['source']),
+        customMirror = _string(json['customMirror']);
+
+  /// `autoCheck`
+  final bool? autoCheck;
+  /// `intervalHours`
+  final int? intervalHours;
+  /// `autoAction`
+  final String? autoAction;
+  /// `scheduledInstall`
+  final bool? scheduledInstall;
+  /// `installTime`
+  final String? installTime;
+  /// `source`
+  final String? source;
+  /// `customMirror`
+  final String? customMirror;
 }
 
 /// Response fields of `UpdatePlatform`. A field is null when the core

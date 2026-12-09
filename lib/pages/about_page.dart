@@ -141,6 +141,125 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
     }
   }
 
+  /// Writes changed automatic-update settings to the core. Success is silent;
+  /// a rejected value is reported and the panel reloads the stored settings.
+  Future<void> _saveSettings(Map<String, Object> values) async {
+    final app = context.read<AppState>();
+    final l10n = AppLocalizations.of(context);
+    try {
+      final next = await app.api.saveUpdateSettings(values);
+      if (!mounted) return;
+      setState(() => _update = next);
+      _syncPoll(next);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${l10n.t('common.operation_fail')}: $e')),
+      );
+      await _load();
+    }
+  }
+
+  void _openChoice<T>({
+    required String title,
+    String? footer,
+    required T selected,
+    required List<StudioChoiceOption<T>> options,
+    required Future<void> Function(T value) onSelected,
+  }) {
+    final nav = StudioSettingsNavScope.maybeOf(context);
+    if (nav == null) return;
+    nav.pushPage(
+      title: title,
+      builder: (_) => StudioSettingsChoicePage<T>(
+        sectionTitle: title,
+        footer: footer,
+        selectedValue: selected,
+        options: options,
+        onSelected: onSelected,
+      ),
+    );
+  }
+
+  void _editMirror(UpdateSettings cfg, {bool switchSource = false}) {
+    final nav = StudioSettingsNavScope.maybeOf(context);
+    final l10n = AppLocalizations.of(context);
+    if (nav == null) return;
+    nav.openFormEditor(
+      context,
+      title: l10n.t('about.update_custom_mirror'),
+      description: l10n.t('about.custom_mirror_desc'),
+      saveLabel: l10n.t('common.save'),
+      fields: [
+        StudioFormFieldSpec(
+          key: 'customMirror',
+          label: l10n.t('about.update_custom_mirror'),
+          initialValue: cfg.customMirror,
+          hintText: l10n.t('about.custom_mirror_placeholder'),
+          keyboardType: TextInputType.url,
+          monospace: true,
+        ),
+      ],
+      validator: (v) {
+        final url = (v['customMirror'] ?? '').trim();
+        final uri = Uri.tryParse(url);
+        if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+          return l10n.t('about.custom_mirror_desc');
+        }
+        return null;
+      },
+      onSave: (v) => _saveSettings({
+        'customMirror': (v['customMirror'] ?? '').trim(),
+        if (switchSource) 'source': 'custom',
+      }),
+    );
+  }
+
+  void _editInstallTime(UpdateSettings cfg, String timezone) {
+    final nav = StudioSettingsNavScope.maybeOf(context);
+    final l10n = AppLocalizations.of(context);
+    if (nav == null) return;
+    final pattern = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
+    nav.openFormEditor(
+      context,
+      title: l10n.t('about.update_install_time'),
+      description: l10n.t('about.update_install_timezone', {'timezone': timezone}),
+      saveLabel: l10n.t('common.save'),
+      fields: [
+        StudioFormFieldSpec(
+          key: 'installTime',
+          label: l10n.t('about.update_install_time'),
+          initialValue: cfg.installTime,
+          hintText: '04:00',
+          keyboardType: TextInputType.datetime,
+          monospace: true,
+        ),
+      ],
+      validator: (v) => pattern.hasMatch((v['installTime'] ?? '').trim())
+          ? null
+          : '00:00 – 23:59',
+      onSave: (v) => _saveSettings({'installTime': (v['installTime'] ?? '').trim()}),
+    );
+  }
+
+  static String _timezoneLabel(int offsetMinutes) {
+    final m = offsetMinutes.abs();
+    String p2(int n) => n.toString().padLeft(2, '0');
+    return 'UTC${offsetMinutes >= 0 ? '+' : '-'}${p2(m ~/ 60)}:${p2(m % 60)}';
+  }
+
+  /// The core's installation deadline in the core's own time zone, never the
+  /// device's.
+  static String _formatScheduledAt(int seconds, int offsetMinutes) {
+    if (seconds <= 0) return '—';
+    final dt = DateTime.fromMillisecondsSinceEpoch(
+      (seconds + offsetMinutes * 60) * 1000,
+      isUtc: true,
+    );
+    String p2(int n) => n.toString().padLeft(2, '0');
+    return '${dt.year}-${p2(dt.month)}-${p2(dt.day)} ${p2(dt.hour)}:${p2(dt.minute)} (${_timezoneLabel(offsetMinutes)})';
+  }
+
   String _formatBytes(int bytes) {
     if (bytes <= 0) return '0 B';
     const units = ['B', 'KB', 'MB', 'GB'];
@@ -178,10 +297,15 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
       'downloading' => (l10n.t('about.phase_downloading'), V2BadgeVariant.info),
       'verifying' => (l10n.t('about.phase_verifying'), V2BadgeVariant.info),
       'preparing' => (l10n.t('about.phase_preparing'), V2BadgeVariant.info),
-      'ready' => (l10n.t('about.phase_ready'), V2BadgeVariant.success),
+      'staged' => upd.scheduledInstallAt > 0
+          ? (l10n.t('about.phase_scheduled'), V2BadgeVariant.success)
+          : (l10n.t('about.phase_staged'), V2BadgeVariant.success),
+      'downloaded' => (l10n.t('about.phase_downloaded'), V2BadgeVariant.success),
+      'cancelled' => (l10n.t('about.phase_cancelled'), V2BadgeVariant.neutral),
       'installing' => (l10n.t('about.phase_installing'), V2BadgeVariant.info),
       'cancelling' => (l10n.t('about.phase_cancelling'), V2BadgeVariant.warning),
       'error' => (l10n.t('about.phase_error'), V2BadgeVariant.danger),
+      _ when upd.pending => (l10n.t('about.phase_staged'), V2BadgeVariant.success),
       _ => upd.updateAvailable
           ? (l10n.t('about.update_available'), V2BadgeVariant.warning)
           : (l10n.t('about.up_to_date'), V2BadgeVariant.success),
@@ -213,11 +337,12 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
         !busy &&
         upd.updateAvailable &&
         upd.downloadSupported &&
-        upd.phase != 'ready';
+        !upd.latestStaged;
+    // `pending` stays true after a restart, when the phase is back to idle.
     final canInstall = upd != null &&
         !coreInApp &&
         !busy &&
-        upd.phase == 'ready' &&
+        upd.pending &&
         upd.installSupported;
 
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
@@ -244,9 +369,11 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
           title: l10n.t('about.update_section'),
           footer: coreInApp
               ? l10n.t('app_native.app_update.core_in_app')
-              : (upd != null && !upd.installSupported)
-                  ? l10n.t('about.direct_core_notice')
-                  : null,
+              : (upd != null && upd.isAndroid)
+                  ? l10n.t('about.update_android_hint')
+                  : (upd != null && !upd.installSupported)
+                      ? l10n.t('about.direct_core_notice')
+                      : null,
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.tag, size: 19, color: iconInk),
@@ -272,7 +399,7 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
             if (upd?.source != null && upd!.source!.isNotEmpty)
               StudioGroupedRow(
                 leading: Icon(LucideIcons.globe, size: 19, color: iconInk),
-                title: l10n.t('about.update_source'),
+                title: l10n.t('about.update_source_used'),
                 value: upd.source!,
                 valueMono: true,
               ),
@@ -378,6 +505,13 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
         const SizedBox(height: 16),
         // Unified QQ NT grouped action card (no disconnected dangling mini buttons!)
         StudioGroupedSection(
+          footer: (upd != null && upd.pending && upd.scheduledInstallAt > 0)
+              ? l10n.t('about.update_scheduled_pending', {
+                  'tag': upd.pendingTag,
+                  'time': _formatScheduledAt(
+                      upd.scheduledInstallAt, upd.timezoneMinutes),
+                })
+              : null,
           children: [
             StudioGroupedRow(
               leading: Icon(
@@ -407,7 +541,9 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
                 size: 19,
                 color: canInstall ? tokens.success : disabledInk,
               ),
-              title: l10n.t('about.update_install'),
+              title: l10n.t(upd?.isAndroid == true
+                  ? 'about.update_install_android'
+                  : 'about.update_install'),
               titleColor: canInstall ? tokens.success : disabledInk,
               showChevron: canInstall,
               onTap: canInstall ? () => _runUpdateAction('install') : null,
@@ -425,6 +561,163 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
               ),
           ],
         ),
+        if (upd?.settings != null && !coreInApp) ...[
+          const SizedBox(height: 16),
+          _buildSettingsSection(upd!, upd.settings!, l10n, iconInk, disabledInk),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSettingsSection(
+    UpdateStatus upd,
+    UpdateSettings cfg,
+    AppLocalizations l10n,
+    Color iconInk,
+    Color disabledInk,
+  ) {
+    final auto = cfg.autoCheck;
+    // Android cannot install silently: the core stores install as download.
+    final canAutoInstall = upd.installSupported && !upd.isAndroid;
+    final action = cfg.autoAction == 'install' && !canAutoInstall
+        ? 'download'
+        : cfg.autoAction;
+    final scheduleEnabled = auto && action == 'install' && upd.scheduledInstallSupported;
+    final timezone = _timezoneLabel(upd.timezoneMinutes);
+    String actionLabel(String a) => l10n.t('about.action_$a');
+    String sourceLabel(String s) => l10n.t('about.source_$s');
+    return StudioGroupedSection(
+      title: l10n.t('about.update_settings'),
+      footer: l10n.t('about.update_settings_desc'),
+      children: [
+        StudioGroupedRow(
+          leading: Icon(LucideIcons.refreshCw, size: 19, color: iconInk),
+          title: l10n.t('about.update_auto_check'),
+          subtitle: l10n.t('about.update_auto_check_desc'),
+          trailing: V2Switch(
+            value: auto,
+            onChanged: (v) => _saveSettings({'autoCheck': v}),
+          ),
+        ),
+        StudioGroupedRow(
+          leading: Icon(LucideIcons.timer, size: 19, color: auto ? iconInk : disabledInk),
+          title: l10n.t('about.update_interval'),
+          titleColor: auto ? null : disabledInk,
+          value: l10n.t('about.update_hours', {'count': '${cfg.intervalHours}'}),
+          showChevron: auto,
+          onTap: !auto
+              ? null
+              : () => _openChoice<int>(
+                    title: l10n.t('about.update_interval'),
+                    selected: cfg.intervalHours,
+                    options: [
+                      for (final h in const [1, 3, 6, 12, 24, 48, 72, 168])
+                        StudioChoiceOption<int>(
+                          value: h,
+                          label: l10n.t('about.update_hours', {'count': '$h'}),
+                        ),
+                    ],
+                    onSelected: (h) => _saveSettings({'intervalHours': h}),
+                  ),
+        ),
+        StudioGroupedRow(
+          leading: Icon(LucideIcons.bellRing, size: 19, color: auto ? iconInk : disabledInk),
+          title: l10n.t('about.update_auto_action'),
+          titleColor: auto ? null : disabledInk,
+          value: actionLabel(action),
+          showChevron: auto,
+          onTap: !auto
+              ? null
+              : () => _openChoice<String>(
+                    title: l10n.t('about.update_auto_action'),
+                    footer: upd.isAndroid ? l10n.t('about.update_android_hint') : null,
+                    selected: action,
+                    options: [
+                      StudioChoiceOption<String>(
+                        value: 'notify',
+                        label: actionLabel('notify'),
+                        subtitle: l10n.t('about.update_action_notify_desc'),
+                      ),
+                      if (upd.downloadSupported)
+                        StudioChoiceOption<String>(
+                          value: 'download',
+                          label: actionLabel('download'),
+                          subtitle: l10n.t('about.update_action_download_desc'),
+                        ),
+                      if (canAutoInstall)
+                        StudioChoiceOption<String>(
+                          value: 'install',
+                          label: actionLabel('install'),
+                          subtitle: l10n.t('about.update_action_install_desc'),
+                        ),
+                    ],
+                    onSelected: (a) => _saveSettings({'autoAction': a}),
+                  ),
+        ),
+        if (canAutoInstall) ...[
+          StudioGroupedRow(
+            leading: Icon(LucideIcons.calendarClock, size: 19,
+                color: scheduleEnabled ? iconInk : disabledInk),
+            title: l10n.t('about.update_scheduled_install'),
+            titleColor: scheduleEnabled ? null : disabledInk,
+            subtitle: upd.scheduledInstallSupported
+                ? l10n.t('about.update_scheduled_install_desc')
+                : l10n.t('about.update_schedule_unsupported'),
+            trailing: V2Switch(
+              value: cfg.scheduledInstall,
+              onChanged: scheduleEnabled
+                  ? (v) => _saveSettings({'scheduledInstall': v})
+                  : null,
+            ),
+          ),
+          if (cfg.scheduledInstall)
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.clock, size: 19,
+                  color: scheduleEnabled ? iconInk : disabledInk),
+              title: l10n.t('about.update_install_time'),
+              titleColor: scheduleEnabled ? null : disabledInk,
+              value: '${cfg.installTime} ($timezone)',
+              valueMono: true,
+              showChevron: scheduleEnabled,
+              onTap: scheduleEnabled ? () => _editInstallTime(cfg, timezone) : null,
+            ),
+        ],
+        StudioGroupedRow(
+          leading: Icon(LucideIcons.globe, size: 19, color: iconInk),
+          title: l10n.t('about.update_source'),
+          value: sourceLabel(cfg.source),
+          showChevron: true,
+          onTap: () => _openChoice<String>(
+            title: l10n.t('about.update_source'),
+            footer: l10n.t('about.update_source_desc'),
+            selected: cfg.source,
+            options: [
+              for (final s in const ['auto', 'direct', 'mirror', 'custom'])
+                StudioChoiceOption<String>(value: s, label: sourceLabel(s)),
+            ],
+            onSelected: (s) async {
+              if (s == 'custom' && cfg.customMirror.isEmpty) {
+                // The core refuses a custom source without an address. Ask for
+                // it once the choice page has closed, or closing it would
+                // close the address page too.
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _editMirror(cfg, switchSource: true);
+                });
+                return;
+              }
+              await _saveSettings({'source': s});
+            },
+          ),
+        ),
+        if (cfg.source == 'custom')
+          StudioGroupedRow(
+            leading: Icon(LucideIcons.link, size: 19, color: iconInk),
+            title: l10n.t('about.update_custom_mirror'),
+            value: cfg.customMirror,
+            valueMono: true,
+            showChevron: true,
+            onTap: () => _editMirror(cfg),
+          ),
       ],
     );
   }

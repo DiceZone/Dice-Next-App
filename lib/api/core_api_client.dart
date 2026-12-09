@@ -747,6 +747,15 @@ class CoreApiClient {
     );
   }
 
+  /// Saves automatic update settings; [values] holds only the changed keys.
+  Future<UpdateStatus> saveUpdateSettings(Map<String, Object> values) async {
+    final resp = await _send('PUT', '/api/system/update', body: values);
+    final data = _unwrapEnvelope(resp);
+    return UpdateStatus.fromJson(
+      data is Map<String, dynamic> ? data : const {},
+    );
+  }
+
   /// [action] is check, download, install or cancel. The paths are spelled
   /// out so the API contract test can see each one.
   Future<UpdateStatus> runUpdateAction(String action) async {
