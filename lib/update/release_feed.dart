@@ -66,11 +66,40 @@ class ReleaseFeedException implements Exception {
   String toString() => message;
 }
 
+/// Download sources from `assets/update-mirrors.json` (shared with the core).
+class MirrorConfig {
+  const MirrorConfig({this.official = '', this.mirrors = const []});
+
+  /// DiceZone's own mirror. Trusted for manifests; packages come from it only
+  /// after GitHub and every third-party mirror failed, in parallel ranges.
+  final String official;
+
+  /// Third-party GitHub proxies. Their manifests are used only when neither
+  /// GitHub nor the official mirror answers, as they decide the SHA-256.
+  final List<String> mirrors;
+}
+
+class _Source {
+  const _Source(this.prefix, {this.trusted = false, this.delay = Duration.zero});
+  final String prefix;
+  final bool trusted;
+  final Duration delay;
+}
+
 /// Reads release manifests and downloads assets, racing GitHub against the
 /// same download mirrors the core uses (`assets/update-mirrors.json`).
 class ReleaseFeed {
-  ReleaseFeed({Future<List<String>> Function()? mirrors})
+  /// [github] is put before GitHub URLs; tests point it at a local server.
+  ReleaseFeed({Future<MirrorConfig> Function()? mirrors, this.github = ''})
       : _mirrors = mirrors ?? _bundledMirrors;
+
+  /// The official mirror's CDN caps each connection (5 Mbit/s); more
+  /// parallel connections than this get the address rate-limited.
+  static const officialSegments = 8;
+
+  /// Lets GitHub answer first so the official mirror serves manifests only to
+  /// those who cannot reach GitHub; skipped as soon as GitHub has failed.
+  static const _officialHeadStart = Duration(milliseconds: 2500);
 
   static const _appManifest =
       'https://github.com/DiceZone/Dice-Next-App/releases/latest/download/app-release-manifest.json';
@@ -81,65 +110,120 @@ class ReleaseFeed {
   static final _safeName = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$');
   static final _sha256 = RegExp(r'^[0-9a-f]{64}$');
 
-  final Future<List<String>> Function() _mirrors;
+  final Future<MirrorConfig> Function() _mirrors;
+  /// Prefix for direct GitHub access ('' = github.com itself).
+  final String github;
 
-  /// The prefix that answered the last manifest request first ('' = GitHub).
+  /// The prefix whose manifest was used last ('' = GitHub).
   String _preferred = '';
 
-  static Future<List<String>> _bundledMirrors() async {
+  static Future<MirrorConfig> _bundledMirrors() async {
+    String clean(Object? item) => item is String && item.startsWith('https://')
+        ? item.replaceAll(RegExp(r'/+$'), '')
+        : '';
     try {
       final decoded = jsonDecode(
         await rootBundle.loadString('assets/update-mirrors.json'),
       );
-      final list = decoded is Map ? decoded['mirrors'] : null;
-      if (list is! List) return const [];
-      return [
-        for (final item in list)
-          if (item is String && item.startsWith('https://'))
-            item.replaceAll(RegExp(r'/+$'), ''),
-      ];
+      if (decoded is! Map) return const MirrorConfig();
+      final list = decoded['mirrors'];
+      return MirrorConfig(
+        official: clean(decoded['official']),
+        mirrors: [
+          if (list is List)
+            for (final item in list)
+              if (clean(item).isNotEmpty) clean(item),
+        ],
+      );
     } catch (_) {
-      return const [];
+      return const MirrorConfig();
     }
   }
+
+  static String _label(String prefix) =>
+      prefix.isEmpty ? 'GitHub' : (Uri.tryParse(prefix)?.host ?? prefix);
 
   static String _through(String prefix, String url) =>
       prefix.isEmpty ? url : '$prefix/$url';
 
   Future<ReleaseInfo> latest(ReleaseSource source) async {
     final url = source == ReleaseSource.app ? _appManifest : _coreManifest;
-    final prefixes = ['', ...await _mirrors()];
+    final config = await _mirrors();
+    final sources = <_Source>[
+      _Source(github, trusted: true),
+      if (config.official.isNotEmpty)
+        _Source(config.official, trusted: true, delay: _officialHeadStart),
+      for (final mirror in config.mirrors) _Source(mirror),
+    ];
     final clients = <HttpClient>[];
     final done = Completer<ReleaseInfo>();
-    var pending = prefixes.length;
-    Object? lastError;
-    for (final prefix in prefixes) {
-      final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
-      clients.add(client);
+    final stop = Completer<void>();
+    final githubFailed = Completer<void>();
+    final errors = List<String?>.filled(sources.length, null);
+    var pending = sources.length;
+    var trustedPending = sources.where((s) => s.trusted).length;
+    ReleaseInfo? thirdParty;
+    var thirdPartyPrefix = '';
+
+    void settle() {
+      if (done.isCompleted) return;
+      if (trustedPending == 0 && thirdParty != null) {
+        _preferred = thirdPartyPrefix;
+        done.complete(thirdParty);
+      } else if (pending == 0) {
+        final details = [
+          for (var i = 0; i < sources.length; i++)
+            if (errors[i] != null) '${_label(sources[i].prefix)}: ${errors[i]}',
+        ].join('\n');
+        done.completeError(
+          ReleaseFeedException('cannot read the release manifest:\n$details'),
+        );
+      }
+    }
+
+    for (var i = 0; i < sources.length; i++) {
+      final item = sources[i];
       () async {
         try {
-          final body = await _get(client, _through(prefix, url), _manifestLimit)
+          if (item.delay > Duration.zero) {
+            await Future.any([
+              Future<void>.delayed(item.delay),
+              githubFailed.future,
+              stop.future,
+            ]);
+          }
+          if (stop.isCompleted) {
+            errors[i] = 'not needed';
+            return;
+          }
+          final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+          clients.add(client);
+          final body = await _get(client, _through(item.prefix, url), _manifestLimit)
               .timeout(const Duration(seconds: 20));
           final info = _parse(source, utf8.decode(body));
-          if (!done.isCompleted) {
-            _preferred = prefix;
-            done.complete(info);
+          if (item.trusted) {
+            if (!done.isCompleted) {
+              _preferred = item.prefix;
+              done.complete(info);
+            }
+          } else if (thirdParty == null) {
+            thirdParty = info;
+            thirdPartyPrefix = item.prefix;
           }
         } catch (e) {
-          lastError = e;
+          errors[i] = '$e';
+          if (i == 0 && !githubFailed.isCompleted) githubFailed.complete();
         } finally {
+          if (item.trusted) trustedPending--;
           pending--;
-          if (pending == 0 && !done.isCompleted) {
-            done.completeError(
-              ReleaseFeedException('cannot read the release manifest: $lastError'),
-            );
-          }
+          settle();
         }
       }();
     }
     try {
       return await done.future;
     } finally {
+      if (!stop.isCompleted) stop.complete();
       for (final client in clients) {
         client.close(force: true);
       }
@@ -205,18 +289,28 @@ class ReleaseFeed {
   }
 
   /// Downloads [asset] into [target] and checks its SHA-256. Tries the source
-  /// that answered the manifest first, then the others in order.
+  /// whose manifest was used first, then GitHub and the third-party mirrors;
+  /// the official mirror comes last, fetched as parallel byte ranges.
   Future<void> download(
     ReleaseAsset asset,
     File target, {
     void Function(int received, int total)? onProgress,
     bool Function()? cancelled,
   }) async {
-    final prefixes = ['', ...await _mirrors()];
-    prefixes
-      ..remove(_preferred)
-      ..insert(0, _preferred);
+    final config = await _mirrors();
+    final prefixes = <String>[github, ...config.mirrors];
+    if (_preferred != config.official && prefixes.remove(_preferred)) {
+      prefixes.insert(0, _preferred);
+    }
     Object? lastError;
+    void remember(Object e) {
+      // A checksum mismatch says more than a mirror that could not be reached.
+      final previous = lastError;
+      if (!(previous is ReleaseFeedException && previous.message == 'checksum mismatch')) {
+        lastError = e;
+      }
+    }
+
     for (final prefix in prefixes) {
       if (cancelled?.call() == true) throw const ReleaseFeedException('cancelled');
       final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
@@ -226,16 +320,151 @@ class ReleaseFeed {
         return;
       } catch (e) {
         if (e is ReleaseFeedException && e.message == 'cancelled') rethrow;
-        // A checksum mismatch says more than a mirror that could not be reached.
-        final previous = lastError;
-        if (!(previous is ReleaseFeedException && previous.message == 'checksum mismatch')) {
-          lastError = e;
-        }
+        remember(e);
       } finally {
         client.close(force: true);
       }
     }
+    if (config.official.isNotEmpty) {
+      final url = _through(config.official, asset.url);
+      try {
+        if (asset.size >= 4 * 1024 * 1024) {
+          try {
+            await _downloadRanges(url, asset, target, onProgress, cancelled);
+            return;
+          } on _RangeUnsupported {
+            // Fall through to a single connection.
+          }
+        }
+        final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+        try {
+          await _downloadOnce(client, url, asset, target, onProgress, cancelled);
+          return;
+        } finally {
+          client.close(force: true);
+        }
+      } catch (e) {
+        if (e is ReleaseFeedException && e.message == 'cancelled') rethrow;
+        remember(e);
+      }
+    }
     throw ReleaseFeedException('download failed: $lastError');
+  }
+
+  /// Fetches [asset] as [officialSegments] byte ranges at once, then joins
+  /// and verifies them. Throws [_RangeUnsupported] when the server ignores
+  /// the Range header.
+  Future<void> _downloadRanges(
+    String url,
+    ReleaseAsset asset,
+    File target,
+    void Function(int, int)? onProgress,
+    bool Function()? cancelled,
+  ) async {
+    final size = asset.size;
+    final chunk = (size + officialSegments - 1) ~/ officialSegments;
+    final ranges = <(int, int)>[
+      for (var first = 0; first < size; first += chunk)
+        (first, (first + chunk < size ? first + chunk : size) - 1),
+    ];
+    final parts = [
+      for (var i = 0; i < ranges.length; i++) File('${target.path}.seg$i'),
+    ];
+    final received = List<int>.filled(ranges.length, 0);
+    var failed = false;
+    bool stopped() => failed || cancelled?.call() == true;
+
+    Future<void> fetchPart(int index) async {
+      final (first, last) = ranges[index];
+      final expected = last - first + 1;
+      Object? error;
+      for (var attempt = 0; attempt < 3 && !stopped(); attempt++) {
+        received[index] = 0;
+        final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+        try {
+          final request = await client.getUrl(Uri.parse(url));
+          request.headers.set(HttpHeaders.rangeHeader, 'bytes=$first-$last');
+          final response = await request.close();
+          if (response.statusCode == HttpStatus.ok) {
+            // The whole file is on its way; closing the client drops it.
+            throw const _RangeUnsupported();
+          }
+          if (response.statusCode != HttpStatus.partialContent) {
+            await response.drain<void>();
+            throw ReleaseFeedException('HTTP ${response.statusCode}');
+          }
+          final sink = parts[index].openWrite();
+          try {
+            await for (final data in response.timeout(const Duration(seconds: 30))) {
+              if (cancelled?.call() == true) throw const ReleaseFeedException('cancelled');
+              if (failed) throw const ReleaseFeedException('another range failed');
+              received[index] += data.length;
+              if (received[index] > expected) {
+                throw const ReleaseFeedException('range is larger than requested');
+              }
+              sink.add(data);
+              onProgress?.call(received.fold(0, (a, b) => a + b), size);
+            }
+          } finally {
+            await sink.close();
+          }
+          if (received[index] != expected) {
+            throw const ReleaseFeedException('range ended early');
+          }
+          return;
+        } catch (e) {
+          error = e;
+          if (e is _RangeUnsupported ||
+              (e is ReleaseFeedException && e.message == 'cancelled')) {
+            break;
+          }
+        } finally {
+          client.close(force: true);
+        }
+      }
+      failed = true;
+      if (cancelled?.call() == true) throw const ReleaseFeedException('cancelled');
+      throw error ?? const ReleaseFeedException('download failed');
+    }
+
+    try {
+      final results = await Future.wait([
+        for (var i = 0; i < ranges.length; i++)
+          fetchPart(i).then<Object?>((_) => null, onError: (Object e) => e),
+      ]);
+      // Report the range that failed for its own reason, not one stopped by it.
+      final errors = results.whereType<Object>().toList();
+      if (errors.isNotEmpty) {
+        throw errors.firstWhere(
+          (e) => !(e is ReleaseFeedException && e.message == 'another range failed'),
+          orElse: () => errors.first,
+        );
+      }
+      final digest = _DigestSink();
+      final hasher = sha256.startChunkedConversion(digest);
+      final sink = target.openWrite();
+      try {
+        for (final part in parts) {
+          await for (final data in part.openRead()) {
+            hasher.add(data);
+            sink.add(data);
+          }
+        }
+      } finally {
+        await sink.close();
+      }
+      hasher.close();
+      if (digest.value.toString() != asset.sha256) {
+        await target.delete();
+        throw const ReleaseFeedException('checksum mismatch');
+      }
+    } finally {
+      for (final part in parts) {
+        try {
+          if (part.existsSync()) part.deleteSync();
+        } catch (_) {}
+      }
+    }
   }
 
   Future<void> _downloadOnce(
@@ -319,4 +548,8 @@ bool isNewerVersion(String candidate, String current) {
     if (a[i] != b[i]) return a[i] > b[i];
   }
   return false;
+}
+
+class _RangeUnsupported implements Exception {
+  const _RangeUnsupported();
 }

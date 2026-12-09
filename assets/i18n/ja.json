@@ -401,7 +401,7 @@
     "update_manual_hint": "ワンクリックインストールには新版の完全パッケージと管理器が必要です。Windows は dice-next.exe、Linux/macOS は start.sh または dice-next で起動してください。コアの直接実行は確認とダウンロードのみ対応します。旧環境は停止して一度手動更新してください。",
     "update_container_hint": "コンテナ環境（{{type}}）を検出しました。新しいリリースの確認と通知は継続しますが、プログラム更新のダウンロードとインストールは無効です。新しいイメージを取得してコンテナを再作成してください。",
     "update_settings": "自動更新設定",
-    "update_settings_desc": "自動モードは GitHub 直結と内蔵ミラーを同時に確認し、最初に成功して内容が有効な取得元を使います。",
+    "update_settings_desc": "自動モードはまず GitHub からバージョン情報を読み取り、接続できない場合は DiceZone 公式ミラー、どちらも使えない場合にのみサードパーティのミラーを使います。パッケージは GitHub とサードパーティのミラーを優先し、公式ミラーは最後に使います。",
     "update_auto_check": "自動確認",
     "update_auto_check_desc": "指定間隔で GitHub Release をバックグラウンド確認します。",
     "update_interval": "確認間隔",

@@ -401,7 +401,7 @@
     "update_manual_hint": "目前的執行方式不支援一鍵安裝。Windows 請透過 dice-next.exe 啟動；Linux/macOS 請使用含管理器的新版完整安裝包，透過 start.sh 或 dice-next 啟動。直接執行核心只支援檢查與下載；舊安裝須先停機完整覆蓋一次。",
     "update_container_hint": "已偵測到容器執行環境（{{type}}）。程式仍會檢查並通知新版本，但禁止下載或安裝程式更新；請拉取新映像並重新建立容器。",
     "update_settings": "自動更新設定",
-    "update_settings_desc": "自動模式會同時探測 GitHub 直連和內建鏡像，優先使用最先成功且內容有效的來源。",
+    "update_settings_desc": "自動模式先向 GitHub 讀取版本資訊，連不上時改讀 DiceZone 官方鏡像，兩者都不可用才讀第三方鏡像；下載安裝包時先用 GitHub 與第三方鏡像，官方鏡像最後使用。",
     "update_auto_check": "自動檢查",
     "update_auto_check_desc": "背景按設定間隔檢查 GitHub Release。",
     "update_interval": "檢查間隔",

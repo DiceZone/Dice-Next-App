@@ -1,9 +1,11 @@
 {
   "schema": 1,
   "comment": [
-    "App 自我更新使用的 GitHub 加速镜像，按顺序竞速。",
-    "与核心的 server/resources/update-mirrors.json 保持一致。"
+    "App 自我更新使用的下载来源，与核心的 server/resources/update-mirrors.json 保持一致。",
+    "official 是 DiceZone 官方镜像：GitHub 连不上时先读它的更新清单；下载程序包时排在最后，以 8 线分段下载。",
+    "mirrors 是第三方加速镜像，按顺序竞速；它们的更新清单只在 GitHub 与官方镜像都不可用时才采用。"
   ],
+  "official": "https://dl.dice.zone",
   "mirrors": [
     "https://github.chenc.dev",
     "https://gh.monlor.com",

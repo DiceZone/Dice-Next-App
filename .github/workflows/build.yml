@@ -386,9 +386,10 @@ jobs:
             fi
             files+=("$file")
             sha=$(sha256sum "$file" | cut -d ' ' -f 1)
+            # size lets clients fetch from the official mirror in byte ranges.
             assets=$(jq -c --arg os "$os" --arg arch "$arch" \
-              --arg name "${file##*/}" --arg sha "$sha" \
-              '. + [{os:$os,arch:$arch,name:$name,sha256:$sha}]' <<< "$assets")
+              --arg name "${file##*/}" --arg sha "$sha" --argjson size "$(stat -c %s "$file")" \
+              '. + [{os:$os,arch:$arch,name:$name,sha256:$sha,size:$size}]' <<< "$assets")
           done
           jq -n --arg version "$APP_VERSION" --arg sha "$GITHUB_SHA" --argjson assets "$assets" \
             '{schema:1,version:$version,source_sha:$sha,assets:$assets}' > release/app-release-manifest.json
@@ -399,3 +400,15 @@ jobs:
           gh release create "v$APP_VERSION" "${files[@]}" release/app-release-manifest.json --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" "$release_kind" --title "Dice!Next App v$APP_VERSION" \
             --generate-notes
+
+  mirror:
+    name: Sync official download mirror
+    needs: [prepare, release]
+    if: needs.release.result == 'success'
+    permissions:
+      contents: read
+    uses: DiceZone/Dice-Next/.github/workflows/mirror-release.yml@main
+    with:
+      repository: Dice-Next-App
+      tag: v${{ needs.prepare.outputs.app_version }}
+    secrets: inherit

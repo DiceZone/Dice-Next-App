@@ -401,7 +401,7 @@
     "update_manual_hint": "One-click installation requires the package manager: dice-next.exe on Windows, or start.sh / dice-next in a new complete Linux/macOS package. Direct-core mode only supports checks and downloads. Older installations need one initial manual package upgrade while stopped.",
     "update_container_hint": "A container environment was detected ({{type}}). Dice!Next will still check for and announce releases, but downloading or installing program updates is disabled. Pull a new image and recreate the container instead.",
     "update_settings": "Automatic update settings",
-    "update_settings_desc": "Auto mode probes GitHub and built-in mirrors together, then uses the first successful source with valid content.",
+    "update_settings_desc": "Auto mode reads release information from GitHub, then from the DiceZone official mirror if GitHub is unreachable, and from third-party mirrors only if both fail. Packages are downloaded from GitHub or third-party mirrors first, and from the official mirror last.",
     "update_auto_check": "Automatic checks",
     "update_auto_check_desc": "Check GitHub Releases in the background at the selected interval.",
     "update_interval": "Check interval",
