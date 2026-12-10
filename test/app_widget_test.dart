@@ -543,6 +543,77 @@ void main() {
     });
   }
 
+  testWidgets('Log site upload protocol options match WebUI and save core-valid formats', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1050, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const official = 'https://log-api.dice.zone/api/dice/log';
+    var currentFormat = 'dicenext';
+    final savedFormats = <String>[];
+    final jar = PersistentCookieJar();
+    final app = AppState(
+      cookieJar: jar,
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+      api: CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: MockClient((request) async {
+          if (request.url.path == '/api/system/logsite') {
+            if (request.method == 'PUT') {
+              final body = jsonDecode(request.body) as Map<String, dynamic>;
+              currentFormat = body['format'] as String;
+              savedFormats.add(currentFormat);
+              return _okJson({
+                'url': official,
+                'format': currentFormat,
+                'official': official,
+              });
+            }
+            return _okJson({
+              'url': official,
+              'format': currentFormat,
+              'official': official,
+            });
+          }
+          return _okJson(request.url.path == '/api/adapters' ? [] : {});
+        }),
+      ),
+    );
+    addTearDown(app.dispose);
+    await app.initialize(autoProbe: false);
+    await tester.pumpWidget(_wrapWithApp(
+      app,
+      const Scaffold(body: SettingsPage(initialSection: 'cloud')),
+    ));
+    await tester.pumpAndSettle();
+
+    final protocolRow = find.text('上传协议格式');
+    await tester.ensureVisible(protocolRow);
+    await tester.tap(protocolRow);
+    await tester.pumpAndSettle();
+
+    expect(find.text('SealDice 兼容（zlib 压缩 JSON）'), findsOneWidget);
+    expect(find.text('DiceNext 专属（默认，zstd 压缩，体积小，需配套 DiceNext 日志站/染色器）'), findsOneWidget);
+    expect(find.text('SealDice V105（Parquet 列式，体积更小，需日志站支持）'), findsOneWidget);
+    expect(find.text('旧版（多段 txt POST，自建旧端点用）'), findsOneWidget);
+    expect(find.text('自定义兼容协议'), findsNothing);
+
+    await tester.tap(find.text('SealDice V105（Parquet 列式，体积更小，需日志站支持）'));
+    await tester.pumpAndSettle();
+    expect(savedFormats, ['seal_v105']);
+
+    await tester.tap(protocolRow);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('旧版（多段 txt POST，自建旧端点用）'));
+    await tester.pumpAndSettle();
+    expect(savedFormats, ['seal_v105', 'legacy']);
+  });
+
 
   test(
     'core switches verify the target before changing the active profile',

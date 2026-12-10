@@ -246,6 +246,15 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
     }
   }
 
+  String _logsiteFormatLabel(BuildContext context, String format) =>
+      switch (format) {
+        'seal' => context.tr('settings.logsite_format_seal'),
+        'dicenext' => context.tr('settings.logsite_format_dicenext'),
+        'seal_v105' => context.tr('settings.logsite_format_seal_v105'),
+        'legacy' => context.tr('settings.logsite_format_legacy'),
+        _ => format,
+      };
+
   Future<bool> _saveLogsite(String url, String format) async {
     if (refuseUnreadSave(context, _loads, '/api/system/logsite')) {
       _load();
@@ -677,8 +686,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
             StudioGroupedRow(
               leading: Icon(LucideIcons.fileCode, size: 19, color: iconInk),
               title: context.tr('app_native.ui.settings_cloud_mcp.s066'),
-              value: _logsiteFormat,
-              valueMono: true,
+              value: _logsiteFormatLabel(context, _logsiteFormat),
               showChevron: true,
               onTap: nav == null
                   ? null
@@ -688,16 +696,20 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                           selectedValue: _logsiteFormat,
                           options: [
                             StudioChoiceOption(
+                              value: 'seal',
+                              label: context.tr('settings.logsite_format_seal'),
+                            ),
+                            StudioChoiceOption(
                               value: 'dicenext',
-                              label: context.tr('app_native.ui.settings_cloud_mcp.s068'),
+                              label: context.tr('settings.logsite_format_dicenext'),
                             ),
                             StudioChoiceOption(
-                              value: 'sealdice',
-                              label: context.tr('app_native.ui.settings_cloud_mcp.s069'),
+                              value: 'seal_v105',
+                              label: context.tr('settings.logsite_format_seal_v105'),
                             ),
                             StudioChoiceOption(
-                              value: 'custom',
-                              label: context.tr('app_native.ui.settings_cloud_mcp.s070'),
+                              value: 'legacy',
+                              label: context.tr('settings.logsite_format_legacy'),
                             ),
                           ],
                           onSelected: (f) => _saveLogsite(_logsiteUrl, f),
