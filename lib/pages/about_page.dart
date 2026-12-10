@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api/api_models.dart';
+import '../api/core_api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
@@ -42,8 +44,14 @@ String _clientPlatformLabel() {
   };
 }
 
-/// Standalone Updates settings panel shown inside the AppFlowy-style System
-/// Settings modal (`检查更新` / `Updates`), separated from `关于项目`.
+/// Software Updates settings panel (`软件更新` / `Software Updates`).
+///
+/// Opens directly to the Client Update view, followed by a "Core Update" entry
+/// card below. When connected to an inseparable local bundled core (macOS `.app`
+/// with embedded core or Android bundled APK), the Core Update entry is disabled
+/// with an explanation that the core updates together with the client above.
+/// When connected to a remote core, a standalone core, or a separable bundled
+/// core (Windows / Linux), tapping the Core Update entry opens [CoreUpdatePage].
 class UpdateSettingsView extends StatefulWidget {
   const UpdateSettingsView({super.key});
 
@@ -52,28 +60,166 @@ class UpdateSettingsView extends StatefulWidget {
 }
 
 class _UpdateSettingsViewState extends State<UpdateSettingsView> {
-  VersionInfo? _status;
-  UpdateStatus? _update;
-  bool _loading = true;
-  bool _actionBusy = false;
-  Timer? _pollTimer;
+  final AppUpdater _updater = AppUpdater.instance;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    _updater.resolveTarget().then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _openCoreUpdates(BuildContext context, AppLocalizations l10n) {
+    final title = l10n.t('about.core_update_section');
+    final nav = StudioSettingsNavScope.maybeOf(context);
+    if (nav != null) {
+      nav.pushPage(
+        title: title,
+        builder: (_) => const CoreUpdatePage(),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (ctx) => Scaffold(
+          appBar: AppBar(title: Text(title)),
+          body: const SingleChildScrollView(
+            padding: EdgeInsets.all(16),
+            child: CoreUpdatePage(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final tokens = AppTokens.of(context);
+    final app = context.watch<AppState>();
+    final iconInk = tokens.foreground.withValues(alpha: 0.82);
+    final disabledInk = tokens.mutedForeground.withValues(alpha: 0.45);
+
+    return ListenableBuilder(
+      listenable: _updater,
+      builder: (context, _) {
+        final target = _updater.target;
+        final coreLockedInApp = app.isConnectedToBundledCore &&
+            (target?.isBundledInseparable == true);
+        final activeName = app.activeConnection?.name.trim() ?? '';
+        final targetSubtitle = activeName.isNotEmpty && activeName != app.coreUrl
+            ? '$activeName · ${app.coreUrl}'
+            : app.coreUrl;
+        final coreFooter = coreLockedInApp
+            ? l10n.t('app_native.app_update.core_in_app')
+            : (app.isConnectedToRemoteCore
+                ? l10n.t('app_native.app_update.core_remote_entry_hint')
+                : l10n.t('app_native.app_update.core_separable_entry_hint'));
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const AppUpdateSection(),
+            StudioGroupedSection(
+              title: l10n.t('about.core_update_section'),
+              footer: coreFooter,
+              children: [
+                StudioGroupedRow(
+                  leading: Icon(
+                    LucideIcons.server,
+                    size: 19,
+                    color: coreLockedInApp ? disabledInk : iconInk,
+                  ),
+                  title: l10n.t('about.core_update_section'),
+                  titleColor: coreLockedInApp ? disabledInk : null,
+                  subtitle: coreLockedInApp ? null : targetSubtitle,
+                  badge: !coreLockedInApp && app.coreUpdateAvailable
+                      ? V2Badge(
+                          label: l10n.t('about.update_available'),
+                          variant: V2BadgeVariant.warning,
+                          dot: true,
+                        )
+                      : null,
+                  value: coreLockedInApp
+                      ? l10n.t('app_native.app_update.core_follows_client')
+                      : (app.coreVersion?.formatted() ?? ''),
+                  valueMono: !coreLockedInApp,
+                  showChevron: !coreLockedInApp,
+                  onTap: coreLockedInApp
+                      ? null
+                      : () => _openCoreUpdates(context, l10n),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Core Update subpage targeting the currently connected core (remote core,
+/// standalone core, or separable desktop bundled core).
+class CoreUpdatePage extends StatefulWidget {
+  const CoreUpdatePage({super.key});
+
+  @override
+  State<CoreUpdatePage> createState() => _CoreUpdatePageState();
+}
+
+class _CoreUpdatePageState extends State<CoreUpdatePage> {
+  VersionInfo? _status;
+  UpdateStatus? _update;
+  final ValueNotifier<UpdateStatus?> _updateNotifier =
+      ValueNotifier<UpdateStatus?>(null);
+  String? _loadedCoreUrl;
+  String? _loadError;
+  bool _loading = true;
+  bool _actionBusy = false;
+  Timer? _pollTimer;
+
+  void _setUpdate(UpdateStatus? next) {
+    _update = next;
+    _updateNotifier.value = next;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final currentUrl = context.watch<AppState>().coreUrl;
+    if (_loadedCoreUrl != currentUrl) {
+      _loadedCoreUrl = currentUrl;
+      _pollTimer?.cancel();
+      _pollTimer = null;
+      _status = null;
+      _setUpdate(null);
+      _loadError = null;
+      _loading = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _loadedCoreUrl == currentUrl) {
+          unawaited(_load());
+        }
+      });
+    }
   }
 
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _updateNotifier.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
     if (!mounted) return;
     final app = context.read<AppState>();
-    setState(() => _loading = true);
+    final requestUrl = app.coreUrl;
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    String? updateErr;
     try {
       final results = await Future.wait<dynamic>([
         app.api
@@ -83,32 +229,48 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
         app.api
             .fetchUpdateStatus()
             .then<UpdateStatus?>((v) => v)
-            .catchError((_) => null),
+            .catchError((Object e) {
+          updateErr = '$e';
+          return null;
+        }),
       ]);
-      if (!mounted) return;
+      if (!mounted || requestUrl != app.coreUrl) return;
       final st = results[0] as VersionInfo?;
       final upd = results[1] as UpdateStatus?;
       setState(() {
         _status = st;
-        _update = upd;
+        _setUpdate(upd);
+        _loadError = upd == null ? updateErr : null;
         _loading = false;
       });
-      _syncPoll(upd);
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      _syncPoll(upd, requestUrl);
+    } catch (e) {
+      if (mounted && requestUrl == app.coreUrl) {
+        setState(() {
+          _loadError = '$e';
+          _loading = false;
+        });
+      }
     }
   }
 
-  void _syncPoll(UpdateStatus? upd) {
+  void _syncPoll(UpdateStatus? upd, String targetUrl) {
     final app = context.read<AppState>();
     if (!app.enableWs) return;
     if (upd != null && upd.isBusy) {
       _pollTimer ??= Timer.periodic(const Duration(seconds: 2), (_) async {
-        if (!mounted) return;
+        if (!mounted || app.coreUrl != targetUrl) {
+          _pollTimer?.cancel();
+          _pollTimer = null;
+          return;
+        }
         try {
           final next = await app.api.fetchUpdateStatus();
-          if (!mounted) return;
-          setState(() => _update = next);
+          if (!mounted || app.coreUrl != targetUrl) return;
+          setState(() {
+            _setUpdate(next);
+            _loadError = null;
+          });
           if (!next.isBusy) {
             _pollTimer?.cancel();
             _pollTimer = null;
@@ -123,15 +285,34 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
 
   Future<void> _runUpdateAction(String action) async {
     final app = context.read<AppState>();
+    final requestUrl = app.coreUrl;
     final l10n = AppLocalizations.of(context);
+    if (action == 'check' && _update?.isBusy == true) {
+      await _load();
+      return;
+    }
     setState(() => _actionBusy = true);
     try {
       final next = await app.api.runUpdateAction(action);
-      if (!mounted) return;
-      setState(() => _update = next);
-      _syncPoll(next);
+      if (!mounted || requestUrl != app.coreUrl) return;
+      setState(() {
+        _setUpdate(next);
+        _loadError = null;
+      });
+      _syncPoll(next, requestUrl);
+    } on ApiException catch (e) {
+      if (!mounted || requestUrl != app.coreUrl) return;
+      if (e.message.toLowerCase().contains('already running')) {
+        await _load();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${l10n.t('common.operation_fail')}: ${e.message}'),
+          ),
+        );
+      }
     } catch (e) {
-      if (mounted) {
+      if (mounted && requestUrl == app.coreUrl) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('${l10n.t('common.operation_fail')}: $e')),
         );
@@ -143,102 +324,312 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
 
   /// Writes changed automatic-update settings to the core. Success is silent;
   /// a rejected value is reported and the panel reloads the stored settings.
-  Future<void> _saveSettings(Map<String, Object> values) async {
-    final app = context.read<AppState>();
-    final l10n = AppLocalizations.of(context);
+  Future<void> _saveSettings(
+    Map<String, Object> values, {
+    AppState? appOverride,
+    AppLocalizations? l10nOverride,
+    ScaffoldMessengerState? messengerOverride,
+  }) async {
+    final app = appOverride ?? (mounted ? context.read<AppState>() : null);
+    if (app == null) return;
+    final requestUrl = app.coreUrl;
+    final l10n = l10nOverride ?? (mounted ? AppLocalizations.of(context) : null);
+    final messenger =
+        messengerOverride ?? (mounted ? ScaffoldMessenger.maybeOf(context) : null);
     try {
       final next = await app.api.saveUpdateSettings(values);
-      if (!mounted) return;
-      setState(() => _update = next);
-      _syncPoll(next);
+      if (!mounted || requestUrl != app.coreUrl) return;
+      setState(() => _setUpdate(next));
+      _syncPoll(next, requestUrl);
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${l10n.t('common.operation_fail')}: $e')),
-      );
-      await _load();
+      if (messenger != null) {
+        final prefix = l10n?.t('common.operation_fail') ?? 'Operation failed';
+        messenger.showSnackBar(
+          SnackBar(content: Text('$prefix: $e')),
+        );
+      }
+      if (mounted && requestUrl == app.coreUrl) {
+        await _load();
+      }
     }
   }
 
-  void _openChoice<T>({
+  Future<bool> _deletePendingPackage({
+    AppState? appOverride,
+    AppLocalizations? l10nOverride,
+    ScaffoldMessengerState? messengerOverride,
+  }) async {
+    final app = appOverride ?? (mounted ? context.read<AppState>() : null);
+    if (app == null) return false;
+    final requestUrl = app.coreUrl;
+    final l10n = l10nOverride ?? (mounted ? AppLocalizations.of(context) : null);
+    final messenger =
+        messengerOverride ?? (mounted ? ScaffoldMessenger.maybeOf(context) : null);
+    try {
+      final next = await app.api.deletePendingUpdate();
+      if (mounted && requestUrl == app.coreUrl) {
+        setState(() {
+          _setUpdate(next);
+          _loadError = null;
+        });
+        _syncPoll(next, requestUrl);
+      }
+      if (messenger != null) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(l10n?.t('about.package_deleted') ?? 'Deleted'),
+          ),
+        );
+      }
+      return true;
+    } catch (e) {
+      if (messenger != null) {
+        final prefix = l10n?.t('common.operation_fail') ?? 'Operation failed';
+        messenger.showSnackBar(
+          SnackBar(content: Text('$prefix: $e')),
+        );
+      }
+      return false;
+    }
+  }
+
+  void _openPackageDetail(BuildContext context, AppLocalizations l10n) {
+    final title = l10n.t('about.package_detail_title');
+    final app = context.read<AppState>();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final nav = StudioSettingsNavScope.maybeOf(context);
+    Widget buildDetail(BuildContext ctx) => ValueListenableBuilder<UpdateStatus?>(
+          valueListenable: _updateNotifier,
+          builder: (_, latest, _) => _CoreUpdatePackagePage(
+            initialStatus: latest ?? _update,
+            onDeletePending: () => _deletePendingPackage(
+              appOverride: app,
+              l10nOverride: l10n,
+              messengerOverride: messenger,
+            ),
+            readLatestStatus: () => _updateNotifier.value ?? _update,
+          ),
+        );
+    if (nav != null) {
+      nav.pushPage(title: title, builder: buildDetail);
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (ctx) => Scaffold(
+          appBar: AppBar(title: Text(title)),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: buildDetail(ctx),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openCoreUpdateSettings(BuildContext context, AppLocalizations l10n) {
+    final title = l10n.t('about.update_settings');
+    final app = context.read<AppState>();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final nav = StudioSettingsNavScope.maybeOf(context);
+    Future<void> save(Map<String, Object> values) => _saveSettings(
+          values,
+          appOverride: app,
+          l10nOverride: l10n,
+          messengerOverride: messenger,
+        );
+    Widget buildSettingsPage(BuildContext ctx) =>
+        ValueListenableBuilder<UpdateStatus?>(
+          valueListenable: _updateNotifier,
+          builder: (pageCtx, latest, _) {
+            final upd = latest ?? _update;
+            final cfg = upd?.settings;
+            if (upd == null || cfg == null) {
+              return const SizedBox.shrink();
+            }
+            return _buildSettingsSection(
+              pageCtx,
+              upd,
+              cfg,
+              l10n,
+              save,
+            );
+          },
+        );
+    if (nav != null) {
+      nav.pushPage(title: title, builder: buildSettingsPage);
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (ctx) => Scaffold(
+          appBar: AppBar(title: Text(title)),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: buildSettingsPage(ctx),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _coreSettingsSummary(UpdateSettings cfg, AppLocalizations l10n) {
+    final src = l10n.t('about.source_${cfg.source}');
+    if (!cfg.autoCheck) {
+      return '${l10n.t('app_native.app_update.auto_check_off')} · $src';
+    }
+    final hours = l10n.t('about.update_hours', {'count': '${cfg.intervalHours}'});
+    return '$hours · $src';
+  }
+
+  void _openChoice<T>(
+    BuildContext hostContext, {
     required String title,
     String? footer,
     required T selected,
     required List<StudioChoiceOption<T>> options,
     required Future<void> Function(T value) onSelected,
   }) {
-    final nav = StudioSettingsNavScope.maybeOf(context);
-    if (nav == null) return;
-    nav.pushPage(
-      title: title,
-      builder: (_) => StudioSettingsChoicePage<T>(
-        sectionTitle: title,
-        footer: footer,
-        selectedValue: selected,
-        options: options,
-        onSelected: onSelected,
+    final nav = StudioSettingsNavScope.maybeOf(hostContext);
+    if (nav != null) {
+      nav.pushPage(
+        title: title,
+        builder: (_) => StudioSettingsChoicePage<T>(
+          sectionTitle: title,
+          footer: footer,
+          selectedValue: selected,
+          options: options,
+          onSelected: onSelected,
+        ),
+      );
+      return;
+    }
+    Navigator.of(hostContext).push(
+      MaterialPageRoute<void>(
+        builder: (ctx) => Scaffold(
+          appBar: AppBar(title: Text(title)),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: StudioSettingsChoicePage<T>(
+              sectionTitle: title,
+              footer: footer,
+              selectedValue: selected,
+              options: options,
+              popOnSelect: false,
+              onSelected: (value) async {
+                await onSelected(value);
+                if (ctx.mounted) Navigator.of(ctx).pop();
+              },
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  void _editMirror(UpdateSettings cfg, {bool switchSource = false}) {
-    final nav = StudioSettingsNavScope.maybeOf(context);
-    final l10n = AppLocalizations.of(context);
-    if (nav == null) return;
-    nav.openFormEditor(
-      context,
+  void _editMirror(
+    BuildContext hostContext,
+    UpdateSettings cfg,
+    Future<void> Function(Map<String, Object>) save, {
+    bool switchSource = false,
+  }) {
+    final nav = StudioSettingsNavScope.maybeOf(hostContext);
+    final l10n = AppLocalizations.of(hostContext);
+    final fields = [
+      StudioFormFieldSpec(
+        key: 'customMirror',
+        label: l10n.t('about.update_custom_mirror'),
+        initialValue: cfg.customMirror,
+        hintText: l10n.t('about.custom_mirror_placeholder'),
+        keyboardType: TextInputType.url,
+        monospace: true,
+      ),
+    ];
+    String? validator(Map<String, String> v) {
+      final url = (v['customMirror'] ?? '').trim();
+      final uri = Uri.tryParse(url);
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+        return l10n.t('about.custom_mirror_desc');
+      }
+      return null;
+    }
+
+    Future<void> onSave(Map<String, String> v) => save({
+          'customMirror': (v['customMirror'] ?? '').trim(),
+          if (switchSource) 'source': 'custom',
+        });
+
+    if (nav != null) {
+      nav.openFormEditor(
+        hostContext,
+        title: l10n.t('about.update_custom_mirror'),
+        description: l10n.t('about.custom_mirror_desc'),
+        saveLabel: l10n.t('common.save'),
+        fields: fields,
+        validator: validator,
+        onSave: onSave,
+      );
+      return;
+    }
+    showStudioFormDialog(
+      hostContext,
       title: l10n.t('about.update_custom_mirror'),
       description: l10n.t('about.custom_mirror_desc'),
-      saveLabel: l10n.t('common.save'),
-      fields: [
-        StudioFormFieldSpec(
-          key: 'customMirror',
-          label: l10n.t('about.update_custom_mirror'),
-          initialValue: cfg.customMirror,
-          hintText: l10n.t('about.custom_mirror_placeholder'),
-          keyboardType: TextInputType.url,
-          monospace: true,
-        ),
-      ],
-      validator: (v) {
-        final url = (v['customMirror'] ?? '').trim();
-        final uri = Uri.tryParse(url);
-        if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
-          return l10n.t('about.custom_mirror_desc');
-        }
-        return null;
-      },
-      onSave: (v) => _saveSettings({
-        'customMirror': (v['customMirror'] ?? '').trim(),
-        if (switchSource) 'source': 'custom',
-      }),
+      fields: fields,
+      cancelLabel: l10n.t('common.cancel'),
+      confirmLabel: l10n.t('common.save'),
+      validator: validator,
+      onSubmit: onSave,
     );
   }
 
-  void _editInstallTime(UpdateSettings cfg, String timezone) {
-    final nav = StudioSettingsNavScope.maybeOf(context);
-    final l10n = AppLocalizations.of(context);
-    if (nav == null) return;
+  void _editInstallTime(
+    BuildContext hostContext,
+    UpdateSettings cfg,
+    String timezone,
+    Future<void> Function(Map<String, Object>) save,
+  ) {
+    final nav = StudioSettingsNavScope.maybeOf(hostContext);
+    final l10n = AppLocalizations.of(hostContext);
     final pattern = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
-    nav.openFormEditor(
-      context,
+    final fields = [
+      StudioFormFieldSpec(
+        key: 'installTime',
+        label: l10n.t('about.update_install_time'),
+        initialValue: cfg.installTime,
+        hintText: '04:00',
+        keyboardType: TextInputType.datetime,
+        monospace: true,
+      ),
+    ];
+    String? validator(Map<String, String> v) =>
+        pattern.hasMatch((v['installTime'] ?? '').trim()) ? null : '00:00 – 23:59';
+    Future<void> onSave(Map<String, String> v) =>
+        save({'installTime': (v['installTime'] ?? '').trim()});
+
+    if (nav != null) {
+      nav.openFormEditor(
+        hostContext,
+        title: l10n.t('about.update_install_time'),
+        description:
+            l10n.t('about.update_install_timezone', {'timezone': timezone}),
+        saveLabel: l10n.t('common.save'),
+        fields: fields,
+        validator: validator,
+        onSave: onSave,
+      );
+      return;
+    }
+    showStudioFormDialog(
+      hostContext,
       title: l10n.t('about.update_install_time'),
-      description: l10n.t('about.update_install_timezone', {'timezone': timezone}),
-      saveLabel: l10n.t('common.save'),
-      fields: [
-        StudioFormFieldSpec(
-          key: 'installTime',
-          label: l10n.t('about.update_install_time'),
-          initialValue: cfg.installTime,
-          hintText: '04:00',
-          keyboardType: TextInputType.datetime,
-          monospace: true,
-        ),
-      ],
-      validator: (v) => pattern.hasMatch((v['installTime'] ?? '').trim())
-          ? null
-          : '00:00 – 23:59',
-      onSave: (v) => _saveSettings({'installTime': (v['installTime'] ?? '').trim()}),
+      description:
+          l10n.t('about.update_install_timezone', {'timezone': timezone}),
+      fields: fields,
+      cancelLabel: l10n.t('common.cancel'),
+      confirmLabel: l10n.t('common.save'),
+      validator: validator,
+      onSubmit: onSave,
     );
   }
 
@@ -290,22 +681,33 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
     UpdateStatus? upd,
     AppLocalizations l10n,
   ) {
-    if (upd == null) return (l10n.t('common.loading'), V2BadgeVariant.neutral);
+    if (upd == null) {
+      if (_loadError != null) {
+        return (l10n.t('about.phase_error'), V2BadgeVariant.danger);
+      }
+      return (l10n.t('common.loading'), V2BadgeVariant.neutral);
+    }
     return switch (upd.phase) {
       'checking' => (l10n.t('about.phase_checking'), V2BadgeVariant.info),
       'connecting' => (l10n.t('about.phase_connecting'), V2BadgeVariant.info),
       'downloading' => (l10n.t('about.phase_downloading'), V2BadgeVariant.info),
       'verifying' => (l10n.t('about.phase_verifying'), V2BadgeVariant.info),
       'preparing' => (l10n.t('about.phase_preparing'), V2BadgeVariant.info),
-      'staged' => upd.scheduledInstallAt > 0
-          ? (l10n.t('about.phase_scheduled'), V2BadgeVariant.success)
-          : (l10n.t('about.phase_staged'), V2BadgeVariant.success),
+      'staged' => upd.pendingIsOutdated
+          ? (l10n.t('about.update_available'), V2BadgeVariant.warning)
+          : (upd.scheduledInstallAt > 0
+              ? (l10n.t('about.phase_scheduled'), V2BadgeVariant.success)
+              : (l10n.t('about.phase_staged'), V2BadgeVariant.success)),
+      'scheduled' => upd.pendingIsOutdated
+          ? (l10n.t('about.update_available'), V2BadgeVariant.warning)
+          : (l10n.t('about.phase_scheduled'), V2BadgeVariant.success),
       'downloaded' => (l10n.t('about.phase_downloaded'), V2BadgeVariant.success),
       'cancelled' => (l10n.t('about.phase_cancelled'), V2BadgeVariant.neutral),
       'installing' => (l10n.t('about.phase_installing'), V2BadgeVariant.info),
       'cancelling' => (l10n.t('about.phase_cancelling'), V2BadgeVariant.warning),
       'error' => (l10n.t('about.phase_error'), V2BadgeVariant.danger),
-      _ when upd.pending => (l10n.t('about.phase_staged'), V2BadgeVariant.success),
+      _ when upd.canInstallPending =>
+        (l10n.t('about.phase_staged'), V2BadgeVariant.success),
       _ => upd.updateAvailable
           ? (l10n.t('about.update_available'), V2BadgeVariant.warning)
           : (l10n.t('about.up_to_date'), V2BadgeVariant.success),
@@ -316,65 +718,86 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final tokens = AppTokens.of(context);
+    final app = context.watch<AppState>();
 
     if (_loading && _status == null && _update == null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 48),
-          child: CircularProgressIndicator(strokeWidth: 2, color: tokens.primary),
+          child:
+              CircularProgressIndicator(strokeWidth: 2, color: tokens.primary),
         ),
       );
     }
 
     final upd = _update;
-    final currentVer = upd?.current ?? _status;
+    final currentVer = upd?.current ?? _status ?? app.coreVersion;
     final (badgeLabel, badgeVar) = _updateBadge(upd, l10n);
     final busy = _actionBusy || (upd?.isBusy ?? false);
-    // The core inside the macOS App is replaced together with the App.
-    final coreInApp = AppUpdater.instance.target?.coreInside == true;
     final canDownload = upd != null &&
-        !coreInApp &&
         !busy &&
         upd.updateAvailable &&
         upd.downloadSupported &&
         !upd.latestStaged;
-    // `pending` stays true after a restart, when the phase is back to idle.
-    final canInstall = upd != null &&
-        !coreInApp &&
-        !busy &&
-        upd.pending &&
-        upd.installSupported;
+    // Only enable Install when a valid staged package is ready AND matches the
+    // latest known release (prevents installing a stale/already-installed package).
+    final canInstall = upd != null && !busy && upd.canInstallPending;
 
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
     final disabledInk = tokens.mutedForeground.withValues(alpha: 0.45);
     final isWide = MediaQuery.sizeOf(context).width >= 600;
+    final hasStagedPkg = upd?.pending == true;
+    final stagedName = upd?.pendingAssetName.isNotEmpty == true
+        ? upd!.pendingAssetName
+        : (upd?.pendingTag.isNotEmpty == true ? upd!.pendingTag : '');
     final assetName = upd?.latest?.assetName;
     final assetSize = upd?.latest?.assetSize;
-    final hasPkg = assetName != null && assetName.isNotEmpty;
-    final pkgShortName = hasPkg
+    final displayPkgName = hasStagedPkg && stagedName.isNotEmpty
+        ? stagedName
+        : (assetName ?? '');
+    final displayPkgSize = hasStagedPkg && (upd?.pendingAssetSize ?? 0) > 0
+        ? upd!.pendingAssetSize
+        : (assetSize ?? 0);
+    final hasPkg = displayPkgName.isNotEmpty || hasStagedPkg;
+    final pkgShortName = displayPkgName.isNotEmpty
         ? _middleEllipsis(
-            assetName,
+            displayPkgName,
             head: isWide ? 14 : 7,
             tail: isWide ? 12 : 9,
           )
-        : null;
+        : '—';
     final pkgSizeText =
-        (assetSize != null && assetSize > 0) ? ' (${_formatBytes(assetSize)})' : '';
+        displayPkgSize > 0 ? ' (${_formatBytes(displayPkgSize)})' : '';
+    final activeName = app.activeConnection?.name.trim() ?? '';
+    final errorDetail = (upd?.error.isNotEmpty == true)
+        ? upd!.error
+        : (_loadError ?? '');
+    final statusFooter = (upd != null && upd.isContainerBlocked)
+        ? l10n.t('about.update_container_hint')
+        : (upd != null && upd.pendingIsOutdated)
+            ? l10n.t('about.package_outdated_hint', {
+                'staged': upd.pendingTag,
+                'latest': upd.latest?.tag ?? '',
+              })
+            : (upd != null && upd.isAndroid)
+                ? l10n.t('about.update_android_hint')
+                : (upd != null && !upd.installSupported)
+                    ? l10n.t('about.direct_core_notice')
+                    : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const AppUpdateSection(),
         StudioGroupedSection(
-          title: l10n.t('about.update_section'),
-          footer: coreInApp
-              ? l10n.t('app_native.app_update.core_in_app')
-              : (upd != null && upd.isAndroid)
-                  ? l10n.t('about.update_android_hint')
-                  : (upd != null && !upd.installSupported)
-                      ? l10n.t('about.direct_core_notice')
-                      : null,
+          title: l10n.t('about.core_update_section'),
+          footer: statusFooter,
           children: [
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.server, size: 19, color: iconInk),
+              title: l10n.t('about.core_target_node'),
+              subtitle: app.coreUrl,
+              value: activeName.isNotEmpty ? activeName : '',
+            ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.tag, size: 19, color: iconInk),
               title: l10n.t('about.current_version'),
@@ -409,56 +832,79 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
               value: _formatCheckedAt(upd?.checkedAt, l10n),
             ),
             if (hasPkg)
+              StudioGroupedRow(
+                leading: Icon(LucideIcons.package, size: 19, color: iconInk),
+                title: l10n.t('about.package'),
+                badge: hasStagedPkg
+                    ? V2Badge(
+                        label: l10n.t(
+                          upd!.pendingIsOutdated
+                              ? 'about.package_outdated_badge'
+                              : 'about.phase_downloaded',
+                        ),
+                        variant: upd.pendingIsOutdated
+                            ? V2BadgeVariant.warning
+                            : V2BadgeVariant.success,
+                        dot: true,
+                      )
+                    : null,
+                value: '$pkgShortName$pkgSizeText',
+                valueMono: true,
+                showChevron: true,
+                onTap: () => _openPackageDetail(context, l10n),
+              ),
+            if (errorDetail.isNotEmpty)
               Padding(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Icon(LucideIcons.package, size: 19, color: iconInk),
-                    const SizedBox(width: 13),
-                    Text(
-                      l10n.t('about.package'),
-                      maxLines: 1,
-                      softWrap: false,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        color: tokens.foreground,
-                      ),
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: tokens.destructive.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: tokens.destructive.withValues(alpha: 0.28),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              pkgShortName!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.right,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontFamily: 'monospace',
-                                color: tokens.mutedForeground,
-                              ),
-                            ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        LucideIcons.circleAlert,
+                        size: 16,
+                        color: tokens.destructive,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          errorDetail,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.45,
+                            color: tokens.destructive,
                           ),
-                          if (pkgSizeText.isNotEmpty)
-                            Text(
-                              pkgSizeText,
-                              maxLines: 1,
-                              softWrap: false,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontFamily: 'monospace',
-                                color: tokens.mutedForeground,
-                              ),
-                            ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
+                      IconButton(
+                        tooltip: l10n.t('common.copy'),
+                        visualDensity: VisualDensity.compact,
+                        constraints:
+                            const BoxConstraints(minWidth: 28, minHeight: 28),
+                        padding: EdgeInsets.zero,
+                        icon: Icon(
+                          LucideIcons.copy,
+                          size: 14,
+                          color: tokens.destructive,
+                        ),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: errorDetail));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(l10n.t('common.copied'))),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
           ],
@@ -503,7 +949,6 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
           ),
         ],
         const SizedBox(height: 16),
-        // Unified QQ NT grouped action card (no disconnected dangling mini buttons!)
         StudioGroupedSection(
           footer: (upd != null && upd.pending && upd.scheduledInstallAt > 0)
               ? l10n.t('about.update_scheduled_pending', {
@@ -559,30 +1004,42 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
                 titleColor: tokens.destructive,
                 onTap: () => _runUpdateAction('cancel'),
               ),
+            if (upd?.settings != null)
+              StudioGroupedRow(
+                leading: Icon(
+                  LucideIcons.slidersHorizontal,
+                  size: 19,
+                  color: iconInk,
+                ),
+                title: l10n.t('about.update_settings'),
+                value: _coreSettingsSummary(upd!.settings!, l10n),
+                showChevron: true,
+                onTap: () => _openCoreUpdateSettings(context, l10n),
+              ),
           ],
         ),
-        if (upd?.settings != null && !coreInApp) ...[
-          const SizedBox(height: 16),
-          _buildSettingsSection(upd!, upd.settings!, l10n, iconInk, disabledInk),
-        ],
       ],
     );
   }
 
   Widget _buildSettingsSection(
+    BuildContext pageContext,
     UpdateStatus upd,
     UpdateSettings cfg,
     AppLocalizations l10n,
-    Color iconInk,
-    Color disabledInk,
+    Future<void> Function(Map<String, Object>) save,
   ) {
+    final tokens = AppTokens.of(pageContext);
+    final iconInk = tokens.foreground.withValues(alpha: 0.82);
+    final disabledInk = tokens.mutedForeground.withValues(alpha: 0.45);
     final auto = cfg.autoCheck;
     // Android cannot install silently: the core stores install as download.
     final canAutoInstall = upd.installSupported && !upd.isAndroid;
     final action = cfg.autoAction == 'install' && !canAutoInstall
         ? 'download'
         : cfg.autoAction;
-    final scheduleEnabled = auto && action == 'install' && upd.scheduledInstallSupported;
+    final scheduleEnabled =
+        auto && action == 'install' && upd.scheduledInstallSupported;
     final timezone = _timezoneLabel(upd.timezoneMinutes);
     String actionLabel(String a) => l10n.t('about.action_$a');
     String sourceLabel(String s) => l10n.t('about.source_$s');
@@ -596,11 +1053,12 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
           subtitle: l10n.t('about.update_auto_check_desc'),
           trailing: V2Switch(
             value: auto,
-            onChanged: (v) => _saveSettings({'autoCheck': v}),
+            onChanged: (v) => save({'autoCheck': v}),
           ),
         ),
         StudioGroupedRow(
-          leading: Icon(LucideIcons.timer, size: 19, color: auto ? iconInk : disabledInk),
+          leading: Icon(LucideIcons.timer,
+              size: 19, color: auto ? iconInk : disabledInk),
           title: l10n.t('about.update_interval'),
           titleColor: auto ? null : disabledInk,
           value: l10n.t('about.update_hours', {'count': '${cfg.intervalHours}'}),
@@ -608,6 +1066,7 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
           onTap: !auto
               ? null
               : () => _openChoice<int>(
+                    pageContext,
                     title: l10n.t('about.update_interval'),
                     selected: cfg.intervalHours,
                     options: [
@@ -617,11 +1076,12 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
                           label: l10n.t('about.update_hours', {'count': '$h'}),
                         ),
                     ],
-                    onSelected: (h) => _saveSettings({'intervalHours': h}),
+                    onSelected: (h) => save({'intervalHours': h}),
                   ),
         ),
         StudioGroupedRow(
-          leading: Icon(LucideIcons.bellRing, size: 19, color: auto ? iconInk : disabledInk),
+          leading: Icon(LucideIcons.bellRing,
+              size: 19, color: auto ? iconInk : disabledInk),
           title: l10n.t('about.update_auto_action'),
           titleColor: auto ? null : disabledInk,
           value: actionLabel(action),
@@ -629,8 +1089,11 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
           onTap: !auto
               ? null
               : () => _openChoice<String>(
+                    pageContext,
                     title: l10n.t('about.update_auto_action'),
-                    footer: upd.isAndroid ? l10n.t('about.update_android_hint') : null,
+                    footer: upd.isAndroid
+                        ? l10n.t('about.update_android_hint')
+                        : null,
                     selected: action,
                     options: [
                       StudioChoiceOption<String>(
@@ -651,13 +1114,13 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
                           subtitle: l10n.t('about.update_action_install_desc'),
                         ),
                     ],
-                    onSelected: (a) => _saveSettings({'autoAction': a}),
+                    onSelected: (a) => save({'autoAction': a}),
                   ),
         ),
         if (canAutoInstall) ...[
           StudioGroupedRow(
-            leading: Icon(LucideIcons.calendarClock, size: 19,
-                color: scheduleEnabled ? iconInk : disabledInk),
+            leading: Icon(LucideIcons.calendarClock,
+                size: 19, color: scheduleEnabled ? iconInk : disabledInk),
             title: l10n.t('about.update_scheduled_install'),
             titleColor: scheduleEnabled ? null : disabledInk,
             subtitle: upd.scheduledInstallSupported
@@ -666,20 +1129,22 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
             trailing: V2Switch(
               value: cfg.scheduledInstall,
               onChanged: scheduleEnabled
-                  ? (v) => _saveSettings({'scheduledInstall': v})
+                  ? (v) => save({'scheduledInstall': v})
                   : null,
             ),
           ),
           if (cfg.scheduledInstall)
             StudioGroupedRow(
-              leading: Icon(LucideIcons.clock, size: 19,
-                  color: scheduleEnabled ? iconInk : disabledInk),
+              leading: Icon(LucideIcons.clock,
+                  size: 19, color: scheduleEnabled ? iconInk : disabledInk),
               title: l10n.t('about.update_install_time'),
               titleColor: scheduleEnabled ? null : disabledInk,
               value: '${cfg.installTime} ($timezone)',
               valueMono: true,
               showChevron: scheduleEnabled,
-              onTap: scheduleEnabled ? () => _editInstallTime(cfg, timezone) : null,
+              onTap: scheduleEnabled
+                  ? () => _editInstallTime(pageContext, cfg, timezone, save)
+                  : null,
             ),
         ],
         StudioGroupedRow(
@@ -688,6 +1153,7 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
           value: sourceLabel(cfg.source),
           showChevron: true,
           onTap: () => _openChoice<String>(
+            pageContext,
             title: l10n.t('about.update_source'),
             footer: l10n.t('about.update_source_desc'),
             selected: cfg.source,
@@ -697,15 +1163,14 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
             ],
             onSelected: (s) async {
               if (s == 'custom' && cfg.customMirror.isEmpty) {
-                // The core refuses a custom source without an address. Ask for
-                // it once the choice page has closed, or closing it would
-                // close the address page too.
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) _editMirror(cfg, switchSource: true);
+                  if (pageContext.mounted) {
+                    _editMirror(pageContext, cfg, save, switchSource: true);
+                  }
                 });
                 return;
               }
-              await _saveSettings({'source': s});
+              await save({'source': s});
             },
           ),
         ),
@@ -716,7 +1181,258 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
             value: cfg.customMirror,
             valueMono: true,
             showChevron: true,
-            onTap: () => _editMirror(cfg),
+            onTap: () => _editMirror(pageContext, cfg, save),
+          ),
+      ],
+    );
+  }
+}
+
+/// Detail subpage for viewing the full filename of the staged / latest core
+/// update package and deleting a staged package on disk.
+class _CoreUpdatePackagePage extends StatefulWidget {
+  const _CoreUpdatePackagePage({
+    required this.initialStatus,
+    required this.onDeletePending,
+    required this.readLatestStatus,
+  });
+
+  final UpdateStatus? initialStatus;
+  final Future<bool> Function() onDeletePending;
+  final UpdateStatus? Function() readLatestStatus;
+
+  @override
+  State<_CoreUpdatePackagePage> createState() => _CoreUpdatePackagePageState();
+}
+
+class _CoreUpdatePackagePageState extends State<_CoreUpdatePackagePage> {
+  bool _deleting = false;
+
+  String _formatBytes(int bytes) {
+    if (bytes <= 0) return '—';
+    const units = ['B', 'KB', 'MB', 'GB'];
+    var value = bytes.toDouble();
+    var idx = 0;
+    while (value >= 1024 && idx < units.length - 1) {
+      value /= 1024;
+      idx++;
+    }
+    return '${value.toStringAsFixed(idx == 0 ? 0 : 1)} ${units[idx]}';
+  }
+
+  Future<void> _confirmDelete(
+    BuildContext context,
+    AppLocalizations l10n,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final tokens = AppTokens.of(ctx);
+        return AlertDialog(
+          backgroundColor: tokens.card,
+          title: Text(
+            l10n.t('about.package_delete_confirm_title'),
+            style: TextStyle(fontSize: 16, color: tokens.foreground),
+          ),
+          content: Text(
+            l10n.t('about.package_delete_confirm_desc'),
+            style: TextStyle(fontSize: 13.5, color: tokens.mutedForeground),
+          ),
+          actions: [
+            V2Button(
+              variant: V2ButtonVariant.ghost,
+              size: V2ButtonSize.sm,
+              label: l10n.t('common.cancel'),
+              onPressed: () => Navigator.of(ctx).pop(false),
+            ),
+            V2Button(
+              variant: V2ButtonVariant.destructive,
+              size: V2ButtonSize.sm,
+              label: l10n.t('about.package_delete_action'),
+              onPressed: () => Navigator.of(ctx).pop(true),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _deleting = true);
+    try {
+      await widget.onDeletePending();
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
+  Widget _fullNameTile(
+    BuildContext context,
+    AppLocalizations l10n,
+    AppTokens tokens,
+    String fullName,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.t('about.package_full_name'),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: tokens.mutedForeground,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: l10n.t('common.copy'),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                padding: EdgeInsets.zero,
+                icon: Icon(
+                  LucideIcons.copy,
+                  size: 15,
+                  color: tokens.mutedForeground,
+                ),
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: fullName));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(l10n.t('common.copied'))),
+                  );
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SelectableText(
+            fullName,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontFamily: 'monospace',
+              height: 1.45,
+              color: tokens.foreground,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final tokens = AppTokens.of(context);
+    final iconInk = tokens.foreground.withValues(alpha: 0.82);
+    final upd = widget.readLatestStatus() ?? widget.initialStatus;
+    final hasStaged = upd?.pending == true;
+    final stagedName = (upd?.pendingAssetName.isNotEmpty == true)
+        ? upd!.pendingAssetName
+        : (upd?.pendingTag.isNotEmpty == true ? upd!.pendingTag : '—');
+    final latestAssetName = upd?.latest?.assetName ?? '';
+    final latestAssetSize = upd?.latest?.assetSize ?? 0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (hasStaged) ...[
+          StudioGroupedSection(
+            title: l10n.t('about.package_staged_section'),
+            footer: upd!.pendingIsOutdated
+                ? l10n.t('about.package_outdated_hint', {
+                    'staged': upd.pendingTag,
+                    'latest': upd.latest?.tag ?? '',
+                  })
+                : null,
+            children: [
+              _fullNameTile(context, l10n, tokens, stagedName),
+              if (upd.pendingTag.isNotEmpty)
+                StudioGroupedRow(
+                  leading: Icon(LucideIcons.tag, size: 19, color: iconInk),
+                  title: l10n.t('about.package_version'),
+                  badge: upd.pendingIsOutdated
+                      ? V2Badge(
+                          label: l10n.t('about.package_outdated_badge'),
+                          variant: V2BadgeVariant.warning,
+                          dot: true,
+                        )
+                      : V2Badge(
+                          label: l10n.t('about.phase_staged'),
+                          variant: V2BadgeVariant.success,
+                          dot: true,
+                        ),
+                  value: upd.pendingTag,
+                  valueMono: true,
+                ),
+              if (upd.pendingAssetSize > 0)
+                StudioGroupedRow(
+                  leading: Icon(LucideIcons.hardDrive, size: 19, color: iconInk),
+                  title: l10n.t('about.package_size'),
+                  value: _formatBytes(upd.pendingAssetSize),
+                  valueMono: true,
+                ),
+              StudioGroupedRow(
+                leading: _deleting
+                    ? SizedBox(
+                        width: 17,
+                        height: 17,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: tokens.destructive,
+                        ),
+                      )
+                    : Icon(
+                        LucideIcons.trash2,
+                        size: 19,
+                        color: tokens.destructive,
+                      ),
+                title: l10n.t('about.package_delete_action'),
+                destructive: true,
+                onTap: _deleting || upd.isBusy
+                    ? null
+                    : () => _confirmDelete(context, l10n),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ] else ...[
+          StudioGroupedSection(
+            title: l10n.t('about.package_staged_section'),
+            children: [
+              StudioGroupedRow(
+                leading: Icon(
+                  LucideIcons.package,
+                  size: 19,
+                  color: tokens.mutedForeground,
+                ),
+                title: l10n.t('about.package_none_staged'),
+                titleColor: tokens.mutedForeground,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (latestAssetName.isNotEmpty)
+          StudioGroupedSection(
+            title: l10n.t('about.package_latest_section'),
+            children: [
+              _fullNameTile(context, l10n, tokens, latestAssetName),
+              if (upd?.latest?.tag != null && upd!.latest!.tag!.isNotEmpty)
+                StudioGroupedRow(
+                  leading: Icon(LucideIcons.sparkles, size: 19, color: iconInk),
+                  title: l10n.t('about.package_version'),
+                  value: upd.latest!.tag!,
+                  valueMono: true,
+                ),
+              if (latestAssetSize > 0)
+                StudioGroupedRow(
+                  leading: Icon(LucideIcons.hardDrive, size: 19, color: iconInk),
+                  title: l10n.t('about.package_size'),
+                  value: _formatBytes(latestAssetSize),
+                  valueMono: true,
+                ),
+            ],
           ),
       ],
     );

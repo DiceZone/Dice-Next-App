@@ -1214,10 +1214,14 @@ class _StudioSettingsChoicePageState<T>
                       _current = opt.value;
                       _saving = true;
                     });
-                    await widget.onSelected(opt.value);
-                    if (!mounted) return;
-                    setState(() => _saving = false);
-                    if (widget.popOnSelect) {
+                    var succeeded = false;
+                    try {
+                      await widget.onSelected(opt.value);
+                      succeeded = true;
+                    } finally {
+                      if (mounted) setState(() => _saving = false);
+                    }
+                    if (mounted && succeeded && widget.popOnSelect) {
                       nav?.popPage();
                     }
                   },

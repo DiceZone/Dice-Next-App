@@ -62,7 +62,8 @@ Future<void> main(List<String> args) async {
   await appState.initialize(autoProbe: true);
   await DesktopShell.instance.initTray(webUrl: () => appState.coreUrl);
   AppUpdater.instance
-    ..coreBuild = (() => appState.coreVersion?.build)
+    ..coreBuild = (() => appState.bundledCoreVersion?.build)
+    ..ensureCoreBuild = (() => appState.refreshBundledCoreVersion())
     ..startAutoCheck();
 
   if (windows == null) {
@@ -188,7 +189,8 @@ class _DesktopSettingsApp extends StatelessWidget {
               bindings: {
                 const SingleActivator(LogicalKeyboardKey.escape): onClose,
               },
-              child: app.authPhase == AuthGatePhase.authenticated
+              child: (app.authPhase == AuthGatePhase.authenticated ||
+                      app.restartingCore)
                   ? page
                   : const SizedBox.shrink(),
             ),

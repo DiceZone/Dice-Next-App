@@ -846,6 +846,7 @@ class _AppShellState extends State<AppShell> {
               ),
             },
             child: Scaffold(
+              resizeToAvoidBottomInset: false,
               backgroundColor: hasWallpaper
                   ? Colors.transparent
                   : isDesktop
@@ -946,7 +947,7 @@ class _AppShellState extends State<AppShell> {
                     children: [
                       if (edgeToEdgeTop)
                         SizedBox(height: touchTopInset + _workspaceTopInset),
-                      if (app.coreDisconnected)
+                      if (app.restartingCore || app.coreDisconnected)
                         _DisconnectedStrip(app: app, l10n: l10n),
                       if (app.compat != CompatNotice.none)
                         _CompatStrip(
@@ -977,7 +978,8 @@ class _AppShellState extends State<AppShell> {
   ) {
     return Column(
       children: [
-        if (app.coreDisconnected) _DisconnectedStrip(app: app, l10n: l10n),
+        if (app.restartingCore || app.coreDisconnected)
+          _DisconnectedStrip(app: app, l10n: l10n),
         if (app.compat != CompatNotice.none)
           _CompatStrip(
             app: app,
@@ -1750,29 +1752,78 @@ class _DisconnectedStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
+    if (app.restartingCore) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: tokens.primary.withValues(alpha: 0.10),
+          border: Border(bottom: BorderSide(color: tokens.hairline)),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: tokens.primary,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                l10n.t('banner.restarting_core'),
+                style: TextStyle(fontSize: 12.5, color: tokens.foreground),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final bundledStopped =
+        app.isConnectedToBundledCore && app.bundledCoreRunning == false;
+    final tint = bundledStopped ? tokens.destructive : tokens.warning;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
       decoration: BoxDecoration(
-        color: tokens.warning.withValues(alpha: 0.12),
+        color: tint.withValues(alpha: 0.12),
         border: Border(bottom: BorderSide(color: tokens.hairline)),
       ),
       child: Row(
         children: [
-          Icon(LucideIcons.wifiOff, size: 14, color: tokens.warning),
+          Icon(
+            bundledStopped ? LucideIcons.triangleAlert : LucideIcons.wifiOff,
+            size: 14,
+            color: tint,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              l10n.t('banner.disconnected'),
+              l10n.t(
+                bundledStopped
+                    ? 'banner.bundled_core_stopped'
+                    : 'banner.disconnected',
+              ),
               style: TextStyle(fontSize: 12.5, color: tokens.foreground),
             ),
           ),
-          V2Button(
-            variant: V2ButtonVariant.ghost,
-            size: V2ButtonSize.sm,
-            label: l10n.t('common.retry'),
-            onPressed: () => app.probeCore(),
-          ),
+          if (bundledStopped)
+            V2Button(
+              variant: V2ButtonVariant.ghost,
+              size: V2ButtonSize.sm,
+              label: l10n.t('core.bundled_restart_action'),
+              onPressed: () => app.restartBundledCore(),
+            )
+          else
+            V2Button(
+              variant: V2ButtonVariant.ghost,
+              size: V2ButtonSize.sm,
+              label: l10n.t('common.retry'),
+              onPressed: () => app.probeCore(),
+            ),
         ],
       ),
     );
@@ -2210,7 +2261,7 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
         : quickActions.where((a) => a.$2.toLowerCase().contains(q)).toList();
 
     return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 56),
+      insetPadding: const EdgeInsets.fromLTRB(20, 48, 20, 16),
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 540),
@@ -2266,73 +2317,75 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
             ),
             Divider(height: 1, color: tokens.hairline),
             if (isDiceCommand)
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: _rolling ? null : () => _runQuickRoll(raw),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: tokens.primary.withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(LucideIcons.dices,
-                                size: 16, color: tokens.primary),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                raw,
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontFamily: 'monospace',
-                                  fontWeight: FontWeight.w600,
-                                  color: tokens.primary,
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: _rolling ? null : () => _runQuickRoll(raw),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tokens.primary.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(LucideIcons.dices,
+                                  size: 16, color: tokens.primary),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  raw,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontFamily: 'monospace',
+                                    fontWeight: FontWeight.w600,
+                                    color: tokens.primary,
+                                  ),
                                 ),
                               ),
+                              Text('↵', style: TextStyle(color: tokens.primary)),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_rolling)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 12),
+                          child: Center(
+                            child: SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             ),
-                            Text('↵', style: TextStyle(color: tokens.primary)),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (_rolling)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 12),
-                        child: Center(
-                          child: SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        )
+                      else if (_rollResult != null)
+                        Container(
+                          margin: const EdgeInsets.only(top: 12),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: tokens.surface,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: tokens.hairline),
+                          ),
+                          child: SelectableText(
+                            _rollResult!,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: tokens.foreground,
+                            ),
                           ),
                         ),
-                      )
-                    else if (_rollResult != null)
-                      Container(
-                        margin: const EdgeInsets.only(top: 12),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: tokens.surface,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: tokens.hairline),
-                        ),
-                        child: SelectableText(
-                          _rollResult!,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            color: tokens.foreground,
-                          ),
-                        ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               )
             else if (filteredNav.isEmpty && filteredActions.isEmpty)
@@ -2347,31 +2400,33 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
                 ),
               )
             else
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 340),
-                child: ListView(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.all(8),
-                  children: [
-                    for (final item in filteredNav)
-                      _PaletteRow(
-                        icon: item.icon,
-                        label: l10n.t(item.labelKey),
-                        trailing: item.path,
-                        onTap: () => Navigator.of(context).pop(item.path),
-                      ),
-                    if (filteredNav.isNotEmpty && filteredActions.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Divider(height: 1, color: tokens.hairline),
-                      ),
-                    for (final act in filteredActions)
-                      _PaletteRow(
-                        icon: act.$3,
-                        label: act.$2,
-                        onTap: () => Navigator.of(context).pop(act.$1),
-                      ),
-                  ],
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 340),
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.all(8),
+                    children: [
+                      for (final item in filteredNav)
+                        _PaletteRow(
+                          icon: item.icon,
+                          label: l10n.t(item.labelKey),
+                          trailing: item.path,
+                          onTap: () => Navigator.of(context).pop(item.path),
+                        ),
+                      if (filteredNav.isNotEmpty && filteredActions.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Divider(height: 1, color: tokens.hairline),
+                        ),
+                      for (final act in filteredActions)
+                        _PaletteRow(
+                          icon: act.$3,
+                          label: act.$2,
+                          onTap: () => Navigator.of(context).pop(act.$1),
+                        ),
+                    ],
+                  ),
                 ),
               ),
           ],
@@ -2462,7 +2517,8 @@ class StudioMobileRouteChrome extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final shell = StudioShellScope.maybeOf(context);
     final topSafe = MediaQuery.paddingOf(context).top;
-    final bottomSafe = MediaQuery.paddingOf(context).bottom;
+    final bottomSafe = MediaQuery.viewPaddingOf(context).bottom;
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final isMac = !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
     final routeShowBack = !isPrimaryTabRoot;
 
@@ -2471,7 +2527,14 @@ class StudioMobileRouteChrome extends StatelessWidget {
         showInlineBack: routeShowBack,
         child: ColoredBox(
           color: StudioGroupedStyleScope.canvasColor(context),
-          child: child,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: keyboardInset),
+            child: MediaQuery.removeViewInsets(
+              context: context,
+              removeBottom: true,
+              child: child,
+            ),
+          ),
         ),
       );
     }
@@ -2484,11 +2547,18 @@ class StudioMobileRouteChrome extends StatelessWidget {
         showInlineBack: true,
         child: ColoredBox(
           color: pageBg,
-          child: Column(
-            children: [
-              if (topSpacer > 0) SizedBox(height: topSpacer),
-              Expanded(child: child),
-            ],
+          child: Padding(
+            padding: EdgeInsets.only(bottom: keyboardInset),
+            child: MediaQuery.removeViewInsets(
+              context: context,
+              removeBottom: true,
+              child: Column(
+                children: [
+                  if (topSpacer > 0) SizedBox(height: topSpacer),
+                  Expanded(child: child),
+                ],
+              ),
+            ),
           ),
         ),
       );
@@ -2724,7 +2794,7 @@ class StudioMobilePrimaryShell extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final shell = StudioShellScope.maybeOf(context);
-    final bottomSafe = MediaQuery.paddingOf(context).bottom;
+    final bottomSafe = MediaQuery.viewPaddingOf(context).bottom;
     final hasWallpaper = !kIsWeb && context.select<AppState, bool>(
       (app) => app.personalization.hasWallpaper,
     );

@@ -7,6 +7,7 @@ import '../platform/core_discovery.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../theme/dice_logo.dart';
+import '../widgets/brand_icons.dart';
 import '../widgets/secret_text_field.dart';
 import '../widgets/v2_ui.dart';
 
@@ -158,12 +159,12 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<void> _applyCoreUrl(AppState app, AppLocalizations l10n) async {
     if (app.changingCoreConnection) return;
-    final raw = _coreUrlController.text.trim();
-    if (!CoreDiscovery.isValidCoreUrl(raw)) {
+    final normalized = CoreDiscovery.normalizeUserCoreUrl(_coreUrlController.text);
+    if (!CoreDiscovery.isValidCoreUrl(normalized)) {
       setState(() => _coreSwitchError = l10n.t('core.url_invalid'));
       return;
     }
-    if (await _tryCoreSwitch(app, () => app.setCoreUrl(raw)) && mounted) {
+    if (await _tryCoreSwitch(app, () => app.setCoreUrl(normalized)) && mounted) {
       setState(() {
         _editingCoreUrl = false;
         _showSavedCores = false;
@@ -214,7 +215,7 @@ class _AuthGateState extends State<AuthGate> {
     final l10n = AppLocalizations.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    if (app.authPhase == AuthGatePhase.loading) {
+    if (app.authPhase == AuthGatePhase.loading || app.restartingCore) {
       return Scaffold(
         backgroundColor: tokens.rail,
         body: Center(
@@ -233,7 +234,9 @@ class _AuthGateState extends State<AuthGate> {
               ),
               const SizedBox(height: 12),
               Text(
-                l10n.t('header.connecting'),
+                app.restartingCore
+                    ? l10n.t('core.restarting_wait')
+                    : l10n.t('header.connecting'),
                 style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
               ),
             ],
@@ -243,8 +246,15 @@ class _AuthGateState extends State<AuthGate> {
     }
 
     final Widget cardContent;
+    final showStandaloneWelcome =
+        !_editingCoreUrl &&
+        app.authPhase == AuthGatePhase.unreachable &&
+        !app.hasBundledCore &&
+        !app.hasConfiguredCore;
     if (_editingCoreUrl) {
       cardContent = _buildCoreUrlEditor(app, l10n, tokens);
+    } else if (showStandaloneWelcome) {
+      cardContent = _buildStandaloneWelcome(app, l10n, tokens);
     } else {
       cardContent = switch (app.authPhase) {
         AuthGatePhase.unreachable => _buildUnreachable(app, l10n, tokens),
@@ -396,6 +406,8 @@ class _AuthGateState extends State<AuthGate> {
                       const SizedBox(height: 12),
                       _buildCoreSwitcher(app, l10n, tokens),
                     ],
+                    const SizedBox(height: 14),
+                    _buildQuickPreferencesBar(context, app, l10n, tokens),
                   ],
                 ),
               ),
@@ -403,6 +415,196 @@ class _AuthGateState extends State<AuthGate> {
           ),
         ],
       ),
+    );
+  }
+
+  String _friendlyConnectionError(String raw, AppLocalizations l10n) {
+    final lower = raw.toLowerCase();
+    if (lower.contains('connection refused') || lower.contains('errno = 61') || lower.contains('errno = 111')) {
+      return l10n.t('core.err_refused');
+    }
+    if (lower.contains('failed host lookup') || lower.contains('nodename nor servname')) {
+      return l10n.t('core.err_dns');
+    }
+    if (lower.contains('timed out') || lower.contains('timeout')) {
+      return l10n.t('core.err_timeout');
+    }
+    if (lower.contains('handshake') || lower.contains('certificate')) {
+      return l10n.t('core.err_tls');
+    }
+    if (lower.contains('socketexception') || lower.contains('clientexception')) {
+      return l10n.t('core.err_network');
+    }
+    return raw;
+  }
+
+  Widget _buildQuickPreferencesBar(
+    BuildContext context,
+    AppState app,
+    AppLocalizations l10n,
+    AppTokens tokens,
+  ) {
+    final currentLang = languageFromCode(app.languageCode);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PopupMenuButton<String>(
+          tooltip: l10n.t('header.language'),
+          onSelected: (code) => app.setLanguageCode(code),
+          itemBuilder: (_) => [
+            for (final lang in supportedAppLanguages)
+              PopupMenuItem<String>(
+                value: lang.code,
+                child: Row(
+                  children: [
+                    Expanded(child: Text(lang.label)),
+                    if (lang.code == currentLang.code)
+                      Icon(LucideIcons.check, size: 15, color: tokens.primary),
+                  ],
+                ),
+              ),
+          ],
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: tokens.card.withValues(alpha: 0.65),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: tokens.hairline),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(LucideIcons.languages, size: 13.5, color: tokens.mutedForeground),
+                const SizedBox(width: 6),
+                Text(
+                  currentLang.label,
+                  style: TextStyle(fontSize: 12, color: tokens.mutedForeground),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: () => app.cycleThemeMode(MediaQuery.platformBrightnessOf(context)),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: tokens.card.withValues(alpha: 0.65),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: tokens.hairline),
+            ),
+            child: ThemeSvgIcon(
+              mode: app.themeMode,
+              size: 14,
+              color: tokens.mutedForeground,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// First-launch welcome & connect screen for standalone clients that do not
+  /// ship a bundled core and have not configured any core address yet.
+  Widget _buildStandaloneWelcome(
+    AppState app,
+    AppLocalizations l10n,
+    AppTokens tokens,
+  ) {
+    final busy = app.changingCoreConnection;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _brandHeader(l10n.t('core.connect_title'), tokens),
+        const SizedBox(height: 10),
+        Text(
+          l10n.t('core.standalone_welcome_desc'),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 12.5,
+            height: 1.45,
+            color: tokens.mutedForeground,
+          ),
+        ),
+        const SizedBox(height: 22),
+        _fieldLabel(l10n.t('core.url_label'), tokens),
+        TextField(
+          controller: _coreUrlController,
+          autofocus: true,
+          readOnly: busy,
+          keyboardType: TextInputType.url,
+          decoration: InputDecoration(
+            prefixIcon: Icon(
+              LucideIcons.globe,
+              size: 16,
+              color: tokens.mutedForeground,
+            ),
+            hintText: l10n.t('core.url_hint'),
+          ),
+          onChanged: (_) {
+            if (_coreSwitchError != null) {
+              setState(() => _coreSwitchError = null);
+            }
+          },
+          onSubmitted: (_) => _applyCoreUrl(app, l10n),
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: busy
+                ? null
+                : () {
+                    _coreUrlController.text = CoreDiscovery.defaultCoreUrl;
+                    _coreUrlController.selection = TextSelection.collapsed(
+                      offset: _coreUrlController.text.length,
+                    );
+                    if (_coreSwitchError != null) {
+                      setState(() => _coreSwitchError = null);
+                    }
+                  },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    LucideIcons.sparkles,
+                    size: 13,
+                    color: tokens.primary,
+                  ),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      l10n.t('core.use_local_default'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: tokens.primary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        _errorText(tokens, coreSwitch: true),
+        const SizedBox(height: 18),
+        V2Button(
+          fullWidth: true,
+          icon: LucideIcons.arrowRight,
+          label: l10n.t('core.connect_btn'),
+          loading: busy,
+          onPressed: busy ? null : () => _applyCoreUrl(app, l10n),
+        ),
+      ],
     );
   }
 
@@ -681,42 +883,90 @@ class _AuthGateState extends State<AuthGate> {
     AppLocalizations l10n,
     AppTokens tokens,
   ) {
+    final bundledStopped =
+        app.hasBundledCore &&
+        app.bundledCoreRunning == false &&
+        (app.isConnectedToBundledCore || app.bundledCoreUrl == null);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _brandHeader(l10n.t('core.unreachable_title'), tokens),
+        _brandHeader(
+          l10n.t(
+            bundledStopped
+                ? 'core.bundled_stopped_title'
+                : 'core.unreachable_title',
+          ),
+          tokens,
+        ),
         const SizedBox(height: 12),
         Text(
-          l10n.t('core.unreachable_desc'),
+          l10n.t(
+            bundledStopped
+                ? 'core.bundled_stopped_desc'
+                : 'core.unreachable_desc',
+          ),
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
         ),
         if (app.connectionError != null) ...[
           const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
               color: tokens.surface,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: tokens.hairline),
             ),
-            child: Text(
-              '${app.coreUrl}\n${app.connectionError}',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontFamily: 'monospace',
-                color: tokens.mutedForeground,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  app.coreUrl,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontFamily: 'monospace',
+                    fontWeight: FontWeight.w600,
+                    color: tokens.foreground,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _friendlyConnectionError(app.connectionError!, l10n),
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: tokens.mutedForeground,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
         const SizedBox(height: 18),
+        if (bundledStopped) ...[
+          V2Button(
+            fullWidth: true,
+            icon: LucideIcons.rotateCw,
+            label: l10n.t('core.bundled_restart_action'),
+            loading: app.restartingCore,
+            onPressed: app.changingCoreConnection || app.restartingCore
+                ? null
+                : () async {
+                    setState(() => _coreSwitchError = null);
+                    final res = await app.restartBundledCore();
+                    if (!res.ok && res.error != null && mounted) {
+                      setState(() => _coreSwitchError = res.error);
+                    }
+                  },
+          ),
+          const SizedBox(height: 10),
+        ],
         V2Button(
           fullWidth: true,
           variant: V2ButtonVariant.outline,
           icon: LucideIcons.refreshCw,
           label: l10n.t('common.retry'),
-          onPressed: app.changingCoreConnection
+          onPressed: app.changingCoreConnection || app.restartingCore
               ? null
               : () {
                   setState(() => _coreSwitchError = null);

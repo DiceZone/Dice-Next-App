@@ -677,12 +677,16 @@ class UpdateStatus {
     required this.totalBytes,
     required this.installSupported,
     required this.downloadSupported,
+    this.selfUpdateBlockedReason = '',
     required this.canCancel,
     this.latest,
     this.source,
     this.checkedAt,
     this.pending = false,
     this.pendingTag = '',
+    this.pendingAssetName = '',
+    this.pendingAssetSize = 0,
+    this.pendingMatchesLatest,
     this.scheduledInstallSupported = false,
     this.scheduledInstallAt = 0,
     this.timezoneMinutes = 0,
@@ -700,6 +704,7 @@ class UpdateStatus {
   final int totalBytes;
   final bool installSupported;
   final bool downloadSupported;
+  final String selfUpdateBlockedReason;
   final bool canCancel;
   final String? source;
   final int? checkedAt;
@@ -707,6 +712,9 @@ class UpdateStatus {
   /// A downloaded and verified package is staged and waiting to be installed.
   final bool pending;
   final String pendingTag;
+  final String pendingAssetName;
+  final int pendingAssetSize;
+  final bool? pendingMatchesLatest;
   final bool scheduledInstallSupported;
   final int scheduledInstallAt;
   final int timezoneMinutes;
@@ -714,9 +722,51 @@ class UpdateStatus {
 
   bool get isAndroid => os == 'android';
 
+  bool get isContainerBlocked =>
+      selfUpdateBlockedReason == 'container' || !downloadSupported;
+
+  /// Whether the staged package appears to match the currently running release
+  /// (protects against older cores that left already-installed APKs behind).
+  bool get pendingAlreadyInstalled {
+    if (!pending || pendingTag.isEmpty) return false;
+    if (current.tag != null &&
+        current.tag!.isNotEmpty &&
+        pendingTag == current.tag) {
+      return true;
+    }
+    if (current.version.isNotEmpty && current.build != null) {
+      final expectedBeta = 'v${current.version}-beta.${current.build}';
+      final expectedStable = 'v${current.version}';
+      if (pendingTag == expectedBeta ||
+          (current.prerelease == false && pendingTag == expectedStable)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// The staged package is already the latest release.
-  bool get latestStaged =>
-      pending && pendingTag.isNotEmpty && pendingTag == latest?.tag;
+  bool get latestStaged {
+    if (!pending || pendingAlreadyInstalled) return false;
+    if (pendingMatchesLatest != null) return pendingMatchesLatest!;
+    return pendingTag.isNotEmpty && pendingTag == latest?.tag;
+  }
+
+  /// A staged package exists, but a newer release is already known.
+  bool get pendingIsOutdated =>
+      pending &&
+      !pendingAlreadyInstalled &&
+      updateAvailable &&
+      latest != null &&
+      !latestStaged;
+
+  /// Only allow installing when a valid staged package is present, is not
+  /// already installed, and matches the latest known release (if one was checked).
+  bool get canInstallPending =>
+      pending &&
+      installSupported &&
+      !pendingAlreadyInstalled &&
+      (!updateAvailable || latestStaged);
 
   bool get isBusy => const {
         'checking',
@@ -746,11 +796,15 @@ class UpdateStatus {
       totalBytes: w.totalBytes ?? 0,
       installSupported: w.installSupported ?? false,
       downloadSupported: w.downloadSupported ?? true,
+      selfUpdateBlockedReason: w.selfUpdateBlockedReason ?? '',
       canCancel: w.canCancel ?? false,
       source: w.source,
       checkedAt: w.checkedAt,
       pending: w.pending ?? false,
       pendingTag: w.pendingTag ?? '',
+      pendingAssetName: w.pendingAssetName ?? '',
+      pendingAssetSize: w.pendingAssetSize ?? 0,
+      pendingMatchesLatest: w.pendingMatchesLatest,
       scheduledInstallSupported: w.scheduledInstallSupported ?? false,
       scheduledInstallAt: w.scheduledInstallAt ?? 0,
       timezoneMinutes: w.timezoneMinutes ?? 0,

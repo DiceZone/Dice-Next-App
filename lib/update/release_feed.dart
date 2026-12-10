@@ -117,6 +117,18 @@ class ReleaseFeed {
   /// The prefix whose manifest was used last ('' = GitHub).
   String _preferred = '';
 
+  /// Human-readable label of the source that served the last manifest or asset.
+  String _lastSourceLabel = '';
+  String get lastSourceLabel => _lastSourceLabel;
+
+  static String cleanCustomMirror(String raw) {
+    final trimmed = raw.trim().replaceAll(RegExp(r'/+$'), '');
+    if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+      return trimmed;
+    }
+    return '';
+  }
+
   static Future<MirrorConfig> _bundledMirrors() async {
     String clean(Object? item) => item is String && item.startsWith('https://')
         ? item.replaceAll(RegExp(r'/+$'), '')
@@ -146,15 +158,40 @@ class ReleaseFeed {
   static String _through(String prefix, String url) =>
       prefix.isEmpty ? url : '$prefix/$url';
 
-  Future<ReleaseInfo> latest(ReleaseSource source) async {
+  Future<ReleaseInfo> latest(
+    ReleaseSource source, {
+    String sourceMode = 'auto',
+    String customMirror = '',
+  }) async {
     final url = source == ReleaseSource.app ? _appManifest : _coreManifest;
     final config = await _mirrors();
-    final sources = <_Source>[
-      _Source(github, trusted: true),
-      if (config.official.isNotEmpty)
-        _Source(config.official, trusted: true, delay: _officialHeadStart),
-      for (final mirror in config.mirrors) _Source(mirror),
-    ];
+    final List<_Source> sources;
+    switch (sourceMode) {
+      case 'direct':
+        sources = [_Source(github, trusted: true)];
+      case 'mirror':
+        sources = [
+          if (config.official.isNotEmpty)
+            _Source(config.official, trusted: true),
+          for (final mirror in config.mirrors) _Source(mirror),
+        ];
+        if (sources.isEmpty) {
+          throw const ReleaseFeedException('no mirror sources configured');
+        }
+      case 'custom':
+        final custom = cleanCustomMirror(customMirror);
+        if (custom.isEmpty) {
+          throw const ReleaseFeedException('custom mirror URL is empty or invalid');
+        }
+        sources = [_Source(custom, trusted: true)];
+      default:
+        sources = <_Source>[
+          _Source(github, trusted: true),
+          if (config.official.isNotEmpty)
+            _Source(config.official, trusted: true, delay: _officialHeadStart),
+          for (final mirror in config.mirrors) _Source(mirror),
+        ];
+    }
     final clients = <HttpClient>[];
     final done = Completer<ReleaseInfo>();
     final stop = Completer<void>();
@@ -169,6 +206,7 @@ class ReleaseFeed {
       if (done.isCompleted) return;
       if (trustedPending == 0 && thirdParty != null) {
         _preferred = thirdPartyPrefix;
+        _lastSourceLabel = _label(_preferred);
         done.complete(thirdParty);
       } else if (pending == 0) {
         final details = [
@@ -204,6 +242,7 @@ class ReleaseFeed {
           if (item.trusted) {
             if (!done.isCompleted) {
               _preferred = item.prefix;
+              _lastSourceLabel = _label(_preferred);
               done.complete(info);
             }
           } else if (thirdParty == null) {
@@ -257,9 +296,22 @@ class ReleaseFeed {
       }
       tag = rawTag;
       build = rawBuild;
-      rawAssets = root['app_bundle_assets'] is List
+      final bundleAssets = root['app_bundle_assets'] is List
           ? root['app_bundle_assets'] as List
           : const [];
+      List androidAssets = const [];
+      for (final key in const [
+        'android_flutter_assets_v3',
+        'android_flutter_abi_assets',
+        'android_flutter_assets',
+      ]) {
+        final candidate = root[key];
+        if (candidate is List && candidate.isNotEmpty) {
+          androidAssets = candidate;
+          break;
+        }
+      }
+      rawAssets = [...bundleAssets, ...androidAssets];
     }
     final assets = <ReleaseAsset>[];
     for (final item in rawAssets) {
@@ -296,9 +348,33 @@ class ReleaseFeed {
     File target, {
     void Function(int received, int total)? onProgress,
     bool Function()? cancelled,
+    String sourceMode = 'auto',
+    String customMirror = '',
   }) async {
     final config = await _mirrors();
-    final prefixes = <String>[github, ...config.mirrors];
+    final List<String> prefixes;
+    final bool allowOfficial;
+    switch (sourceMode) {
+      case 'direct':
+        prefixes = <String>[github];
+        allowOfficial = false;
+      case 'mirror':
+        prefixes = <String>[...config.mirrors];
+        allowOfficial = config.official.isNotEmpty;
+        if (prefixes.isEmpty && !allowOfficial) {
+          throw const ReleaseFeedException('no mirror sources configured');
+        }
+      case 'custom':
+        final custom = cleanCustomMirror(customMirror);
+        if (custom.isEmpty) {
+          throw const ReleaseFeedException('custom mirror URL is empty or invalid');
+        }
+        prefixes = <String>[custom];
+        allowOfficial = false;
+      default:
+        prefixes = <String>[github, ...config.mirrors];
+        allowOfficial = config.official.isNotEmpty;
+    }
     if (_preferred != config.official && prefixes.remove(_preferred)) {
       prefixes.insert(0, _preferred);
     }
@@ -317,6 +393,7 @@ class ReleaseFeed {
       try {
         await _downloadOnce(client, _through(prefix, asset.url), asset, target,
             onProgress, cancelled);
+        _lastSourceLabel = _label(prefix);
         return;
       } catch (e) {
         if (e is ReleaseFeedException && e.message == 'cancelled') rethrow;
@@ -325,12 +402,13 @@ class ReleaseFeed {
         client.close(force: true);
       }
     }
-    if (config.official.isNotEmpty) {
+    if (allowOfficial && config.official.isNotEmpty) {
       final url = _through(config.official, asset.url);
       try {
         if (asset.size >= 4 * 1024 * 1024) {
           try {
             await _downloadRanges(url, asset, target, onProgress, cancelled);
+            _lastSourceLabel = _label(config.official);
             return;
           } on _RangeUnsupported {
             // Fall through to a single connection.
@@ -339,6 +417,7 @@ class ReleaseFeed {
         final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
         try {
           await _downloadOnce(client, url, asset, target, onProgress, cancelled);
+          _lastSourceLabel = _label(config.official);
           return;
         } finally {
           client.close(force: true);

@@ -120,9 +120,13 @@ class UpdateStatusWire {
         checkedAt = _int(json['checkedAt']),
         pending = _bool(json['pending']),
         pendingTag = _string(json['pendingTag']),
+        pendingAssetName = _string(json['pendingAssetName']),
+        pendingAssetSize = _int(json['pendingAssetSize']),
+        pendingMatchesLatest = _bool(json['pendingMatchesLatest']),
         scheduledInstallSupported = _bool(json['scheduledInstallSupported']),
         scheduledInstallAt = _int(json['scheduledInstallAt']),
         timezoneMinutes = _int(json['timezoneMinutes']),
+        selfUpdateBlockedReason = _string(json['selfUpdateBlockedReason']),
         settings = _model(json['settings'], UpdateSettingsWire.fromJson);
 
   /// `current`
@@ -155,12 +159,20 @@ class UpdateStatusWire {
   final bool? pending;
   /// `pendingTag`
   final String? pendingTag;
+  /// `pendingAssetName`
+  final String? pendingAssetName;
+  /// `pendingAssetSize`
+  final int? pendingAssetSize;
+  /// `pendingMatchesLatest`
+  final bool? pendingMatchesLatest;
   /// `scheduledInstallSupported`
   final bool? scheduledInstallSupported;
   /// `scheduledInstallAt`
   final int? scheduledInstallAt;
   /// `timezoneMinutes`
   final int? timezoneMinutes;
+  /// `selfUpdateBlockedReason`
+  final String? selfUpdateBlockedReason;
   /// `settings`
   final UpdateSettingsWire? settings;
 }

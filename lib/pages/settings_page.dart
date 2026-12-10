@@ -474,6 +474,8 @@ class _SettingsPageState extends State<SettingsPage> {
             .then<NetworkInfo?>((v) => v)
             .catchError((_) => null),
         AndroidBridge.getCoreInfo().catchError((_) => null),
+        if (app.hasBundledCore)
+          app.refreshBundledCoreStatus(probeVersion: true).catchError((_) {}),
       ]);
       if (!mounted) return;
       final cfg = results[0] as ServerConfig?;
@@ -561,16 +563,108 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  Future<void> _restartCore() async {
+  Future<bool> _confirmRestartDialog(
+    BuildContext dialogCtx,
+    AppLocalizations l10n, {
+    required bool bundled,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: dialogCtx,
+      builder: (ctx) {
+        final tokens = AppTokens.of(ctx);
+        return AlertDialog(
+          backgroundColor: tokens.card,
+          title: Text(
+            l10n.t(
+              bundled
+                  ? 'core.bundled_restart_confirm_title'
+                  : 'core.restart_confirm_title',
+            ),
+            style: TextStyle(fontSize: 16, color: tokens.foreground),
+          ),
+          content: Text(
+            l10n.t(
+              bundled
+                  ? 'core.bundled_restart_confirm_desc'
+                  : 'core.restart_confirm_desc',
+            ),
+            style: TextStyle(fontSize: 13.5, color: tokens.mutedForeground),
+          ),
+          actions: [
+            V2Button(
+              variant: V2ButtonVariant.ghost,
+              size: V2ButtonSize.sm,
+              label: l10n.t('common.cancel'),
+              onPressed: () => Navigator.of(ctx).pop(false),
+            ),
+            V2Button(
+              size: V2ButtonSize.sm,
+              label: l10n.t(
+                bundled ? 'core.bundled_restart_action' : 'core.restart_action',
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+            ),
+          ],
+        );
+      },
+    );
+    return confirmed == true;
+  }
+
+  Future<void> _restartCore({bool requireConfirm = false, BuildContext? dialogCtx}) async {
     final app = context.read<AppState>();
     final l10n = AppLocalizations.of(context);
+    if (_restartingCore || app.restartingCore) return;
+    if (requireConfirm) {
+      final ok = await _confirmRestartDialog(
+        dialogCtx ?? context,
+        l10n,
+        bundled: app.isConnectedToBundledCore,
+      );
+      if (!ok || !mounted) return;
+    }
     setState(() => _restartingCore = true);
     try {
-      await app.api.restartCore();
-      _toast(l10n.t('settings.restarting'));
-      if (mounted) setState(() => _restartRequired = false);
-    } catch (e) {
-      _toast('${l10n.t('common.operation_fail')}: $e');
+      final res = await app.restartConnectedCore();
+      if (!mounted) return;
+      if (res.ok) {
+        setState(() => _restartRequired = false);
+        _toast(l10n.t('core.restart_done'));
+        unawaited(_loadAll());
+      } else if (res.error != null) {
+        _toast('${l10n.t('common.operation_fail')}: ${res.error}');
+      }
+    } finally {
+      if (mounted) setState(() => _restartingCore = false);
+    }
+  }
+
+  Future<void> _restartBundledCore({
+    required bool confirmIfRunning,
+    BuildContext? dialogCtx,
+  }) async {
+    final app = context.read<AppState>();
+    final l10n = AppLocalizations.of(context);
+    if (_restartingCore || app.restartingCore) return;
+    if (confirmIfRunning && app.bundledCoreRunning != false) {
+      final ok = await _confirmRestartDialog(
+        dialogCtx ?? context,
+        l10n,
+        bundled: true,
+      );
+      if (!ok || !mounted) return;
+    }
+    setState(() => _restartingCore = true);
+    try {
+      final res = await app.restartBundledCore();
+      if (!mounted) return;
+      if (res.ok) {
+        setState(() => _restartRequired = false);
+        _toast(l10n.t('core.restart_done'));
+        unawaited(_loadAll());
+      } else if (res.error != null) {
+        _toast('${l10n.t('common.operation_fail')}: ${res.error}');
+      }
     } finally {
       if (mounted) setState(() => _restartingCore = false);
     }
@@ -1369,10 +1463,13 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 V2Button(
                   size: V2ButtonSize.sm,
-                  label: _restartingCore
+                  loading: _restartingCore || app.restartingCore,
+                  label: (_restartingCore || app.restartingCore)
                       ? l10n.t('settings.restarting')
                       : l10n.t('settings.restart_now'),
-                  onPressed: _restartingCore ? null : _restartCore,
+                  onPressed: (_restartingCore || app.restartingCore)
+                      ? null
+                      : _restartCore,
                 ),
               ],
             ),
@@ -1694,6 +1791,20 @@ class _SettingsPageState extends State<SettingsPage> {
       );
     }
 
+    final restartingAny = _restartingCore || app.restartingCore;
+    final bundledRunning = app.bundledCoreRunning;
+    final bundledStopped = bundledRunning == false;
+    final disabledInk = tokens.mutedForeground.withValues(alpha: 0.45);
+
+    Widget restartSpinner() => SizedBox(
+          width: 17,
+          height: 17,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: tokens.primary,
+          ),
+        );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1702,16 +1813,20 @@ class _SettingsPageState extends State<SettingsPage> {
           title: l10n.t('settings.current_core'),
           children: [
             StudioGroupedRow(
-              leading: Icon(LucideIcons.activity, size: 19, color: iconInk),
+              leading: restartingAny
+                  ? restartSpinner()
+                  : Icon(LucideIcons.activity, size: 19, color: iconInk),
               title: active?.name.isNotEmpty == true
                   ? active!.name
                   : l10n.t('settings.current_core'),
-              value: app.coreDisconnected
-                  ? l10n.t('header.disconnected')
-                  : l10n.t('header.connected'),
-              valueColor: app.coreDisconnected
-                  ? tokens.warning
-                  : tokens.success,
+              value: restartingAny
+                  ? l10n.t('settings.restarting')
+                  : (app.coreDisconnected
+                      ? l10n.t('header.disconnected')
+                      : l10n.t('header.connected')),
+              valueColor: restartingAny
+                  ? tokens.primary
+                  : (app.coreDisconnected ? tokens.warning : tokens.success),
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.externalLink, size: 19, color: iconInk),
@@ -1721,8 +1836,105 @@ class _SettingsPageState extends State<SettingsPage> {
               showChevron: true,
               onTap: () => _openInBrowser(app.coreUrl),
             ),
+            if (app.isConnectedToRemoteCore)
+              StudioGroupedRow(
+                leading: restartingAny
+                    ? restartSpinner()
+                    : Icon(
+                        LucideIcons.rotateCw,
+                        size: 19,
+                        color: tokens.primary,
+                      ),
+                title: restartingAny
+                    ? l10n.t('settings.restarting')
+                    : l10n.t('core.restart_action'),
+                titleColor: restartingAny ? disabledInk : tokens.primary,
+                showChevron: !restartingAny,
+                onTap: restartingAny
+                    ? null
+                    : () => _restartCore(
+                          requireConfirm: true,
+                          dialogCtx: paneCtx,
+                        ),
+              ),
           ],
         ),
+        if (app.hasBundledCore) ...[
+          const SizedBox(height: 16),
+          StudioGroupedSection(
+            title: l10n.t('core.bundled_section'),
+            footer: l10n.t('core.bundled_section_footer'),
+            children: [
+              StudioGroupedRow(
+                leading: app.restartingBundledCore
+                    ? restartSpinner()
+                    : Icon(LucideIcons.cpu, size: 19, color: iconInk),
+                title: l10n.t('core.bundled_process_status'),
+                badge: app.restartingBundledCore
+                    ? V2Badge(
+                        label: l10n.t('settings.restarting'),
+                        variant: V2BadgeVariant.info,
+                        dot: true,
+                      )
+                    : V2Badge(
+                        label: bundledRunning == true
+                            ? l10n.t('core.status_running')
+                            : (bundledStopped
+                                ? l10n.t('core.status_stopped')
+                                : l10n.t('core.status_unknown')),
+                        variant: bundledRunning == true
+                            ? V2BadgeVariant.success
+                            : (bundledStopped
+                                ? V2BadgeVariant.danger
+                                : V2BadgeVariant.neutral),
+                        dot: true,
+                      ),
+                value: app.bundledCoreVersion?.formatted() ?? '',
+                valueMono: true,
+                onTap: restartingAny
+                    ? null
+                    : () => app.refreshBundledCoreStatus(probeVersion: true),
+              ),
+              if (app.bundledCoreUrl != null)
+                StudioGroupedRow(
+                  leading: Icon(LucideIcons.link, size: 19, color: iconInk),
+                  title: l10n.t('core.bundled_url'),
+                  value: app.bundledCoreUrl!,
+                  valueMono: true,
+                ),
+              StudioGroupedRow(
+                leading: app.restartingBundledCore
+                    ? restartSpinner()
+                    : Icon(
+                        bundledStopped ? LucideIcons.play : LucideIcons.rotateCw,
+                        size: 19,
+                        color: restartingAny
+                            ? disabledInk
+                            : (bundledStopped
+                                ? tokens.success
+                                : tokens.primary),
+                      ),
+                title: app.restartingBundledCore
+                    ? l10n.t('settings.restarting')
+                    : l10n.t(
+                        bundledStopped
+                            ? 'core.bundled_start_action'
+                            : 'core.bundled_restart_action',
+                      ),
+                titleColor: restartingAny
+                    ? disabledInk
+                    : (bundledStopped ? tokens.success : tokens.primary),
+                showChevron: !restartingAny,
+                onTap: restartingAny
+                    ? null
+                    : () => _restartBundledCore(
+                          confirmIfRunning: !bundledStopped,
+                          dialogCtx: paneCtx,
+                        ),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 16),
 
         // Multi-Connection Switcher with Custom Remarks
@@ -2151,11 +2363,16 @@ class _SettingsSubRouteStack extends StatefulWidget {
 }
 
 class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _coverCtrl;
+  late final AnimationController _innerCtrl;
   _SettingsSubRoute? _displayedSub;
+  _SettingsSubRoute? _exitingInnerSub;
+  bool _innerForward = true;
   bool _hadSubs = false;
   bool _draggingCover = false;
+  bool _draggingInner = false;
+  bool _skipNextInnerAnim = false;
   double _dragWidth = 390.0;
 
   @override
@@ -2165,6 +2382,11 @@ class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
       vsync: this,
       duration: const Duration(milliseconds: 260),
     )..addStatusListener(_onCoverStatus);
+    _innerCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+      value: 1.0,
+    )..addStatusListener(_onInnerStatus);
     if (widget.subPages.isNotEmpty) {
       _coverCtrl.value = 1.0;
       _displayedSub = widget.subPages.last;
@@ -2181,20 +2403,59 @@ class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
     }
   }
 
+  void _onInnerStatus(AnimationStatus status) {
+    if (!mounted) return;
+    if (status == AnimationStatus.completed ||
+        status == AnimationStatus.dismissed) {
+      if (_exitingInnerSub != null) {
+        setState(() {
+          _exitingInnerSub = null;
+          _innerCtrl.value = 1.0;
+        });
+      } else {
+        setState(() {});
+      }
+    }
+  }
+
   @override
   void didUpdateWidget(covariant _SettingsSubRouteStack oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final hasSubs = widget.subPages.isNotEmpty;
+    final oldSubs = oldWidget.subPages;
+    final newSubs = widget.subPages;
+    final hasSubs = newSubs.isNotEmpty;
     if (hasSubs) {
-      _displayedSub = widget.subPages.last;
+      _displayedSub = newSubs.last;
     }
     if (!_hadSubs && hasSubs) {
+      _exitingInnerSub = null;
+      _innerCtrl.value = 1.0;
       _coverCtrl.animateTo(1.0, curve: Curves.easeOutCubic);
     } else if (_hadSubs && !hasSubs) {
+      _exitingInnerSub = null;
+      _innerCtrl.value = 1.0;
       if (_coverCtrl.value > 0.001) {
         _coverCtrl.animateBack(0.0, curve: Curves.easeOutCubic);
       } else {
         _displayedSub = null;
+      }
+    } else if (_hadSubs &&
+        hasSubs &&
+        oldSubs.isNotEmpty &&
+        oldSubs.last.id != newSubs.last.id) {
+      if (_skipNextInnerAnim) {
+        _skipNextInnerAnim = false;
+        _exitingInnerSub = null;
+        _innerCtrl.value = 1.0;
+      } else {
+        _innerForward = widget.forward;
+        if (widget.forward) {
+          _exitingInnerSub = null;
+          _innerCtrl.forward(from: 0.0);
+        } else {
+          _exitingInnerSub = oldSubs.last;
+          _innerCtrl.forward(from: 0.0);
+        }
       }
     }
     _hadSubs = hasSubs;
@@ -2203,7 +2464,9 @@ class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
   @override
   void dispose() {
     _coverCtrl.removeStatusListener(_onCoverStatus);
+    _innerCtrl.removeStatusListener(_onInnerStatus);
     _coverCtrl.dispose();
+    _innerCtrl.dispose();
     super.dispose();
   }
 
@@ -2214,7 +2477,8 @@ class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
 
   void _onCoverDragUpdate(DragUpdateDetails details) {
     if (!_draggingCover) return;
-    final next = (_coverCtrl.value - details.delta.dx / _dragWidth).clamp(0.0, 1.0);
+    final next =
+        (_coverCtrl.value - details.delta.dx / _dragWidth).clamp(0.0, 1.0);
     _coverCtrl.value = next;
   }
 
@@ -2247,6 +2511,188 @@ class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
     );
   }
 
+  void _onInnerDragStart(DragStartDetails details) {
+    _innerCtrl.stop();
+    _exitingInnerSub = null;
+    _innerForward = true;
+    setState(() {
+      _draggingInner = true;
+      _innerCtrl.value = 1.0;
+    });
+  }
+
+  void _onInnerDragUpdate(DragUpdateDetails details) {
+    if (!_draggingInner) return;
+    final next =
+        (_innerCtrl.value - details.delta.dx / _dragWidth).clamp(0.0, 1.0);
+    _innerCtrl.value = next;
+  }
+
+  Future<void> _onInnerDragEnd(DragEndDetails details) async {
+    if (!_draggingInner) return;
+    final vx = details.velocity.pixelsPerSecond.dx;
+    final progress = (1.0 - _innerCtrl.value).clamp(0.0, 1.0);
+    final shouldPop = progress >= 0.28 || (progress > 0.05 && vx >= 360);
+    setState(() => _draggingInner = false);
+
+    if (shouldPop) {
+      final remainingMs = ((1.0 - progress) * 220).round().clamp(90, 220);
+      await _innerCtrl.animateTo(
+        0.0,
+        duration: Duration(milliseconds: remainingMs),
+        curve: Curves.easeOutCubic,
+      );
+      if (!mounted) return;
+      _skipNextInnerAnim = true;
+      _innerCtrl.value = 1.0;
+      widget.onSwipeBack?.call();
+    } else {
+      final backMs = (progress * 220).round().clamp(110, 220);
+      await _innerCtrl.animateTo(
+        1.0,
+        duration: Duration(milliseconds: backMs),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  Future<void> _onInnerDragCancel() async {
+    if (!_draggingInner) return;
+    setState(() => _draggingInner = false);
+    await _innerCtrl.animateTo(
+      1.0,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  Widget _buildInnerStack(BuildContext context, bool isDark) {
+    final subs = widget.subPages;
+    if (subs.isEmpty) {
+      final closing = _displayedSub;
+      if (closing == null) return const SizedBox.shrink();
+      return KeyedSubtree(
+        key: ValueKey(closing.id),
+        child: widget.subPageBuilder(context, closing),
+      );
+    }
+
+    final animValue = Curves.easeOutCubic.transform(_innerCtrl.value);
+    final isInnerAnimating =
+        _draggingInner || _innerCtrl.isAnimating || _exitingInnerSub != null;
+    final topIndex = subs.length - 1;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Keep EVERY pushed sub-page mounted (offstaged when covered) so deep
+        // 3rd/4th-level choice & form pages can safely invoke callbacks on
+        // their parent sub-page's State without deactivated-context errors!
+        for (var i = 0; i < subs.length; i++)
+          _buildMountedSubLayer(
+            context: context,
+            sub: subs[i],
+            index: i,
+            topIndex: topIndex,
+            isDark: isDark,
+            animValue: animValue,
+            isInnerAnimating: isInnerAnimating,
+          ),
+        if (_exitingInnerSub != null)
+          FractionalTranslation(
+            translation: Offset(animValue, 0),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: widget.surfaceColor,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(
+                      alpha: (isDark ? 0.36 : 0.10) * (1.0 - animValue),
+                    ),
+                    blurRadius: 16,
+                    offset: const Offset(-4, 0),
+                  ),
+                ],
+              ),
+              child: KeyedSubtree(
+                key: ValueKey(_exitingInnerSub!.id),
+                child: widget.subPageBuilder(context, _exitingInnerSub!),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildMountedSubLayer({
+    required BuildContext context,
+    required _SettingsSubRoute sub,
+    required int index,
+    required int topIndex,
+    required bool isDark,
+    required double animValue,
+    required bool isInnerAnimating,
+  }) {
+    final isTop = index == topIndex;
+    final isUnderlying = index == topIndex - 1 &&
+        isInnerAnimating &&
+        (_draggingInner || (_innerForward && _exitingInnerSub == null));
+    final offstage = !isTop && !isUnderlying;
+
+    var dx = 0.0;
+    var ignoring = false;
+    var shadowAlpha = 0.0;
+
+    if (isUnderlying) {
+      final t = _draggingInner ? _innerCtrl.value : animValue;
+      dx = -0.08 * t;
+      ignoring = true;
+    } else if (isTop &&
+        (_draggingInner ||
+            (_innerForward &&
+                _exitingInnerSub == null &&
+                _innerCtrl.isAnimating))) {
+      final t = _draggingInner ? _innerCtrl.value : animValue;
+      dx = 1.0 - t;
+      shadowAlpha = (isDark ? 0.36 : 0.10) * t;
+    } else if (isTop && _exitingInnerSub != null) {
+      final t = 1.0 - animValue;
+      dx = -0.08 * t;
+      ignoring = true;
+    }
+
+    // Keep the exact same element tree shape across idle/push/pop/offstage so
+    // Flutter preserves every sub-page's State and scroll position cleanly.
+    return Offstage(
+      key: ValueKey('sub-slot:${sub.id}'),
+      offstage: offstage,
+      child: IgnorePointer(
+        ignoring: ignoring,
+        child: FractionalTranslation(
+          translation: Offset(dx, 0),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: widget.surfaceColor,
+              boxShadow: shadowAlpha > 0.001
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: shadowAlpha),
+                        blurRadius: 16,
+                        offset: const Offset(-4, 0),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: KeyedSubtree(
+              key: ValueKey(sub.id),
+              child: widget.subPageBuilder(context, sub),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -2254,9 +2700,6 @@ class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
         widget.subPages.isNotEmpty ? widget.subPages.last : _displayedSub;
     final canDragCover = widget.onSwipeBack != null && widget.subPages.length == 1;
     final canDragInner = widget.onSwipeBack != null && widget.subPages.length >= 2;
-    final prevSub = canDragInner
-        ? widget.subPages[widget.subPages.length - 2]
-        : null;
 
     return LayoutBuilder(
       builder: (ctx, box) {
@@ -2264,7 +2707,7 @@ class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
           _dragWidth = box.maxWidth;
         }
         return AnimatedBuilder(
-          animation: _coverCtrl,
+          animation: Listenable.merge([_coverCtrl, _innerCtrl]),
           child: widget.root,
           builder: (context, rootChild) {
             final v = _coverCtrl.value;
@@ -2302,14 +2745,18 @@ class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
                       translation: Offset(1.0 - v, 0),
                       child: GestureDetector(
                         behavior: HitTestBehavior.translucent,
-                        onHorizontalDragStart:
-                            canDragCover ? _onCoverDragStart : null,
-                        onHorizontalDragUpdate:
-                            canDragCover ? _onCoverDragUpdate : null,
-                        onHorizontalDragEnd:
-                            canDragCover ? _onCoverDragEnd : null,
-                        onHorizontalDragCancel:
-                            canDragCover ? _onCoverDragCancel : null,
+                        onHorizontalDragStart: canDragCover
+                            ? _onCoverDragStart
+                            : (canDragInner ? _onInnerDragStart : null),
+                        onHorizontalDragUpdate: canDragCover
+                            ? _onCoverDragUpdate
+                            : (canDragInner ? _onInnerDragUpdate : null),
+                        onHorizontalDragEnd: canDragCover
+                            ? _onCoverDragEnd
+                            : (canDragInner ? _onInnerDragEnd : null),
+                        onHorizontalDragCancel: canDragCover
+                            ? _onCoverDragCancel
+                            : (canDragInner ? _onInnerDragCancel : null),
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             color: widget.surfaceColor,
@@ -2323,19 +2770,7 @@ class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
                               ),
                             ],
                           ),
-                          child: StudioDirectionalSwitcher(
-                            forward: widget.forward,
-                            surfaceColor: widget.surfaceColor,
-                            canSwipeBack: canDragInner,
-                            underlyingChild: prevSub != null
-                                ? widget.subPageBuilder(context, prevSub)
-                                : null,
-                            onSwipeBack: widget.onSwipeBack,
-                            child: KeyedSubtree(
-                              key: ValueKey(activeSub.id),
-                              child: widget.subPageBuilder(context, activeSub),
-                            ),
-                          ),
+                          child: _buildInnerStack(context, isDark),
                         ),
                       ),
                     ),

@@ -11,6 +11,7 @@ import '../api/cookie_jar.dart';
 import '../api/core_api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../platform/android_bridge.dart';
+import '../platform/bundled_core_host.dart';
 import '../platform/core_discovery.dart';
 import '../platform/desktop_shell.dart';
 import '../theme/personalization.dart';
@@ -92,6 +93,7 @@ class AppState extends ChangeNotifier {
   static const _prefCoreUrl = 'dicenext_core_url';
   static const _prefCoreConnections = 'dicenext_core_connections';
   static const _prefActiveCoreId = 'dicenext_active_core_id';
+  static const _prefCoreConfigured = 'dicenext_core_configured';
   static const _prefThemeMode = 'dicenext_theme_mode';
   static const _prefLanguageCode = 'dicenext_language_code';
   static const _prefPersonalization = 'dicenext_personalization_v1';
@@ -131,11 +133,83 @@ class AppState extends ChangeNotifier {
   VersionInfo? _coreVersion;
   VersionInfo? get coreVersion => _coreVersion;
 
+  bool _hasBundledCore = false;
+  bool _hasConfiguredCore = false;
+  String? _bundledCoreUrl;
+  VersionInfo? _bundledCoreVersion;
+  bool? _bundledCoreRunning;
+
+  /// Whether this App installation ships with a local bundled core.
+  bool get hasBundledCore => _hasBundledCore || _bundledCoreUrl != null;
+
+  /// Whether the user has previously connected to or saved a core address
+  /// (or this App bundles a local core). Standalone clients that have never
+  /// connected yet show a clean Welcome/Connect page instead of an error screen.
+  bool get hasConfiguredCore => _hasConfiguredCore || hasBundledCore;
+
+  /// Last discovered loopback URL of the local bundled core, if any.
+  String? get bundledCoreUrl => _bundledCoreUrl;
+
+  /// Runtime-probed version of the local bundled core (independent of whichever
+  /// remote core is currently active).
+  VersionInfo? get bundledCoreVersion => _bundledCoreVersion;
+
+  /// Process liveness of the local bundled core (`null` if unknown / unbundled).
+  bool? get bundledCoreRunning => _bundledCoreRunning;
+
+  /// Whether the active connection currently targets this App's local bundled core.
+  bool get isConnectedToBundledCore =>
+      _bundledCoreUrl != null && _coreUrl == _bundledCoreUrl;
+
+  /// Whether the active connection targets a core other than this App's local
+  /// bundled core (a remote core, or any core in a standalone client).
+  bool get isConnectedToRemoteCore => !isConnectedToBundledCore;
+
+  bool _restartingCore = false;
+  String? _restartingTargetUrl;
+
+  /// True while a user-initiated core restart is in progress and waiting for
+  /// reconnection.
+  bool get restartingCore => _restartingCore;
+
+  /// True when the ongoing restart specifically targets the local bundled core.
+  bool get restartingBundledCore =>
+      _restartingCore &&
+      (_restartingTargetUrl == null || _restartingTargetUrl == _bundledCoreUrl);
+
   bool _updateAvailable = false;
   bool _appUpdateAvailable = false;
 
+  /// A newer client (or inseparable bundled package) is available.
+  bool get clientUpdateAvailable => _appUpdateAvailable;
+
+  /// The currently connected core reports an available core update.
+  bool get coreUpdateAvailable => _updateAvailable;
+
   /// A newer core or a newer App is available.
   bool get updateAvailable => _updateAvailable || _appUpdateAvailable;
+
+  @visibleForTesting
+  void debugSetBundledCore({
+    bool hasBundledCore = true,
+    String? url,
+    VersionInfo? version,
+    bool? running,
+  }) {
+    _hasBundledCore = hasBundledCore;
+    _bundledCoreUrl =
+        url == null ? null : CoreApiClient.normalizeBaseUrl(url);
+    _bundledCoreVersion = version;
+    _bundledCoreRunning = running;
+    notifyListeners();
+  }
+
+  @visibleForTesting
+  void debugSetRestartingCore(bool value, {String? targetUrl}) {
+    _restartingCore = value;
+    _restartingTargetUrl = targetUrl;
+    notifyListeners();
+  }
 
   // Only the availability matters here; download progress would otherwise
   // rebuild everything that watches this state.
@@ -225,6 +299,11 @@ class AppState extends ChangeNotifier {
         }
       } catch (_) {}
     }
+    _hasConfiguredCore =
+        (_prefs?.getBool(_prefCoreConfigured) ?? false) ||
+        loaded.any(
+          (c) => c.id != 'default' || c.url != CoreDiscovery.defaultCoreUrl,
+        );
     if (loaded.isEmpty) {
       loaded.add(CoreConnectionProfile(
         id: 'default',
@@ -245,17 +324,29 @@ class AppState extends ChangeNotifier {
     _coreUrl = activeProf.url;
 
     if (discoverLocalCore && AndroidBridge.isAndroid) {
+      final info = await AndroidBridge.getCoreInfo();
+      if (info?.nativeAvailable == true) {
+        _hasBundledCore = true;
+        _bundledCoreRunning = info!.coreRunning;
+      }
       _adoptLocalCore(
         await AndroidBridge.waitForPanelUrl(),
         id: 'android-local',
         name: appTr('app_native.ui.app_state.s001'),
       );
     } else if (discoverLocalCore && CoreDiscovery.isDesktopPlatform) {
+      final snap = await BundledCoreHost.instance.status();
+      if (snap?.bundled == true) {
+        _hasBundledCore = true;
+        _bundledCoreRunning = snap!.running;
+      }
       _adoptLocalCore(
         CoreDiscovery.unixBundledCoreUrl ??
+            (snap?.bundled == true ? snap?.panelUrl : null) ??
             await DesktopShell.instance.waitForBundledCoreUrl(),
         id: 'desktop-local',
         name: appTr('app_native.desktop.local_core'),
+        running: snap?.bundled == true ? snap!.running : true,
       );
     }
     await _persistConnections();
@@ -293,6 +384,11 @@ class AppState extends ChangeNotifier {
     _wsConnected = connected;
     if (connected) {
       _coreDisconnected = false;
+      if (isConnectedToBundledCore) {
+        _bundledCoreRunning = true;
+      }
+    } else if (hasBundledCore && !_restartingCore) {
+      unawaited(refreshBundledCoreStatus());
     }
     notifyListeners();
   }
@@ -307,6 +403,10 @@ class AppState extends ChangeNotifier {
   }
 
   void markCoreDisconnected() {
+    if (_restartingCore) return;
+    if (hasBundledCore) {
+      unawaited(refreshBundledCoreStatus());
+    }
     if (!_coreDisconnected) {
       _coreDisconnected = true;
       notifyListeners();
@@ -350,8 +450,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       final addressChanged = activate != null && activate.url != _coreUrl;
+      final shouldVerify = activate != null &&
+          (addressChanged || _authPhase == AuthGatePhase.unreachable);
       AuthStatus? verifiedStatus;
-      if (addressChanged) {
+      if (shouldVerify) {
         try {
           verifiedStatus = await api.probeCoreAddress(activate.url);
         } catch (_) {
@@ -369,6 +471,10 @@ class AppState extends ChangeNotifier {
         _activeConnectionId = activate.id;
         _coreUrl = activate.url;
         api.setBaseUrl(activate.url);
+        if (verifiedStatus != null || !reconnect) {
+          _hasConfiguredCore = true;
+          unawaited(_prefs?.setBool(_prefCoreConfigured, true));
+        }
       }
       if (addressChanged) {
         _authStatus = null;
@@ -467,9 +573,13 @@ class AppState extends ChangeNotifier {
     String? discovered, {
     required String id,
     required String name,
+    bool running = true,
   }) {
     if (discovered == null || !CoreDiscovery.isValidCoreUrl(discovered)) return;
     final norm = CoreApiClient.normalizeBaseUrl(discovered);
+    _hasBundledCore = true;
+    _bundledCoreUrl = norm;
+    _bundledCoreRunning = running;
     _coreUrl = norm;
     final existing = _connections.where((c) => c.url == norm).toList();
     if (existing.isNotEmpty) {
@@ -481,6 +591,260 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Refreshes OS-level process status of the local bundled core.
+  Future<void> refreshBundledCoreStatus({bool probeVersion = false}) async {
+    try {
+      final snap = await BundledCoreHost.instance.status();
+      if (snap != null) {
+        var changed = false;
+        if (_hasBundledCore != snap.bundled) {
+          _hasBundledCore = snap.bundled;
+          changed = true;
+        }
+        if (!snap.bundled) {
+          if (_bundledCoreRunning != null ||
+              _bundledCoreUrl != null ||
+              _bundledCoreVersion != null) {
+            _bundledCoreRunning = null;
+            _bundledCoreUrl = null;
+            _bundledCoreVersion = null;
+            changed = true;
+          }
+        } else {
+          if (_bundledCoreRunning != snap.running) {
+            _bundledCoreRunning = snap.running;
+            changed = true;
+          }
+          if (snap.panelUrl != null &&
+              CoreDiscovery.isValidCoreUrl(snap.panelUrl!)) {
+            final norm = CoreApiClient.normalizeBaseUrl(snap.panelUrl!);
+            if (_bundledCoreUrl != norm) {
+              _bundledCoreUrl = norm;
+              changed = true;
+            }
+          }
+        }
+        if (changed) notifyListeners();
+      }
+    } catch (_) {}
+    if (probeVersion &&
+        _bundledCoreUrl != null &&
+        _bundledCoreRunning != false) {
+      await refreshBundledCoreVersion();
+    }
+  }
+
+  /// Probes `/api/system/status` of the local bundled core without disturbing
+  /// the active remote core connection or auth state.
+  Future<void> refreshBundledCoreVersion() async {
+    if (isConnectedToBundledCore && _coreVersion != null) {
+      if (_bundledCoreVersion != _coreVersion) {
+        _bundledCoreVersion = _coreVersion;
+        notifyListeners();
+      }
+      return;
+    }
+    if (_bundledCoreUrl == null) {
+      await refreshBundledCoreStatus(probeVersion: false);
+    }
+    final target = _bundledCoreUrl;
+    if (target == null) return;
+    try {
+      final ver = await api.fetchSystemStatusAt(target);
+      _bundledCoreVersion = ver;
+      _bundledCoreRunning = true;
+      notifyListeners();
+    } catch (_) {
+      await refreshBundledCoreStatus(probeVersion: false);
+    }
+  }
+
+  /// Restarts (or starts, if stopped/crashed) the local bundled core without
+  /// killing the Flutter UI, polling until it comes back online.
+  Future<({bool ok, String? error})> restartBundledCore({
+    Duration timeout = const Duration(seconds: 25),
+    Duration pollInterval = const Duration(milliseconds: 300),
+  }) async {
+    if (_restartingCore) return (ok: false, error: null);
+    final wasConnectedToBundled = isConnectedToBundledCore ||
+        (_bundledCoreUrl == null && hasBundledCore);
+    _restartingCore = true;
+    _restartingTargetUrl = _bundledCoreUrl;
+    _coreDisconnected = false;
+    notifyListeners();
+
+    if (wasConnectedToBundled) {
+      await ws.disconnect();
+      _wsConnected = false;
+    }
+
+    var launched = false;
+    try {
+      launched = await BundledCoreHost.instance.restart();
+    } catch (_) {
+      launched = false;
+    }
+    if (!launched) {
+      _restartingCore = false;
+      _restartingTargetUrl = null;
+      await refreshBundledCoreStatus();
+      notifyListeners();
+      return (ok: false, error: appTr('core.restart_failed'));
+    }
+
+    final deadline = DateTime.now().add(timeout);
+    String? discoveredUrl = _bundledCoreUrl;
+    VersionInfo? readyVersion;
+
+    while (DateTime.now().isBefore(deadline)) {
+      final snap = await BundledCoreHost.instance.status();
+      if (snap != null) {
+        _hasBundledCore = snap.bundled;
+        _bundledCoreRunning = snap.running;
+        if (snap.panelUrl != null &&
+            CoreDiscovery.isValidCoreUrl(snap.panelUrl!)) {
+          discoveredUrl = CoreApiClient.normalizeBaseUrl(snap.panelUrl!);
+          _bundledCoreUrl = discoveredUrl;
+          _restartingTargetUrl = discoveredUrl;
+        }
+      }
+      if (discoveredUrl != null) {
+        try {
+          readyVersion = await api.fetchSystemStatusAt(discoveredUrl);
+          break;
+        } catch (_) {}
+      }
+      await Future<void>.delayed(pollInterval);
+    }
+
+    if (readyVersion != null && discoveredUrl != null) {
+      final oldBundled = _bundledCoreUrl;
+      _bundledCoreUrl = discoveredUrl;
+      _bundledCoreVersion = readyVersion;
+      _bundledCoreRunning = true;
+      if (wasConnectedToBundled) {
+        _updateBundledProfileUrl(oldBundled, discoveredUrl);
+        await _persistConnections();
+        await _probeCore(allowAutoLogin: true);
+      }
+      _restartingCore = false;
+      _restartingTargetUrl = null;
+      notifyListeners();
+      return (ok: true, error: null);
+    }
+
+    await refreshBundledCoreStatus();
+    if (wasConnectedToBundled) {
+      await _probeCore(allowAutoLogin: true);
+    }
+    _restartingCore = false;
+    _restartingTargetUrl = null;
+    notifyListeners();
+    return (ok: false, error: appTr('core.restart_timeout'));
+  }
+
+  void _updateBundledProfileUrl(String? oldUrl, String newUrl) {
+    final normNew = CoreApiClient.normalizeBaseUrl(newUrl);
+    _coreUrl = normNew;
+    api.setBaseUrl(normNew);
+    final updated = <CoreConnectionProfile>[];
+    var matched = false;
+    for (final c in _connections) {
+      if (c.id == _activeConnectionId ||
+          c.id == 'android-local' ||
+          c.id == 'desktop-local' ||
+          (oldUrl != null && c.url == oldUrl)) {
+        final next = c.copyWith(url: normNew);
+        updated.add(next);
+        if (!matched) {
+          _activeConnectionId = next.id;
+          matched = true;
+        }
+      } else {
+        updated.add(c);
+      }
+    }
+    if (!matched) {
+      final id = AndroidBridge.isAndroid ? 'android-local' : 'desktop-local';
+      final name = AndroidBridge.isAndroid
+          ? appTr('app_native.ui.app_state.s001')
+          : appTr('app_native.desktop.local_core');
+      final localProf = CoreConnectionProfile(id: id, name: name, url: normNew);
+      updated.insert(0, localProf);
+      _activeConnectionId = localProf.id;
+    }
+    _connections = updated;
+  }
+
+  /// Gracefully restarts the currently connected core (local bundled via
+  /// [restartBundledCore], or remote/standalone via `POST /api/system/restart`)
+  /// and waits for it to come back online.
+  Future<({bool ok, String? error})> restartConnectedCore({
+    Duration timeout = const Duration(seconds: 30),
+    Duration initialDelay = const Duration(milliseconds: 900),
+    Duration pollInterval = const Duration(milliseconds: 400),
+  }) async {
+    if (_restartingCore) return (ok: false, error: null);
+    if (isConnectedToBundledCore) {
+      return restartBundledCore(timeout: timeout, pollInterval: pollInterval);
+    }
+
+    final targetUrl = _coreUrl;
+    _restartingCore = true;
+    _restartingTargetUrl = targetUrl;
+    _coreDisconnected = false;
+    notifyListeners();
+
+    try {
+      await api.restartCore();
+    } on ApiException catch (e) {
+      _restartingCore = false;
+      _restartingTargetUrl = null;
+      notifyListeners();
+      return (ok: false, error: e.message);
+    } catch (e) {
+      _restartingCore = false;
+      _restartingTargetUrl = null;
+      notifyListeners();
+      return (ok: false, error: e.toString());
+    }
+
+    await ws.disconnect();
+    _wsConnected = false;
+
+    if (initialDelay > Duration.zero) {
+      await Future<void>.delayed(initialDelay);
+    }
+
+    final deadline = DateTime.now().add(timeout);
+    var recovered = false;
+    while (DateTime.now().isBefore(deadline)) {
+      if (_coreUrl != targetUrl) {
+        _restartingCore = false;
+        _restartingTargetUrl = null;
+        notifyListeners();
+        return (ok: true, error: null);
+      }
+      try {
+        await api.fetchSystemStatusAt(targetUrl);
+        recovered = true;
+        break;
+      } catch (_) {}
+      await Future<void>.delayed(pollInterval);
+    }
+
+    if (_coreUrl == targetUrl) {
+      await _probeCore(allowAutoLogin: true);
+    }
+    _restartingCore = false;
+    _restartingTargetUrl = null;
+    notifyListeners();
+    if (recovered) {
+      return (ok: true, error: null);
+    }
+    return (ok: false, error: appTr('core.restart_timeout'));
+  }
+
   Future<void> setCoreUrl(String url, {bool reconnect = true}) async {
     final normalized = CoreApiClient.normalizeBaseUrl(url);
     final existing = _connections.where((c) => c.url == normalized).firstOrNull;
@@ -489,8 +853,13 @@ class AppState extends ChangeNotifier {
       return;
     }
     final profile = _newConnection(normalized);
+    final baseProfiles = (!_hasConfiguredCore &&
+            _connections.length == 1 &&
+            _connections.first.id == 'default')
+        ? <CoreConnectionProfile>[]
+        : _connections;
     await _applyConnections(
-      [..._connections, profile],
+      [...baseProfiles, profile],
       activate: profile,
       reconnect: reconnect,
     );
@@ -504,6 +873,10 @@ class AppState extends ChangeNotifier {
       _coreVersion = ver;
       _coreApiLevel = ver.apiLevel;
       _minClientApiLevel = ver.minClientApiLevel;
+      if (isConnectedToBundledCore) {
+        _bundledCoreVersion = ver;
+        _bundledCoreRunning = true;
+      }
       notifyListeners();
     } catch (_) {}
     if (url != _coreUrl) return;
@@ -513,6 +886,9 @@ class AppState extends ChangeNotifier {
       _updateAvailable = upd.updateAvailable;
       if (upd.current.version.isNotEmpty) {
         _coreVersion = upd.current;
+        if (isConnectedToBundledCore) {
+          _bundledCoreVersion = upd.current;
+        }
       }
       notifyListeners();
     } catch (_) {}
@@ -537,6 +913,10 @@ class AppState extends ChangeNotifier {
       if (revision != _authProbeRevision) return;
       _authStatus = status;
       _coreDisconnected = false;
+      if (!_hasConfiguredCore) {
+        _hasConfiguredCore = true;
+        unawaited(_prefs?.setBool(_prefCoreConfigured, true));
+      }
       if (status.passwordless) {
         _authPhase = AuthGatePhase.authenticated;
         unawaited(refreshCoreMeta());
@@ -575,11 +955,13 @@ class AppState extends ChangeNotifier {
       _connectionError = e.message;
       _coreDisconnected = true;
       _authPhase = AuthGatePhase.unreachable;
+      if (hasBundledCore) unawaited(refreshBundledCoreStatus());
     } catch (e) {
       if (revision != _authProbeRevision) return;
       _connectionError = e.toString();
       _coreDisconnected = true;
       _authPhase = AuthGatePhase.unreachable;
+      if (hasBundledCore) unawaited(refreshBundledCoreStatus());
     }
     notifyListeners();
   }
@@ -714,6 +1096,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    AppUpdater.instance.removeListener(_onAppUpdater);
     ws.dispose();
     api.dispose();
     super.dispose();

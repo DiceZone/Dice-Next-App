@@ -613,11 +613,31 @@ class CoreApiClient {
   }
 
   Future<void> restartCore() async {
-    await _send('POST', '/api/system/restart');
+    final resp = await _send('POST', '/api/system/restart');
+    _unwrapEnvelope(resp);
   }
 
   Future<VersionInfo> fetchSystemStatus() async {
     final resp = await _send('GET', '/api/system/status');
+    final data = _unwrapEnvelope(resp);
+    return VersionInfo.fromStatus(
+      data is Map<String, dynamic> ? data : const {},
+    );
+  }
+
+  /// Probes `/api/system/status` at [url] without modifying the active core's
+  /// session or auth callbacks (used to inspect the local bundled core while
+  /// connected to a remote core).
+  Future<VersionInfo> fetchSystemStatusAt(String url) async {
+    const path = '/api/system/status';
+    final resp = await _send(
+      'GET',
+      path,
+      probeUri: Uri.parse('${normalizeBaseUrl(url)}$path'),
+      timeout: const Duration(seconds: 5),
+      notifyUnauthorized: false,
+      notifyMissing: false,
+    );
     final data = _unwrapEnvelope(resp);
     return VersionInfo.fromStatus(
       data is Map<String, dynamic> ? data : const {},
@@ -794,6 +814,14 @@ class CoreApiClient {
       path,
       timeout: const Duration(seconds: 20),
     );
+    final data = _unwrapEnvelope(resp);
+    return UpdateStatus.fromJson(
+      data is Map<String, dynamic> ? data : const {},
+    );
+  }
+
+  Future<UpdateStatus> deletePendingUpdate() async {
+    final resp = await _send('DELETE', '/api/system/update/pending');
     final data = _unwrapEnvelope(resp);
     return UpdateStatus.fromJson(
       data is Map<String, dynamic> ? data : const {},

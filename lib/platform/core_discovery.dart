@@ -32,6 +32,17 @@ class CoreDiscovery {
         uri.host.isNotEmpty;
   }
 
+  /// Normalizes user-entered core addresses (auto-prepending `http://` when no
+  /// scheme is written, e.g. `192.168.1.10:18088` -> `http://192.168.1.10:18088`).
+  static String normalizeUserCoreUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    if (!trimmed.contains('://')) {
+      return 'http://$trimmed';
+    }
+    return trimmed;
+  }
+
   static String? get unixBundledCoreUrl {
     if (kIsWeb || !(Platform.isLinux || Platform.isMacOS)) return null;
     final raw = Platform.environment['DICENEXT_BUNDLED_CORE_URL'];

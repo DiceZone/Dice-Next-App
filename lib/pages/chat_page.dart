@@ -4297,11 +4297,15 @@ class _ChatPageState extends State<ChatPage> {
       action();
     };
 
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     return Material(
       color: tokens.card,
-      child: SafeArea(
-        top: false,
-        child: Column(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: keyboardInset),
+        child: SafeArea(
+          top: false,
+          bottom: keyboardInset == 0,
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Divider(height: 1, color: tokens.hairline),
@@ -4402,6 +4406,7 @@ class _ChatPageState extends State<ChatPage> {
                 ],
               ),
           ],
+        ),
         ),
       ),
     );

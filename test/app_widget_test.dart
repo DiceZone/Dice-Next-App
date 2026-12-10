@@ -2268,7 +2268,7 @@ void main() {
     expect(find.text('Network & External WebUI'), findsWidgets);
 
     // Split Updates & About live inside System Settings modal
-    await tester.tap(find.text('Updates').first);
+    await tester.tap(find.text('Software Updates').first);
     await tester.pumpAndSettle();
     expect(find.text('beta-3.0.0(992)'), findsWidgets);
 
@@ -2649,7 +2649,7 @@ void main() {
       '备份恢复',
       '外观与语言',
       '核心连接',
-      '核心更新',
+      '软件更新',
       '关于项目',
       'WebUI 设置',
     ]) {
@@ -2661,7 +2661,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(
       of: find.byType(AboutScrollHost),
-      matching: find.text('核心更新'),
+      matching: find.text('软件更新'),
     ));
     await tester.pumpAndSettle();
     expect(find.byType(UpdateSettingsView), findsOneWidget);
@@ -3285,7 +3285,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AboutScrollHost), findsOneWidget);
 
-    final updateRow = find.text('核心更新');
+    final updateRow = find.text('软件更新');
     await Scrollable.ensureVisible(tester.element(updateRow), alignment: 0.45);
     await tester.pumpAndSettle();
     await tester.tap(updateRow);

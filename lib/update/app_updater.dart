@@ -1,12 +1,106 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../platform/android_bridge.dart';
 import '../platform/desktop_shell.dart';
 import 'release_feed.dart';
+
+/// Persistent update preferences for the client App itself (stored locally and
+/// configured independently from any remote/separable core's update settings).
+class ClientUpdateSettings {
+  const ClientUpdateSettings({
+    this.autoCheck = true,
+    this.intervalHours = 12,
+    this.autoAction = 'notify',
+    this.source = 'auto',
+    this.customMirror = '',
+  });
+
+  final bool autoCheck;
+  final int intervalHours;
+
+  /// `notify` or `download`.
+  final String autoAction;
+
+  /// `auto`, `direct`, `mirror`, or `custom`.
+  final String source;
+  final String customMirror;
+
+  ClientUpdateSettings copyWith({
+    bool? autoCheck,
+    int? intervalHours,
+    String? autoAction,
+    String? source,
+    String? customMirror,
+  }) =>
+      ClientUpdateSettings(
+        autoCheck: autoCheck ?? this.autoCheck,
+        intervalHours: intervalHours ?? this.intervalHours,
+        autoAction: autoAction ?? this.autoAction,
+        source: source ?? this.source,
+        customMirror: customMirror ?? this.customMirror,
+      );
+
+  ClientUpdateSettings sanitized() {
+    final hours = intervalHours.clamp(1, 168);
+    final action =
+        const {'notify', 'download'}.contains(autoAction) ? autoAction : 'notify';
+    final src = const {'auto', 'direct', 'mirror', 'custom'}.contains(source)
+        ? source
+        : 'auto';
+    return ClientUpdateSettings(
+      autoCheck: autoCheck,
+      intervalHours: hours,
+      autoAction: action,
+      source: src,
+      customMirror: customMirror.trim(),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+        'autoCheck': autoCheck,
+        'intervalHours': intervalHours,
+        'autoAction': autoAction,
+        'source': source,
+        'customMirror': customMirror,
+      };
+
+  factory ClientUpdateSettings.fromJson(Map<String, dynamic> json) {
+    final rawHours = json['intervalHours'];
+    return ClientUpdateSettings(
+      autoCheck: json['autoCheck'] is bool ? json['autoCheck'] as bool : true,
+      intervalHours: rawHours is int ? rawHours : 12,
+      autoAction: json['autoAction']?.toString() ?? 'notify',
+      source: json['source']?.toString() ?? 'auto',
+      customMirror: json['customMirror']?.toString() ?? '',
+    ).sanitized();
+  }
+}
+
+/// Metadata for an Android update APK currently sitting in `updates/pending`.
+class StagedAppPackage {
+  const StagedAppPackage({
+    required this.name,
+    required this.path,
+    required this.size,
+    this.tag = '',
+    this.version = '',
+    this.build,
+  });
+
+  final String name;
+  final String path;
+  final int size;
+  final String tag;
+  final String version;
+  final int? build;
+}
 
 /// Version of this client, set by the release build.
 const String appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.1.0');
@@ -26,7 +120,8 @@ enum AppInstallKind {
   /// Android without a core: the system installer installs the new APK.
   androidApk,
 
-  /// Android with a core: the core's own update installs App and core together.
+  /// Android with a core: App and bundled core ship in one APK and update
+  /// together from the Dice!Next release feed.
   androidWithCore,
 
   /// Updates must be downloaded by hand (development builds, unknown layout).
@@ -52,7 +147,14 @@ class AppInstallTarget {
   /// The App restarts itself after installing; otherwise the user reopens it.
   final bool relaunch;
 
-  ReleaseSource get source => coreInside ? ReleaseSource.coreBundle : ReleaseSource.app;
+  /// The core lives inside the App and cannot be updated independently
+  /// (macOS integrated `.app` bundle or Android bundled APK — including dev/debug
+  /// builds carrying an embedded core).
+  bool get isBundledInseparable =>
+      coreInside || kind == AppInstallKind.androidWithCore;
+
+  ReleaseSource get source =>
+      isBundledInseparable ? ReleaseSource.coreBundle : ReleaseSource.app;
 }
 
 enum AppUpdatePhase {
@@ -82,27 +184,44 @@ class AppUpdater extends ChangeNotifier {
   @visibleForTesting
   set debugFeed(ReleaseFeed feed) => _feed = feed;
 
-  /// Build number of the connected core, for packages whose core is inside the
-  /// App (their version is the core's build).
+  /// Build number of the local bundled core, for packages whose core cannot
+  /// be updated separately from the App (their bundle version tracks the
+  /// bundled core build).
   int? Function() coreBuild = () => null;
+
+  /// Optional async hook invoked before checking bundle updates when
+  /// [coreBuild] is not yet known (e.g. while connected to a remote core).
+  Future<void> Function()? ensureCoreBuild;
+
+  static const _prefClientSettings = 'dicenext_client_update_settings_v1';
 
   AppInstallTarget? _target;
   AppUpdatePhase _phase = AppUpdatePhase.idle;
   ReleaseInfo? _latest;
   ReleaseAsset? _asset;
   String? _error;
+  String _lastSource = '';
   int _received = 0;
   int _total = 0;
   bool _cancel = false;
+  Timer? _startupTimer;
   Timer? _timer;
+  bool _bundledCoreVersionMissing = false;
+  StagedAppPackage? _stagedAndroidPackage;
+  ClientUpdateSettings _settings = const ClientUpdateSettings();
+  bool _settingsLoaded = false;
 
   AppInstallTarget? get target => _target;
   AppUpdatePhase get phase => _phase;
   ReleaseInfo? get latest => _latest;
   ReleaseAsset? get asset => _asset;
   String? get error => _error;
+  String get lastSource => _lastSource;
   int get received => _received;
   int get total => _total;
+  bool get bundledCoreVersionMissing => _bundledCoreVersionMissing;
+  StagedAppPackage? get stagedAndroidPackage => _stagedAndroidPackage;
+  ClientUpdateSettings get settings => _settings;
   bool get busy =>
       _phase == AppUpdatePhase.checking ||
       _phase == AppUpdatePhase.downloading ||
@@ -112,48 +231,322 @@ class AppUpdater extends ChangeNotifier {
   /// Whether this build was produced by the release workflow.
   static bool get isReleaseBuild => kReleaseMode && appVersion != '0.1.0';
 
-  /// The version shown for this copy: the core build when the core is inside.
+  /// The version shown for this copy: includes the local bundled core build
+  /// when the core is packaged inseparably inside the App.
   String currentLabel() {
-    if (_target?.coreInside == true) {
+    if (_target?.isBundledInseparable == true) {
       final build = coreBuild();
       return build == null ? 'v$appVersion' : 'v$appVersion · core $build';
     }
     return 'v$appVersion';
   }
 
-  /// Checks now and then every 12 hours; quiet unless an update is found.
+  /// Loads persisted client update settings from SharedPreferences.
+  Future<void> loadSettings() async {
+    if (_settingsLoaded) return;
+    _settingsLoaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_prefClientSettings);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          _settings = ClientUpdateSettings.fromJson(decoded);
+          notifyListeners();
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Updates and persists client-side automatic update preferences, rescheduling
+  /// the background check timer immediately.
+  Future<void> updateSettings(ClientUpdateSettings next) async {
+    final cleaned = next.sanitized();
+    _settings = cleaned;
+    _settingsLoaded = true;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefClientSettings, jsonEncode(cleaned.toJson()));
+    } catch (_) {}
+    _rescheduleAutoCheck(runInitialCheck: false);
+  }
+
+  /// Starts background update checks according to [settings].
   void startAutoCheck() {
-    if (!isReleaseBuild || _timer != null) return;
-    Timer(const Duration(seconds: 20), () => unawaited(check()));
-    _timer = Timer.periodic(const Duration(hours: 12), (_) {
-      if (!busy && _phase != AppUpdatePhase.installerOpened) unawaited(check());
+    if (!kIsWeb && Platform.isAndroid && !Platform.environment.containsKey('FLUTTER_TEST')) {
+      unawaited(refreshStagedAndroidPackage());
+    }
+    unawaited(
+      loadSettings().then((_) => _rescheduleAutoCheck(runInitialCheck: true)),
+    );
+  }
+
+  void _rescheduleAutoCheck({required bool runInitialCheck}) {
+    _startupTimer?.cancel();
+    _startupTimer = null;
+    _timer?.cancel();
+    _timer = null;
+    if (!isReleaseBuild || !_settings.autoCheck) return;
+    if (runInitialCheck) {
+      _startupTimer = Timer(
+        const Duration(seconds: 20),
+        () => unawaited(check(triggerAutoDownload: true)),
+      );
+    }
+    _timer = Timer.periodic(Duration(hours: _settings.intervalHours), (_) {
+      if (!busy && _phase != AppUpdatePhase.installerOpened) {
+        unawaited(check(triggerAutoDownload: true));
+      }
     });
   }
 
-  Future<AppInstallTarget> resolveTarget() async => _target ??= await _detect();
+  Future<AppInstallTarget> resolveTarget() async {
+    await loadSettings();
+    return _target ??= await _detect();
+  }
 
   @visibleForTesting
-  set debugTarget(AppInstallTarget target) => _target = target;
+  set debugTarget(AppInstallTarget? target) {
+    _target = target;
+    notifyListeners();
+  }
 
-  Future<void> check() async {
+  @visibleForTesting
+  void resetForTesting() {
+    _startupTimer?.cancel();
+    _startupTimer = null;
+    _timer?.cancel();
+    _timer = null;
+    _feed = ReleaseFeed();
+    coreBuild = () => null;
+    ensureCoreBuild = null;
+    _target = null;
+    _phase = AppUpdatePhase.idle;
+    _latest = null;
+    _asset = null;
+    _error = null;
+    _lastSource = '';
+    _received = 0;
+    _total = 0;
+    _cancel = false;
+    _bundledCoreVersionMissing = false;
+    _stagedAndroidPackage = null;
+    _settings = const ClientUpdateSettings();
+    _settingsLoaded = false;
+    notifyListeners();
+  }
+
+  @visibleForTesting
+  set debugStagedAndroidPackage(StagedAppPackage? pkg) {
+    _stagedAndroidPackage = pkg;
+    notifyListeners();
+  }
+
+  /// Inspects Android `filesDir/updates/pending`, automatically deleting any
+  /// already-installed APK so old packages never linger after an upgrade.
+  Future<void> refreshStagedAndroidPackage() async {
+    if (kIsWeb || !Platform.isAndroid || Platform.environment.containsKey('FLUTTER_TEST')) {
+      return;
+    }
+    try {
+      final info = await AndroidBridge.getCoreInfo();
+      final files = info?.filesDir;
+      if (files == null || files.isEmpty) return;
+      final pendingDir = Directory('$files/updates/pending');
+      if (!pendingDir.existsSync()) {
+        if (_stagedAndroidPackage != null) {
+          _stagedAndroidPackage = null;
+          notifyListeners();
+        }
+        return;
+      }
+      File? apkFile;
+      for (final entity in pendingDir.listSync().whereType<File>()) {
+        if (entity.path.toLowerCase().endsWith('.apk')) {
+          apkFile = entity;
+          break;
+        }
+      }
+      if (apkFile == null) {
+        if (_stagedAndroidPackage != null) {
+          _stagedAndroidPackage = null;
+          notifyListeners();
+        }
+        return;
+      }
+
+      String tag = '';
+      String version = '';
+      int? build;
+      final metaFile = File('${pendingDir.path}/update.json');
+      if (metaFile.existsSync()) {
+        try {
+          final decoded = jsonDecode(metaFile.readAsStringSync());
+          if (decoded is Map) {
+            tag = decoded['tag']?.toString() ?? '';
+            version = decoded['version']?.toString() ?? '';
+            final rawBuild = decoded['build'];
+            if (rawBuild is int) build = rawBuild;
+          }
+        } catch (_) {}
+      }
+
+      final name = apkFile.uri.pathSegments.where((s) => s.isNotEmpty).last;
+      if (version.isEmpty) {
+        final verMatch = RegExp(r'(\d+\.\d+\.\d+)').firstMatch(name);
+        if (verMatch != null) version = verMatch.group(1)!;
+      }
+      if (build == null) {
+        final buildMatch =
+            RegExp(r'(?:\(|-beta\.)(\d+)\)?').firstMatch(name);
+        if (buildMatch != null) build = int.tryParse(buildMatch.group(1)!);
+      }
+
+      // Auto-cleanup if this APK is already installed (or older than current).
+      final target = await resolveTarget();
+      var alreadyInstalled = false;
+      if (version.isNotEmpty && isNewerVersion(appVersion, version)) {
+        alreadyInstalled = true;
+      } else if (target.isBundledInseparable) {
+        final localBuild = coreBuild();
+        if (localBuild != null && build != null) {
+          alreadyInstalled = build <= localBuild &&
+              (version.isEmpty || !isNewerVersion(version, appVersion));
+        } else if (version.isNotEmpty && !isNewerVersion(version, appVersion)) {
+          alreadyInstalled = true;
+        }
+      } else if (version.isNotEmpty && !isNewerVersion(version, appVersion)) {
+        alreadyInstalled = true;
+      }
+
+      if (alreadyInstalled) {
+        await deleteStagedAndroidPackage();
+        return;
+      }
+
+      final size = apkFile.lengthSync();
+      _stagedAndroidPackage = StagedAppPackage(
+        name: name,
+        path: apkFile.path,
+        size: size,
+        tag: tag,
+        version: version,
+        build: build,
+      );
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  /// Deletes staged Android update APK files in `filesDir/updates/pending`.
+  Future<bool> deleteStagedAndroidPackage() async {
+    if (kIsWeb || Platform.environment.containsKey('FLUTTER_TEST')) {
+      _stagedAndroidPackage = null;
+      notifyListeners();
+      return true;
+    }
+    try {
+      final info = await AndroidBridge.getCoreInfo();
+      final files = info?.filesDir;
+      if (files != null && files.isNotEmpty) {
+        final pendingDir = Directory('$files/updates/pending');
+        if (pendingDir.existsSync()) {
+          pendingDir.deleteSync(recursive: true);
+        }
+      }
+      _stagedAndroidPackage = null;
+      if (_phase == AppUpdatePhase.installerOpened) {
+        _phase = _latest != null && _asset != null
+            ? AppUpdatePhase.available
+            : AppUpdatePhase.idle;
+      }
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> check({bool triggerAutoDownload = false}) async {
     if (busy) return;
     _setPhase(AppUpdatePhase.checking);
     _error = null;
+    _bundledCoreVersionMissing = false;
     try {
       final target = await resolveTarget();
-      if (target.kind == AppInstallKind.androidWithCore) {
-        _setPhase(AppUpdatePhase.idle);
-        return;
+      if (target.isBundledInseparable && coreBuild() == null) {
+        try {
+          await ensureCoreBuild?.call();
+        } catch (_) {}
       }
-      final latest = await _feed.latest(target.source);
+      final latest = await _feed.latest(
+        target.source,
+        sourceMode: _settings.source,
+        customMirror: _settings.customMirror,
+      );
+      _lastSource = _feed.lastSourceLabel;
       _latest = latest;
       _asset = latest.assetFor(_os, _arch);
-      final newer = target.coreInside
-          ? (latest.build != null && (coreBuild() ?? 1 << 30) < latest.build!)
-          : isNewerVersion(latest.version, appVersion);
-      _setPhase(newer && _asset != null ? AppUpdatePhase.available : AppUpdatePhase.upToDate);
+      if (target.isBundledInseparable) {
+        final localBuild = coreBuild();
+        if (localBuild == null) {
+          _bundledCoreVersionMissing = true;
+          _setPhase(AppUpdatePhase.idle);
+          return;
+        }
+        final newer = latest.build != null && localBuild < latest.build!;
+        _setPhase(
+          newer && _asset != null
+              ? AppUpdatePhase.available
+              : AppUpdatePhase.upToDate,
+        );
+      } else {
+        final newer = isNewerVersion(latest.version, appVersion);
+        _setPhase(
+          newer && _asset != null
+              ? AppUpdatePhase.available
+              : AppUpdatePhase.upToDate,
+        );
+      }
+      if (triggerAutoDownload &&
+          _phase == AppUpdatePhase.available &&
+          _settings.autoAction == 'download' &&
+          target.kind != AppInstallKind.manual &&
+          _asset != null) {
+        unawaited(downloadOnly());
+      }
     } catch (e) {
       _fail(e);
+    }
+  }
+
+  /// Downloads and verifies the update package into local staging storage
+  /// without launching an installer or restarting the running App.
+  Future<void> downloadOnly() async {
+    final target = _target, asset = _asset;
+    if (target == null || asset == null || busy) return;
+    if (target.kind != AppInstallKind.androidApk &&
+        target.kind != AppInstallKind.androidWithCore) {
+      return;
+    }
+    if (_stagedAndroidPackage?.name == asset.name &&
+        File(_stagedAndroidPackage!.path).existsSync()) {
+      return;
+    }
+    _cancel = false;
+    _error = null;
+    _received = 0;
+    _total = asset.size;
+    _setPhase(AppUpdatePhase.downloading);
+    try {
+      await _stageAndroidApk(asset);
+      _setPhase(AppUpdatePhase.available);
+    } catch (e) {
+      if (_cancel) {
+        _setPhase(AppUpdatePhase.available);
+      } else {
+        _fail(e);
+      }
     }
   }
 
@@ -162,7 +555,7 @@ class AppUpdater extends ChangeNotifier {
   Future<void> install() async {
     final target = _target, asset = _asset;
     if (target == null || asset == null || busy) return;
-    if (target.kind == AppInstallKind.manual || target.kind == AppInstallKind.androidWithCore) {
+    if (target.kind == AppInstallKind.manual) {
       return;
     }
     _cancel = false;
@@ -179,8 +572,8 @@ class AppUpdater extends ChangeNotifier {
         case AppInstallKind.linuxAppImage:
           await _installLinux(target, asset);
         case AppInstallKind.androidApk:
-          await _installAndroid(asset);
         case AppInstallKind.androidWithCore:
+          await _installAndroid(asset);
         case AppInstallKind.manual:
           break;
       }
@@ -212,16 +605,44 @@ class AppUpdater extends ChangeNotifier {
       };
 
   static Future<AppInstallTarget> _detect() async {
-    if (kIsWeb || !isReleaseBuild) {
+    if (kIsWeb) {
       return const AppInstallTarget(kind: AppInstallKind.manual);
     }
     if (Platform.isAndroid) {
       final info = await AndroidBridge.getCoreInfo();
+      final withCore = info?.nativeAvailable == true;
+      if (!isReleaseBuild) {
+        return AppInstallTarget(
+          kind: AppInstallKind.manual,
+          coreInside: withCore,
+        );
+      }
       return AppInstallTarget(
-        kind: info?.nativeAvailable == true
+        kind: withCore
             ? AppInstallKind.androidWithCore
             : AppInstallKind.androidApk,
+        coreInside: withCore,
       );
+    }
+    if (Platform.isMacOS) {
+      // …/Dice!Next.app/Contents/MacOS/Dice!Next
+      final bundle = File(Platform.resolvedExecutable).parent.parent.parent.path;
+      final hasEmbeddedCore = bundle.endsWith('.app') &&
+          File('$bundle/Contents/Resources/core/dice-next-server').existsSync();
+      if (!isReleaseBuild || !bundle.endsWith('.app')) {
+        return AppInstallTarget(
+          kind: AppInstallKind.manual,
+          coreInside: hasEmbeddedCore,
+        );
+      }
+      return AppInstallTarget(
+        kind: AppInstallKind.macBundle,
+        path: bundle,
+        coreInside: hasEmbeddedCore,
+      );
+    }
+    if (!isReleaseBuild) {
+      return const AppInstallTarget(kind: AppInstallKind.manual);
     }
     if (Platform.isWindows) {
       var launcher = Platform.environment['DICENEXT_APP_LAUNCHER'] ?? '';
@@ -235,18 +656,6 @@ class AppUpdater extends ChangeNotifier {
         return const AppInstallTarget(kind: AppInstallKind.manual);
       }
       return AppInstallTarget(kind: AppInstallKind.windowsLauncher, path: launcher);
-    }
-    if (Platform.isMacOS) {
-      // …/Dice!Next.app/Contents/MacOS/Dice!Next
-      final bundle = File(Platform.resolvedExecutable).parent.parent.parent.path;
-      if (!bundle.endsWith('.app')) {
-        return const AppInstallTarget(kind: AppInstallKind.manual);
-      }
-      return AppInstallTarget(
-        kind: AppInstallKind.macBundle,
-        path: bundle,
-        coreInside: File('$bundle/Contents/Resources/core/dice-next-server').existsSync(),
-      );
     }
     final appImage = Platform.environment['APPIMAGE'] ?? '';
     if (appImage.isEmpty || !File(appImage).existsSync()) {
@@ -264,16 +673,21 @@ class AppUpdater extends ChangeNotifier {
 
   // ── Installation ──────────────────────────────────────────────────────────
 
-  Future<void> _download(ReleaseAsset asset, File file) => _feed.download(
-        asset,
-        file,
-        cancelled: () => _cancel,
-        onProgress: (received, total) {
-          _received = received;
-          _total = total;
-          notifyListeners();
-        },
-      );
+  Future<void> _download(ReleaseAsset asset, File file) async {
+    await _feed.download(
+      asset,
+      file,
+      sourceMode: _settings.source,
+      customMirror: _settings.customMirror,
+      cancelled: () => _cancel,
+      onProgress: (received, total) {
+        _received = received;
+        _total = total;
+        notifyListeners();
+      },
+    );
+    _lastSource = _feed.lastSourceLabel;
+  }
 
   Future<void> _installWindows(AppInstallTarget target, ReleaseAsset asset) async {
     final launcher = File(target.path);
@@ -372,7 +786,7 @@ class AppUpdater extends ChangeNotifier {
     exit(0);
   }
 
-  Future<void> _installAndroid(ReleaseAsset asset) async {
+  Future<File> _stageAndroidApk(ReleaseAsset asset) async {
     final info = await AndroidBridge.getCoreInfo();
     final files = info?.filesDir;
     if (files == null || files.isEmpty) {
@@ -380,11 +794,59 @@ class AppUpdater extends ChangeNotifier {
     }
     // FileProvider only shares this directory with the system installer.
     final pending = Directory('$files/updates/pending')..createSync(recursive: true);
-    for (final old in pending.listSync().whereType<File>()) {
-      if (old.path.endsWith('.apk')) old.deleteSync();
-    }
     final apk = File('${pending.path}/${asset.name}');
-    await _download(asset, apk);
+    var reuseExisting = false;
+    if (apk.existsSync() && asset.sha256.isNotEmpty) {
+      try {
+        final digest = await sha256.bind(apk.openRead()).first;
+        if (digest.toString().toLowerCase() == asset.sha256.toLowerCase()) {
+          reuseExisting = true;
+        }
+      } catch (_) {}
+    }
+    if (!reuseExisting) {
+      for (final old in pending.listSync().whereType<File>()) {
+        if (old.path.endsWith('.apk')) old.deleteSync();
+      }
+      await _download(asset, apk);
+    }
+    // Persist update metadata alongside the APK so both AppUpdater and the
+    // bundled core's UpdateService recognize its version and auto-clean it
+    // after installation completes.
+    final latestInfo = _latest;
+    if (latestInfo != null) {
+      try {
+        final meta = <String, Object?>{
+          'schema': 1,
+          'tag': latestInfo.tag,
+          'version': latestInfo.version,
+          'build': latestInfo.build ?? 0,
+          'asset_name': asset.name,
+          'asset_size': apk.lengthSync(),
+          'staged_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+          'install_plan_enabled': false,
+          'auto_install_authorized': false,
+          'kind': 'android-apk',
+        };
+        File('${pending.path}/update.json').writeAsStringSync(jsonEncode(meta));
+        File('${pending.path}/.update-hold').writeAsStringSync(
+          'Android APK installation requires the system package installer.\n',
+        );
+      } catch (_) {}
+    }
+    _stagedAndroidPackage = StagedAppPackage(
+      name: asset.name,
+      path: apk.path,
+      size: apk.existsSync() ? apk.lengthSync() : asset.size,
+      tag: latestInfo?.tag ?? '',
+      version: latestInfo?.version ?? '',
+      build: latestInfo?.build,
+    );
+    return apk;
+  }
+
+  Future<void> _installAndroid(ReleaseAsset asset) async {
+    final apk = await _stageAndroidApk(asset);
     _setPhase(AppUpdatePhase.installing);
     final error = await AndroidBridge.installUpdate(apk.path);
     if (error.isNotEmpty) throw ReleaseFeedException(error);
