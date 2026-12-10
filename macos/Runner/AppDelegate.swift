@@ -44,6 +44,21 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
       case "beginSettingsDrag":
         self.settingsWindow?.beginDrag()
         result(nil)
+      case "chooseSavePath":
+        guard let arguments = call.arguments as? [String: Any],
+              let filename = arguments["filename"] as? String,
+              let viewID = arguments["viewId"] as? NSNumber,
+              let source = [self.settingsWindow, mainWindow].compactMap({ $0 }).first(where: {
+                ($0.contentViewController as? FlutterViewController)?.viewIdentifier == viewID.int64Value
+              }) else {
+          result(nil)
+          return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = filename
+        panel.beginSheetModal(for: source) { response in
+          result(response == .OK ? panel.url?.path : nil)
+        }
       default:
         result(FlutterMethodNotImplemented)
       }

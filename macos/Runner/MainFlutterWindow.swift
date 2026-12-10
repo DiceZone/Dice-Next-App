@@ -3,6 +3,7 @@ import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
+    configureCrashLog()
     let engine = FlutterEngine(name: "dice-next", project: nil)
     let enableMultiView = NSSelectorFromString("enableMultiView")
     let appDelegate = NSApp.delegate as? AppDelegate
@@ -36,6 +37,30 @@ class MainFlutterWindow: NSWindow {
     self.center()
 
     super.awakeFromNib()
+  }
+
+  private func configureCrashLog() {
+    let files = FileManager.default
+    guard let bundleID = Bundle.main.bundleIdentifier,
+          let support = files.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+      return
+    }
+    let directory = support.appendingPathComponent(bundleID, isDirectory: true)
+      .appendingPathComponent("error-logs", isDirectory: true)
+    do {
+      try files.createDirectory(
+        at: directory, withIntermediateDirectories: true,
+        attributes: [.posixPermissions: 0o700]
+      )
+      let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
+      let pid = ProcessInfo.processInfo.processIdentifier
+      let log = directory.appendingPathComponent("native-macos-\(timestamp)-\(pid).log")
+      log.withUnsafeFileSystemRepresentation { path in
+        if let path = path { dice_install_crash_log(path) }
+      }
+    } catch {
+      // The app can still start when diagnostic storage is unavailable.
+    }
   }
 
   override func close() {

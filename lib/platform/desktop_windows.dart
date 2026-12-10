@@ -85,6 +85,13 @@ class DesktopWindows extends ChangeNotifier {
 
   Future<void> closeSettings() => _channel.invokeMethod<void>('closeSettings');
 
+  /// Opens a native save panel attached to [viewId] on macOS.
+  Future<String?> chooseSavePath(String filename, int viewId) =>
+      _channel.invokeMethod<String>('chooseSavePath', {
+        'filename': filename,
+        'viewId': viewId,
+      });
+
   Future<String?> pickSettingsFile({
     required int viewId,
     required String title,

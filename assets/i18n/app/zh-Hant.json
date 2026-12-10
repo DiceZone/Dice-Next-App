@@ -1,4 +1,14 @@
 {
+  "error_logs": {
+    "title": "錯誤日誌",
+    "description": "用戶端例外和閃退記錄保存在本機。排查問題時，可下載對應時間的檔案。",
+    "empty": "目前沒有錯誤日誌",
+    "load_failed": "無法讀取錯誤日誌",
+    "saved": "錯誤日誌已儲存",
+    "download_failed": "無法下載錯誤日誌",
+    "delete_title": "刪除這份錯誤日誌？",
+    "delete_failed": "無法刪除錯誤日誌"
+  },
   "load_guard": {
     "banner": "部分設定讀取失敗，讀取成功前相關項目無法修改。",
     "blocked": "此設定未能讀取，請先點選「重試」重新讀取再修改。"

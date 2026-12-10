@@ -10,5 +10,7 @@ PRODUCT_NAME = Dice!Next
 // The application's bundle identifier
 PRODUCT_BUNDLE_IDENTIFIER = zone.dice.dicenext
 
+SWIFT_OBJC_BRIDGING_HEADER = Runner/CrashLog.h
+
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2025-2026 DiceZone. All rights reserved.

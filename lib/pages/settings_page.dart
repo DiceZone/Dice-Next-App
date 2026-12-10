@@ -17,12 +17,14 @@ import '../platform/core_discovery.dart';
 import '../platform/desktop_windows.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
+import '../utils/client_error_logs.dart';
 import '../widgets/draggable_panel.dart';
 import '../widgets/secret_text_field.dart';
 import '../widgets/v2_ui.dart';
 import '../widgets/windows_frame_style.dart';
 import 'about_page.dart';
 import 'bot_basic_settings_view.dart';
+import 'client_error_logs_view.dart';
 import 'personalization_settings_view.dart';
 import 'system_sub_settings_views.dart';
 
@@ -38,6 +40,7 @@ enum _SysSection {
   appearance,
   connection,
   android,
+  errorLogs,
   updates,
   about,
 }
@@ -404,6 +407,7 @@ class _SettingsPageState extends State<SettingsPage> {
         'appearance' => _SysSection.appearance,
         'connection' => _SysSection.connection,
         'android' => _SysSection.android,
+        'error-logs' => _SysSection.errorLogs,
         'updates' => _SysSection.updates,
         'about' => _SysSection.about,
         _ => (widget.initialScope != null && widget.initialScope!.isNotEmpty)
@@ -634,6 +638,7 @@ class _SettingsPageState extends State<SettingsPage> {
         _SysSection.appearance => l10n.t('settings.app_section'),
         _SysSection.connection => l10n.t('settings.core_section'),
         _SysSection.android => l10n.t('settings.android_keepalive_section'),
+        _SysSection.errorLogs => l10n.t('app_native.error_logs.title'),
         _SysSection.updates => l10n.t('about.update_section'),
         _SysSection.about => l10n.t('nav.about'),
       };
@@ -684,6 +689,11 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
     ];
     final metaCategories = <(_SysSection, IconData, String)>[
+      (
+        _SysSection.errorLogs,
+        LucideIcons.fileWarning,
+        _sectionTitle(_SysSection.errorLogs, l10n),
+      ),
       (_SysSection.updates, LucideIcons.refreshCw, l10n.t('about.update_section')),
       (_SysSection.about, LucideIcons.info, l10n.t('nav.about')),
     ];
@@ -731,6 +741,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _SysSection.connection =>
             _buildConnectionPane(paneCtx, app, l10n, tokens),
           _SysSection.android => _buildAndroidPane(l10n, tokens),
+          _SysSection.errorLogs => ClientErrorLogsView(logs: ClientErrorLogs.instance),
           _SysSection.updates => const UpdateSettingsView(),
           _SysSection.about => const SizedBox.shrink(),
         };

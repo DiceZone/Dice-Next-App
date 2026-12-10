@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include "core_host.h"
+#include "crash_log.h"
 #include "flutter_window.h"
 #include "utils.h"
 
@@ -19,6 +20,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     }
     return EXIT_SUCCESS;
   }
+
+  InstallCrashLog();
 
   // Start the bundled core first; the App waits for its address.
   CoreHost::Instance().Start();

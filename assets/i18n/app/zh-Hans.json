@@ -1,4 +1,14 @@
 {
+  "error_logs": {
+    "title": "错误日志",
+    "description": "客户端异常和闪退记录保存在本机。排查问题时，可下载发生时间对应的文件。",
+    "empty": "暂无错误日志",
+    "load_failed": "无法读取错误日志",
+    "saved": "错误日志已保存",
+    "download_failed": "无法下载错误日志",
+    "delete_title": "删除这份错误日志？",
+    "delete_failed": "无法删除错误日志"
+  },
   "load_guard": {
     "banner": "部分设置读取失败，读取成功前相关项目无法修改。",
     "blocked": "该设置未能读取，请先点击「重试」重新读取再修改。"

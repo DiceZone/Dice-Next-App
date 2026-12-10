@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        ClientCrashLogs.install(this)
         instance = this
         if (!Native.available) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

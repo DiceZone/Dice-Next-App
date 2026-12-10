@@ -25,11 +25,15 @@ import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_tokens.dart';
 import 'update/app_updater.dart';
+import 'utils/client_error_logs.dart';
 import 'widgets/windows_caption_bar.dart';
 import 'ws/ws_client.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  final errorLogs = ClientErrorLogs.instance;
+  errorLogs.installHandlers();
+  await errorLogs.prepare();
   if (AndroidBridge.isAndroid) {
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }

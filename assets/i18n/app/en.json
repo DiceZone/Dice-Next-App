@@ -1,4 +1,14 @@
 {
+  "error_logs": {
+    "title": "Error logs",
+    "description": "Client errors and crash records are stored on this device. For troubleshooting, download the file for the time of the issue.",
+    "empty": "No error logs yet",
+    "load_failed": "Could not read the error logs",
+    "saved": "Error log saved",
+    "download_failed": "Could not download the error log",
+    "delete_title": "Delete this error log?",
+    "delete_failed": "Could not delete the error log"
+  },
   "load_guard": {
     "banner": "Some settings could not be loaded. They cannot be changed until they load.",
     "blocked": "This setting could not be loaded. Select Retry to load it before changing it."

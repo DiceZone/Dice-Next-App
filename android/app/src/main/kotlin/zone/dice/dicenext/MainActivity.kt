@@ -1,6 +1,7 @@
 package zone.dice.dicenext
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -27,6 +28,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "zone.dice.dicenext/core"
         private const val REQ_POST_NOTIFICATIONS = 1001
+        private const val REQ_SAVE_ERROR_LOG = 1002
         private var currentRef: WeakReference<MainActivity>? = null
 
         fun foreground(): MainActivity? {
@@ -36,6 +38,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private var coreChannel: MethodChannel? = null
+    private var pendingErrorLog: Pair<ByteArray, MethodChannel.Result>? = null
     private val chatPhotos = AndroidChatPhotos(this)
     private val intro = AndroidLaunchIntro(this)
 
@@ -76,6 +79,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        pendingErrorLog?.second?.success(false)
+        pendingErrorLog = null
         intro.dispose()
         chatPhotos.dispose()
         if (currentRef?.get() === this) {
@@ -89,7 +94,9 @@ class MainActivity : FlutterActivity() {
         intro.onFlutterReady()
     }
 
+    @Deprecated("Used by the system document picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (handleSaveErrorLogResult(requestCode, resultCode, data)) return
         if (!chatPhotos.handle(requestCode, resultCode, data)) {
             super.onActivityResult(requestCode, resultCode, data)
         }
@@ -190,9 +197,60 @@ class MainActivity : FlutterActivity() {
                     if (!url.isNullOrBlank()) openExternal(url)
                     result.success(null)
                 }
+                "saveErrorLog" -> saveErrorLog(
+                    call.argument<String>("filename"),
+                    call.argument<ByteArray>("bytes"),
+                    result,
+                )
+                "errorLogDirectory" -> result.success(ClientCrashLogs.directory(this).absolutePath)
                 else -> result.notImplemented()
             }
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun saveErrorLog(filename: String?, bytes: ByteArray?, result: MethodChannel.Result) {
+        if (filename.isNullOrBlank() || bytes == null || pendingErrorLog != null) {
+            result.error("save_error_log", "No log to save or a save dialog is already open", null)
+            return
+        }
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TITLE, filename)
+        }
+        pendingErrorLog = bytes to result
+        try {
+            startActivityForResult(intent, REQ_SAVE_ERROR_LOG)
+        } catch (failure: Exception) {
+            pendingErrorLog = null
+            result.error("save_error_log", failure.message, null)
+        }
+    }
+
+    private fun handleSaveErrorLogResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode != REQ_SAVE_ERROR_LOG) return false
+        val (bytes, result) = pendingErrorLog ?: return true
+        pendingErrorLog = null
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            result.success(false)
+            return true
+        }
+        Thread({
+            val saved = runCatching {
+                val stream = contentResolver.openOutputStream(uri, "wt")
+                    ?: error("Could not open selected file")
+                stream.use { it.write(bytes) }
+            }
+            runOnUiThread {
+                saved.fold(
+                    onSuccess = { result.success(true) },
+                    onFailure = { result.error("save_error_log", it.message, null) },
+                )
+            }
+        }, "Save error log").start()
+        return true
     }
 
     private fun requestNotificationPermissionIfNeeded() {

@@ -135,23 +135,26 @@ Future<String?> saveDownloadedBytes(
   BuildContext context, {
   required String filename,
   required List<int> bytes,
+  Future<String?> Function(String filename)? choosePath,
 }) async {
   try {
     final safeName = filename.replaceAll(RegExp(r'[/\\:*?"<>|]'), '_');
-    if (!Platform.isAndroid &&
-        !Platform.environment.containsKey('FLUTTER_TEST')) {
+    if (choosePath != null ||
+        (!Platform.isAndroid && !Platform.environment.containsKey('FLUTTER_TEST'))) {
       final dot = safeName.lastIndexOf('.');
       final ext = dot > 0 ? safeName.substring(dot + 1) : '';
-      final location = await getSaveLocation(
-        suggestedName: safeName,
-        acceptedTypeGroups: ext.isEmpty
-            ? const []
-            : [XTypeGroup(label: ext.toUpperCase(), extensions: [ext])],
-      );
-      if (location == null) return null; // cancelled
-      await File(location.path).writeAsBytes(bytes, flush: true);
-      if (context.mounted) _showSavedNotice(context, location.path);
-      return location.path;
+      final path = choosePath != null
+          ? await choosePath(safeName)
+          : (await getSaveLocation(
+              suggestedName: safeName,
+              acceptedTypeGroups: ext.isEmpty
+                  ? const []
+                  : [XTypeGroup(label: ext.toUpperCase(), extensions: [ext])],
+            ))?.path;
+      if (path == null) return null; // cancelled
+      await File(path).writeAsBytes(bytes, flush: true);
+      if (context.mounted) _showSavedNotice(context, path);
+      return path;
     }
     final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
     Directory dir;

@@ -40,6 +40,22 @@ class AndroidBridge {
 
   static bool get isAndroid => !kIsWeb && Platform.isAndroid;
 
+  static Future<String> errorLogDirectory() async {
+    final path = await _channel.invokeMethod<String>('errorLogDirectory');
+    if (path == null || path.isEmpty) {
+      throw const FileSystemException('Error log directory is unavailable');
+    }
+    return path;
+  }
+
+  static Future<bool> saveErrorLog(String filename, Uint8List bytes) async {
+    return await _channel.invokeMethod<bool>('saveErrorLog', {
+          'filename': filename,
+          'bytes': bytes,
+        }) ==
+        true;
+  }
+
   static Future<List<String>> pickChatPhotos({required int limit, bool camera = false}) async {
     return await _channel.invokeListMethod<String>('pickChatPhotos', {
       'camera': camera,
