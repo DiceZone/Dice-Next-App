@@ -6,6 +6,7 @@ import 'package:file_selector_platform_interface/file_selector_platform_interfac
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
@@ -480,6 +481,68 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
+
+  for (final width in [390.0, 1050.0]) {
+    testWidgets('Restoring the official log site fills the editor at width $width', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const official = 'https://log-api.dice.zone/api/dice/log';
+      const custom = 'https://logs.example.test/upload';
+      Map<String, dynamic>? saved;
+      final jar = PersistentCookieJar();
+      final app = AppState(
+        cookieJar: jar,
+        ws: CoreWsClient(cookieJar: jar),
+        enableWs: false,
+        api: CoreApiClient(
+          baseUrl: 'http://127.0.0.1:18088',
+          cookieJar: jar,
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/api/system/logsite') {
+              if (request.method == 'PUT') {
+                saved = jsonDecode(request.body) as Map<String, dynamic>;
+                return _okJson(saved);
+              }
+              return _okJson({
+                'url': custom,
+                'format': 'seal',
+                if (width >= 700) 'official': official,
+              });
+            }
+            return _okJson(request.url.path == '/api/adapters' ? [] : {});
+          }),
+        ),
+      );
+      addTearDown(app.dispose);
+      await app.initialize(autoProbe: false);
+      await tester.pumpWidget(_wrapWithApp(
+        app,
+        const Scaffold(body: SettingsPage(initialSection: 'cloud')),
+      ));
+      await tester.pumpAndSettle();
+
+      final logSite = find.text('日志站地址');
+      await tester.ensureVisible(logSite);
+      await tester.tap(logSite);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, custom);
+      final restoreLabel = find.text('恢复官方默认日志站');
+      final restoreButton = find.ancestor(of: restoreLabel, matching: find.byType(V2Button));
+      expect(find.descendant(of: restoreButton, matching: find.byType(SvgPicture)), findsOneWidget);
+      expect(find.descendant(of: restoreButton, matching: find.byIcon(LucideIcons.trash2)), findsNothing);
+
+      await tester.tap(restoreLabel);
+      await tester.pumpAndSettle();
+      expect(saved, {'url': official, 'format': 'dicenext'});
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, official);
+    });
+  }
+
 
   test(
     'core switches verify the target before changing the active profile',

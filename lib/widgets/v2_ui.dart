@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -1239,6 +1240,7 @@ class StudioFormFieldSpec {
     this.isSecret = false,
     this.maxLength,
     this.autofocus = false,
+    this.restore,
   });
 
   final String key;
@@ -1251,6 +1253,7 @@ class StudioFormFieldSpec {
   final bool isSecret;
   final int? maxLength;
   final bool autofocus;
+  final ({String label, Future<String?> Function() apply})? restore;
 }
 
 /// 3rd-level full-page input editor for Settings (mobile & desktop right pane).
@@ -1338,17 +1341,29 @@ class _StudioSettingsFormPageState extends State<StudioSettingsFormPage> {
     }
   }
 
-  Future<void> _runDestructive() async {
-    if (_saving || widget.onDestructiveAction == null) return;
+  Future<void> _runDestructive() {
+    if (widget.onDestructiveAction == null) return Future<void>.value();
     final nav = StudioSettingsNavScope.maybeOf(context);
+    return _runFieldAction(() async {
+      await widget.onDestructiveAction!();
+      if (mounted) nav?.popPage();
+    });
+  }
+
+  Future<void> _restoreField(StudioFormFieldSpec field) =>
+      _runFieldAction(() async {
+        final value = await field.restore!.apply();
+        if (mounted && value != null) _ctrls[field.key]!.text = value;
+      });
+
+  Future<void> _runFieldAction(Future<void> Function() action) async {
+    if (_saving) return;
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
-      await widget.onDestructiveAction!();
-      if (!mounted) return;
-      nav?.popPage();
+      await action();
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -1434,6 +1449,13 @@ class _StudioSettingsFormPageState extends State<StudioSettingsFormPage> {
                         },
                         onSubmitted: f.maxLines == 1 ? (_) => _submit() : null,
                       ),
+                    if (f.restore case final restore?) ...[
+                      const SizedBox(height: 8),
+                      _StudioFormRestoreButton(
+                        label: restore.label,
+                        onPressed: _saving ? null : () => _restoreField(f),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1595,20 +1617,33 @@ class _StudioFormDialogState extends State<_StudioFormDialog> {
     if (mounted) Navigator.of(context).pop(values);
   }
 
-  Future<void> _runDestructive() async {
-    if (_busy || widget.onDestructiveAction == null) return;
+  Future<void> _runDestructive() {
+    if (widget.onDestructiveAction == null) return Future<void>.value();
     final navigator = Navigator.of(context);
-    setState(() => _busy = true);
-    try {
+    return _runFieldAction(() async {
       await widget.onDestructiveAction!();
       if (mounted) navigator.pop();
+    });
+  }
+
+  Future<void> _restoreField(StudioFormFieldSpec field) =>
+      _runFieldAction(() async {
+        final value = await field.restore!.apply();
+        if (mounted && value != null) _ctrls[field.key]!.text = value;
+      });
+
+  Future<void> _runFieldAction(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = e.toString();
-        });
-      }
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -1685,7 +1720,7 @@ class _StudioFormDialogState extends State<_StudioFormDialog> {
                 ),
               ],
               const SizedBox(height: 18),
-              for (var i = 0; i < widget.fields.length; i++) ...[
+              for (final (i, field) in widget.fields.indexed) ...[
                 if (i > 0) const SizedBox(height: 16),
                 Text(
                   widget.fields[i].label,
@@ -1746,6 +1781,16 @@ class _StudioFormDialogState extends State<_StudioFormDialog> {
                         ? (_) => _confirm()
                         : null,
                   ),
+                if (field.restore case final restore?) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: _StudioFormRestoreButton(
+                      label: restore.label,
+                      onPressed: _busy ? null : () => _restoreField(field),
+                    ),
+                  ),
+                ],
               ],
               if (_error != null) ...[
                 const SizedBox(height: 12),
@@ -1792,6 +1837,47 @@ class _StudioFormDialogState extends State<_StudioFormDialog> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _StudioFormRestoreButton extends StatelessWidget {
+  const _StudioFormRestoreButton({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = AppTokens.of(context).foreground;
+    return V2Button(
+      variant: V2ButtonVariant.outline,
+      size: V2ButtonSize.sm,
+      onPressed: onPressed,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SvgPicture.asset(
+            'assets/svg/icons/restore.svg',
+            width: 14,
+            height: 14,
+            colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

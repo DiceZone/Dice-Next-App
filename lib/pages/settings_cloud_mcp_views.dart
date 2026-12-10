@@ -62,9 +62,10 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
   bool _hbTesting = false;
 
   // Logsite (/api/system/logsite)
+  static const _defaultLogsiteUrl = 'https://log-api.dice.zone/api/dice/log';
   String _logsiteUrl = '';
   String _logsiteFormat = 'dicenext';
-  String _logsiteOfficialUrl = '';
+  String _logsiteOfficialUrl = _defaultLogsiteUrl;
 
   @override
   void initState() {
@@ -117,9 +118,13 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
         _hbLastReportAt = '${hb['last_report_at'] ?? ''}';
         _hbLastError = '${hb['last_error'] ?? ''}';
 
-        _logsiteUrl = '${ls['url'] ?? ''}';
+        final official = '${ls['official'] ?? ls['official_url'] ?? ls['default_url'] ?? ''}'.trim();
+        _logsiteOfficialUrl = official.isEmpty ? _defaultLogsiteUrl : official;
+        final configured = '${ls['url'] ?? ''}'.trim();
+        _logsiteUrl = configured.isEmpty && !_loads.failed('/api/system/logsite')
+            ? _logsiteOfficialUrl
+            : configured;
         _logsiteFormat = '${ls['format'] ?? 'dicenext'}';
-        _logsiteOfficialUrl = '${ls['official_url'] ?? ls['default_url'] ?? ''}';
 
         _cbEnabled = cb['enabled'] == true;
         _cbUrl = '${cb['url'] ?? ''}';
@@ -241,23 +246,26 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
     }
   }
 
-  Future<void> _saveLogsite(String url, String format) async {
+  Future<bool> _saveLogsite(String url, String format) async {
     if (refuseUnreadSave(context, _loads, '/api/system/logsite')) {
       _load();
-      return;
+      return false;
     }
     final app = context.read<AppState>();
-    _bump(() {
-      _logsiteUrl = url.trim();
-      _logsiteFormat = format;
-    });
+    final value = url.trim();
     try {
       await app.api.putJson('/api/system/logsite', body: {
-        'url': _logsiteUrl,
-        'format': _logsiteFormat,
+        'url': value,
+        'format': format,
       });
+      _bump(() {
+        _logsiteUrl = value.isEmpty ? _logsiteOfficialUrl : value;
+        _logsiteFormat = format;
+      });
+      return true;
     } catch (e) {
       _toast(appTr('app_native.ui.settings_cloud_mcp.s009', {'p0': '$e'}));
+      return false;
     }
   }
 
@@ -422,9 +430,8 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
       return const StudioDelayedSpinner();
     }
 
-    final isUnofficialLogsite = _logsiteUrl.isNotEmpty &&
-        _logsiteOfficialUrl.isNotEmpty &&
-        _logsiteUrl != _logsiteOfficialUrl;
+    final isUnofficialLogsite =
+        _logsiteUrl.isNotEmpty && _logsiteUrl != _logsiteOfficialUrl;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -652,13 +659,17 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                             hintText: context.tr('app_native.ui.settings_cloud_mcp.s064'),
                             monospace: true,
                             autofocus: true,
+                            restore: (
+                              label: context.tr('app_native.ui.settings_cloud_mcp.s065'),
+                              apply: () async {
+                                final official = _logsiteOfficialUrl;
+                                return await _saveLogsite(official, 'dicenext')
+                                    ? official
+                                    : null;
+                              },
+                            ),
                           ),
                         ],
-                        destructiveActionLabel:
-                            _logsiteUrl.isNotEmpty ? context.tr('app_native.ui.settings_cloud_mcp.s065') : null,
-                        onDestructiveAction: _logsiteUrl.isNotEmpty
-                            ? () => _saveLogsite('', 'dicenext')
-                            : null,
                         onSave: (v) =>
                             _saveLogsite(v['url'] ?? '', _logsiteFormat),
                       ),
