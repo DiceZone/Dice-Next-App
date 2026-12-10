@@ -32,17 +32,40 @@ class DesktopShell {
   MenuItem? _quitItem;
   String Function() _webUrl = () => CoreDiscovery.defaultCoreUrl;
 
-  /// Directory of the bundled core, or null when this App ships without one.
-  Future<String?> bundledCoreRoot() async {
+  /// Inspects the Windows bundled core host (whether bundled, whether the
+  /// core process is currently alive, and its root directory).
+  Future<({bool bundled, bool running, String? root})?> coreInfo() async {
     if (!supported) return null;
     try {
       final info = await _channel.invokeMapMethod<String, Object?>('coreInfo');
-      if (info?['bundled'] != true) return null;
-      final root = info?['root'];
-      return root is String && root.isNotEmpty ? root : null;
+      if (info == null) return null;
+      final root = info['root'];
+      return (
+        bundled: info['bundled'] == true,
+        running: info['running'] == true,
+        root: root is String && root.isNotEmpty ? root : null,
+      );
     } catch (_) {
       return null;
     }
+  }
+
+  /// Stops any lingering bundled core instance and launches a fresh one in
+  /// the Windows runner's job object without closing the App.
+  Future<bool> restartBundledCore() async {
+    if (!supported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('restartCore') == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Directory of the bundled core, or null when this App ships without one.
+  Future<String?> bundledCoreRoot() async {
+    final info = await coreInfo();
+    if (info == null || !info.bundled) return null;
+    return info.root;
   }
 
   /// Waits for the bundled core to write its address (`core\.panel-url`).

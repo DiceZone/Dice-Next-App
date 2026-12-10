@@ -32,9 +32,13 @@ class CoreService : Service() {
         const val CHANNEL_ID = "dicenext-core-v2"
         const val NOTIFICATION_ID = 1
         const val RESTART_EXIT = 42
+        const val ACTION_RESTART = "zone.dice.dicenext.ACTION_RESTART"
+        const val PID_FILE = ".core.pid"
     }
 
     private var worker: Thread? = null
+    @Volatile
+    private var restarting = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
@@ -69,14 +73,42 @@ class CoreService : Service() {
             }
         } catch (_: Exception) {
         }
+        if (intent?.action == ACTION_RESTART) {
+            if (!restarting) {
+                restarting = true
+                thread(name = "dice-next-core-restart", isDaemon = true) {
+                    try {
+                        if (Native.available) Native.stop()
+                    } catch (_: Throwable) {
+                    }
+                    try {
+                        worker?.join(5000)
+                    } catch (_: InterruptedException) {
+                    }
+                    clearPidFileIfMatching()
+                    File(filesDir, ".panel-url").delete()
+                    try {
+                        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    } catch (_: Throwable) {
+                    }
+                    stopSelf()
+                    // Drogon's singleton event loop cannot be re-entered in the same process.
+                    // Because CoreService lives in `:core`, killing this process never affects MainActivity.
+                    Process.killProcess(Process.myPid())
+                }
+            }
+            return START_NOT_STICKY
+        }
         if (!Native.available) {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (worker?.isAlive != true && !Native.isRunning()) {
+        if (!restarting && worker?.isAlive != true && !Native.isRunning()) {
             worker = thread(name = "dice-next-core", isDaemon = false) {
+                val myPid = Process.myPid().toString()
                 val code = try {
                     File(filesDir, ".panel-url").delete()
+                    File(filesDir, PID_FILE).writeText("$myPid\n")
                     if (Build.VERSION.SDK_INT >= 31) {
                         val soc = Build.SOC_MODEL
                         if (soc.isNotBlank()) Os.setenv("DICENEXT_SOC_MODEL", soc, true)
@@ -87,7 +119,10 @@ class CoreService : Service() {
                 } catch (_: UnsatisfiedLinkError) {
                     stopSelf()
                     return@thread
+                } finally {
+                    clearPidFileIfMatching()
                 }
+                if (restarting) return@thread
                 if (code == RESTART_EXIT) {
                     Process.killProcess(Process.myPid())
                 } else {
@@ -107,9 +142,20 @@ class CoreService : Service() {
     override fun onDestroy() {
         unbindNetwork()
         if (Native.available) Native.stop()
+        clearPidFileIfMatching()
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         super.onDestroy()
+    }
+
+    private fun clearPidFileIfMatching() {
+        try {
+            val file = File(filesDir, PID_FILE)
+            if (file.isFile && file.readText().trim() == Process.myPid().toString()) {
+                file.delete()
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun bindNetwork() {

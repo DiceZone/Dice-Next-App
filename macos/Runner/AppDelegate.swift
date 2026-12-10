@@ -1,4 +1,5 @@
 import Cocoa
+import Darwin
 import FlutterMacOS
 
 @main
@@ -8,6 +9,7 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
   private var windowsChannel: FlutterMethodChannel?
   private var settingsWindow: SettingsWindow?
   private var settingsFrame: NSRect?
+  private let bundledCoreHost = MacBundledCoreHost()
 
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
     return true
@@ -15,6 +17,11 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
 
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
     return true
+  }
+
+  override func applicationWillTerminate(_ notification: Notification) {
+    bundledCoreHost.stopManagedCoreIfOwned()
+    super.applicationWillTerminate(notification)
   }
 
   func configureWindows(engine: FlutterEngine, mainWindow: NSWindow) {
@@ -58,6 +65,15 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
         panel.nameFieldStringValue = filename
         panel.beginSheetModal(for: source) { response in
           result(response == .OK ? panel.url?.path : nil)
+        }
+      case "bundledCoreInfo":
+        result(self.bundledCoreHost.info())
+      case "restartBundledCore":
+        DispatchQueue.global(qos: .userInitiated).async {
+          let ok = self.bundledCoreHost.restart()
+          DispatchQueue.main.async {
+            result(ok)
+          }
         }
       default:
         result(FlutterMethodNotImplemented)
@@ -217,5 +233,189 @@ private final class SettingsWindow: NSWindow {
       break
     }
     super.sendEvent(event)
+  }
+}
+
+/// Inspects and restarts the bundled Dice!Next core inside macOS `.app` bundles.
+private final class MacBundledCoreHost {
+  private let lock = NSLock()
+  private var managedProcess: Process?
+
+  private var serverPath: String? {
+    let env = ProcessInfo.processInfo.environment
+    if let explicit = env["DICENEXT_BUNDLED_CORE_BIN"], !explicit.isEmpty,
+       FileManager.default.isExecutableFile(atPath: explicit) {
+      return explicit
+    }
+    let bundled = Bundle.main.bundleURL
+      .appendingPathComponent("Contents/Resources/core/dice-next-server")
+      .path
+    return FileManager.default.isExecutableFile(atPath: bundled) ? bundled : nil
+  }
+
+  private var stateDirPath: String {
+    let env = ProcessInfo.processInfo.environment
+    if let explicit = env["DICENEXT_BUNDLED_CORE_STATE_DIR"], !explicit.isEmpty {
+      return explicit
+    }
+    return FileManager.default.homeDirectoryForCurrentUser
+      .appendingPathComponent("Library/Application Support/DiceNext/Core")
+      .path
+  }
+
+  private var pidFilePath: String {
+    return (stateDirPath as NSString).appendingPathComponent(".core.pid")
+  }
+
+  private var panelUrlFilePath: String {
+    return (stateDirPath as NSString).appendingPathComponent(".panel-url")
+  }
+
+  func info() -> [String: Any] {
+    let bundled = serverPath != nil
+    let running = bundled && isRunning()
+    let panelUrl = bundled ? readPanelUrl() : nil
+    var map: [String: Any] = [
+      "bundled": bundled,
+      "running": running,
+      "stateDir": stateDirPath,
+    ]
+    if let url = panelUrl {
+      map["panelUrl"] = url
+    }
+    return map
+  }
+
+  func isRunning() -> Bool {
+    lock.lock()
+    let owned = managedProcess
+    lock.unlock()
+    if let proc = owned, proc.isRunning {
+      return true
+    }
+    guard let pid = readPid(), pid > 0 else { return false }
+    return isPidAlive(pid)
+  }
+
+  func restart() -> Bool {
+    guard let server = serverPath else { return false }
+    let stateDir = stateDirPath
+    try? FileManager.default.createDirectory(
+      atPath: stateDir,
+      withIntermediateDirectories: true
+    )
+
+    stopExistingCore()
+    try? FileManager.default.removeItem(atPath: panelUrlFilePath)
+
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: server)
+    process.currentDirectoryURL = URL(fileURLWithPath: stateDir)
+    var env = ProcessInfo.processInfo.environment
+    env["DICENEXT_APP_MANAGED"] = "1"
+    env.removeValue(forKey: "DICENEXT_BUNDLED_CORE_URL")
+    process.environment = env
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+
+    do {
+      try process.run()
+    } catch {
+      return false
+    }
+
+    let spawnedPid = process.processIdentifier
+    writePid(spawnedPid)
+    process.terminationHandler = { [weak self] _ in
+      self?.clearPidIfMatching(spawnedPid)
+    }
+
+    lock.lock()
+    managedProcess = process
+    lock.unlock()
+    return true
+  }
+
+  func stopManagedCoreIfOwned() {
+    lock.lock()
+    let proc = managedProcess
+    managedProcess = nil
+    lock.unlock()
+    guard let proc = proc else { return }
+    let pid = proc.processIdentifier
+    if proc.isRunning {
+      kill(pid, SIGTERM)
+      let deadline = Date().addingTimeInterval(5.0)
+      while proc.isRunning && Date() < deadline {
+        Thread.sleep(forTimeInterval: 0.1)
+      }
+      if proc.isRunning {
+        kill(pid, SIGKILL)
+      }
+    }
+    clearPidIfMatching(pid)
+  }
+
+  private func stopExistingCore() {
+    lock.lock()
+    let owned = managedProcess
+    managedProcess = nil
+    lock.unlock()
+
+    var targetPid: pid_t = 0
+    if let owned = owned, owned.isRunning {
+      targetPid = owned.processIdentifier
+    } else if let recorded = readPid(), recorded > 0, isPidAlive(recorded) {
+      targetPid = recorded
+    }
+
+    if targetPid > 0 {
+      kill(targetPid, SIGTERM)
+      let deadline = Date().addingTimeInterval(5.0)
+      while isPidAlive(targetPid) && Date() < deadline {
+        Thread.sleep(forTimeInterval: 0.1)
+      }
+      if isPidAlive(targetPid) {
+        kill(targetPid, SIGKILL)
+        let killDeadline = Date().addingTimeInterval(1.5)
+        while isPidAlive(targetPid) && Date() < killDeadline {
+          Thread.sleep(forTimeInterval: 0.05)
+        }
+      }
+      clearPidIfMatching(targetPid)
+    }
+  }
+
+  private func isPidAlive(_ pid: pid_t) -> Bool {
+    if pid <= 0 { return false }
+    if kill(pid, 0) == 0 { return true }
+    return errno == EPERM
+  }
+
+  private func readPid() -> pid_t? {
+    guard let text = try? String(contentsOfFile: pidFilePath, encoding: .utf8) else {
+      return nil
+    }
+    return pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
+  }
+
+  private func writePid(_ pid: pid_t) {
+    try? "\(pid)\n".write(toFile: pidFilePath, atomically: true, encoding: .utf8)
+  }
+
+  private func clearPidIfMatching(_ pid: pid_t) {
+    if readPid() == pid {
+      try? FileManager.default.removeItem(atPath: pidFilePath)
+    }
+  }
+
+  private func readPanelUrl() -> String? {
+    guard let raw = try? String(contentsOfFile: panelUrlFilePath, encoding: .utf8) else {
+      return nil
+    }
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+      .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    return trimmed.hasPrefix("http://") ? trimmed : nil
   }
 }

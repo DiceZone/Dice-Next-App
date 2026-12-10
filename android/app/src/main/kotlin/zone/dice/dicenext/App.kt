@@ -1,9 +1,11 @@
 package zone.dice.dicenext
 
+import android.app.ActivityManager
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
@@ -11,19 +13,22 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileInputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipFile
 
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
-        ClientCrashLogs.install(this)
+        val coreProcess = isCoreProcess(this)
+        ClientCrashLogs.install(this, importHistorical = !coreProcess)
         instance = this
-        if (!Native.available) return
+        if (!hasBundledCore(this)) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java)
             // Remove legacy IMPORTANCE_LOW channel if present so Xiaomi / HyperOS
@@ -43,12 +48,71 @@ class App : Application() {
             channel.lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
             nm.createNotificationChannel(channel)
         }
-        AssetPack.sync(this)
+        // Only sync assets inside the isolated :core process so UI and core
+        // never race on the same files under filesDir.
+        if (coreProcess) {
+            AssetPack.sync(this)
+        }
     }
 
     companion object {
         lateinit var instance: App
             private set
+
+        @Volatile
+        private var bundledCoreCached: Boolean? = null
+
+        fun currentProcessName(context: Context): String {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                return Application.getProcessName() ?: context.packageName
+            }
+            val pid = Process.myPid()
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            return am?.runningAppProcesses?.firstOrNull { it.pid == pid }?.processName
+                ?: context.packageName
+        }
+
+        fun isCoreProcess(context: Context): Boolean =
+            currentProcessName(context) == "${context.packageName}:core"
+
+        /**
+         * Detects whether this APK ships `libdice-next.so` without loading the
+         * shared library into the Flutter UI process.
+         */
+        fun hasBundledCore(context: Context): Boolean {
+            bundledCoreCached?.let { return it }
+            val app = context.applicationContext
+            val detected = run {
+                val libDir = app.applicationInfo.nativeLibraryDir
+                if (!libDir.isNullOrBlank() && File(libDir, "libdice-next.so").isFile) {
+                    return@run true
+                }
+                if (isCoreProcess(app)) {
+                    return@run Native.available
+                }
+                val sourceDir = app.applicationInfo.sourceDir
+                if (sourceDir.isNullOrBlank()) {
+                    false
+                } else {
+                    runCatching {
+                        ZipFile(sourceDir).use { zip ->
+                            val entries = zip.entries()
+                            var found = false
+                            while (entries.hasMoreElements()) {
+                                val name = entries.nextElement().name
+                                if (name.startsWith("lib/") && name.endsWith("/libdice-next.so")) {
+                                    found = true
+                                    break
+                                }
+                            }
+                            found
+                        }
+                    }.getOrDefault(false)
+                }
+            }
+            bundledCoreCached = detected
+            return detected
+        }
 
         fun installUpdate(path: String): String {
             val app = if (::instance.isInitialized) instance else return "app is not ready"

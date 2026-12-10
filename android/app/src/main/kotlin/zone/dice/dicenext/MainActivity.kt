@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.provider.Settings
 import android.util.Base64
 import android.widget.Toast
@@ -54,7 +55,7 @@ class MainActivity : FlutterActivity() {
         }
         if (savedInstanceState == null) intro.show()
         currentRef = WeakReference(this)
-        if (Native.available) {
+        if (App.hasBundledCore(this)) {
             requestNotificationPermissionIfNeeded()
             KeepAlive.ensureService(this)
             maybePromptBatteryOptimizationOnce()
@@ -66,7 +67,9 @@ class MainActivity : FlutterActivity() {
         currentRef = WeakReference(this)
         // Re-assert CoreService foreground notification on resume so MIUI/HyperOS
         // immediately shows the ongoing bar after permission changes.
-        KeepAlive.ensureService(this)
+        if (App.hasBundledCore(this)) {
+            KeepAlive.ensureService(this)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -127,19 +130,12 @@ class MainActivity : FlutterActivity() {
                     result,
                 )
                 "getCoreInfo" -> {
-                    val running = if (Native.available) {
-                        try {
-                            Native.isRunning()
-                        } catch (_: UnsatisfiedLinkError) {
-                            false
-                        }
-                    } else {
-                        false
-                    }
+                    val hasCore = App.hasBundledCore(this)
+                    val running = hasCore && KeepAlive.isCoreRunning(this)
                     val snap = KeepAlive.snapshot(this)
                     result.success(
                         mapOf(
-                            "nativeAvailable" to Native.available,
+                            "nativeAvailable" to hasCore,
                             "coreRunning" to running,
                             "ignoringBatteryOptimizations" to snap.battery.on,
                             "autostart" to snap.autostart.on,
@@ -155,8 +151,9 @@ class MainActivity : FlutterActivity() {
                 }
                 "ensureCoreStarted" -> {
                     KeepAlive.ensureService(this)
-                    result.success(Native.available)
+                    result.success(App.hasBundledCore(this))
                 }
+                "restartCore" -> restartBundledCore(result)
                 "openKeepAliveItem" -> {
                     val id = call.argument<String>("id").orEmpty()
                     val force = call.argument<Boolean>("force") ?: true
@@ -264,6 +261,58 @@ class MainActivity : FlutterActivity() {
                 REQ_POST_NOTIFICATIONS,
             )
         }
+    }
+
+    private fun restartBundledCore(result: MethodChannel.Result) {
+        if (!App.hasBundledCore(this)) {
+            result.success(false)
+            return
+        }
+        val app = applicationContext
+        Thread({
+            val ok = try {
+                val oldPid = KeepAlive.findCoreProcessPid(app)
+                if (oldPid != null) {
+                    val intent = Intent(app, CoreService::class.java)
+                        .setAction(CoreService.ACTION_RESTART)
+                    try {
+                        app.startService(intent)
+                    } catch (_: Exception) {
+                        try {
+                            ContextCompat.startForegroundService(app, intent)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    val gracefulDeadline = System.currentTimeMillis() + 5000L
+                    while (System.currentTimeMillis() < gracefulDeadline &&
+                        KeepAlive.findCoreProcessPid(app) == oldPid
+                    ) {
+                        Thread.sleep(100)
+                    }
+                    if (KeepAlive.findCoreProcessPid(app) == oldPid) {
+                        try {
+                            Process.killProcess(oldPid)
+                        } catch (_: Exception) {
+                        }
+                        val killDeadline = System.currentTimeMillis() + 1500L
+                        while (System.currentTimeMillis() < killDeadline &&
+                            KeepAlive.findCoreProcessPid(app) == oldPid
+                        ) {
+                            Thread.sleep(50)
+                        }
+                    }
+                }
+                File(app.filesDir, ".panel-url").delete()
+                File(app.filesDir, CoreService.PID_FILE).delete()
+                KeepAlive.ensureService(app)
+                true
+            } catch (_: Exception) {
+                false
+            }
+            runOnUiThread {
+                result.success(ok)
+            }
+        }, "Restart bundled core").start()
     }
 
     private fun readPanelUrl(): String? {

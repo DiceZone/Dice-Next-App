@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <thread>
 
 #include "core_host.h"
 #include "flutter/generated_plugin_registrant.h"
@@ -23,6 +24,7 @@ namespace {
 // These logical dimensions match WindowsCaptionBar in Flutter.
 constexpr int kTitleBarHeight = 38;
 constexpr int kTitleBarControlsWidth = 3 * 44;
+constexpr UINT kMsgCoreRestartDone = WM_APP + 42;
 // These two exports are part of the pinned Flutter Windows multi-view ABI.
 struct ViewControllerProperties {
   int width;
@@ -191,10 +193,27 @@ bool FlutterWindow::OnCreate() {
           const CoreHost& host = CoreHost::Instance();
           flutter::EncodableMap info;
           info[flutter::EncodableValue("bundled")] =
-              flutter::EncodableValue(host.started());
+              flutter::EncodableValue(host.bundled());
+          info[flutter::EncodableValue("running")] =
+              flutter::EncodableValue(host.IsRunning());
           info[flutter::EncodableValue("root")] =
               flutter::EncodableValue(Utf8(host.root()));
           result->Success(flutter::EncodableValue(info));
+        } else if (method == "restartCore") {
+          if (!CoreHost::Instance().bundled()) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          if (pending_restart_result_) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          pending_restart_result_ = std::move(result);
+          HWND hwnd = GetHandle();
+          std::thread([hwnd]() {
+            const bool ok = CoreHost::Instance().Restart();
+            ::PostMessageW(hwnd, kMsgCoreRestartDone, ok ? 1 : 0, 0);
+          }).detach();
         } else if (method == "setFrameStyle" ||
                    method == "setSettingsFrameStyle") {
           auto* window =
@@ -436,6 +455,7 @@ void FlutterWindow::OnDestroy() {
   }
   settings_window_.reset();
   settings_channel_.reset();
+  pending_restart_result_.reset();
   channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -500,6 +520,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case kMsgCoreRestartDone:
+      if (auto res = std::move(pending_restart_result_)) {
+        res->Success(flutter::EncodableValue(wparam != 0));
+      }
+      return 0;
     case WM_FONTCHANGE:
       if (flutter_controller_) flutter_controller_->engine()->ReloadSystemFonts();
       break;

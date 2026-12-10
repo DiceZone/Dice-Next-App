@@ -18,6 +18,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import java.io.File
 
 /**
  * 厂商省电会冻进程或断后台网，适配器长连接就会反复上下线。
@@ -68,7 +69,7 @@ object KeepAlive {
 
     fun ensureService(ctx: Context) {
         val app = ctx.applicationContext
-        if (!Native.available) return
+        if (!App.hasBundledCore(app)) return
         val intent = Intent(app, CoreService::class.java)
         try {
             ContextCompat.startForegroundService(app, intent)
@@ -79,6 +80,25 @@ object KeepAlive {
             }
         }
         scheduleWatchdog(app)
+    }
+
+    fun findCoreProcessPid(ctx: Context): Int? {
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return null
+        val target = "${ctx.packageName}:core"
+        return am.runningAppProcesses?.firstOrNull { it.processName == target }?.pid
+    }
+
+    fun isCoreRunning(ctx: Context): Boolean {
+        val app = ctx.applicationContext
+        if (!App.hasBundledCore(app)) return false
+        val procPid = findCoreProcessPid(app) ?: return false
+        val pidFile = File(app.filesDir, CoreService.PID_FILE)
+        val recorded = try {
+            if (pidFile.isFile) pidFile.readText().trim().toIntOrNull() else null
+        } catch (_: Exception) {
+            null
+        }
+        return recorded != null && recorded == procPid
     }
 
     fun scheduleWatchdog(ctx: Context) {

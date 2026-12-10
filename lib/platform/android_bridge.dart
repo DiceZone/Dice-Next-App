@@ -145,6 +145,18 @@ class AndroidBridge {
     }
   }
 
+  /// Gracefully stops the isolated `:core` service process (if running) and
+  /// launches a fresh instance without affecting the Flutter UI process.
+  static Future<bool> restartCore() async {
+    if (!isAndroid) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('restartCore');
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<bool> openKeepAliveItem(String id, {bool force = true}) async {
     if (!isAndroid) return false;
     try {

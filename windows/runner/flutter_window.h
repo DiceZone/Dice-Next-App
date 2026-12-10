@@ -59,6 +59,8 @@ class FlutterWindow : public Win32Window {
   bool close_to_tray_ = false;
   // Set by the tray's quit item: the next close really closes.
   bool quitting_ = false;
+  std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+      pending_restart_result_;
 
   void ShowAndFocus();
 };

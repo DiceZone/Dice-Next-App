@@ -15,7 +15,7 @@ internal object ClientCrashLogs {
 
     fun directory(context: Context) = File(context.noBackupFilesDir, "error-logs")
 
-    fun install(context: Context) {
+    fun install(context: Context, importHistorical: Boolean = true) {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, failure ->
             try {
@@ -32,7 +32,7 @@ internal object ClientCrashLogs {
                 else Process.killProcess(Process.myPid())
             }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (importHistorical && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Thread({ runCatching { importNativeCrashes(context) } }, "Crash logs").start()
         }
     }
