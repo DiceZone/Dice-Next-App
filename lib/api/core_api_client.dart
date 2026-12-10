@@ -108,6 +108,7 @@ class CoreApiClient {
     bool forceJsonContentType = false,
     Duration timeout = const Duration(seconds: 12),
     bool notifyUnauthorized = true,
+    bool notifyMissing = true,
     Uri? probeUri,
   }) async {
     final baseUrl = _baseUrl;
@@ -154,7 +155,8 @@ class CoreApiClient {
     if (response.statusCode == 401 && notifyUnauthorized) {
       onUnauthorized?.call();
     }
-    if (response.statusCode == 404 &&
+    if (notifyMissing &&
+        response.statusCode == 404 &&
         uri.path.startsWith('/api/') &&
         !(response.headers['content-type'] ?? '').contains('json')) {
       onEndpointMissing?.call(uri.path);
@@ -650,10 +652,31 @@ class CoreApiClient {
     );
   }
 
-  /// Allows or stops access from other devices by changing the address the
-  /// core listens on. Takes effect after the core restarts.
-  Future<ServerConfig> setExternalWebui(bool allowExternal, {required int port}) =>
-      updateServerConfig(host: allowExternal ? '0.0.0.0' : '127.0.0.1', port: port);
+  /// Allows or stops external WebUI access immediately via
+  /// `/api/system/external-webui` without changing the listen host or
+  /// interrupting bot webhooks/MCP. Falls back to changing `host` on older
+  /// cores that do not expose `/api/system/external-webui`.
+  Future<ServerConfig> setExternalWebui(
+    bool allowExternal, {
+    required int port,
+  }) async {
+    final resp = await _send(
+      'PUT',
+      '/api/system/external-webui',
+      body: {'allow_external': allowExternal},
+      notifyMissing: false,
+    );
+    if (resp.statusCode == 404) {
+      return updateServerConfig(
+        host: allowExternal ? '0.0.0.0' : '127.0.0.1',
+        port: port,
+      );
+    }
+    final data = _unwrapEnvelope(resp);
+    return ServerConfig.fromJson(
+      data is Map<String, dynamic> ? data : const {},
+    );
+  }
 
   Future<bool> updatePanelPassword(String password) async {
     final resp = await _send(

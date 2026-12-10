@@ -306,20 +306,40 @@ MockClient _createFullP0MockClient({
       return _okJson([]);
     }
     if (path == '/api/system/server-config') {
-      // Mirrors the core handler: PUT stores host/port and reports that a
-      // restart is needed; the App derives "external access" from the host.
-      var changed = false;
+      var listenChanged = false;
       if (request.method == 'PUT') {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         if (body['host'] is String) {
           allowExternal = body['host'] != '127.0.0.1';
-          changed = true;
+          listenChanged = true;
+        }
+        if (body['allow_external'] is bool) {
+          allowExternal = body['allow_external'] as bool;
         }
       }
       return _okJson({
-        'host': allowExternal ? '0.0.0.0' : '127.0.0.1',
+        'host': '0.0.0.0',
         'port': 18088,
-        'restart_required': changed,
+        'allow_external': allowExternal,
+        'loopback_only': false,
+        'has_password': true,
+        'restart_required': listenChanged,
+      });
+    }
+    if (path == '/api/system/external-webui') {
+      if (request.method == 'PUT') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        if (body['allow_external'] is bool) {
+          allowExternal = body['allow_external'] as bool;
+        }
+      }
+      return _okJson({
+        'host': '0.0.0.0',
+        'port': 18088,
+        'allow_external': allowExternal,
+        'loopback_only': false,
+        'has_password': true,
+        'restart_required': false,
       });
     }
     if (path == '/api/system/network-info') {
@@ -614,6 +634,67 @@ void main() {
     expect(savedFormats, ['seal_v105', 'legacy']);
   });
 
+  test('setExternalWebui uses hot endpoint and falls back on 404 without reporting missing route', () async {
+    final jar = PersistentCookieJar();
+    final missingCalls = <String>[];
+    final requests = <String>[];
+
+    final hotApi = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: MockClient((request) async {
+        requests.add('${request.method} ${request.url.path} ${request.body}');
+        if (request.url.path == '/api/system/external-webui' && request.method == 'PUT') {
+          return _okJson({
+            'host': '0.0.0.0',
+            'port': 18088,
+            'allow_external': false,
+            'loopback_only': false,
+            'has_password': true,
+            'restart_required': false,
+          });
+        }
+        return http.Response('not found', 404);
+      }),
+    )..onEndpointMissing = missingCalls.add;
+
+    final hotResult = await hotApi.setExternalWebui(false, port: 18088);
+    expect(hotResult.allowExternal, isFalse);
+    expect(hotResult.host, '0.0.0.0');
+    expect(hotResult.restartRequired, isFalse);
+    expect(missingCalls, isEmpty);
+    expect(requests, ['PUT /api/system/external-webui {"allow_external":false}']);
+
+    requests.clear();
+    final legacyApi = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: MockClient((request) async {
+        requests.add('${request.method} ${request.url.path} ${request.body}');
+        if (request.url.path == '/api/system/external-webui') {
+          return http.Response('404 Not Found', 404, headers: {'content-type': 'text/html'});
+        }
+        if (request.url.path == '/api/system/server-config' && request.method == 'PUT') {
+          return _okJson({
+            'host': '127.0.0.1',
+            'port': 18088,
+            'restart_required': true,
+          });
+        }
+        return http.Response('not found', 404);
+      }),
+    )..onEndpointMissing = missingCalls.add;
+
+    final legacyResult = await legacyApi.setExternalWebui(false, port: 18088);
+    expect(legacyResult.allowExternal, isFalse);
+    expect(legacyResult.host, '127.0.0.1');
+    expect(legacyResult.restartRequired, isTrue);
+    expect(missingCalls, isEmpty);
+    expect(requests, [
+      'PUT /api/system/external-webui {"allow_external":false}',
+      'PUT /api/system/server-config {"host":"127.0.0.1","port":18088}',
+    ]);
+  });
 
   test(
     'core switches verify the target before changing the active profile',

@@ -40,12 +40,21 @@ class ServerConfigWire {
   ServerConfigWire.fromJson(Map<String, dynamic> json)
       : host = _string(json['host']),
         port = _int(json['port']),
+        allowExternal = _bool(json['allow_external']),
+        loopbackOnly = _bool(json['loopback_only']),
+        hasPassword = _bool(json['has_password']),
         restartRequired = _bool(json['restart_required']);
 
   /// `host`
   final String? host;
   /// `port`
   final int? port;
+  /// `allow_external`
+  final bool? allowExternal;
+  /// `loopback_only`
+  final bool? loopbackOnly;
+  /// `has_password`
+  final bool? hasPassword;
   /// `restart_required`
   final bool? restartRequired;
 }

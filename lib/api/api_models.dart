@@ -558,9 +558,11 @@ class ServerConfig {
     return ServerConfig(
       host: host,
       port: w.port ?? 18088,
-      // The core reports no separate switch: listening beyond the loopback
-      // address is what lets other devices reach the panel.
-      allowExternal: !_loopbackHost(host),
+      // Older cores omit `allow_external` and expose external access only by
+      // listening beyond loopback; newer cores report it explicitly.
+      allowExternal: w.allowExternal ?? !_loopbackHost(host),
+      loopbackOnly: w.loopbackOnly,
+      hasPassword: w.hasPassword,
       restartRequired: w.restartRequired ?? false,
     );
   }
