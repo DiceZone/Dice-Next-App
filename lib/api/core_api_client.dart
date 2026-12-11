@@ -196,6 +196,17 @@ class CoreApiClient {
     return _unwrapEnvelope(resp);
   }
 
+  /// [getJson] for a route that older cores lack. Yields null when the core
+  /// has no such route; that still raises the "update the core" notice.
+  Future<dynamic> getJsonIfPresent(String path) async {
+    final resp = await _send('GET', path);
+    if (resp.statusCode == 404 &&
+        !(resp.headers['content-type'] ?? '').contains('json')) {
+      return null;
+    }
+    return _unwrapEnvelope(resp);
+  }
+
   Future<dynamic> postJson(
     String path, {
     Object? body,

@@ -1862,6 +1862,7 @@
     "update_core": "The connected core is too old, and some features of this App may be unavailable. Update the core.",
     "update_app_action": "Update App",
     "update_core_action": "Update core",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "feature_needs_newer_core": "The connected core is too old for this feature. Update the core to use it."
   }
 }

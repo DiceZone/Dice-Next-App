@@ -20,6 +20,7 @@ class ApiCall {
 
 const _helperMethods = {
   'getJson': 'GET',
+  'getJsonIfPresent': 'GET',
   'getBytes': 'GET',
   'getText': 'GET',
   'postJson': 'POST',

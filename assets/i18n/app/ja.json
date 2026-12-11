@@ -1862,6 +1862,7 @@
     "update_core": "接続中のコアのバージョンが古いため、この App の一部の機能を使用できない場合があります。コアを更新してください。",
     "update_app_action": "App を更新",
     "update_core_action": "コアを更新",
-    "dismiss": "閉じる"
+    "dismiss": "閉じる",
+    "feature_needs_newer_core": "接続中のコアのバージョンが古いため、この機能は使用できません。コアを更新すると使用できます。"
   }
 }

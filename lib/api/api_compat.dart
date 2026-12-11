@@ -7,7 +7,7 @@ library;
 
 /// The core API level this App was written against. Raise it to the core's
 /// `kApiLevel` when the App starts using something that level added.
-const int kAppApiLevel = 1;
+const int kAppApiLevel = 2;
 
 /// The oldest core API level this App works with in full. Older cores keep
 /// working; the App asks the user to update the core.

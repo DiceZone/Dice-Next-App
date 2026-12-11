@@ -985,6 +985,8 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
   // Reply & Display behavior toggles
   bool _quoteReply = true;
   bool _autoCard = true;
+  bool _snAuto = false;
+  bool _snAutoSupported = true;
   bool _respondSelf = false;
   bool _rollReasonOff = false;
   bool _forwardLong = false;
@@ -1086,6 +1088,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
         _loads.track('/api/system/reply-segment', app.api.getJson('/api/system/reply-segment'), const {}),
         _loads.track('/api/system/nick-wrap', app.api.getJson('/api/system/nick-wrap'), const {}),
         _loads.track('/api/system/friend-clean', app.api.getJson('/api/system/friend-clean'), const {}),
+        _loads.track('/api/system/sn-auto', app.api.getJsonIfPresent('/api/system/sn-auto'), const {}),
       ]);
       if (!mounted) return;
 
@@ -1120,6 +1123,8 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
 
         _quoteReply = (results[3] as Map?)?['enabled'] != false;
         _autoCard = (results[4] as Map?)?['enabled'] != false;
+        _snAutoSupported = results[11] != null;
+        _snAuto = (results[11] as Map?)?['enabled'] == true;
         _respondSelf = (results[5] as Map?)?['enabled'] == true;
         _rollReasonOff = (results[6] as Map?)?['disabled'] == true;
         final fwd = results[7] as Map? ?? const {};
@@ -2957,6 +2962,22 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                   _bump(() => _autoCard = v);
                   await _savePut('/api/system/auto-card', {'enabled': v});
                 },
+              ),
+            ),
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.refreshCw, size: 19, color: iconInk),
+              title: l10n.t('settings.sn_auto'),
+              subtitle: _snAutoSupported
+                  ? null
+                  : l10n.t('app_native.compat.feature_needs_newer_core'),
+              trailing: V2Switch(
+                value: _snAuto,
+                onChanged: _snAutoSupported
+                    ? (v) async {
+                        _bump(() => _snAuto = v);
+                        await _savePut('/api/system/sn-auto', {'enabled': v});
+                      }
+                    : null,
               ),
             ),
             StudioGroupedRow(

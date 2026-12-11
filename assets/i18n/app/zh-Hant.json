@@ -1862,6 +1862,7 @@
     "update_core": "目前核心版本過舊，此 App 的部分功能可能無法使用，請更新核心。",
     "update_app_action": "更新 App",
     "update_core_action": "更新核心",
-    "dismiss": "關閉提示"
+    "dismiss": "關閉提示",
+    "feature_needs_newer_core": "目前連線的核心版本較舊，無法使用此功能。更新核心後即可使用。"
   }
 }

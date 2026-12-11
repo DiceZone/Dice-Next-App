@@ -696,6 +696,26 @@ void main() {
     ]);
   });
 
+  test('getJsonIfPresent yields null for a route an older core lacks and reports it', () async {
+    final missingCalls = <String>[];
+    CoreApiClient clientFor(bool supported) => CoreApiClient(
+          baseUrl: 'http://127.0.0.1:18088',
+          cookieJar: PersistentCookieJar(),
+          httpClient: MockClient((request) async {
+            if (supported && request.url.path == '/api/system/sn-auto') {
+              return _okJson({'enabled': true});
+            }
+            return http.Response('404 Not Found', 404, headers: {'content-type': 'text/html'});
+          }),
+        )..onEndpointMissing = missingCalls.add;
+
+    expect(await clientFor(true).getJsonIfPresent('/api/system/sn-auto'), {'enabled': true});
+    expect(missingCalls, isEmpty);
+
+    expect(await clientFor(false).getJsonIfPresent('/api/system/sn-auto'), isNull);
+    expect(missingCalls, ['/api/system/sn-auto']);
+  });
+
   test(
     'core switches verify the target before changing the active profile',
     () async {
