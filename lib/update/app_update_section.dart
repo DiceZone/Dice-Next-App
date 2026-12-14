@@ -162,7 +162,7 @@ class _AppUpdateSectionState extends State<AppUpdateSection> {
     if (ver != null && ver.version.isNotEmpty) {
       return ver.formatted();
     }
-    final build = _updater.coreBuild();
+    final build = ver?.build;
     if (build != null) return 'build $build';
     if (app.bundledCoreRunning == false) {
       return _t(l10n, 'bundled_core_stopped');

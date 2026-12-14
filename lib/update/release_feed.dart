@@ -291,8 +291,8 @@ class ReleaseFeed {
       repository = 'DiceZone/Dice-Next';
       final rawTag = root['tag'];
       final rawBuild = root['build'];
-      if (rawTag is! String || !_safeName.hasMatch(rawTag) || rawBuild is! int) {
-        throw const ReleaseFeedException('release manifest has no tag');
+      if (rawTag is! String || !_safeName.hasMatch(rawTag) || rawBuild is! int || rawBuild < 0) {
+        throw const ReleaseFeedException('release manifest has an invalid tag or build');
       }
       tag = rawTag;
       build = rawBuild;
@@ -619,14 +619,14 @@ List<int>? parseVersion(String text) {
   return [for (var i = 1; i <= 3; i++) int.parse(match.group(i)!)];
 }
 
-/// Whether [candidate] is a later version than [current].
-bool isNewerVersion(String candidate, String current) {
+/// Numeric X.Y.Z order. An unknown version cannot establish equality.
+int? compareVersions(String candidate, String current) {
   final a = parseVersion(candidate), b = parseVersion(current);
-  if (a == null || b == null) return false;
+  if (a == null || b == null) return null;
   for (var i = 0; i < 3; i++) {
-    if (a[i] != b[i]) return a[i] > b[i];
+    if (a[i] != b[i]) return a[i].compareTo(b[i]);
   }
-  return false;
+  return 0;
 }
 
 class _RangeUnsupported implements Exception {

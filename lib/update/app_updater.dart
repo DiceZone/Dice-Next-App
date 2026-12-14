@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../api/api_models.dart' show VersionInfo;
 import '../platform/android_bridge.dart';
 import '../platform/desktop_shell.dart';
 import 'release_feed.dart';
@@ -155,6 +156,20 @@ class AppInstallTarget {
 
   ReleaseSource get source =>
       isBundledInseparable ? ReleaseSource.coreBundle : ReleaseSource.app;
+
+  /// Bundle manifests and staged APKs carry the core's X.Y.Z. Stable builds
+  /// can both be zero, and the build counter can reset across versions.
+  int? comparePackage(String version, int? build, VersionInfo? localCore) {
+    if (!isBundledInseparable) return compareVersions(version, appVersion);
+    if (localCore == null) return null;
+    final order = compareVersions(version, localCore.version);
+    if (order == null || order != 0) return order;
+    final currentBuild = localCore.build;
+    if (build == null || build < 0 || currentBuild == null || currentBuild < 0) {
+      return null;
+    }
+    return build.compareTo(currentBuild);
+  }
 }
 
 enum AppUpdatePhase {
@@ -184,14 +199,9 @@ class AppUpdater extends ChangeNotifier {
   @visibleForTesting
   set debugFeed(ReleaseFeed feed) => _feed = feed;
 
-  /// Build number of the local bundled core, for packages whose core cannot
-  /// be updated separately from the App (their bundle version tracks the
-  /// bundled core build).
-  int? Function() coreBuild = () => null;
-
-  /// Optional async hook invoked before checking bundle updates when
-  /// [coreBuild] is not yet known (e.g. while connected to a remote core).
-  Future<void> Function()? ensureCoreBuild;
+  /// Always the local bundle, even when the panel is connected to a remote core.
+  VersionInfo? Function() bundledCoreVersion = () => null;
+  Future<void> Function()? refreshBundledCoreVersion;
 
   static const _prefClientSettings = 'dicenext_client_update_settings_v1';
 
@@ -231,12 +241,11 @@ class AppUpdater extends ChangeNotifier {
   /// Whether this build was produced by the release workflow.
   static bool get isReleaseBuild => kReleaseMode && appVersion != '0.1.0';
 
-  /// The version shown for this copy: includes the local bundled core build
-  /// when the core is packaged inseparably inside the App.
+  /// The version shown for this copy, including the bundled core when present.
   String currentLabel() {
     if (_target?.isBundledInseparable == true) {
-      final build = coreBuild();
-      return build == null ? 'v$appVersion' : 'v$appVersion · core $build';
+      final core = bundledCoreVersion();
+      if (core != null) return 'v$appVersion · core ${core.formatted()}';
     }
     return 'v$appVersion';
   }
@@ -319,8 +328,8 @@ class AppUpdater extends ChangeNotifier {
     _timer?.cancel();
     _timer = null;
     _feed = ReleaseFeed();
-    coreBuild = () => null;
-    ensureCoreBuild = null;
+    bundledCoreVersion = () => null;
+    refreshBundledCoreVersion = null;
     _target = null;
     _phase = AppUpdatePhase.idle;
     _latest = null;
@@ -341,6 +350,15 @@ class AppUpdater extends ChangeNotifier {
   set debugStagedAndroidPackage(StagedAppPackage? pkg) {
     _stagedAndroidPackage = pkg;
     notifyListeners();
+  }
+
+  Future<int?> _comparePackage(AppInstallTarget target, String version, int? build) async {
+    final order = target.comparePackage(version, build, bundledCoreVersion());
+    if (order != null || !target.isBundledInseparable) return order;
+    try {
+      await refreshBundledCoreVersion?.call();
+    } catch (_) {}
+    return target.comparePackage(version, build, bundledCoreVersion());
   }
 
   /// Inspects Android `filesDir/updates/pending`, automatically deleting any
@@ -376,6 +394,7 @@ class AppUpdater extends ChangeNotifier {
         return;
       }
 
+      final name = apkFile.uri.pathSegments.where((s) => s.isNotEmpty).last;
       String tag = '';
       String version = '';
       int? build;
@@ -383,7 +402,7 @@ class AppUpdater extends ChangeNotifier {
       if (metaFile.existsSync()) {
         try {
           final decoded = jsonDecode(metaFile.readAsStringSync());
-          if (decoded is Map) {
+          if (decoded is Map && (decoded['asset_name'] == null || decoded['asset_name'] == name)) {
             tag = decoded['tag']?.toString() ?? '';
             version = decoded['version']?.toString() ?? '';
             final rawBuild = decoded['build'];
@@ -392,7 +411,6 @@ class AppUpdater extends ChangeNotifier {
         } catch (_) {}
       }
 
-      final name = apkFile.uri.pathSegments.where((s) => s.isNotEmpty).last;
       if (version.isEmpty) {
         final verMatch = RegExp(r'(\d+\.\d+\.\d+)').firstMatch(name);
         if (verMatch != null) version = verMatch.group(1)!;
@@ -405,22 +423,8 @@ class AppUpdater extends ChangeNotifier {
 
       // Auto-cleanup if this APK is already installed (or older than current).
       final target = await resolveTarget();
-      var alreadyInstalled = false;
-      if (version.isNotEmpty && isNewerVersion(appVersion, version)) {
-        alreadyInstalled = true;
-      } else if (target.isBundledInseparable) {
-        final localBuild = coreBuild();
-        if (localBuild != null && build != null) {
-          alreadyInstalled = build <= localBuild &&
-              (version.isEmpty || !isNewerVersion(version, appVersion));
-        } else if (version.isNotEmpty && !isNewerVersion(version, appVersion)) {
-          alreadyInstalled = true;
-        }
-      } else if (version.isNotEmpty && !isNewerVersion(version, appVersion)) {
-        alreadyInstalled = true;
-      }
-
-      if (alreadyInstalled) {
+      final order = await _comparePackage(target, version, build);
+      if (order != null && order <= 0) {
         await deleteStagedAndroidPackage();
         return;
       }
@@ -474,11 +478,6 @@ class AppUpdater extends ChangeNotifier {
     _bundledCoreVersionMissing = false;
     try {
       final target = await resolveTarget();
-      if (target.isBundledInseparable && coreBuild() == null) {
-        try {
-          await ensureCoreBuild?.call();
-        } catch (_) {}
-      }
       final latest = await _feed.latest(
         target.source,
         sourceMode: _settings.source,
@@ -487,27 +486,16 @@ class AppUpdater extends ChangeNotifier {
       _lastSource = _feed.lastSourceLabel;
       _latest = latest;
       _asset = latest.assetFor(_os, _arch);
-      if (target.isBundledInseparable) {
-        final localBuild = coreBuild();
-        if (localBuild == null) {
-          _bundledCoreVersionMissing = true;
-          _setPhase(AppUpdatePhase.idle);
-          return;
-        }
-        final newer = latest.build != null && localBuild < latest.build!;
-        _setPhase(
-          newer && _asset != null
-              ? AppUpdatePhase.available
-              : AppUpdatePhase.upToDate,
-        );
-      } else {
-        final newer = isNewerVersion(latest.version, appVersion);
-        _setPhase(
-          newer && _asset != null
-              ? AppUpdatePhase.available
-              : AppUpdatePhase.upToDate,
-        );
+      final order = await _comparePackage(target, latest.version, latest.build);
+      if (order == null) {
+        _bundledCoreVersionMissing = target.isBundledInseparable;
+        _setPhase(AppUpdatePhase.idle);
+        return;
       }
+      if (order > 0 && _asset == null) {
+        throw ReleaseFeedException('${latest.tag}: no update package for $_os-$_arch');
+      }
+      _setPhase(order > 0 ? AppUpdatePhase.available : AppUpdatePhase.upToDate);
       if (triggerAutoDownload &&
           _phase == AppUpdatePhase.available &&
           _settings.autoAction == 'download' &&

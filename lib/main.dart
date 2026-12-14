@@ -60,6 +60,9 @@ Future<void> main(List<String> args) async {
     api: api,
     ws: ws,
   );
+  AppUpdater.instance
+    ..bundledCoreVersion = (() => appState.bundledCoreVersion)
+    ..refreshBundledCoreVersion = appState.refreshBundledCoreVersion;
   await AppLocalizations.preloadAll();
   // Paint AuthGate before discovery or the first HTTP request can block.
   if (windows == null) {
@@ -70,10 +73,7 @@ Future<void> main(List<String> args) async {
 
   await appState.initialize(autoProbe: true);
   await DesktopShell.instance.initTray(webUrl: () => appState.coreUrl);
-  AppUpdater.instance
-    ..coreBuild = (() => appState.bundledCoreVersion?.build)
-    ..ensureCoreBuild = (() => appState.refreshBundledCoreVersion())
-    ..startAutoCheck();
+  AppUpdater.instance.startAutoCheck();
 }
 
 final _supportedLocales = [for (final lang in supportedAppLanguages) lang.locale];
