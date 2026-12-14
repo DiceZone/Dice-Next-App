@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -9,15 +10,16 @@ import '../api/api_models.dart';
 import '../api/core_api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../layout/app_shell.dart';
+import '../platform/performance_sampler.dart';
 import '../state/app_state.dart';
+import '../update/app_updater.dart' show appVersion;
+import '../utils/performance_format.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/brand_icons.dart';
 import '../widgets/v2_ui.dart';
+import 'dashboard_actions.dart';
 import 'settings_page.dart';
 
-/// Clean native Overview page: live KPIs, interactive smooth Bezier server
-/// telemetry (with official handcrafted OS SVG logos), and quick native
-/// drill-downs (Runtime Logs now has its own dedicated top-level page!).
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
 
@@ -26,7 +28,8 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  static const int _chartVisibleWindowSec = 600; // Matches WebUI SERVER_CHART_WINDOW_SECONDS (10 min)
+  static const int _chartVisibleWindowSec =
+      600; // Matches WebUI SERVER_CHART_WINDOW_SECONDS (10 min)
   DashboardStats? _stats;
   SystemInfo? _sysInfo;
   List<SystemHistorySample> _history = const [];
@@ -101,7 +104,7 @@ class _DashboardPageState extends State<DashboardPage> {
       final results = await Future.wait<dynamic>([
         app.api.fetchDashboardStats(),
         app.api
-            .fetchSystemInfo(since: 0)
+            .fetchSystemInfo(includeResources: true)
             .then<SystemInfo?>((v) => v)
             .catchError((_) => null),
       ]);
@@ -140,7 +143,10 @@ class _DashboardPageState extends State<DashboardPage> {
     _sysTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
       if (!mounted) return;
       try {
-        final info = await app.api.fetchSystemInfo(since: _lastSampleTs);
+        final info = await app.api.fetchSystemInfo(
+          since: _lastSampleTs,
+          includeResources: true,
+        );
         if (!mounted) return;
         setState(() => _mergeSysInfo(info));
       } catch (_) {}
@@ -181,10 +187,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
     if (_loading && _stats == null) {
       return Center(
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: tokens.primary,
-        ),
+        child: CircularProgressIndicator(strokeWidth: 2, color: tokens.primary),
       );
     }
 
@@ -195,7 +198,11 @@ class _DashboardPageState extends State<DashboardPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(LucideIcons.circleAlert, size: 30, color: tokens.destructive),
+              Icon(
+                LucideIcons.circleAlert,
+                size: 30,
+                color: tokens.destructive,
+              ),
               const SizedBox(height: 10),
               Text(l10n.t('common.load_fail')),
               const SizedBox(height: 6),
@@ -219,7 +226,6 @@ class _DashboardPageState extends State<DashboardPage> {
 
     final stats = _stats!;
     final sys = _sysInfo ?? stats.system;
-    final latestLog = stats.recentLogs.isNotEmpty ? stats.recentLogs.last : null;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -246,13 +252,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 _buildKpiStrip(stats, l10n, tokens, isWide: w >= 780),
                 const SizedBox(height: 18),
 
-                // Server Health Telemetry with handcrafted OS SVG logos
-                _buildTelemetryPanel(sys, l10n, tokens, compact: w < 640),
-                const SizedBox(height: 18),
-
-                // Quick Native Destinations (drill into dedicated full pages)
-                _buildQuickNavigationGrid(stats, latestLog, l10n, tokens,
-                    availableWidth: w - hPad * 2),
+                _buildOverview(sys, l10n, tokens, w - 2 * hPad),
               ],
             ),
           ),
@@ -401,6 +401,236 @@ class _DashboardPageState extends State<DashboardPage> {
     return Column(children: rows);
   }
 
+  Widget _buildOverview(
+    SystemInfo? sys,
+    AppLocalizations l10n,
+    AppTokens tokens,
+    double width,
+  ) {
+    final wide = width >= 640;
+    final compact = width < 640;
+    final iconOnly = wide && width < 710;
+    final server = _buildTelemetryPanel(sys, l10n, tokens, compact: compact);
+    final core = _panel(
+      icon: LucideIcons.box,
+      title: l10n.t('app_native.overview.processes'),
+      trailing: V2Button(
+        key: ValueKey(iconOnly),
+        icon: LucideIcons.activity,
+        label: iconOnly ? null : l10n.t('performance.title'),
+        size: iconOnly ? V2ButtonSize.icon : V2ButtonSize.sm,
+        tooltip: l10n.t('performance.title'),
+        variant: V2ButtonVariant.ghost,
+        onPressed: () => showSettingsModal(context, section: 'performance'),
+      ),
+      children: [_processes(sys, l10n, tokens)],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (wide)
+          Table(
+            defaultVerticalAlignment:
+                TableCellVerticalAlignment.intrinsicHeight,
+            columnWidths: const {
+              0: FlexColumnWidth(55),
+              1: FixedColumnWidth(16),
+              2: FlexColumnWidth(45),
+            },
+            children: [
+              TableRow(children: [server, const SizedBox.shrink(), core]),
+            ],
+          )
+        else ...[
+          server,
+          const SizedBox(height: 14),
+          core,
+        ],
+        const SizedBox(height: 16),
+        const DashboardActions(),
+      ],
+    );
+  }
+
+  Widget _panel({
+    required IconData icon,
+    required String title,
+    required Widget trailing,
+    required List<Widget> children,
+    Widget? help,
+  }) {
+    final tokens = AppTokens.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: tokens.card,
+        border: Border.all(color: tokens.border),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 32,
+            child: Row(
+              children: [
+                Icon(icon, size: 16, color: tokens.mutedForeground),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Tooltip(
+                          message: title,
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: tokens.foreground,
+                            ),
+                          ),
+                        ),
+                      ),
+                      ?help,
+                    ],
+                  ),
+                ),
+                if (help != null)
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: trailing,
+                    ),
+                  )
+                else
+                  trailing,
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  Widget _processes(SystemInfo? sys, AppLocalizations l10n, AppTokens tokens) {
+    final app = context.watch<AppState>();
+    final sampler = AppMemorySampler.instance;
+    final core = sys?.performance;
+    final bundled = app.isConnectedToBundledCore;
+    final subdued = TextStyle(fontSize: 12, color: tokens.mutedForeground);
+    Widget group(
+      IconData icon,
+      String name,
+      String version,
+      List<(String, double?)> rows,
+    ) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 15, color: tokens.mutedForeground),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: tokens.foreground,
+                  ),
+                ),
+              ),
+              if (version.isNotEmpty)
+                Expanded(
+                  child: Text(
+                    version,
+                    textAlign: TextAlign.end,
+                    style: subdued,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (final (key, value) in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Expanded(child: Text(l10n.t(key), style: subdued)),
+                  const SizedBox(width: 6),
+                  Text(
+                    formatPerformanceValue(value),
+                    style: TextStyle(
+                      color: tokens.foreground,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        group(
+          LucideIcons.box,
+          l10n.t(
+            bundled
+                ? 'app_native.performance.local'
+                : 'app_native.performance.remote',
+          ),
+          app.coreVersion?.formatted() ?? '',
+          [
+            (
+              'performance.core_rss',
+              core?.procRssMb ??
+                  (sys?.osId == 'macos' ? null : core?.procMemMb),
+            ),
+            ('performance.core_swap', core?.procSwapMb),
+            if (sys?.osId == 'macos')
+              ('performance.core_compressed', core?.procCompressedMb),
+          ],
+        ),
+        Divider(color: tokens.border, height: 28),
+        ListenableBuilder(
+          listenable: sampler,
+          builder: (_, _) {
+            final local = sampler.history.latest;
+            return group(
+              LucideIcons.monitor,
+              l10n.t('app_native.performance.client'),
+              'v$appVersion',
+              [
+                ('app_native.performance.rss', local?.procRssMb),
+                ('app_native.performance.swap', local?.procSwapMb),
+                if (Platform.isMacOS)
+                  (
+                    'app_native.performance.compressed',
+                    local?.procCompressedMb,
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
   Widget _buildTelemetryPanel(
     SystemInfo? sys,
     AppLocalizations l10n,
@@ -409,25 +639,40 @@ class _DashboardPageState extends State<DashboardPage> {
   }) {
     final cpuPct = sys?.cpuLoad ?? -1.0;
     final memPct = sys != null && sys.memTotalMb > 0 ? sys.memLoad : -1.0;
-    final cpuMeta = sys == null ? '' : [
-      if (sys.cpuModel.trim().isNotEmpty) sys.cpuModel.trim(),
-      if (sys.cpuPhysical > 0 || sys.cpuCores > 0)
-        '${sys.cpuPhysical > 0 ? sys.cpuPhysical : sys.cpuCores} ${l10n.t('dashboard.physical')}',
-      if (sys.cpuCores > 0) '${sys.cpuCores} ${l10n.t('dashboard.logical')}',
-      if (sys.cpuMhz >= 1000) '${(sys.cpuMhz / 1000).toStringAsFixed(2)} GHz'
-      else if (sys.cpuMhz > 0) '${sys.cpuMhz.toStringAsFixed(0)} MHz',
-    ].join(' · ');
-    final memMeta = sys == null || sys.memTotalMb <= 0 ? '' : [
-      '${_formatMemory(sys.memUsedMb)} / ${_formatMemory(sys.memTotalMb)}',
-      if (sys.memSpeedMhz case final speed? when speed > 0) '$speed MHz',
-    ].join(' · ');
+    final cpuMeta = sys == null
+        ? ''
+        : [
+            if (sys.cpuModel.trim().isNotEmpty) sys.cpuModel.trim(),
+            if (sys.cpuPhysical > 0 || sys.cpuCores > 0)
+              '${sys.cpuPhysical > 0 ? sys.cpuPhysical : sys.cpuCores} ${l10n.t('dashboard.physical')}',
+            if (sys.cpuCores > 0)
+              '${sys.cpuCores} ${l10n.t('dashboard.logical')}',
+            if (sys.cpuMhz >= 1000)
+              '${(sys.cpuMhz / 1000).toStringAsFixed(2)} GHz'
+            else if (sys.cpuMhz > 0)
+              '${sys.cpuMhz.toStringAsFixed(0)} MHz',
+          ].join(' · ');
+    final memMeta = sys == null || sys.memTotalMb <= 0
+        ? ''
+        : [
+            '${_formatMemory(sys.memUsedMb)} / ${_formatMemory(sys.memTotalMb)}',
+            if (sys.memSpeedMhz case final speed? when speed > 0) '$speed MHz',
+          ].join(' · ');
 
+    final info = sys?.performance;
+    final used = info?.swapUsedMb;
+    final total = info?.swapTotalMb;
+    final swap = used == null || used < 0
+        ? '—'
+        : '${_formatMemory(used)}${total != null && total > 0 ? ' / ${_formatMemory(total)}' : ''}';
     final visibleSamples = _visibleHistory;
     final cpuChart = _InteractiveMetricChart(
       key: const ValueKey('dashboard-cpu-meter'),
       icon: LucideIcons.cpu,
       label: l10n.t('dashboard.cpu'),
-      subtitle: cpuMeta,
+      subtitle: !compact && sys?.cpuModel.trim().isNotEmpty == true
+          ? cpuMeta.replaceFirst(' · ', '\n')
+          : cpuMeta,
       compact: compact,
       percent: cpuPct,
       color: _loadColor(cpuPct, tokens),
@@ -440,6 +685,7 @@ class _DashboardPageState extends State<DashboardPage> {
       icon: LucideIcons.memoryStick,
       label: l10n.t('dashboard.memory'),
       subtitle: memMeta,
+      swap: 'Swap  $swap',
       compact: compact,
       percent: memPct,
       color: _loadColor(memPct, tokens),
@@ -448,105 +694,147 @@ class _DashboardPageState extends State<DashboardPage> {
       valueSelector: (s) => s.memLoad,
     );
 
-    return Container(
-      padding: EdgeInsets.all(compact ? 16 : 20),
-      decoration: BoxDecoration(
-        color: tokens.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: tokens.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    Widget rate(
+      IconData icon,
+      String key,
+      String first,
+      double? a,
+      String second,
+      double? b,
+    ) {
+      final style = TextStyle(
+        fontSize: 12,
+        color: tokens.mutedForeground,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+      return Row(
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            runSpacing: 6,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(LucideIcons.server, size: 16, color: tokens.mutedForeground),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      l10n.t('dashboard.server_info'),
-                      style: TextStyle(
-                        fontSize: compact ? 14 : 15,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.foreground,
-                      ),
-                    ),
-                  ),
-                  _cardHelp(tokens, l10n.t('dashboard.history_window', {
-                    'minutes': '${_chartVisibleWindowSec ~/ 60}',
-                  })),
-                ],
-              ),
-              if (sys != null && sys.os.isNotEmpty)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+          Icon(icon, size: 14, color: tokens.mutedForeground),
+          const SizedBox(width: 6),
+          Expanded(
+            flex: 2,
+            child: Text(l10n.t('performance.$key'), style: style),
+          ),
+          for (final (label, value) in [(first, a), (second, b)])
+            Expanded(
+              flex: 3,
+              child: Text.rich(
+                TextSpan(
+                  text: '${l10n.t('performance.$label')} ',
+                  style: style,
                   children: [
-                    OsSvgIcon(osId: sys.osId, size: 15),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        sys.os,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: compact ? 12 : 13,
-                          color: tokens.mutedForeground,
-                        ),
-                      ),
+                    TextSpan(
+                      text: formatTransferRate(value),
+                      style: TextStyle(color: tokens.foreground),
                     ),
                   ],
                 ),
-            ],
-          ),
-          SizedBox(height: compact ? 12 : 18),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: cpuChart),
-              SizedBox(width: compact ? 12 : 24),
-              Expanded(child: memChart),
-            ],
-          ),
-          SizedBox(height: compact ? 10 : 18),
-          Row(
-            children: [
-              Icon(LucideIcons.hardDrive, size: 16, color: tokens.mutedForeground),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  l10n.t('dashboard.disk'),
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w500,
-                    color: tokens.foreground,
+                textAlign: TextAlign.end,
+              ),
+            ),
+        ],
+      );
+    }
+
+    return _panel(
+      icon: LucideIcons.server,
+      title: l10n.t('dashboard.server_info'),
+      help: _cardHelp(
+        tokens,
+        l10n.t('dashboard.history_window', {
+          'minutes': '${_chartVisibleWindowSec ~/ 60}',
+        }),
+      ),
+      trailing: sys == null || sys.os.isEmpty
+          ? const SizedBox.shrink()
+          : Tooltip(
+              message: sys.os,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  OsSvgIcon(osId: sys.osId, size: 15),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      sys.os,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.mutedForeground,
+                      ),
+                    ),
                   ),
+                ],
+              ),
+            ),
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: cpuChart),
+            SizedBox(width: compact ? 12 : 24),
+            Expanded(child: memChart),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Icon(
+              LucideIcons.hardDrive,
+              size: 16,
+              color: tokens.mutedForeground,
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                l10n.t('dashboard.disk'),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  color: tokens.foreground,
                 ),
               ),
-              _cardHelp(tokens, l10n.t('dashboard.disk_hint')),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (sys == null || sys.disks.isEmpty)
-            Text(
-              l10n.t('dashboard.disk_unavailable'),
-              style: TextStyle(fontSize: 12, color: tokens.mutedForeground),
-            )
-          else for (var idx = 0; idx < sys.disks.length; idx++) ...[
+            ),
+            _cardHelp(tokens, l10n.t('dashboard.disk_hint')),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (sys == null || sys.disks.isEmpty)
+          Text(
+            l10n.t('dashboard.disk_unavailable'),
+            style: TextStyle(fontSize: 12, color: tokens.mutedForeground),
+          )
+        else
+          for (var idx = 0; idx < sys.disks.length; idx++) ...[
             if (idx > 0) const SizedBox(height: 12),
             _buildDiskBar(sys.disks[idx], tokens),
           ],
-        ],
-      ),
+        Divider(height: 24, color: tokens.hairline),
+        rate(
+          LucideIcons.arrowLeftRight,
+          'io',
+          'read',
+          info?.diskReadBps,
+          'write',
+          info?.diskWriteBps,
+        ),
+        const SizedBox(height: 8),
+        rate(
+          LucideIcons.network,
+          'network',
+          'rx',
+          info?.netRxBps,
+          'tx',
+          info?.netTxBps,
+        ),
+      ],
     );
   }
 
-  String _formatMemory(double mb) => mb >= 1024
+  String _formatMemory(double mb) => mb > 0 && mb < 1
+      ? formatPerformanceValue(mb)
+      : mb >= 1024
       ? '${(mb / 1024).toStringAsFixed(1)} GB'
       : '${mb.toStringAsFixed(0)} MB';
 
@@ -555,7 +843,11 @@ class _DashboardPageState extends State<DashboardPage> {
     triggerMode: TooltipTriggerMode.tap,
     child: SizedBox.square(
       dimension: 24,
-      child: Icon(LucideIcons.circleHelp, size: 14, color: tokens.mutedForeground),
+      child: Icon(
+        LucideIcons.circleHelp,
+        size: 14,
+        color: tokens.mutedForeground,
+      ),
     ),
   );
 
@@ -581,7 +873,10 @@ class _DashboardPageState extends State<DashboardPage> {
                     text: mount,
                     children: [
                       if (details.isNotEmpty)
-                        TextSpan(text: ' · $details', style: TextStyle(color: tokens.mutedForeground)),
+                        TextSpan(
+                          text: ' · $details',
+                          style: TextStyle(color: tokens.mutedForeground),
+                        ),
                     ],
                   ),
                   maxLines: 1,
@@ -616,176 +911,6 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildQuickNavigationGrid(
-    DashboardStats stats,
-    RecentLogEntry? latestLog,
-    AppLocalizations l10n,
-    AppTokens tokens, {
-    required double availableWidth,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    // AppFlowy pastel dopamine palette (borderless soft washes, zero gray-on-white monotony)
-    final cards = [
-      (
-        LucideIcons.terminal,
-        l10n.t('app.runtime_logs'),
-        latestLog?.message ?? l10n.t('app.runtime_logs_desc'),
-        '/runtime-logs',
-        isDark ? const Color(0xFF23243B) : const Color(0xFFEBEBFF),
-        const Color(0xFF5B57E5),
-      ),
-      (
-        LucideIcons.barChart3,
-        l10n.t('nav.statistics'),
-        '${stats.totalCommands} · ${stats.groupCount} / ${stats.playerCount}',
-        '/statistics',
-        isDark ? const Color(0xFF1E2B3B) : const Color(0xFFE5F1FE),
-        const Color(0xFF0284C7),
-      ),
-      (
-        LucideIcons.plugZap,
-        l10n.t('nav.adapters'),
-        '${stats.activeConnections} / ${stats.totalAdapters}',
-        '/adapters',
-        isDark ? const Color(0xFF1C3028) : const Color(0xFFE3F6EE),
-        const Color(0xFF0D9488),
-      ),
-      (
-        LucideIcons.scrollText,
-        l10n.t('nav.logs'),
-        '${stats.activeLogs} / ${stats.totalLogs}',
-        '/logs',
-        isDark ? const Color(0xFF35261E) : const Color(0xFFFDEEE5),
-        const Color(0xFFEA580C),
-      ),
-    ];
-
-    const gap = 12.0;
-    final cols = availableWidth >= 820 ? 4 : (availableWidth >= 520 ? 2 : 1);
-    final cardWidth = (availableWidth - gap * (cols - 1)) / cols;
-
-    return Wrap(
-      spacing: gap,
-      runSpacing: gap,
-      children: [
-        for (final (icon, title, subtitle, route, cardBg, accent) in cards)
-          SizedBox(
-            width: cardWidth,
-            child: _QuickDrillCard(
-              icon: icon,
-              title: title,
-              subtitle: subtitle,
-              cardBg: cardBg,
-              accent: accent,
-              onTap: () => StudioShellScope.navigate(context, route),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _QuickDrillCard extends StatefulWidget {
-  const _QuickDrillCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.cardBg,
-    required this.accent,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final Color cardBg;
-  final Color accent;
-  final VoidCallback onTap;
-
-  @override
-  State<_QuickDrillCard> createState() => _QuickDrillCardState();
-}
-
-class _QuickDrillCardState extends State<_QuickDrillCard> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final hoverBg = Color.lerp(
-      widget.cardBg,
-      widget.accent,
-      isDark ? 0.14 : 0.08,
-    )!;
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(
-            color: _hovered ? hoverBg : widget.cardBg,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.08)
-                          : Colors.white.withValues(alpha: 0.72),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(widget.icon, size: 15, color: widget.accent),
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      widget.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.foreground,
-                      ),
-                    ),
-                  ),
-                  Icon(
-                    LucideIcons.chevronRight,
-                    size: 14,
-                    color: tokens.mutedForeground,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                widget.subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: tokens.mutedForeground,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -847,16 +972,20 @@ class _KpiCellState extends State<_KpiCell> {
                 ],
               ),
               const SizedBox(height: 8),
-              Text(
-                widget.value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.5,
-                  color: tokens.foreground,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  widget.value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                    color: tokens.foreground,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ],
@@ -873,6 +1002,7 @@ class _InteractiveMetricChart extends StatefulWidget {
     required this.icon,
     required this.label,
     required this.subtitle,
+    this.swap,
     required this.compact,
     required this.percent,
     required this.color,
@@ -884,6 +1014,7 @@ class _InteractiveMetricChart extends StatefulWidget {
   final IconData icon;
   final String label;
   final String subtitle;
+  final String? swap;
   final bool compact;
   final double percent;
   final Color color;
@@ -930,7 +1061,7 @@ class _InteractiveMetricChartState extends State<_InteractiveMetricChart> {
     final known = widget.percent.isFinite && widget.percent >= 0;
     final percent = known ? widget.percent.clamp(0.0, 100.0) : 0.0;
     final subtitle = widget.subtitle.isEmpty ? '—' : widget.subtitle;
-    final chartHeight = widget.compact ? 20.0 : 132.0;
+    final chartHeight = widget.compact ? 20.0 : 58.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -965,13 +1096,41 @@ class _InteractiveMetricChartState extends State<_InteractiveMetricChart> {
         ),
         const SizedBox(height: 6),
         Tooltip(
-          message: subtitle,
+          message: [subtitle, ?widget.swap].join('\n'),
           triggerMode: TooltipTriggerMode.tap,
-          child: Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: tokens.mutedForeground),
+          child: SizedBox(
+            height: MediaQuery.textScalerOf(context).scale(12) * 2.8 + 2,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  subtitle,
+                  maxLines: widget.swap == null ? 2 : 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: tokens.mutedForeground,
+                  ),
+                ),
+                if (widget.swap case final swap?)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        swap,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.4,
+                          color: tokens.info,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 8),
@@ -986,14 +1145,16 @@ class _InteractiveMetricChartState extends State<_InteractiveMetricChart> {
             ),
           ),
         ),
-        SizedBox(height: widget.compact ? 8 : 14),
+        const SizedBox(height: 8),
         LayoutBuilder(
           builder: (ctx, box) => MouseRegion(
             onHover: (ev) {
               if (box.maxWidth > 0) {
                 setState(() {
-                  _hoverXRatio =
-                      (ev.localPosition.dx / box.maxWidth).clamp(0.0, 1.0);
+                  _hoverXRatio = (ev.localPosition.dx / box.maxWidth).clamp(
+                    0.0,
+                    1.0,
+                  );
                 });
               }
             },
@@ -1007,6 +1168,7 @@ class _InteractiveMetricChartState extends State<_InteractiveMetricChart> {
                   CustomPaint(
                     painter: _SmoothTelemetryPainter(
                       samples: widget.samples,
+                      swapColor: widget.swap != null ? tokens.info : null,
                       windowSec: widget.windowSec,
                       valueSelector: widget.valueSelector,
                       color: widget.color,
@@ -1024,13 +1186,20 @@ class _InteractiveMetricChartState extends State<_InteractiveMetricChart> {
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 1,
+                            ),
                             child: Text(
                               '${_formatClock(hovered.timestampSec)} · '
-                              '${widget.valueSelector(hovered).clamp(0.0, 100.0).toStringAsFixed(0)}%',
-                              maxLines: 1,
+                              '${widget.valueSelector(hovered).clamp(0.0, 100.0).toStringAsFixed(0)}%'
+                              '${widget.swap != null && hovered.swapLoad != null ? ' · Swap ${hovered.swapLoad!.toStringAsFixed(0)}%' : ''}',
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 10, color: tokens.mutedForeground),
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: tokens.mutedForeground,
+                              ),
                             ),
                           ),
                         ),
@@ -1054,6 +1223,7 @@ class _SmoothTelemetryPainter extends CustomPainter {
     required this.color,
     required this.fallbackPercent,
     required this.hoveredSample,
+    this.swapColor,
   });
 
   final List<SystemHistorySample> samples;
@@ -1062,6 +1232,7 @@ class _SmoothTelemetryPainter extends CustomPainter {
   final Color color;
   final double? fallbackPercent;
   final SystemHistorySample? hoveredSample;
+  final Color? swapColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1111,10 +1282,7 @@ class _SmoothTelemetryPainter extends CustomPainter {
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [
-          color.withValues(alpha: 0.17),
-          color.withValues(alpha: 0.09),
-        ],
+        colors: [color.withValues(alpha: 0.17), color.withValues(alpha: 0.09)],
       ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
 
     final strokePaint = Paint()
@@ -1126,6 +1294,36 @@ class _SmoothTelemetryPainter extends CustomPainter {
 
     canvas.drawPath(fillPath, fillPaint);
     canvas.drawPath(linePath, strokePaint);
+
+    if (swapColor case final shade? when samples.isNotEmpty) {
+      final line = Paint()
+        ..color = shade
+        ..strokeWidth = 1.5;
+      final end = samples.last.timestampSec;
+      Offset? previous;
+      int? previousTime;
+      for (final s in samples) {
+        final pct = s.swapLoad;
+        if (pct == null) {
+          previous = null;
+          continue;
+        }
+        final point = Offset(
+          size.width * (1 - (end - s.timestampSec) / windowSec),
+          size.height -
+              padding -
+              (pct / 100).clamp(0, 1) * (size.height - 2 * padding),
+        );
+        if (previous != null && s.timestampSec - previousTime! <= 12) {
+          canvas.drawLine(previous, point, line);
+        } else {
+          canvas.drawCircle(point, 1.5, line);
+        }
+        if (s == hoveredSample) canvas.drawCircle(point, 2.8, line);
+        previous = point;
+        previousTime = s.timestampSec;
+      }
+    }
 
     if (hoverPt != null) {
       canvas.drawLine(
@@ -1148,6 +1346,7 @@ class _SmoothTelemetryPainter extends CustomPainter {
   bool shouldRepaint(covariant _SmoothTelemetryPainter old) {
     return old.samples != samples ||
         old.color != color ||
+        old.swapColor != swapColor ||
         old.hoveredSample != hoveredSample ||
         old.fallbackPercent != fallbackPercent;
   }

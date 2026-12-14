@@ -24,6 +24,30 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
     super.applicationWillTerminate(notification)
   }
 
+  private func hardwareInfo() -> [String: Any] {
+    var fields: [String: Any] = [
+      "manufacturer": "Apple", "ramBytes": Int64(ProcessInfo.processInfo.physicalMemory),
+    ]
+    for (field, name) in [("model", "hw.model"), ("cpu", "machdep.cpu.brand_string")] {
+      var size = 0
+      guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { continue }
+      var text = [CChar](repeating: 0, count: size)
+      if sysctlbyname(name, &text, &size, nil, 0) == 0 {
+        fields[field] = String(cString: text)
+      }
+    }
+    for (field, name) in [("physical", "hw.physicalcpu"),
+                          ("l2Bytes", "hw.l2cachesize"), ("l3Bytes", "hw.l3cachesize")] {
+      var value: Int64 = 0
+      var size = MemoryLayout<Int64>.size
+      if sysctlbyname(name, &value, &size, nil, 0) == 0, value > 0 {
+        fields[field] = value
+      }
+    }
+    fields["gpu"] = MTLCopyAllDevices().map { $0.name }.joined(separator: ", ")
+    return fields
+  }
+
   func configureWindows(engine: FlutterEngine, mainWindow: NSWindow) {
     let channel = FlutterMethodChannel(
       name: "zone.dice.dicenext/macos_windows",
@@ -66,6 +90,22 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
         panel.beginSheetModal(for: source) { response in
           result(response == .OK ? panel.url?.path : nil)
         }
+      case "hardwareInfo":
+        result(self.hardwareInfo())
+      case "processMemory":
+        var info = task_vm_info_data_t()
+        let capacity = MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size
+        var count = mach_msg_type_number_t(capacity)
+        let status = withUnsafeMutablePointer(to: &info) { pointer in
+          pointer.withMemoryRebound(to: integer_t.self, capacity: capacity) {
+            task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+          }
+        }
+        guard status == KERN_SUCCESS else {
+          result(nil)
+          return
+        }
+        result(["rss": Int64(info.resident_size), "compressed": Int64(info.compressed)])
       case "bundledCoreInfo":
         result(self.bundledCoreHost.info())
       case "restartBundledCore":

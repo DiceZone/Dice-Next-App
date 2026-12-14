@@ -13,7 +13,6 @@ import '../l10n/app_localizations.dart';
 import '../platform/android_bridge.dart';
 import '../platform/bundled_core_host.dart';
 import '../platform/core_discovery.dart';
-import '../platform/desktop_shell.dart';
 import '../theme/personalization.dart';
 import '../update/app_updater.dart';
 import '../ws/ws_client.dart';
@@ -96,6 +95,7 @@ class AppState extends ChangeNotifier {
   static const _prefCoreConfigured = 'dicenext_core_configured';
   static const _prefThemeMode = 'dicenext_theme_mode';
   static const _prefLanguageCode = 'dicenext_language_code';
+  static const _prefDashboardActions = 'dicenext_dashboard_actions';
   static const _prefPersonalization = 'dicenext_personalization_v1';
 
   final PersistentCookieJar cookieJar;
@@ -269,6 +269,19 @@ class AppState extends ChangeNotifier {
   PersonalizationConfig _personalization = const PersonalizationConfig();
   PersonalizationConfig get personalization => _personalization;
 
+  static const maxDashboardActions = 8;
+  List<String>? get dashboardActions =>
+      _prefs?.getStringList(_prefDashboardActions);
+
+  Future<bool> saveDashboardActions(List<String> paths) async {
+    if (paths.length > maxDashboardActions || paths.toSet().length != paths.length) {
+      return false;
+    }
+    final saved = await _prefs?.setStringList(_prefDashboardActions, paths);
+    if (saved == true) notifyListeners();
+    return saved == true;
+  }
+
   bool _initialized = false;
   bool get initialized => _initialized;
 
@@ -323,35 +336,6 @@ class AppState extends ChangeNotifier {
     _activeConnectionId = activeProf.id;
     _coreUrl = activeProf.url;
 
-    if (discoverLocalCore && AndroidBridge.isAndroid) {
-      final info = await AndroidBridge.getCoreInfo();
-      if (info?.nativeAvailable == true) {
-        _hasBundledCore = true;
-        _bundledCoreRunning = info!.coreRunning;
-      }
-      _adoptLocalCore(
-        await AndroidBridge.waitForPanelUrl(),
-        id: 'android-local',
-        name: appTr('app_native.ui.app_state.s001'),
-      );
-    } else if (discoverLocalCore && CoreDiscovery.isDesktopPlatform) {
-      final snap = await BundledCoreHost.instance.status();
-      if (snap?.bundled == true) {
-        _hasBundledCore = true;
-        _bundledCoreRunning = snap!.running;
-      }
-      _adoptLocalCore(
-        CoreDiscovery.unixBundledCoreUrl ??
-            (snap?.bundled == true ? snap?.panelUrl : null) ??
-            await DesktopShell.instance.waitForBundledCoreUrl(),
-        id: 'desktop-local',
-        name: appTr('app_native.desktop.local_core'),
-        running: snap?.bundled == true ? snap!.running : true,
-      );
-    }
-    await _persistConnections();
-    api.setBaseUrl(_coreUrl);
-
     final savedTheme = _prefs?.getString(_prefThemeMode);
     _themeMode = switch (savedTheme) {
       'light' => ThemeMode.light,
@@ -372,12 +356,97 @@ class AppState extends ChangeNotifier {
       );
     }
 
+    if (discoverLocalCore) {
+      if (AndroidBridge.isAndroid) {
+        _hasBundledCore = await AndroidBridge.ensureCoreStarted();
+      }
+      final snap = await BundledCoreHost.instance.status();
+      _hasBundledCore = _hasBundledCore ||
+          snap?.bundled == true || CoreDiscovery.unixBundledCoreUrl != null;
+      if (_hasBundledCore) _bundledCoreRunning = snap?.running;
+      final url = _localPanelUrl(snap);
+      // A saved remote profile should never wait for or switch to a local service.
+      final local = _isLocalProfile(activeProf) || activeProf.url == url;
+      if (local) {
+        _adoptStartupUrl(url);
+      } else {
+        _bundledCoreUrl = url;
+      }
+      _startingBundledCore = autoProbe && _hasBundledCore && local;
+    }
+    await _persistConnections();
+    api.setBaseUrl(_coreUrl);
+
     _initialized = true;
     notifyListeners();
 
     if (autoProbe) {
-      await probeCore();
+      await _probeCore(startup: _startingBundledCore);
     }
+  }
+
+  bool _startingBundledCore = false;
+  bool get startingBundledCore => _startingBundledCore;
+
+  static const _loopbackHosts = {'127.0.0.1', '::1', 'localhost'};
+
+  bool _isLocalProfile(CoreConnectionProfile? profile) =>
+      profile != null &&
+      const {'default', 'android-local', 'desktop-local'}.contains(profile.id) &&
+      _loopbackHosts.contains(Uri.tryParse(profile.url)?.host);
+
+  String? _localPanelUrl(BundledCoreStatus? snap) {
+    final raw = (snap?.bundled == true ? snap?.panelUrl : null) ??
+        CoreDiscovery.unixBundledCoreUrl;
+    if (raw == null || !CoreDiscovery.isValidCoreUrl(raw)) return null;
+    if (!_loopbackHosts.contains(Uri.parse(raw).host)) return null;
+    return CoreApiClient.normalizeBaseUrl(raw);
+  }
+
+  void _adoptStartupUrl(String? url) {
+    if (url == null) return;
+    _adoptLocalCore(
+      url,
+      id: AndroidBridge.isAndroid ? 'android-local' : 'desktop-local',
+      name: appTr(AndroidBridge.isAndroid
+          ? 'app_native.ui.app_state.s001'
+          : 'app_native.desktop.local_core'),
+      running: _bundledCoreRunning ?? true,
+    );
+  }
+
+  // A .panel-url left by the previous run can precede the listener, or even
+  // refer to the wrong port. Only a successful auth status means we're ready.
+  Future<AuthStatus> _waitForBundledCore(int revision) async {
+    while (revision == _authProbeRevision && _startingBundledCore) {
+      if (isConnectedToBundledCore) {
+        try {
+          final result = await api.fetchAuthStatus(
+            timeout: const Duration(seconds: 2),
+          );
+          if (revision == _authProbeRevision && _startingBundledCore) {
+            _bundledCoreRunning = true;
+          }
+          return result;
+        } on CoreUnreachableException {
+          // Not listening yet.
+        } on ApiException catch (error) {
+          if (error.code < 500 || error.code >= 600) rethrow;
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (revision != _authProbeRevision || !_startingBundledCore) break;
+      final snap = await BundledCoreHost.instance.status();
+      if (revision != _authProbeRevision || !_startingBundledCore) break;
+      if (snap?.bundled == true) _bundledCoreRunning = snap!.running;
+      final url = _localPanelUrl(snap);
+      if (url != null && url != _bundledCoreUrl) {
+        _adoptStartupUrl(url);
+        api.setBaseUrl(_coreUrl);
+        await _persistConnections();
+      }
+    }
+    throw const CoreUnreachableException('Startup cancelled');
   }
 
   void handleWsConnectionChanged(bool connected) {
@@ -894,14 +963,21 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> probeCore({bool allowAutoLogin = true}) =>
-      _probeCore(allowAutoLogin: allowAutoLogin);
+  Future<void> probeCore({bool allowAutoLogin = true}) => _probeCore(
+    allowAutoLogin: allowAutoLogin,
+    startup: _authPhase == AuthGatePhase.unreachable &&
+        hasBundledCore &&
+        (isConnectedToBundledCore ||
+            (_bundledCoreUrl == null && _isLocalProfile(activeConnection))),
+  );
 
   Future<void> _probeCore({
     bool allowAutoLogin = true,
     AuthStatus? verifiedStatus,
+    bool startup = false,
   }) async {
     final revision = ++_authProbeRevision;
+    _startingBundledCore = startup;
     _missingEndpoint = false;
     _compatDismissed = false;
     _authPhase = AuthGatePhase.loading;
@@ -909,8 +985,16 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final status = verifiedStatus ?? await api.fetchAuthStatus();
+      final status = verifiedStatus ?? await (startup
+          ? _waitForBundledCore(revision).timeout(
+              const Duration(seconds: 25),
+              onTimeout: () => throw CoreUnreachableException(
+                appTr('app_native.startup.timeout'),
+              ),
+            )
+          : api.fetchAuthStatus());
       if (revision != _authProbeRevision) return;
+      _startingBundledCore = false;
       _authStatus = status;
       _coreDisconnected = false;
       if (!_hasConfiguredCore) {
@@ -952,12 +1036,14 @@ class AppState extends ChangeNotifier {
       }
     } on CoreUnreachableException catch (e) {
       if (revision != _authProbeRevision) return;
+      _startingBundledCore = false;
       _connectionError = e.message;
       _coreDisconnected = true;
       _authPhase = AuthGatePhase.unreachable;
       if (hasBundledCore) unawaited(refreshBundledCoreStatus());
     } catch (e) {
       if (revision != _authProbeRevision) return;
+      _startingBundledCore = false;
       _connectionError = e.toString();
       _coreDisconnected = true;
       _authPhase = AuthGatePhase.unreachable;
@@ -1096,6 +1182,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _authProbeRevision++;
     AppUpdater.instance.removeListener(_onAppUpdater);
     ws.dispose();
     api.dispose();

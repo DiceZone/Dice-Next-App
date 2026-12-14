@@ -236,7 +236,9 @@ class _AuthGateState extends State<AuthGate> {
               Text(
                 app.restartingCore
                     ? l10n.t('core.restarting_wait')
-                    : l10n.t('header.connecting'),
+                    : app.startingBundledCore
+                        ? l10n.t('app_native.startup.wait')
+                        : l10n.t('header.connecting'),
                 style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
               ),
             ],

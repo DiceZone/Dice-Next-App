@@ -75,6 +75,39 @@ std::string Utf8(const std::wstring& text) {
   return out;
 }
 
+flutter::EncodableMap HardwareInfo() {
+  using Value = flutter::EncodableValue;
+  flutter::EncodableMap fields;
+  MEMORYSTATUSEX memory{};
+  memory.dwLength = sizeof(memory);
+  if (::GlobalMemoryStatusEx(&memory)) {
+    fields[Value("ramBytes")] = Value(static_cast<int64_t>(memory.ullTotalPhys));
+    fields[Value("availableBytes")] = Value(static_cast<int64_t>(memory.ullAvailPhys));
+  }
+  auto read = [&](const char* key, const wchar_t* subkey, const wchar_t* name) {
+    wchar_t text[512]{};
+    DWORD size = sizeof(text);
+    if (::RegGetValueW(HKEY_LOCAL_MACHINE, subkey, name, RRF_RT_REG_SZ, nullptr,
+                       text, &size) == ERROR_SUCCESS) {
+      fields[Value(key)] = Value(Utf8(text));
+    }
+  };
+  const auto bios = L"HARDWARE\\DESCRIPTION\\System\\BIOS";
+  read("manufacturer", bios, L"SystemManufacturer");
+  read("model", bios, L"SystemProductName");
+  read("board", bios, L"BaseBoardProduct");
+  read("cpu", L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
+       L"ProcessorNameString");
+  DISPLAY_DEVICEW display{};
+  display.cb = sizeof(display);
+  for (DWORD i = 0; ::EnumDisplayDevicesW(nullptr, i, &display, 0); ++i) {
+    if (!(display.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE)) continue;
+    fields[Value("gpu")] = Value(Utf8(display.DeviceString));
+    break;
+  }
+  return fields;
+}
+
 std::wstring Utf16(const std::string& text) {
   if (text.empty()) return {};
   const int length = static_cast<int>(text.size());
@@ -189,7 +222,9 @@ bool FlutterWindow::OnCreate() {
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
         const std::string& method = call.method_name();
-        if (method == "coreInfo") {
+        if (method == "hardwareInfo") {
+          result->Success(flutter::EncodableValue(HardwareInfo()));
+        } else if (method == "coreInfo") {
           const CoreHost& host = CoreHost::Instance();
           flutter::EncodableMap info;
           info[flutter::EncodableValue("bundled")] =

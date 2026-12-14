@@ -58,7 +58,7 @@ class BundledCoreHost {
     if (kIsWeb || _isFlutterTest) return null;
 
     if (Platform.isAndroid) {
-      final info = await AndroidBridge.getCoreInfo();
+      final info = await AndroidBridge.getCoreInfo(lifecycleOnly: true);
       if (info == null) return null;
       return BundledCoreStatus(
         bundled: info.nativeAvailable,

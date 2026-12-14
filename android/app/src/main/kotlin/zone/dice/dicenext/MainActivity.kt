@@ -129,21 +129,24 @@ class MainActivity : FlutterActivity() {
                     call.argument<Int>("limit") ?: 9,
                     result,
                 )
+                "hardwareInfo" -> result.success(hardwareInfo())
                 "getCoreInfo" -> {
                     val hasCore = App.hasBundledCore(this)
                     val running = hasCore && KeepAlive.isCoreRunning(this)
-                    val snap = KeepAlive.snapshot(this)
+                    // Read only process state while Flutter waits for the listener.
+                    val snap = if (call.argument<Boolean>("lifecycleOnly") == true) null
+                        else KeepAlive.snapshot(this)
                     result.success(
                         mapOf(
                             "nativeAvailable" to hasCore,
                             "coreRunning" to running,
-                            "ignoringBatteryOptimizations" to snap.battery.on,
-                            "autostart" to snap.autostart.on,
-                            "autostartDetectable" to snap.autostart.detectable,
-                            "background" to snap.background.on,
-                            "backgroundDetectable" to snap.background.detectable,
-                            "notificationsEnabled" to snap.notificationsEnabled,
-                            "vendor" to snap.vendorName,
+                            "ignoringBatteryOptimizations" to snap?.battery?.on,
+                            "autostart" to snap?.autostart?.on,
+                            "autostartDetectable" to snap?.autostart?.detectable,
+                            "background" to snap?.background?.on,
+                            "backgroundDetectable" to snap?.background?.detectable,
+                            "notificationsEnabled" to snap?.notificationsEnabled,
+                            "vendor" to snap?.vendorName,
                             "panelUrl" to readPanelUrl(),
                             "filesDir" to filesDir.absolutePath,
                         ),
@@ -315,10 +318,44 @@ class MainActivity : FlutterActivity() {
         }, "Restart bundled core").start()
     }
 
+    // Queried only when the hardware details page is visible.
+    private fun hardwareInfo(): Map<String, Any> {
+        val fields = mutableMapOf<String, Any>(
+            "manufacturer" to Build.MANUFACTURER,
+            "model" to Build.MODEL,
+            "board" to Build.BOARD,
+            "platform" to Build.HARDWARE,
+            "abis" to Build.SUPPORTED_ABIS.joinToString(", "),
+            "os" to "Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}",
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            fields["soc"] = listOf(Build.SOC_MANUFACTURER, Build.SOC_MODEL)
+                .filter { it.isNotBlank() && it != Build.UNKNOWN }.joinToString(" ")
+        }
+        val manager = getSystemService(android.app.ActivityManager::class.java)
+        if (manager != null) {
+            val memory = android.app.ActivityManager.MemoryInfo()
+            manager.getMemoryInfo(memory)
+            fields["ramBytes"] = memory.totalMem
+            fields["availableBytes"] = memory.availMem
+            manager.deviceConfigurationInfo?.glEsVersion?.let { fields["gles"] = it }
+        }
+        runCatching {
+            val storage = android.os.StatFs(filesDir.absolutePath)
+            fields["storageBytes"] = storage.totalBytes
+            fields["freeBytes"] = storage.availableBytes
+        }
+        return fields
+    }
+
     private fun readPanelUrl(): String? {
         val file = File(filesDir, ".panel-url")
-        if (!file.isFile) return null
-        return file.readText().trim().trimEnd('/').takeIf { it.startsWith("http://") }
+        return try {
+            file.readText().trim().trimEnd('/').takeIf { it.startsWith("http://") }
+        } catch (_: java.io.IOException) {
+            // CoreService removes and replaces the file on cold starts.
+            null
+        }
     }
 
     private fun maybePromptBatteryOptimizationOnce() {

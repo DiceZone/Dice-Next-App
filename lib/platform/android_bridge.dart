@@ -87,11 +87,14 @@ class AndroidBridge {
     return await _channel.invokeMethod<String>('installUpdate', {'path': path}) ?? '';
   }
 
-  /// Ensures `CoreService` is started on Android and returns current status.
-  static Future<AndroidCoreInfo?> getCoreInfo() async {
+  /// Reads the core status, optionally skipping keep-alive settings checks.
+  static Future<AndroidCoreInfo?> getCoreInfo({bool lifecycleOnly = false}) async {
     if (!isAndroid) return null;
     try {
-      final raw = await _channel.invokeMapMethod<String, dynamic>('getCoreInfo');
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'getCoreInfo',
+        {'lifecycleOnly': lifecycleOnly},
+      );
       if (raw == null) return null;
       return AndroidCoreInfo(
         nativeAvailable: raw['nativeAvailable'] == true,
@@ -112,27 +115,6 @@ class AndroidBridge {
     } on MissingPluginException {
       return null;
     }
-  }
-
-  /// Waits up to [timeout] for `.panel-url` to appear after `CoreService`
-  /// launches `libdice-next.so`.
-  static Future<String?> waitForPanelUrl({
-    Duration timeout = const Duration(seconds: 20),
-    Duration pollInterval = const Duration(milliseconds: 250),
-  }) async {
-    if (!isAndroid) return null;
-    await ensureCoreStarted();
-    final deadline = DateTime.now().add(timeout);
-    while (DateTime.now().isBefore(deadline)) {
-      final info = await getCoreInfo();
-      if (info == null || !info.nativeAvailable) return null;
-      final url = info.panelUrl?.trim();
-      if (url != null && url.startsWith('http://')) {
-        return url;
-      }
-      await Future<void>.delayed(pollInterval);
-    }
-    return null;
   }
 
   static Future<bool> ensureCoreStarted() async {

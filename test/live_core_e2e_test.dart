@@ -76,6 +76,20 @@ void main() {
 
       final ver = await api2.fetchSystemStatus();
       expect(ver.version, isNotEmpty);
+      if ((ver.apiLevel ?? 0) >= 3) {
+        final overview = await api2.fetchSystemInfo(includeResources: true);
+        expect(overview.performance?.procRssMb, greaterThan(0));
+        expect(overview.history?.samples, isNotEmpty);
+        final performance = await api2.fetchPerformance();
+        expect(performance.osId, isNotEmpty);
+        final points = performance.history!.resources!;
+        expect(points, isNotEmpty);
+        expect(points.length, lessThanOrEqualTo(720));
+        expect(points.first.t, performance.history!.firstTs);
+        final cursor = points.last.t!;
+        final delta = await api2.fetchPerformance(since: cursor);
+        expect(delta.history!.resources!.every((p) => p.t! > cursor), isTrue);
+      }
     },
     skip: liveUrl.isEmpty
         ? 'Set --dart-define=LIVE_CORE_URL=http://127.0.0.1:18088 to run live core E2E'

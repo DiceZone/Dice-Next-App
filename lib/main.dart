@@ -21,6 +21,7 @@ import 'platform/core_discovery.dart';
 import 'platform/desktop_shell.dart';
 import 'platform/macos_edit_bridge.dart';
 import 'platform/desktop_windows.dart';
+import 'platform/performance_sampler.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_tokens.dart';
@@ -39,6 +40,7 @@ Future<void> main(List<String> args) async {
   }
   final windows = await DesktopWindows.initialize();
   MacOsEditBridge.initialize();
+  AppMemorySampler.instance.start();
 
   final cookieJar = PersistentCookieJar();
   late final AppState appState;
@@ -59,18 +61,19 @@ Future<void> main(List<String> args) async {
     ws: ws,
   );
   await AppLocalizations.preloadAll();
+  // Paint AuthGate before discovery or the first HTTP request can block.
+  if (windows == null) {
+    runApp(DiceNextApp(appState: appState));
+  } else {
+    runWidget(_DesktopAppViews(windows: windows, appState: appState));
+  }
+
   await appState.initialize(autoProbe: true);
   await DesktopShell.instance.initTray(webUrl: () => appState.coreUrl);
   AppUpdater.instance
     ..coreBuild = (() => appState.bundledCoreVersion?.build)
     ..ensureCoreBuild = (() => appState.refreshBundledCoreVersion())
     ..startAutoCheck();
-
-  if (windows == null) {
-    runApp(DiceNextApp(appState: appState));
-  } else {
-    runWidget(_DesktopAppViews(windows: windows, appState: appState));
-  }
 }
 
 final _supportedLocales = [for (final lang in supportedAppLanguages) lang.locale];

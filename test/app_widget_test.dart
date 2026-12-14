@@ -2669,11 +2669,12 @@ void main() {
       '备份恢复',
       '外观与语言',
       '核心连接',
+      '性能统计',
       '软件更新',
       '关于项目',
       'WebUI 设置',
     ]) {
-      await tester.tap(find.text(sec).first);
+      await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text(sec)).first);
       await tester.pumpAndSettle();
     }
 
@@ -3970,6 +3971,142 @@ void main() {
     expect(find.text('已连接'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     state.dispose();
+  });
+
+  testWidgets('overview columns, transfer rates and customizable persistent shortcuts', (tester) async {
+    tester.view.physicalSize = const Size(1050, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088', cookieJar: jar,
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/api/dashboard/stats') {
+          return _okJson({'recent_logs': [{'message': 'hidden subtitle'}]});
+        }
+        expect(request.url.queryParameters['performance'], '1');
+        return _okJson({
+          'os': 'Linux', 'os_id': 'linux', 'cpu_model': 'Example CPU',
+          'cpu_load': 18, 'mem_total_mb': 8192, 'mem_used_mb': 4096, 'mem_load': 50,
+          'swap_used_mb': 128, 'swap_total_mb': 512,
+          'proc_rss_mb': 84, 'proc_swap_mb': 0, 'net_rx_bps': 2048,
+          'net_tx_bps': 0, 'disk_read_bps': 1048576, 'disk_write_bps': 800,
+          'history': {
+            'samples': [[100, 18, 50]],
+            'resources': [{'t': 100, 'swap_used_mb': 128, 'swap_total_mb': 512}],
+          },
+        });
+      }),
+    );
+    final state = AppState(cookieJar: jar, api: api, ws: CoreWsClient(cookieJar: jar), enableWs: false);
+    await state.initialize(autoProbe: false);
+    addTearDown(state.dispose);
+    Future<void> showDashboard() async {
+      await tester.pumpWidget(_wrapWithApp(state, const Scaffold(body: DashboardPage())));
+      await tester.pumpAndSettle();
+    }
+    await showDashboard();
+    final titles = ['服务器信息', '核心与 App 信息', '常用操作'];
+    final positions = [for (final title in titles) tester.getTopLeft(find.text(title))];
+    expect(positions[0].dy, positions[1].dy);
+    expect(positions[0].dx, lessThan(positions[1].dx));
+    expect(positions[2].dy, greaterThan(tester.getBottomLeft(find.text('网络流量')).dy));
+    final buttons = [
+      for (final path in ['/runtime-logs', '/statistics', '/adapters', '/logs'])
+        tester.getTopLeft(find.byKey(ValueKey('dashboard-action-$path'))),
+    ];
+    expect(buttons.map((point) => point.dy).toSet(), hasLength(1));
+    expect(buttons.first.dy, greaterThan(positions[2].dy));
+    expect(buttons.last.dx, greaterThan(positions[1].dx));
+    expect(find.text('hidden subtitle'), findsNothing);
+    for (final value in ['84 MiB', '0 MiB', 'Swap  128 MB / 512 MB', '读取 1 MiB/s', '接收 2 KiB/s', '发送 0 B/s']) {
+      expect(find.text(value, findRichText: true), findsOneWidget);
+    }
+    final edit = find.byKey(const ValueKey('dashboard-customize'));
+    Finder choice(String path, IconData icon) => find.descendant(
+      of: find.byKey(ValueKey('shortcut-choice-$path')), matching: find.byIcon(icon));
+    Future<void> tap(Finder button) async {
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+    await tap(edit);
+    await tap(choice('/statistics', LucideIcons.chevronUp));
+    await tap(choice('/logs', LucideIcons.minus));
+    await tap(choice('/chat', LucideIcons.plus));
+    await tap(find.text('保存'));
+    expect(state.dashboardActions, ['/statistics', '/runtime-logs', '/adapters', '/chat']);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await showDashboard();
+    expect(find.byKey(const ValueKey('dashboard-action-/logs')), findsNothing);
+    expect(find.byKey(const ValueKey('dashboard-action-/chat')), findsOneWidget);
+    await tap(edit);
+    expect(find.text('4 / 8'), findsOneWidget);
+    for (final path in ['/extensions', '/modules', '/rules', '/decks']) {
+      await tap(choice(path, LucideIcons.plus));
+    }
+    expect(find.text('8 / 8'), findsOneWidget);
+    final ninth = choice('/replies', LucideIcons.plus);
+    final add = find.ancestor(of: ninth, matching: find.byType(V2Button));
+    expect(tester.widget<V2Button>(add).onPressed, isNull);
+    await tester.scrollUntilVisible(
+      choice('/modules', LucideIcons.minus), -96,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).last,
+    );
+    await tap(choice('/modules', LucideIcons.minus));
+    expect(find.text('7 / 8'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      ninth, 96,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).last,
+    );
+    await tap(ninth);
+    await tap(find.text('保存'));
+    expect(state.dashboardActions, hasLength(8));
+    expect(state.dashboardActions!.last, '/replies');
+    expect(await state.saveDashboardActions([...state.dashboardActions!, '/modules']), isFalse);
+    expect(state.dashboardActions, hasLength(8));
+    expect(find.byKey(const ValueKey('dashboard-action-/modules')), findsNothing);
+    await tap(edit);
+    await tap(find.text('恢复默认'));
+    await tap(find.text('保存'));
+    expect(find.byKey(const ValueKey('dashboard-action-/logs')), findsOneWidget);
+    for (final w in [776.0, 720.0, 640.0, 390.0, 320.0]) {
+      tester.view.physicalSize = Size(w, 800);
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('hardware information opens as the second settings level', (tester) async {
+    tester.view.physicalSize = const Size(390, 850);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088', cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final state = AppState(cookieJar: jar, api: api, ws: CoreWsClient(cookieJar: jar), enableWs: false);
+    await state.initialize(autoProbe: false);
+    addTearDown(state.dispose);
+    await tester.pumpWidget(_wrapWithApp(state,
+      const Scaffold(body: SettingsPage(initialSection: 'performance'))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('硬件信息'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(find.text('Apple Silicon'), findsOneWidget);
+    expect(find.text('Macintosh HD'), findsOneWidget);
+    expect(find.text('Apple SSD'), findsOneWidget);
+    expect(find.text('3200 MHz'), findsOneWidget);
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).last);
+    await tester.pumpAndSettle();
+    expect(find.text('Apple Silicon'), findsNothing);
+    expect(find.text('硬件信息'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('Narrow server card keeps hardware details visible during chart hover', (tester) async {

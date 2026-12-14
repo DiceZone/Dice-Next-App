@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import 'api_models.dart';
 import 'cookie_jar.dart';
+import 'generated/core_wire.g.dart';
 
 class ApiException implements Exception {
   const ApiException(this.code, this.message);
@@ -472,10 +473,13 @@ class CoreApiClient {
     return AuthStatus.fromJson(data);
   }
 
-  Future<AuthStatus> fetchAuthStatus() async {
+  Future<AuthStatus> fetchAuthStatus({
+    Duration timeout = const Duration(seconds: 12),
+  }) async {
     final resp = await _send(
       'GET',
       '/api/auth/status',
+      timeout: timeout,
       notifyUnauthorized: false,
     );
     return _parseAuthStatus(resp);
@@ -592,12 +596,25 @@ class CoreApiClient {
     );
   }
 
-  Future<SystemInfo> fetchSystemInfo({int since = 0}) async {
-    final resp = await _send('GET', '/api/system/sysinfo?since=$since');
+  Future<SystemInfo> fetchSystemInfo({
+    int since = 0,
+    bool includeResources = false,
+  }) async {
+    final extra = includeResources ? 'performance=1&' : '';
+    final resp = await _send('GET', '/api/system/sysinfo?${extra}since=$since');
     final data = _unwrapEnvelope(resp);
     return SystemInfo.fromJson(
       data is Map<String, dynamic> ? data : const {},
     );
+  }
+
+  Future<PerformanceSnapshotWire> fetchPerformance({int since = 0}) async {
+    final response = await _send('GET', '/api/system/sysinfo?performance=1&since=$since');
+    final data = _unwrapEnvelope(response);
+    if (data is! Map<String, dynamic> || data['os_id'] is! String) {
+      throw const FormatException('Invalid system snapshot');
+    }
+    return PerformanceSnapshotWire.fromJson(data);
   }
 
   Future<LogModeConfig> fetchLogMode() async {

@@ -3,6 +3,144 @@
 // then run the generator (see tool/api_contract/generate.dart).
 // ignore_for_file: type=lint, unused_element
 
+/// Response fields of `PerformanceSnapshot`. A field is null when the core
+/// leaves it out or sends a value of another type.
+class PerformanceSnapshotWire {
+  PerformanceSnapshotWire.fromJson(Map<String, dynamic> json)
+      : os = _string(json['os']),
+        osId = _string(json['os_id']),
+        cpuLoad = _double(json['cpu_load']),
+        memTotalMb = _double(json['mem_total_mb']),
+        memUsedMb = _double(json['mem_used_mb']),
+        procMemMb = _double(json['proc_mem_mb']),
+        swapTotalMb = _double(json['swap_total_mb']),
+        swapUsedMb = _double(json['swap_used_mb']),
+        procRssMb = _double(json['proc_rss_mb']),
+        procSwapMb = _double(json['proc_swap_mb']),
+        procCompressedMb = _double(json['proc_compressed_mb']),
+        diskTotalMb = _double(json['disk_total_mb']),
+        diskUsedMb = _double(json['disk_used_mb']),
+        diskReadBps = _double(json['disk_read_bps']),
+        diskWriteBps = _double(json['disk_write_bps']),
+        netRxBps = _double(json['net_rx_bps']),
+        netTxBps = _double(json['net_tx_bps']),
+        load1 = _double(json['load_1']),
+        load5 = _double(json['load_5']),
+        load15 = _double(json['load_15']),
+        history = _model(json['history'], PerformanceHistoryWire.fromJson);
+
+  /// `os`
+  final String? os;
+  /// `os_id`
+  final String? osId;
+  /// `cpu_load`
+  final double? cpuLoad;
+  /// `mem_total_mb`
+  final double? memTotalMb;
+  /// `mem_used_mb`
+  final double? memUsedMb;
+  /// `proc_mem_mb`
+  final double? procMemMb;
+  /// `swap_total_mb`
+  final double? swapTotalMb;
+  /// `swap_used_mb`
+  final double? swapUsedMb;
+  /// `proc_rss_mb`
+  final double? procRssMb;
+  /// `proc_swap_mb`
+  final double? procSwapMb;
+  /// `proc_compressed_mb`
+  final double? procCompressedMb;
+  /// `disk_total_mb`
+  final double? diskTotalMb;
+  /// `disk_used_mb`
+  final double? diskUsedMb;
+  /// `disk_read_bps`
+  final double? diskReadBps;
+  /// `disk_write_bps`
+  final double? diskWriteBps;
+  /// `net_rx_bps`
+  final double? netRxBps;
+  /// `net_tx_bps`
+  final double? netTxBps;
+  /// `load_1`
+  final double? load1;
+  /// `load_5`
+  final double? load5;
+  /// `load_15`
+  final double? load15;
+  /// `history`
+  final PerformanceHistoryWire? history;
+}
+
+/// Response fields of `PerformanceHistory`. A field is null when the core
+/// leaves it out or sends a value of another type.
+class PerformanceHistoryWire {
+  PerformanceHistoryWire.fromJson(Map<String, dynamic> json)
+      : firstTs = _int(json['first_ts']),
+        resources = _list(json['resources'], (e) => _model(e, PerformancePointWire.fromJson));
+
+  /// `first_ts`
+  final int? firstTs;
+  /// `resources`
+  final List<PerformancePointWire>? resources;
+}
+
+/// Response fields of `PerformancePoint`. A field is null when the core
+/// leaves it out or sends a value of another type.
+class PerformancePointWire {
+  PerformancePointWire.fromJson(Map<String, dynamic> json)
+      : t = _int(json['t']),
+        cpuLoad = _double(json['cpu_load']),
+        memUsedMb = _double(json['mem_used_mb']),
+        swapUsedMb = _double(json['swap_used_mb']),
+        procRssMb = _double(json['proc_rss_mb']),
+        procSwapMb = _double(json['proc_swap_mb']),
+        procCompressedMb = _double(json['proc_compressed_mb']),
+        diskTotalMb = _double(json['disk_total_mb']),
+        diskUsedMb = _double(json['disk_used_mb']),
+        diskReadBps = _double(json['disk_read_bps']),
+        diskWriteBps = _double(json['disk_write_bps']),
+        netRxBps = _double(json['net_rx_bps']),
+        netTxBps = _double(json['net_tx_bps']),
+        load1 = _double(json['load_1']),
+        load5 = _double(json['load_5']),
+        load15 = _double(json['load_15']);
+
+  /// `t`
+  final int? t;
+  /// `cpu_load`
+  final double? cpuLoad;
+  /// `mem_used_mb`
+  final double? memUsedMb;
+  /// `swap_used_mb`
+  final double? swapUsedMb;
+  /// `proc_rss_mb`
+  final double? procRssMb;
+  /// `proc_swap_mb`
+  final double? procSwapMb;
+  /// `proc_compressed_mb`
+  final double? procCompressedMb;
+  /// `disk_total_mb`
+  final double? diskTotalMb;
+  /// `disk_used_mb`
+  final double? diskUsedMb;
+  /// `disk_read_bps`
+  final double? diskReadBps;
+  /// `disk_write_bps`
+  final double? diskWriteBps;
+  /// `net_rx_bps`
+  final double? netRxBps;
+  /// `net_tx_bps`
+  final double? netTxBps;
+  /// `load_1`
+  final double? load1;
+  /// `load_5`
+  final double? load5;
+  /// `load_15`
+  final double? load15;
+}
+
 /// Response fields of `SystemStatus`. A field is null when the core
 /// leaves it out or sends a value of another type.
 class SystemStatusWire {

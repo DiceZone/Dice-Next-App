@@ -127,11 +127,13 @@ class SystemHistorySample {
     required this.timestampSec,
     required this.cpuLoad,
     required this.memLoad,
+    this.swapLoad,
   });
 
   final int timestampSec;
   final double cpuLoad;
   final double memLoad;
+  final double? swapLoad;
 }
 
 class SystemHistory {
@@ -146,6 +148,16 @@ class SystemHistory {
   final List<SystemHistorySample> samples;
 
   factory SystemHistory.fromJson(Map<String, dynamic> json) {
+    // Swap capacity can grow or shrink, so use the capacity at sample time.
+    final swap = <int, double>{};
+    if (json['resources'] case final List resources) {
+      for (final row in resources) {
+        if (row case {'t': int t, 'swap_used_mb': num used, 'swap_total_mb': num total}
+            when total > 0 && used >= 0) {
+          swap[t] = used * 100 / total;
+        }
+      }
+    }
     final rawSamples = json['samples'];
     final samples = <SystemHistorySample>[];
     if (rawSamples is List) {
@@ -159,6 +171,7 @@ class SystemHistory {
               timestampSec: t,
               cpuLoad: cpu,
               memLoad: mem,
+              swapLoad: swap[t],
             ));
           }
         }
@@ -187,6 +200,7 @@ class SystemInfo {
     required this.procMemMb,
     required this.disks,
     this.memSpeedMhz,
+    this.performance,
     this.history,
   });
 
@@ -204,6 +218,7 @@ class SystemInfo {
   final int? memSpeedMhz;
   final List<DiskInfo> disks;
   final SystemHistory? history;
+  final PerformanceSnapshotWire? performance;
 
   factory SystemInfo.fromJson(Map<String, dynamic> json) {
     final rawDisks = json['disks'];
@@ -228,6 +243,8 @@ class SystemInfo {
       procMemMb: (json['proc_mem_mb'] as num?)?.toDouble() ?? 0,
       memSpeedMhz: (json['mem_speed_mhz'] as num?)?.toInt(),
       disks: disks,
+      // Only retain the compact dashboard history, not two copies of every point.
+      performance: PerformanceSnapshotWire.fromJson({...json, 'history': null}),
       history: rawHistory is Map<String, dynamic>
           ? SystemHistory.fromJson(rawHistory)
           : null,

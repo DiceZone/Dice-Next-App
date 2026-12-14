@@ -55,6 +55,93 @@ void main() {
     BundledCoreHost.instance.resetForTesting();
   });
 
+  AppState startupState(MockClient client) {
+    final jar = PersistentCookieJar();
+    final state = AppState(
+      cookieJar: jar,
+      api: CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: client,
+      ),
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+    );
+    addTearDown(state.dispose);
+    return state;
+  }
+
+  testWidgets('cold start stays on the spinner until the current local port is ready', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    var address = 'http://127.0.0.1:18089';
+    var ready = false;
+    final probes = <int>[];
+    BundledCoreHost.instance.debugStatusReader = () async => BundledCoreStatus(
+      bundled: true, running: true, panelUrl: address,
+    );
+    final state = startupState(MockClient((request) async {
+      if (request.url.path != '/api/auth/status') return _ok({});
+      probes.add(request.url.port);
+      if (!ready) throw const CoreUnreachableException('Connection refused');
+      return _ok({'required': true, 'authed': false, 'need_setup': true});
+    }));
+    final phases = <AuthGatePhase>[];
+    state.addListener(() => phases.add(state.authPhase));
+    final init = state.initialize();
+    await tester.pumpWidget(_wrapApp(state, const AuthGate(child: SizedBox())));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.textContaining('等待内置核心'), findsOneWidget);
+    expect(probes, [18089, 18089]);
+    address = 'http://127.0.0.1:19222';
+    ready = true;
+    await tester.pump(const Duration(milliseconds: 350));
+    await init;
+    expect(probes.last, 19222);
+    expect(state.authPhase, AuthGatePhase.setup);
+    expect(state.activeConnection?.url, address);
+    expect(state.startingBundledCore, isFalse);
+    expect(phases, isNot(contains(AuthGatePhase.unreachable)));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('missing panel address times out and stops polling instead of using the default port', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    var reads = 0;
+    BundledCoreHost.instance.debugStatusReader = () async {
+      reads++;
+      return const BundledCoreStatus(bundled: true, running: false);
+    };
+    final state = startupState(MockClient((_) async => fail('No panel URL yet')));
+    final init = state.initialize();
+    await tester.pump();
+    expect(state.startingBundledCore, isTrue);
+    await tester.pump(const Duration(seconds: 25));
+    await init;
+    await tester.pump(const Duration(milliseconds: 400));
+    final after = reads;
+    expect(state.authPhase, AuthGatePhase.unreachable);
+    expect(state.startingBundledCore, isFalse);
+    await tester.pump(const Duration(seconds: 2));
+    expect(reads, after);
+  });
+
+  test('a saved remote profile skips bundled startup polling', () async {
+    SharedPreferences.setMockInitialValues({'dicenext_core_url': 'https://remote.example'});
+    BundledCoreHost.instance.debugStatusReader = () async => const BundledCoreStatus(
+      bundled: true, running: false, panelUrl: 'http://127.0.0.1:18089',
+    );
+    final state = startupState(MockClient((request) async {
+      expect(request.url.host, 'remote.example');
+      return _ok({'required': true, 'authed': false});
+    }));
+    await state.initialize();
+    expect(state.coreUrl, 'https://remote.example');
+    expect(state.authPhase, AuthGatePhase.login);
+    expect(state.startingBundledCore, isFalse);
+  });
+
   testWidgets(
       'AuthGate shows human-readable stopped message and recovers bundled core on tap',
       (tester) async {

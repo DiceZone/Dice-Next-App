@@ -232,6 +232,17 @@ List<_NavItem> get _allSearchableItems => [
       ..._extensionSubRoutes,
       for (final g in _secondaryGroups) ...g.children,
       ..._systemNavItems,
+      const _NavItem(
+        path: '/settings?section=performance',
+        labelKey: 'performance.title',
+        icon: LucideIcons.activity,
+        keywords: [
+          'memory', 'ram', 'swap', 'rss', 'cpu', 'disk', 'io', 'i/o', 'network', 'load average',
+          '内存', '交换空间', '硬盘', '磁盘', '读写', '网络流量', '平均负载',
+          '交換空間', '記憶體', '硬碟', '網路流量', '平均負載',
+          'メモリ', 'ディスク', 'ネットワーク', '平均負荷',
+        ],
+      ),
     ];
 
 bool _isPrimaryPath(String path) =>
@@ -352,6 +363,12 @@ class StudioShellScope extends InheritedWidget {
   static StudioShellScope? maybeOf(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<StudioShellScope>();
   }
+
+  /// Dashboard shortcuts share the routes, labels and icons of the command palette.
+  static final shortcutDestinations = Map<String, ({String label, IconData icon})>.unmodifiable({
+    for (final item in _allSearchableItems)
+      if (item.path != '/') item.path: (label: item.labelKey, icon: item.icon),
+  });
 
   /// Navigates cleanly: pushes onto the real Navigator stack on mobile (so back
   /// slides smoothly back out to the right and preserves the underlying scroll
@@ -580,13 +597,13 @@ class _AppShellState extends State<AppShell> {
   void _navigate(BuildContext context, String path) {
     final fromDrawer = _mobileDrawerOpen.value;
     final isDesktop = MediaQuery.sizeOf(context).width >= 860;
-    if (path == '/settings') {
+    if (path == '/settings' || path == '/settings?section=performance') {
       if (isDesktop) {
-        showSettingsModal(context);
+        showSettingsModal(context, section: Uri.parse(path).queryParameters['section']);
       } else {
         // Keep the Drawer open underneath on mobile so swiping right directly
         // reveals the already-open Drawer instead of flashing Overview!
-        _pushOrGo(context, '/settings', fromDrawer: fromDrawer);
+        _pushOrGo(context, path, fromDrawer: fromDrawer);
       }
       return;
     }
