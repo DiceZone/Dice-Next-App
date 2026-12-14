@@ -16,6 +16,7 @@ import '../theme/app_tokens.dart';
 import '../theme/dice_logo.dart';
 import '../update/app_update_section.dart';
 import '../update/app_updater.dart';
+import '../update/release_feed.dart';
 import '../widgets/draggable_panel.dart';
 import '../widgets/v2_ui.dart';
 
@@ -178,8 +179,21 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
   bool _loading = true;
   bool _actionBusy = false;
   Timer? _pollTimer;
+  Future<Uri?>? _browserDownload;
 
   void _setUpdate(UpdateStatus? next) {
+    final downloadAttempted = const {'connecting', 'downloading'}.contains(_update?.phase) ||
+        (next?.totalBytes ?? 0) > 0;
+    _browserDownload = null;
+    if (next != null && next.phase == 'error' && downloadAttempted &&
+        !next.error.toLowerCase().contains('mismatch')) {
+      _browserDownload = ReleaseFeed().coreBrowserDownload(
+        tag: next.latest?.tag ?? '',
+        name: next.latest?.assetName ?? '',
+        source: next.settings?.source ?? 'auto',
+        customMirror: next.settings?.customMirror ?? '',
+      );
+    }
     _update = next;
     _updateNotifier.value = next;
   }
@@ -215,8 +229,9 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
     if (!mounted) return;
     final app = context.read<AppState>();
     final requestUrl = app.coreUrl;
+    final initialLoad = _status == null && _update == null;
     setState(() {
-      _loading = true;
+      if (initialLoad) _loading = true;
       _loadError = null;
     });
     String? updateErr;
@@ -980,6 +995,13 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
               showChevron: canDownload,
               onTap: canDownload ? () => _runUpdateAction('download') : null,
             ),
+            if (canDownload && _browserDownload != null)
+              FutureBuilder<Uri?>(
+                future: _browserDownload,
+                builder: (_, result) => result.data == null
+                    ? const SizedBox.shrink()
+                    : BrowserDownloadRow(url: result.data!),
+              ),
             StudioGroupedRow(
               leading: Icon(
                 LucideIcons.shieldCheck,
@@ -2029,6 +2051,9 @@ class _AboutScrollHostState extends State<AboutScrollHost> {
       children: [
         Positioned.fill(
           child: SingleChildScrollView(
+            key: PageStorageKey<String>(
+              'settings-about:${widget.mobileMode ? 'm' : 'd'}',
+            ),
             controller: _scrollCtrl,
             child: widget.mobileMode
                 ? content

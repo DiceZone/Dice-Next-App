@@ -35,7 +35,7 @@ class _ClientErrorLogsViewState extends State<ClientErrorLogsView> {
       final bytes = await widget.logs.read(file.name);
       if (!mounted) return;
       if (AndroidBridge.isAndroid) {
-        final saved = await AndroidBridge.saveErrorLog(file.name, bytes);
+        final saved = await AndroidBridge.saveDocument(file.name, bytes);
         if (mounted && saved) {
           _notice(context.tr('app_native.error_logs.saved'));
         }

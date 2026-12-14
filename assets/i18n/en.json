@@ -2,7 +2,7 @@
   "performance": {
     "title": "Performance",
     "subtitle": "Samples are taken every 5 seconds and kept for one hour.",
-    "help": "Resident memory (RSS) includes shared pages. Adding RSS across processes can count the same pages twice. Process swap on Linux and Android covers private anonymous pages and may include zRAM. System swap on Windows shows paging file usage. macOS reports compressed memory separately. History resets on restart. Gaps indicate missed samples.",
+    "help": "Resident memory (RSS) includes shared pages. Adding RSS across processes can count the same pages twice. Process swap on Linux and Android covers private anonymous pages and may include zRAM. System swap on Windows shows paging file usage. macOS reports compressed memory separately. History resets on restart. Gaps indicate missed samples. When the core runs on Android, unavailable metrics are hidden. Measured zeros remain visible.",
     "note": "A dash means no reading is available. Compressed memory is shown separately from swap.",
     "range": "Time range",
     "min": "min",
@@ -25,6 +25,7 @@
     "rx": "Received",
     "tx": "Sent",
     "load": "Load average",
+    "android_unavailable": "Metrics unavailable on this Android device are hidden.",
     "isolate": "Select a legend item to isolate its line. Select it again to show all lines.",
     "scope": "Disk usage covers the database volume. Disk and network rates cover devices visible to the core host and require two samples. Load averages cover 1, 5 and 15 minutes and are unavailable on Windows."
   },

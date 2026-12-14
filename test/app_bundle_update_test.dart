@@ -1,9 +1,14 @@
 import 'dart:io';
 
 import 'package:dice_next_app/api/api_models.dart';
+import 'package:dice_next_app/l10n/app_localizations.dart';
+import 'package:dice_next_app/theme/app_theme.dart';
+import 'package:dice_next_app/update/app_update_section.dart';
 import 'package:dice_next_app/update/app_updater.dart';
 import 'package:dice_next_app/update/release_feed.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Feed extends ReleaseFeed {
@@ -13,6 +18,23 @@ class _Feed extends ReleaseFeed {
   final int? build;
   final bool includeAssets;
   ReleaseSource? requested;
+
+  @override
+  Future<void> download(
+    ReleaseAsset asset,
+    File target, {
+    void Function(int, int)? onProgress,
+    bool Function()? cancelled,
+    String sourceMode = 'auto',
+    String customMirror = '',
+  }) async {
+    throw ReleaseFeedException(
+      'HTTP 503',
+      browserUrl: Uri.parse(
+        'https://dl.dice.zone/https://github.com/DiceZone/Dice-Next-App/releases/download/v$version/${asset.name}',
+      ),
+    );
+  }
 
   @override
   Future<ReleaseInfo> latest(
@@ -44,6 +66,7 @@ class _Feed extends ReleaseFeed {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(AppLocalizations.preloadAll);
   const mac = AppInstallTarget(
     kind: AppInstallKind.macBundle,
     coreInside: true,
@@ -60,6 +83,43 @@ void main() {
     updater.bundledCoreVersion = () => local;
   });
   tearDown(updater.resetForTesting);
+
+  testWidgets(
+    'download failure opens the package in the external browser and clears on retry',
+    (tester) async {
+      updater.debugTarget = const AppInstallTarget(
+        kind: AppInstallKind.windowsLauncher,
+        path: 'fake.exe',
+      );
+      updater.debugFeed = _Feed('2.0.0', null);
+      await updater.check();
+      expect(updater.browserDownloadUrl, isNull);
+      await updater.install();
+      expect(updater.phase, AppUpdatePhase.error);
+      final url = updater.browserDownloadUrl!;
+      final calls = <MethodCall>[];
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(body: BrowserDownloadRow(url: url)),
+        ),
+      );
+      expect(calls, isEmpty);
+      await tester.tap(find.text('在浏览器中下载'));
+      await tester.pumpAndSettle();
+      expect(calls.single.arguments['url'], url.toString());
+      expect(calls.single.arguments['useWebView'], isFalse);
+      await updater.check();
+      expect(updater.browserDownloadUrl, isNull);
+    },
+  );
 
   for (final target in [mac, android]) {
     test('${target.kind} offers 3.0.7(0) over 3.0.5(0)', () async {

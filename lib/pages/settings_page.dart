@@ -13,6 +13,7 @@ import '../auth/auth_gate.dart';
 import '../l10n/app_localizations.dart';
 import '../layout/app_shell.dart';
 import '../platform/android_bridge.dart';
+import '../platform/bundled_core_host.dart';
 import '../platform/core_discovery.dart';
 import '../platform/desktop_windows.dart';
 import '../state/app_state.dart';
@@ -45,6 +46,7 @@ enum _SysSection {
   errorLogs,
   updates,
   about,
+  quit,
 }
 
 /// Opens floating System Settings on desktop, or navigates to `/settings`
@@ -304,9 +306,12 @@ class _SettingsPageState extends State<SettingsPage> {
       ObscuringTextEditingController();
 
   late _SysSection _activeSection;
+  _SysSection _lastNonQuitSection = _SysSection.basic;
   bool _mobileInDetail = false;
   bool _openedDirectlyToSection = false;
+  bool _quittingApp = false;
   final List<_SettingsSubRoute> _subPages = [];
+  final PageStorageBucket _scrollBucket = PageStorageBucket();
   bool _navForward = true;
   int _subSeq = 0;
 
@@ -366,6 +371,22 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _selectDesktopSection(_SysSection sec) {
+    if (_activeSection != sec) {
+      if (sec != _SysSection.quit) {
+        _lastNonQuitSection = sec;
+      } else if (_activeSection != _SysSection.quit) {
+        _lastNonQuitSection = _activeSection;
+      }
+      _scrollBucket.writeState(
+        context,
+        0.0,
+        identifier: PageStorageKey<String>(
+          sec == _SysSection.about
+              ? 'settings-about:d'
+              : 'settings-desktop-detail:${sec.name}',
+        ),
+      );
+    }
     setState(() {
       _activeSection = sec;
       _subPages.clear();
@@ -374,6 +395,15 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _openMobileSection(_SysSection sec) {
+    _scrollBucket.writeState(
+      context,
+      0.0,
+      identifier: PageStorageKey<String>(
+        sec == _SysSection.about
+            ? 'settings-about:m'
+            : 'settings-mobile-detail:${sec.name}',
+      ),
+    );
     setState(() {
       _navForward = true;
       _activeSection = sec;
@@ -413,6 +443,7 @@ class _SettingsPageState extends State<SettingsPage> {
         'error-logs' => _SysSection.errorLogs,
         'updates' => _SysSection.updates,
         'about' => _SysSection.about,
+        'quit' => _SysSection.quit,
         _ => (widget.initialScope != null && widget.initialScope!.isNotEmpty)
             ? _SysSection.features
             : _SysSection.basic,
@@ -422,6 +453,9 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _activeSection = _parseSection(widget.initialSection);
+    if (_activeSection != _SysSection.quit) {
+      _lastNonQuitSection = _activeSection;
+    }
     if (widget.initialSection != null) {
       _mobileInDetail = true;
       _openedDirectlyToSection = true;
@@ -447,6 +481,9 @@ class _SettingsPageState extends State<SettingsPage> {
         widget.initialSection != null) {
       setState(() {
         _activeSection = _parseSection(widget.initialSection);
+    if (_activeSection != _SysSection.quit) {
+      _lastNonQuitSection = _activeSection;
+    }
         _mobileInDetail = true;
         _openedDirectlyToSection = true;
       });
@@ -723,6 +760,16 @@ class _SettingsPageState extends State<SettingsPage> {
     _toast(l10n.t('common.copied'));
   }
 
+  Future<void> _confirmQuitApp() async {
+    if (_quittingApp) return;
+    setState(() => _quittingApp = true);
+    try {
+      await BundledCoreHost.instance.quitApp();
+    } finally {
+      if (mounted) setState(() => _quittingApp = false);
+    }
+  }
+
   String _sectionTitle(_SysSection sec, AppLocalizations l10n) => switch (sec) {
         _SysSection.webui => l10n.t('nav.webui'),
         _SysSection.basic => l10n.t('nav.settings'),
@@ -739,6 +786,7 @@ class _SettingsPageState extends State<SettingsPage> {
         _SysSection.errorLogs => l10n.t('app_native.error_logs.title'),
         _SysSection.updates => l10n.t('about.update_section'),
         _SysSection.about => l10n.t('nav.about'),
+        _SysSection.quit => l10n.t('app_native.quit_app.title'),
       };
 
   @override
@@ -822,7 +870,8 @@ class _SettingsPageState extends State<SettingsPage> {
       );
     }
 
-    Widget activeBody(BuildContext paneCtx) => switch (_activeSection) {
+    Widget activeBody(BuildContext paneCtx, {required bool isTwoPane}) =>
+        switch (_activeSection) {
           _SysSection.webui =>
             _buildWebuiAndNetworkPane(paneCtx, app, l10n, tokens),
           _SysSection.basic => const SystemBasicSettingsView(),
@@ -848,13 +897,21 @@ class _SettingsPageState extends State<SettingsPage> {
           _SysSection.errorLogs => ClientErrorLogsView(logs: ClientErrorLogs.instance),
           _SysSection.updates => const UpdateSettingsView(),
           _SysSection.about => const SizedBox.shrink(),
+          _SysSection.quit => _buildQuitAppPane(
+              app,
+              l10n,
+              tokens,
+              isTwoPane: isTwoPane,
+            ),
         };
 
     final allowExternal = _serverConfig?.allowExternal ?? true;
     final showLogout =
         app.authStatus != null && !app.authStatus!.passwordless;
 
-    return StudioGroupedStyleScope(
+    return PageStorage(
+      bucket: _scrollBucket,
+      child: StudioGroupedStyleScope(
       groupedSheet: true,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -894,6 +951,10 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                           Expanded(
                             child: SingleChildScrollView(
+                              key: const PageStorageKey<String>(
+                                'settings-mobile-index',
+                              ),
+                              primary: false,
                               padding:
                                   const EdgeInsets.fromLTRB(16, 6, 16, 36),
                               child: Column(
@@ -988,40 +1049,44 @@ class _SettingsPageState extends State<SettingsPage> {
                                         ),
                                     ],
                                   ),
-                                  const SizedBox(height: 16),
-                                  // Switch Core right above Logout!
-                                  StudioGroupedSection(
-                                    children: [
-                                      StudioGroupedRow(
-                                        leading: Icon(
-                                          LucideIcons.arrowLeftRight,
-                                          size: 19,
-                                          color: iconInk,
-                                        ),
-                                        title: l10n.t('settings.switch_core'),
-                                        value: app.activeConnection?.name,
-                                        showChevron: true,
-                                        onTap: () => _openMobileSection(
-                                          _SysSection.connection,
-                                        ),
-                                      ),
-                                      if (showLogout)
-                                        StudioGroupedRow(
-                                          leading: Icon(
-                                            LucideIcons.logOut,
-                                            size: 19,
-                                            color: tokens.destructive,
+                                  if (showLogout || !kIsWeb) ...[
+                                    const SizedBox(height: 16),
+                                    StudioGroupedSection(
+                                      children: [
+                                        if (showLogout)
+                                          StudioGroupedRow(
+                                            leading: Icon(
+                                              LucideIcons.logOut,
+                                              size: 19,
+                                              color: tokens.destructive,
+                                            ),
+                                            title: l10n.t('header.logout'),
+                                            destructive: true,
+                                            showChevron: true,
+                                            onTap: () {
+                                              widget.onCloseModal?.call();
+                                              app.logout();
+                                            },
                                           ),
-                                          title: l10n.t('header.logout'),
-                                          destructive: true,
-                                          showChevron: true,
-                                          onTap: () {
-                                            widget.onCloseModal?.call();
-                                            app.logout();
-                                          },
-                                        ),
-                                    ],
-                                  ),
+                                        if (!kIsWeb)
+                                          StudioGroupedRow(
+                                            leading: Icon(
+                                              LucideIcons.power,
+                                              size: 19,
+                                              color: tokens.destructive,
+                                            ),
+                                            title: l10n.t(
+                                              'app_native.quit_app.title',
+                                            ),
+                                            destructive: true,
+                                            showChevron: true,
+                                            onTap: () => _openMobileSection(
+                                              _SysSection.quit,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -1052,9 +1117,13 @@ class _SettingsPageState extends State<SettingsPage> {
                               ),
                               Expanded(
                                 child: SingleChildScrollView(
+                                  key: PageStorageKey<String>(
+                                    'settings-mobile-detail:${_activeSection.name}',
+                                  ),
+                                  primary: false,
                                   padding:
                                       const EdgeInsets.fromLTRB(16, 6, 16, 36),
-                                  child: activeBody(scopedCtx),
+                                  child: activeBody(scopedCtx, isTwoPane: false),
                                 ),
                               ),
                             ],
@@ -1077,6 +1146,10 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                           Expanded(
                             child: SingleChildScrollView(
+                              key: PageStorageKey<String>(
+                                'settings-mobile-sub:${sub.id}',
+                              ),
+                              primary: false,
                               padding:
                                   const EdgeInsets.fromLTRB(16, 6, 16, 36),
                               child: sub.builder(ctx),
@@ -1205,12 +1278,16 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                       Expanded(
                         child: SingleChildScrollView(
+                          key: PageStorageKey<String>(
+                            'settings-desktop-detail:${_activeSection.name}',
+                          ),
+                          primary: false,
                           padding: const EdgeInsets.fromLTRB(24, 18, 24, 32),
                           child: Align(
                             alignment: Alignment.topCenter,
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 660),
-                              child: activeBody(scopedCtx),
+                              child: activeBody(scopedCtx, isTwoPane: true),
                             ),
                           ),
                         ),
@@ -1247,6 +1324,10 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                       Expanded(
                         child: ListView(
+                          key: const PageStorageKey<String>(
+                            'settings-desktop-sidebar',
+                          ),
+                          primary: false,
                           padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
                           children: [
                             for (final (sec, icon, title) in coreFeatureCategories)
@@ -1286,6 +1367,27 @@ class _SettingsPageState extends State<SettingsPage> {
                                     app.updateAvailable,
                                 onTap: () => _selectDesktopSection(sec),
                               ),
+                            if (!kIsWeb) ...[
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                  horizontal: 8,
+                                ),
+                                child: Divider(
+                                  height: 0.5,
+                                  thickness: 0.5,
+                                  color: tokens.hairline,
+                                ),
+                              ),
+                              _SettingsCategoryTile(
+                                icon: LucideIcons.power,
+                                label: l10n.t('app_native.quit_app.title'),
+                                selected: _activeSection == _SysSection.quit,
+                                destructive: true,
+                                onTap: () =>
+                                    _selectDesktopSection(_SysSection.quit),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -1311,6 +1413,10 @@ class _SettingsPageState extends State<SettingsPage> {
                             ),
                             Expanded(
                               child: SingleChildScrollView(
+                                key: PageStorageKey<String>(
+                                  'settings-desktop-sub:${sub.id}',
+                                ),
+                                primary: false,
                                 padding:
                                     const EdgeInsets.fromLTRB(24, 18, 24, 32),
                                 child: Align(
@@ -1336,6 +1442,73 @@ class _SettingsPageState extends State<SettingsPage> {
           );
         },
       ),
+    ),
+    );
+  }
+
+  Widget _buildQuitAppPane(
+    AppState app,
+    AppLocalizations l10n,
+    AppTokens tokens, {
+    required bool isTwoPane,
+  }) {
+    final hasLocalCore =
+        app.hasBundledCore || _androidInfo?.nativeAvailable == true;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StudioGroupedSection(
+          title: l10n.t('app_native.quit_app.confirm_title'),
+          footer: l10n.t(
+            hasLocalCore
+                ? 'app_native.quit_app.desc_bundled'
+                : 'app_native.quit_app.desc_remote',
+          ),
+          children: [
+            StudioGroupedRow(
+              leading: _quittingApp
+                  ? SizedBox(
+                      width: 19,
+                      height: 19,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: tokens.destructive,
+                      ),
+                    )
+                  : Icon(
+                      LucideIcons.power,
+                      size: 19,
+                      color: tokens.destructive,
+                    ),
+              title: l10n.t(
+                _quittingApp
+                    ? 'app_native.quit_app.quitting'
+                    : 'app_native.quit_app.confirm_action',
+              ),
+              destructive: true,
+              showChevron: !_quittingApp,
+              onTap: _quittingApp ? null : _confirmQuitApp,
+            ),
+            StudioGroupedRow(
+              leading: Icon(
+                LucideIcons.cornerUpLeft,
+                size: 19,
+                color: tokens.foreground.withValues(alpha: 0.78),
+              ),
+              title: l10n.t('app_native.quit_app.cancel'),
+              onTap: _quittingApp
+                  ? null
+                  : () {
+                      if (isTwoPane) {
+                        _selectDesktopSection(_lastNonQuitSection);
+                      } else {
+                        _popSubPage();
+                      }
+                    },
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -2264,6 +2437,7 @@ class _SettingsCategoryTile extends StatefulWidget {
     required this.label,
     required this.selected,
     this.badgeDot = false,
+    this.destructive = false,
     required this.onTap,
   });
 
@@ -2271,6 +2445,7 @@ class _SettingsCategoryTile extends StatefulWidget {
   final String label;
   final bool selected;
   final bool badgeDot;
+  final bool destructive;
   final VoidCallback onTap;
 
   @override
@@ -2307,9 +2482,11 @@ class _SettingsCategoryTileState extends State<_SettingsCategoryTile> {
                 Icon(
                   widget.icon,
                   size: 16.5,
-                  color: widget.selected
-                      ? tokens.foreground
-                      : tokens.foreground.withValues(alpha: 0.72),
+                  color: widget.destructive
+                      ? tokens.destructive
+                      : (widget.selected
+                          ? tokens.foreground
+                          : tokens.foreground.withValues(alpha: 0.72)),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -2321,9 +2498,11 @@ class _SettingsCategoryTileState extends State<_SettingsCategoryTile> {
                       fontSize: 13.5,
                       fontWeight:
                           widget.selected ? FontWeight.w500 : FontWeight.w400,
-                      color: widget.selected
-                          ? tokens.foreground
-                          : tokens.foreground.withValues(alpha: 0.84),
+                      color: widget.destructive
+                          ? tokens.destructive
+                          : (widget.selected
+                              ? tokens.foreground
+                              : tokens.foreground.withValues(alpha: 0.84)),
                     ),
                   ),
                 ),

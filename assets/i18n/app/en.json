@@ -51,6 +51,25 @@
     "scale": "Device pixel ratio",
     "refresh": "Refresh rate"
   },
+  "report": {
+    "download": "Download performance history",
+    "title": "Performance diagnostics",
+    "generated": "Generated",
+    "window": "Last 60 minutes, limited to the recorded interval. Missing readings appear as — and are excluded from averages.",
+    "samples": "Samples",
+    "metric": "Metric",
+    "trend": "Trend",
+    "first": "Start",
+    "last": "Latest",
+    "average": "Average",
+    "peak": "Peak",
+    "peakTime": "Peak time",
+    "details": "View samples",
+    "empty": "No samples recorded.",
+    "cached": "Core disconnected. Showing the last received samples.",
+    "saved": "Performance report saved.",
+    "failed": "Could not save the performance report."
+  },
   "performance": {
     "client": "App on this device",
     "local": "Bundled core",
@@ -1884,6 +1903,8 @@
     "local_core": "Local core"
   },
   "app_update": {
+    "browser_download": "Download in browser",
+    "browser_failed": "Could not open a browser. You can copy the download link.",
     "section": "Client update",
     "current": "Client version",
     "bundled_core_version": "Bundled core version",
@@ -1925,5 +1946,14 @@
     "update_core_action": "Update core",
     "dismiss": "Dismiss",
     "feature_needs_newer_core": "The connected core is too old for this feature. Update the core to use it."
+  },
+  "quit_app": {
+    "title": "Quit App",
+    "confirm_title": "Confirm Quit Dice!Next",
+    "desc_bundled": "Quitting will stop the local bundled core and completely close Dice!Next. Platform connections and services running on this device will stay offline until you open the app again.",
+    "desc_remote": "Quitting will completely close Dice!Next on this device. Connected remote cores will keep running unaffected.",
+    "confirm_action": "Quit App Now",
+    "cancel": "Cancel",
+    "quitting": "Quitting…"
   }
 }

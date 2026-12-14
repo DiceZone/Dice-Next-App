@@ -60,8 +60,9 @@ class ReleaseInfo {
 }
 
 class ReleaseFeedException implements Exception {
-  const ReleaseFeedException(this.message);
+  const ReleaseFeedException(this.message, {this.browserUrl});
   final String message;
+  final Uri? browserUrl;
   @override
   String toString() => message;
 }
@@ -157,6 +158,44 @@ class ReleaseFeed {
 
   static String _through(String prefix, String url) =>
       prefix.isEmpty ? url : '$prefix/$url';
+
+  static Uri? browserDownloadUrl(String assetUrl, String prefix) {
+    final asset = Uri.tryParse(assetUrl);
+    if (asset == null || asset.scheme != 'https' || asset.host != 'github.com' ||
+        asset.userInfo.isNotEmpty || asset.hasQuery || asset.hasFragment) {
+      return null;
+    }
+    final base = prefix.trim().replaceAll(RegExp(r'/+$'), '');
+    if (base.isEmpty) return asset;
+    final mirror = Uri.tryParse(base);
+    if (mirror == null || !{'https', 'http'}.contains(mirror.scheme) ||
+        mirror.host.isEmpty || mirror.userInfo.isNotEmpty ||
+        mirror.hasQuery || mirror.hasFragment) {
+      return null;
+    }
+    return Uri.tryParse(_through(base, assetUrl));
+  }
+
+  Future<Uri?> coreBrowserDownload({
+    required String tag,
+    required String name,
+    required String source,
+    required String customMirror,
+  }) async {
+    if (!_safeName.hasMatch(tag) || !_safeName.hasMatch(name)) return null;
+    final url = 'https://github.com/DiceZone/Dice-Next/releases/download/$tag/$name';
+    if (source == 'direct') return browserDownloadUrl(url, github);
+    if (source == 'custom') {
+      final prefix = cleanCustomMirror(customMirror);
+      return prefix.isEmpty ? null : browserDownloadUrl(url, prefix);
+    }
+    final config = await _mirrors();
+    final prefix = config.official.isNotEmpty
+        ? config.official
+        : config.mirrors.firstOrNull;
+    if (source == 'mirror' && prefix == null) return null;
+    return browserDownloadUrl(url, prefix ?? github);
+  }
 
   Future<ReleaseInfo> latest(
     ReleaseSource source, {
@@ -427,7 +466,12 @@ class ReleaseFeed {
         remember(e);
       }
     }
-    throw ReleaseFeedException('download failed: $lastError');
+    // Never direct users to a package that failed integrity verification.
+    final mismatch = lastError is ReleaseFeedException &&
+        (lastError as ReleaseFeedException).message == 'checksum mismatch';
+    final prefix = allowOfficial ? config.official : prefixes.first;
+    throw ReleaseFeedException('download failed: $lastError',
+        browserUrl: mismatch ? null : browserDownloadUrl(asset.url, prefix));
   }
 
   /// Fetches [asset] as [officialSegments] byte ranges at once, then joins

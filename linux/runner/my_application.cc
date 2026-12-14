@@ -125,6 +125,9 @@ static void settings_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
                                  self->drag_x, self->drag_y, self->drag_time);
       self->drag_time = 0;
     }
+  } else if (g_str_equal(name, "quitApp")) {
+    close_settings(self);
+    g_application_quit(G_APPLICATION(self));
   } else {
     fl_method_call_respond_not_implemented(call, nullptr);
     return;

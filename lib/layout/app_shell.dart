@@ -416,7 +416,7 @@ class _AppShellState extends State<AppShell> {
   final ValueNotifier<bool> _mobileDrawerOpen = ValueNotifier<bool>(false);
   final ValueNotifier<int> _backRevision = ValueNotifier<int>(0);
   bool _collapsed = false;
-  final _expandedGroups = ValueNotifier<Set<String>>(const {'data'});
+  final _expandedGroups = ValueNotifier<Set<String>>(const <String>{});
   final List<String> _locations = [];
   int _locationIndex = 0;
 

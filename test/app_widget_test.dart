@@ -31,6 +31,7 @@ import 'package:dice_next_app/pages/data_pages.dart';
 import 'package:dice_next_app/pages/playground_page.dart';
 import 'package:dice_next_app/pages/runtime_logs_page.dart';
 import 'package:dice_next_app/pages/settings_page.dart';
+import 'package:dice_next_app/platform/bundled_core_host.dart';
 import 'package:dice_next_app/platform/desktop_windows.dart';
 import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
@@ -2638,13 +2639,21 @@ void main() {
     // Roadmap must not appear in the native app sidebar
     expect(find.text('开发计划'), findsNothing);
 
-    // Visit every sidebar page
+    // Visit every sidebar page (Data Management starts collapsed by default)
+    expect(find.text('群组管理'), findsNothing);
     for (final label in [
       '聊天',
       '程序日志',
       '扩展管理',
       '平台连接',
       '数据统计',
+    ]) {
+      await tester.tap(find.text(label).first);
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('数据管理').first);
+    await tester.pumpAndSettle();
+    for (final label in [
       '群组管理',
       '玩家管理',
       '跑团记录',
@@ -3166,15 +3175,17 @@ void main() {
     await tester.tap(find.text('系统设置').first);
     await tester.pumpAndSettle();
 
-    // Verify WebUI 设置 is positioned right above 外观与语言 under 客户端与面板, and 切换核心 is above 退出登录
+    // Verify WebUI 设置 is positioned right above 外观与语言 under 客户端与面板,
+    // duplicate 切换核心 is removed on narrow screens, and 退出程序 sits at the bottom.
     expect(find.text('客户端与面板'), findsOneWidget);
     final webUiPos = tester.getTopLeft(find.text('WebUI 设置').first);
     final appearancePos = tester.getTopLeft(find.text('外观与语言').first);
     expect(webUiPos.dy, lessThan(appearancePos.dy));
-    await tester.ensureVisible(find.text('退出登录').first);
-    final switchCorePos = tester.getTopLeft(find.text('切换核心').first);
+    expect(find.text('切换核心'), findsNothing);
+    await tester.ensureVisible(find.text('退出程序').first);
     final logoutPos = tester.getTopLeft(find.text('退出登录').first);
-    expect(switchCorePos.dy, lessThan(logoutPos.dy));
+    final quitPos = tester.getTopLeft(find.text('退出程序').first);
+    expect(logoutPos.dy, lessThan(quitPos.dy));
 
     // Verify 外观与语言 has 2 side-by-side cards (浅色 / 深色) + 跟随系统 switch below
     await tester.ensureVisible(find.text('外观与语言').first);
@@ -3230,11 +3241,13 @@ void main() {
     await tester.tap(find.byKey(const Key('external-webui-switch')));
     await tester.pumpAndSettle();
 
-    // Back to Settings Index
+    // Back to Settings Index (scroll position is preserved, so scroll 功能设置 into view)
     await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
     await tester.pumpAndSettle();
 
     // Enter 功能设置 -> multi-level Scope -> highlight RED on return
+    await tester.ensureVisible(find.text('功能设置').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('功能设置').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('配置作用域').first);
@@ -3589,6 +3602,8 @@ void main() {
     // Open drawer and navigate to 群组管理 (secondary route pushed on top of drawer)
     await tester.tap(find.byKey(const ValueKey('mobile-drawer-trigger')));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('数据管理').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('群组管理').first);
     await tester.pumpAndSettle();
     expect(find.byIcon(LucideIcons.chevronLeft), findsOneWidget);
@@ -3637,6 +3652,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // 1. File Manager: uses 文件管理 i18n, renders real folder `stickers`, clicking navigates into directory!
+    await tester.tap(find.text('数据管理').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('文件管理').first);
     await tester.pumpAndSettle();
     expect(find.text('stickers'), findsOneWidget);
@@ -3740,6 +3757,8 @@ void main() {
         );
 
     final next = find.text('下一页');
+    await tester.tap(find.text('数据管理').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('群组管理').first);
     await tester.pumpAndSettle();
     expect(find.text('第 1 / 2 页'), findsOneWidget);
@@ -3865,6 +3884,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // 4. Files page uses custom StudioCheckbox (zero Material Checkbox giant ripple) & transparent StudioSearchField
+    await tester.tap(find.text('数据管理').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('文件管理').first);
     await tester.pumpAndSettle();
     expect(find.byType(StudioCheckbox), findsWidgets);
@@ -4094,6 +4115,15 @@ void main() {
     await tester.pumpWidget(_wrapWithApp(state,
       const Scaffold(body: SettingsPage(initialSection: 'performance'))));
     await tester.pumpAndSettle();
+    expect(find.byIcon(LucideIcons.circleHelp), findsNothing);
+    final refresh = find.text('刷新');
+    final hardware = find.text('硬件信息');
+    final download = find.text('下载性能记录');
+    expect(tester.getTopLeft(refresh).dy, lessThan(tester.getTopLeft(hardware).dy));
+    expect(tester.getTopLeft(hardware).dy, lessThan(tester.getTopLeft(download).dy));
+    expect(tester.getTopLeft(download).dy, lessThan(tester.getTopLeft(find.textContaining('每 5 秒采样一次')).dy));
+    await tester.ensureVisible(hardware);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('硬件信息'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -4160,6 +4190,10 @@ void main() {
     expect(tester.getTopLeft(find.text('数据所在分区')).dy, greaterThan(tester.getBottomLeft(memory).dy));
 
     final cpuDetail = find.text('Snapdragon 8+ Gen 1 · 8 物理核心 · 8 逻辑核心 · 3.19 GHz');
+    expect(find.text('硬盘 I/O'), findsNothing);
+    expect(find.text('网络流量'), findsNothing);
+    expect(find.text('核心交换空间'), findsNothing);
+    expect(find.text('Swap  —'), findsNothing);
     final memoryDetail = find.text('5.0 GB / 10.9 GB · 4800 MHz');
     final chart = find.descendant(
       of: cpu,
@@ -4261,11 +4295,14 @@ void main() {
     final groupRow = find.ancestor(of: dataGroup, matching: find.byType(GestureDetector)).first;
     final collapseGroup = find.descendant(of: groupRow, matching: find.byIcon(LucideIcons.chevronDown));
     final expandGroup = find.descendant(of: groupRow, matching: find.byIcon(LucideIcons.chevronRight));
+    expect(groups, findsNothing);
+    await tester.tap(expandGroup);
+    await tester.pumpAndSettle();
     expect(groups, findsOneWidget);
     await tester.tap(collapseGroup);
     await tester.pumpAndSettle();
     expect(groups, findsNothing);
-    await tester.tap(expandGroup);
+    await tester.tap(dataGroup);
     await tester.pumpAndSettle();
     expect(groups, findsOneWidget);
     await tester.tap(dataGroup);
@@ -4650,6 +4687,198 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('用户测试'), findsWidgets);
 
+    state.dispose();
+  });
+
+  testWidgets(
+      'Settings preserves scroll position on back, collapses Data menu by default, hides narrow Switch Core, and confirms Quit App',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 620);
+    tester.view.devicePixelRatio = 1.0;
+    var quitCalls = 0;
+    BundledCoreHost.instance.debugQuitter = () async {
+      quitCalls++;
+    };
+    addTearDown(() {
+      BundledCoreHost.instance.resetForTesting();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    // Open mobile drawer: Data Management starts collapsed by default
+    await tester.tap(find.byKey(const ValueKey('mobile-drawer-trigger')));
+    await tester.pumpAndSettle();
+    expect(find.text('数据管理'), findsOneWidget);
+    expect(find.text('群组管理'), findsNothing);
+
+    // Go to System Settings
+    await tester.tap(find.text('系统设置').first);
+    await tester.pumpAndSettle();
+
+    // Narrow-screen Settings index must NOT show duplicate 切换核心 row
+    expect(find.text('切换核心'), findsNothing);
+    expect(find.text('核心连接'), findsOneWidget);
+
+    // Scroll System Settings index down to the bottom
+    final indexScroll = find.byKey(
+      const PageStorageKey<String>('settings-mobile-index'),
+    );
+    expect(indexScroll, findsOneWidget);
+    await tester.drag(indexScroll, const Offset(0, -420));
+    await tester.pumpAndSettle();
+    final savedIndexOffset =
+        tester.state<ScrollableState>(
+          find.descendant(of: indexScroll, matching: find.byType(Scrollable)),
+        ).position.pixels;
+    expect(savedIndexOffset, greaterThan(120));
+
+    // Enter 基础设置 (or 性能统计), then return -> Index scroll offset must stay preserved!
+    await tester.tap(find.text('性能统计').first);
+    await tester.pumpAndSettle();
+    final perfScroll = find.byKey(
+      const PageStorageKey<String>('settings-mobile-detail:performance'),
+    );
+    expect(perfScroll, findsOneWidget);
+    await tester.drag(perfScroll, const Offset(0, -320));
+    await tester.pumpAndSettle();
+    final savedPerfOffset =
+        tester.state<ScrollableState>(
+          find.descendant(of: perfScroll, matching: find.byType(Scrollable)),
+        ).position.pixels;
+    expect(savedPerfOffset, greaterThan(80));
+
+    // Drill into 硬件信息 and pop back -> Performance page keeps its scroll position!
+    await tester.ensureVisible(find.text('硬件信息').first);
+    await tester.pumpAndSettle();
+    final beforeHardwareOffset =
+        tester.state<ScrollableState>(
+          find.descendant(of: perfScroll, matching: find.byType(Scrollable)),
+        ).position.pixels;
+    expect(beforeHardwareOffset, greaterThan(80));
+    await tester.tap(find.text('硬件信息').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).last);
+    await tester.pumpAndSettle();
+    final restoredPerfOffset =
+        tester.state<ScrollableState>(
+          find.descendant(of: perfScroll, matching: find.byType(Scrollable)),
+        ).position.pixels;
+    expect(restoredPerfOffset, closeTo(beforeHardwareOffset, 1.0));
+
+    // Pop back to Settings Index -> Index keeps its scroll position!
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    await tester.pumpAndSettle();
+    final restoredIndexOffset =
+        tester.state<ScrollableState>(
+          find.descendant(of: indexScroll, matching: find.byType(Scrollable)),
+        ).position.pixels;
+    expect(restoredIndexOffset, closeTo(savedIndexOffset, 1.0));
+
+    // Tap 退出程序 -> enters secondary confirmation page without quitting immediately
+    expect(find.text('退出程序'), findsOneWidget);
+    await tester.tap(find.text('退出程序').first);
+    await tester.pumpAndSettle();
+    expect(quitCalls, 0);
+    expect(find.text('确认退出 Dice!Next'), findsOneWidget);
+    expect(find.text('确认退出程序'), findsOneWidget);
+
+    // Cancel returns cleanly to Settings Index at the same scroll position
+    await tester.tap(find.text('取消').first);
+    await tester.pumpAndSettle();
+    expect(quitCalls, 0);
+    final afterCancelOffset =
+        tester.state<ScrollableState>(
+          find.descendant(of: indexScroll, matching: find.byType(Scrollable)),
+        ).position.pixels;
+    expect(afterCancelOffset, closeTo(savedIndexOffset, 1.0));
+
+    // Confirm triggers BundledCoreHost.quitApp()
+    await tester.tap(find.text('退出程序').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确认退出程序').first);
+    await tester.pumpAndSettle();
+    expect(quitCalls, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    state.dispose();
+  });
+
+  testWidgets('Desktop Settings bottom Quit App opens confirmation pane and cancels back',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1.0;
+    var quitCalls = 0;
+    BundledCoreHost.instance.debugQuitter = () async {
+      quitCalls++;
+    };
+    addTearDown(() {
+      BundledCoreHost.instance.resetForTesting();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    // Data Management menu starts collapsed by default on desktop rail too
+    expect(find.text('数据管理'), findsOneWidget);
+    expect(find.text('群组管理'), findsNothing);
+
+    await tester.tap(find.text('系统设置').first);
+    await tester.pumpAndSettle();
+    final sidebarScroll = find.byKey(
+      const PageStorageKey<String>('settings-desktop-sidebar'),
+    );
+    await tester.drag(sidebarScroll, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(find.text('退出程序'), findsOneWidget);
+
+    await tester.tap(find.text('退出程序').first);
+    await tester.pumpAndSettle();
+    expect(quitCalls, 0);
+    expect(find.text('确认退出 Dice!Next'), findsOneWidget);
+
+    // Cancel returns to the previous settings section
+    await tester.tap(find.text('取消').first);
+    await tester.pumpAndSettle();
+    expect(find.text('确认退出 Dice!Next'), findsNothing);
+    expect(quitCalls, 0);
+
+    // Re-open and confirm quits cleanly
+    await tester.tap(find.text('退出程序').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确认退出程序').first);
+    await tester.pumpAndSettle();
+    expect(quitCalls, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
     state.dispose();
   });
 }

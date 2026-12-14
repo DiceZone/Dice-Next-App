@@ -4,12 +4,48 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/v2_ui.dart';
 import 'app_updater.dart';
+
+class BrowserDownloadRow extends StatelessWidget {
+  const BrowserDownloadRow({super.key, required this.url});
+
+  final Uri url;
+
+  Future<void> _open(BuildContext context) async {
+    try {
+      if (await launchUrl(url, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {
+      // A desktop or device without a browser can still copy the link.
+    }
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(context.tr('app_native.app_update.browser_failed')),
+      action: SnackBarAction(
+        label: context.tr('common.copy'),
+        onPressed: () => Clipboard.setData(ClipboardData(text: url.toString())),
+      ),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = AppTokens.of(context).primary;
+    return StudioGroupedRow(
+      leading: Icon(LucideIcons.externalLink, size: 19, color: color),
+      title: context.tr('app_native.app_update.browser_download'),
+      titleColor: color,
+      subtitle: url.host,
+      showChevron: true,
+      onTap: () => _open(context),
+    );
+  }
+}
 
 /// Client update panel shown at the top of the Software Updates screen.
 ///
@@ -321,6 +357,8 @@ class _AppUpdateSectionState extends State<AppUpdateSection> {
                   showChevron: canInstall,
                   onTap: canInstall ? _updater.install : null,
                 ),
+                if (_updater.browserDownloadUrl case final url?)
+                  BrowserDownloadRow(url: url),
                 if (downloading)
                   StudioGroupedRow(
                     leading: Icon(

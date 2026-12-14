@@ -51,6 +51,25 @@
     "scale": "设备像素比",
     "refresh": "刷新率"
   },
+  "report": {
+    "download": "下载性能记录",
+    "title": "性能自检报告",
+    "generated": "生成时间",
+    "window": "最近 60 分钟，按实际采样时间显示。缺失的读数以 — 标记，平均值仅统计有效读数。",
+    "samples": "采样点数",
+    "metric": "指标",
+    "trend": "变化趋势",
+    "first": "起始值",
+    "last": "最新值",
+    "average": "平均值",
+    "peak": "峰值",
+    "peakTime": "峰值时间",
+    "details": "查看采样明细",
+    "empty": "暂无采样记录。",
+    "cached": "核心连接中断，以下为最后一次收到的记录。",
+    "saved": "已保存性能自检报告。",
+    "failed": "性能自检报告保存失败。"
+  },
   "performance": {
     "client": "本机 App",
     "local": "内置核心",
@@ -1884,6 +1903,8 @@
     "local_core": "本机核心"
   },
   "app_update": {
+    "browser_download": "在浏览器中下载",
+    "browser_failed": "无法打开浏览器，可复制下载链接。",
     "section": "客户端更新",
     "current": "客户端版本",
     "bundled_core_version": "内置核心版本",
@@ -1925,5 +1946,14 @@
     "update_core_action": "更新核心",
     "dismiss": "关闭提示",
     "feature_needs_newer_core": "当前连接的核心版本较旧，无法使用此功能。更新核心后即可使用。"
+  },
+  "quit_app": {
+    "title": "退出程序",
+    "confirm_title": "确认退出 Dice!Next",
+    "desc_bundled": "退出后将停止本机内置核心并完全关闭 Dice!Next。重新打开应用前，本机运行中的平台连接与服务将全部停止。",
+    "desc_remote": "退出后将完全关闭当前设备上的 Dice!Next 客户端，已连接的远程核心将继续运行，不受影响。",
+    "confirm_action": "确认退出程序",
+    "cancel": "取消",
+    "quitting": "正在退出…"
   }
 }

@@ -608,13 +608,20 @@ class CoreApiClient {
     );
   }
 
-  Future<PerformanceSnapshotWire> fetchPerformance({int since = 0}) async {
+  Future<PerformanceSnapshotWire> fetchPerformance({int since = 0}) async =>
+      (await fetchPerformanceWithHardware(since: since)).snapshot;
+
+  Future<({PerformanceSnapshotWire snapshot, SystemInfo hardware})>
+      fetchPerformanceWithHardware({int since = 0}) async {
     final response = await _send('GET', '/api/system/sysinfo?performance=1&since=$since');
     final data = _unwrapEnvelope(response);
     if (data is! Map<String, dynamic> || data['os_id'] is! String) {
       throw const FormatException('Invalid system snapshot');
     }
-    return PerformanceSnapshotWire.fromJson(data);
+    return (
+      snapshot: PerformanceSnapshotWire.fromJson(data),
+      hardware: SystemInfo.fromJson({...data, 'history': null}),
+    );
   }
 
   Future<LogModeConfig> fetchLogMode() async {

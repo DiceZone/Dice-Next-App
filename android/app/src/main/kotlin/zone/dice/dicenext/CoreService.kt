@@ -33,12 +33,15 @@ class CoreService : Service() {
         const val NOTIFICATION_ID = 1
         const val RESTART_EXIT = 42
         const val ACTION_RESTART = "zone.dice.dicenext.ACTION_RESTART"
+        const val ACTION_STOP = "zone.dice.dicenext.ACTION_STOP"
         const val PID_FILE = ".core.pid"
     }
 
     private var worker: Thread? = null
     @Volatile
     private var restarting = false
+    @Volatile
+    private var stopping = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
@@ -58,6 +61,32 @@ class CoreService : Service() {
 
     @SuppressLint("MissingPermission")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            if (!stopping) {
+                stopping = true
+                restarting = true
+                KeepAlive.cancelWatchdog(this)
+                thread(name = "dice-next-core-stop", isDaemon = true) {
+                    try {
+                        if (Native.available) Native.stop()
+                    } catch (_: Throwable) {
+                    }
+                    try {
+                        worker?.join(4000)
+                    } catch (_: InterruptedException) {
+                    }
+                    clearPidFileIfMatching()
+                    File(filesDir, ".panel-url").delete()
+                    try {
+                        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    } catch (_: Throwable) {
+                    }
+                    stopSelf()
+                    Process.killProcess(Process.myPid())
+                }
+            }
+            return START_NOT_STICKY
+        }
         val notif = notification()
         ServiceCompat.startForeground(
             this,
@@ -135,7 +164,9 @@ class CoreService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        KeepAlive.ensureService(this)
+        if (!stopping) {
+            KeepAlive.ensureService(this)
+        }
         super.onTaskRemoved(rootIntent)
     }
 

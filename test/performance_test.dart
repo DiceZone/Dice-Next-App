@@ -108,8 +108,79 @@ void main() {
     expect(history.points.single.procRssMb, isNull);
   });
 
+  testWidgets('Android hides missing series and restores readings on polling', (
+    tester,
+  ) async {
+    var count = 0;
+    final api = CoreApiClient(
+      baseUrl: 'https://remote.test',
+      cookieJar: PersistentCookieJar(),
+      httpClient: MockClient((_) async {
+        count++;
+        final timestamp = 95 + count * 5;
+        final restart = count == 4;
+        final snapshot = data(restart ? timestamp : 100, [timestamp])
+          ..['os'] = 'Android 14'
+          ..['os_id'] = 'android';
+        if (count < 3 || restart) {
+          final point =
+              snapshot['history']['resources'].single as Map<String, num>;
+          point.removeWhere(
+            (key, _) =>
+                (!restart && key.startsWith('load_')) || key.endsWith('_bps'),
+          );
+          point['disk_read_bps'] = -1;
+          if (count == 2) point['net_tx_bps'] = 0;
+        }
+        return http.Response(
+          jsonEncode({'code': 0, 'data': snapshot}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PerformanceView(api: api, bundled: false),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final notice = find.textContaining('此 Android 设备');
+    expect(notice, findsOneWidget);
+    expect(find.text('平均负载'), findsNothing);
+    expect(find.text('硬盘 I/O'), findsNothing);
+    expect(find.text('网络流量'), findsNothing);
+    expect(find.text('硬盘占用'), findsOneWidget);
+    expect(find.text('核心交换空间'), findsOneWidget);
+    await tester.pump(performanceInterval);
+    await tester.pumpAndSettle();
+    expect(find.text('网络流量'), findsOneWidget);
+    expect(find.text('0 B/s'), findsOneWidget);
+    expect(find.text('接收'), findsNothing);
+    expect(find.text('发送'), findsOneWidget);
+    await tester.pump(performanceInterval);
+    await tester.pumpAndSettle();
+    expect(find.text('平均负载'), findsOneWidget);
+    expect(find.text('硬盘 I/O'), findsOneWidget);
+    expect(find.text('接收'), findsOneWidget);
+    expect(notice, findsNothing);
+    // After a restart, the first sample alone cannot establish rates.
+    await tester.pump(performanceInterval);
+    await tester.pumpAndSettle();
+    expect(find.text('硬盘 I/O'), findsNothing);
+    expect(find.text('网络流量'), findsNothing);
+    expect(find.text('平均负载'), findsOneWidget);
+    expect(notice, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
-    'narrow screen keeps local readings, ranges and remote retries separate',
+    'narrow screen keeps the full hour, local readings and remote retries separate',
     (tester) async {
       final requests = <Uri>[];
       final api = CoreApiClient(
@@ -198,16 +269,17 @@ void main() {
       expect(find.textContaining('remote.test'), findsOneWidget);
       expect(find.text('76 MiB', findRichText: true), findsOneWidget);
       expect(find.text('峰值 500 MiB'), findsOneWidget);
-      await tester.ensureVisible(find.text('10 分钟'));
-      await tester.tap(find.text('10 分钟'));
+      for (final minutes in [10, 30, 60]) {
+        expect(find.text('$minutes 分钟'), findsNothing);
+      }
+      await tester.ensureVisible(find.text('刷新'));
       await tester.pumpAndSettle();
-      expect(find.text('峰值 22 MiB'), findsOneWidget);
-      await tester.pump(performanceInterval);
+      await tester.tap(find.text('刷新'));
       await tester.pumpAndSettle();
       expect(requests.last.queryParameters['since'], '1000');
       expect(find.textContaining('自动重试'), findsOneWidget);
       expect(find.text('76 MiB', findRichText: true), findsOneWidget);
-      expect(find.text('峰值 22 MiB'), findsOneWidget);
+      expect(find.text('峰值 500 MiB'), findsOneWidget);
       await tester.pump(performanceInterval);
       await tester.pumpAndSettle();
       expect(find.textContaining('自动重试'), findsNothing);

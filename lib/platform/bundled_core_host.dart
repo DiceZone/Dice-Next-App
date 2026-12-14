@@ -37,6 +37,8 @@ class BundledCoreHost {
 
   static const MethodChannel _macosChannel =
       MethodChannel('zone.dice.dicenext/macos_windows');
+  static const MethodChannel _linuxChannel =
+      MethodChannel('zone.dice.dicenext/linux_windows');
 
   @visibleForTesting
   Future<BundledCoreStatus?> Function()? debugStatusReader;
@@ -45,9 +47,13 @@ class BundledCoreHost {
   Future<bool> Function()? debugRestarter;
 
   @visibleForTesting
+  Future<void> Function()? debugQuitter;
+
+  @visibleForTesting
   void resetForTesting() {
     debugStatusReader = null;
     debugRestarter = null;
+    debugQuitter = null;
   }
 
   static bool get _isFlutterTest =>
@@ -139,6 +145,43 @@ class BundledCoreHost {
     return false;
   }
 
+  /// Completely terminates the App and cleanly stops any locally bundled core
+  /// owned by this installation.
+  Future<void> quitApp() async {
+    if (debugQuitter != null) {
+      await debugQuitter!();
+      return;
+    }
+    if (kIsWeb || _isFlutterTest) return;
+
+    if (Platform.isAndroid) {
+      await AndroidBridge.quitApp();
+      return;
+    }
+    if (Platform.isWindows) {
+      await DesktopShell.instance.quitApp();
+      return;
+    }
+    if (Platform.isMacOS) {
+      try {
+        await _macosChannel.invokeMethod<void>('quitApp');
+        return;
+      } catch (_) {
+        exit(0);
+      }
+    }
+    if (Platform.isLinux) {
+      await _stopLinuxCore();
+      try {
+        await _linuxChannel.invokeMethod<void>('quitApp');
+        return;
+      } catch (_) {
+        exit(0);
+      }
+    }
+    exit(0);
+  }
+
   /// Polls [status] until the bundled core publishes a valid `.panel-url`.
   Future<String?> waitForPanelUrl({
     Duration timeout = const Duration(seconds: 20),
@@ -209,6 +252,32 @@ class BundledCoreHost {
     } catch (_) {
       return false;
     }
+  }
+
+  static Future<void> _stopLinuxCore() async {
+    final stateDir = Platform.environment['DICENEXT_BUNDLED_CORE_STATE_DIR'] ?? '';
+    if (stateDir.isEmpty) return;
+    try {
+      final oldPid = _readLinuxPid(stateDir);
+      if (oldPid != null && _isLinuxPidRunning(oldPid)) {
+        Process.killPid(oldPid, ProcessSignal.sigterm);
+        final deadline = DateTime.now().add(const Duration(seconds: 4));
+        while (DateTime.now().isBefore(deadline) && _isLinuxPidRunning(oldPid)) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        if (_isLinuxPidRunning(oldPid)) {
+          Process.killPid(oldPid, ProcessSignal.sigkill);
+        }
+      }
+      for (final name in const ['.panel-url', '.core.pid']) {
+        final file = File('$stateDir/$name');
+        if (file.existsSync()) {
+          try {
+            file.deleteSync();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
   }
 
   static Future<bool> _restartLinux() async {

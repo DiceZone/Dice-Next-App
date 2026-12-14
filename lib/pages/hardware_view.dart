@@ -6,7 +6,7 @@ import '../api/core_api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../platform/device_hardware.dart';
 import '../theme/app_tokens.dart';
-import '../utils/performance_format.dart';
+import '../utils/hardware_fields.dart';
 import '../widgets/v2_ui.dart';
 
 class HardwareView extends StatefulWidget {
@@ -28,23 +28,14 @@ class _HardwareViewState extends State<HardwareView> {
     _device = readDeviceHardware();
   });
 
-  String label(String key) => context.tr('app_native.hardware.$key');
-
   Widget _section(String title, Map<String, Object?> fields) {
     final colors = AppTokens.of(context);
-    final entries = fields.entries.where((item) {
-      final value = item.value?.toString().trim();
-      return value != null &&
-          value.isNotEmpty &&
-          value.toLowerCase() != 'unknown';
-    });
-    if (entries.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: StudioGroupedSection(
         title: title,
         children: [
-          for (final entry in entries)
+          for (final entry in fields.entries)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
               child: Row(
@@ -82,95 +73,13 @@ class _HardwareViewState extends State<HardwareView> {
     );
   }
 
-  Widget _host(SystemInfo info) {
-    final p = info.performance;
-    final speed = info.memSpeedMhz;
-    String? capacity(num? mb) =>
-        mb != null && mb >= 0 ? formatPerformanceValue(mb.toDouble()) : null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _section(context.tr('performance.system'), {
-          label('os'): info.os,
-          label('cpu'): info.cpuModel,
-          if (info.cpuPhysical > 0) label('physical'): info.cpuPhysical,
-          if (info.cpuCores > 0) label('logical'): info.cpuCores,
-          if (info.cpuMhz > 0) label('frequency'): '${info.cpuMhz.round()} MHz',
-        }),
-        _section(context.tr('dashboard.memory'), {
-          if (info.memTotalMb > 0) label('ram'): capacity(info.memTotalMb),
-          if (info.memTotalMb > 0) label('used'): capacity(info.memUsedMb),
-          if (speed != null && speed > 0) label('speed'): '$speed MHz',
-          label('swap'): capacity(p?.swapTotalMb),
-          label('swapUsed'): capacity(p?.swapUsedMb),
-        }),
-        for (final disk in info.disks)
-          _section(context.tr('dashboard.disk'), {
-            label('model'): disk.model,
-            label('volume'): disk.label,
-            label('mount'): disk.mount,
-            label('fs'): disk.fs,
-            label('total'): capacity(p?.diskTotalMb ?? disk.totalGb * 1024),
-            label('used'): capacity(p?.diskUsedMb ?? disk.usedGb * 1024),
-            label('free'): capacity(
-              (p?.diskTotalMb ?? disk.totalGb * 1024) -
-                  (p?.diskUsedMb ?? disk.usedGb * 1024),
-            ),
-          }),
-        if (info.disks.isEmpty && p?.diskTotalMb != null)
-          _section(context.tr('dashboard.disk'), {
-            label('total'): capacity(p?.diskTotalMb),
-            label('used'): capacity(p?.diskUsedMb),
-          }),
-      ],
-    );
-  }
-
-  Widget _local(Map<String, Object?> fields) {
-    final display = View.of(context).display;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _section(label('device'), {
-          for (final key in const [
-            'manufacturer',
-            'model',
-            'board',
-            'platform',
-            'soc',
-            'os',
-            'abi',
-            'abis',
-            'cpu',
-            'physical',
-            'logical',
-            'gpu',
-            'gles',
-            'interfaces',
-          ])
-            label(key): fields[key],
-          for (final key in const [
-            'l2',
-            'l3',
-            'ram',
-            'available',
-            'storage',
-            'free',
-          ])
-            if (fields['${key}Bytes'] case final num bytes when bytes >= 0)
-              label(key): formatPerformanceValue(bytes / (1024 * 1024)),
-        }),
-        _section(label('display'), {
-          label(
-            'resolution',
-          ): '${display.size.width.round()} × ${display.size.height.round()} px',
-          label('scale'): '${display.devicePixelRatio.toStringAsFixed(2)}×',
-          if (display.refreshRate > 0)
-            label('refresh'): '${display.refreshRate.toStringAsFixed(1)} Hz',
-        }),
-      ],
-    );
-  }
+  Widget _sections(List<HardwareSection> sections) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (title, fields) in sections)
+        if (fields.isNotEmpty) _section(title, fields),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -191,33 +100,17 @@ class _HardwareViewState extends State<HardwareView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                [
-                  source,
-                  if (!widget.bundled && host.isNotEmpty) host,
-                ].join(' · '),
-                style: TextStyle(fontSize: 13, color: colors.mutedForeground),
-              ),
-            ),
-            V2Button(
-              icon: LucideIcons.refreshCw,
-              size: V2ButtonSize.sm,
-              variant: V2ButtonVariant.ghost,
-              label: context.tr('common.refresh'),
-              onPressed: _refresh,
-            ),
-          ],
+        Text(
+          [source, if (!widget.bundled && host.isNotEmpty) host].join(' · '),
+          style: TextStyle(fontSize: 13, color: colors.mutedForeground),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         FutureBuilder<SystemInfo>(
           future: _server,
           builder: (_, state) => state.hasError
               ? error()
               : state.data != null
-              ? _host(state.data!)
+              ? _sections(hostHardware(state.data!, context.tr))
               : const LinearProgressIndicator(),
         ),
         FutureBuilder<Map<String, Object?>>(
@@ -225,8 +118,29 @@ class _HardwareViewState extends State<HardwareView> {
           builder: (_, state) => state.hasError
               ? error()
               : state.data != null
-              ? _local(state.data!)
+              ? _sections(
+                  localHardware(
+                    state.data!,
+                    View.of(context).display,
+                    context.tr,
+                  ),
+                )
               : const LinearProgressIndicator(),
+        ),
+        StudioGroupedSection(
+          children: [
+            StudioGroupedRow(
+              leading: Icon(
+                LucideIcons.refreshCw,
+                size: 19,
+                color: colors.primary,
+              ),
+              title: context.tr('common.refresh'),
+              titleColor: colors.primary,
+              showChevron: true,
+              onTap: _refresh,
+            ),
+          ],
         ),
       ],
     );

@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
+bool hasReading(double? value) => value != null && value.isFinite && value >= 0;
+
 String formatPerformanceValue(double? value, {bool cpu = false}) {
-  if (value == null || !value.isFinite || value < 0) return '—';
+  if (value == null || !hasReading(value)) return '—';
   if (cpu) return '${value.toStringAsFixed(1)}%';
   if (value > 0 && value < 1) {
     return '${math.max(1, (value * 1024).round())} KiB';
@@ -11,7 +13,7 @@ String formatPerformanceValue(double? value, {bool cpu = false}) {
 }
 
 String formatTransferRate(double? value) {
-  if (value == null || !value.isFinite || value < 0) return '—';
+  if (value == null || !hasReading(value)) return '—';
   const units = ['B/s', 'KiB/s', 'MiB/s', 'GiB/s'];
   var scaled = value;
   int i = 0;

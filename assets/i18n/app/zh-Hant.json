@@ -51,6 +51,25 @@
     "scale": "裝置像素比",
     "refresh": "更新頻率"
   },
+  "report": {
+    "download": "下載效能記錄",
+    "title": "效能自我檢查報告",
+    "generated": "產生時間",
+    "window": "最近 60 分鐘，依實際取樣時間顯示。缺少的讀數以 — 標示，平均值僅計算有效讀數。",
+    "samples": "取樣點數",
+    "metric": "指標",
+    "trend": "變化趨勢",
+    "first": "起始值",
+    "last": "最新值",
+    "average": "平均值",
+    "peak": "峰值",
+    "peakTime": "峰值時間",
+    "details": "檢視取樣明細",
+    "empty": "尚無取樣記錄。",
+    "cached": "核心連線中斷，以下為最後一次收到的記錄。",
+    "saved": "已儲存效能自我檢查報告。",
+    "failed": "效能自我檢查報告儲存失敗。"
+  },
   "performance": {
     "client": "本機 App",
     "local": "內建核心",
@@ -1884,6 +1903,8 @@
     "local_core": "本機核心"
   },
   "app_update": {
+    "browser_download": "在瀏覽器中下載",
+    "browser_failed": "無法開啟瀏覽器，可複製下載連結。",
     "section": "用戶端更新",
     "current": "用戶端版本",
     "bundled_core_version": "內建核心版本",
@@ -1925,5 +1946,14 @@
     "update_core_action": "更新核心",
     "dismiss": "關閉提示",
     "feature_needs_newer_core": "目前連線的核心版本較舊，無法使用此功能。更新核心後即可使用。"
+  },
+  "quit_app": {
+    "title": "結束程式",
+    "confirm_title": "確認結束 Dice!Next",
+    "desc_bundled": "結束後將停止本機內建核心並完全關閉 Dice!Next。重新開啟應用前，本機執行中的平台連線與服務將全部停止。",
+    "desc_remote": "結束後將完全關閉目前裝置上的 Dice!Next 用戶端，已連線的遠端核心將繼續執行，不受影響。",
+    "confirm_action": "確認結束程式",
+    "cancel": "取消",
+    "quitting": "正在結束…"
   }
 }

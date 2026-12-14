@@ -29,7 +29,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "zone.dice.dicenext/core"
         private const val REQ_POST_NOTIFICATIONS = 1001
-        private const val REQ_SAVE_ERROR_LOG = 1002
+        private const val REQ_SAVE_DOCUMENT = 1002
         private var currentRef: WeakReference<MainActivity>? = null
 
         fun foreground(): MainActivity? {
@@ -39,7 +39,9 @@ class MainActivity : FlutterActivity() {
     }
 
     private var coreChannel: MethodChannel? = null
-    private var pendingErrorLog: Pair<ByteArray, MethodChannel.Result>? = null
+    private var pendingDocument: Pair<ByteArray, MethodChannel.Result>? = null
+    @Volatile
+    private var quitting = false
     private val chatPhotos = AndroidChatPhotos(this)
     private val intro = AndroidLaunchIntro(this)
 
@@ -67,7 +69,7 @@ class MainActivity : FlutterActivity() {
         currentRef = WeakReference(this)
         // Re-assert CoreService foreground notification on resume so MIUI/HyperOS
         // immediately shows the ongoing bar after permission changes.
-        if (App.hasBundledCore(this)) {
+        if (!quitting && App.hasBundledCore(this)) {
             KeepAlive.ensureService(this)
         }
     }
@@ -82,8 +84,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        pendingErrorLog?.second?.success(false)
-        pendingErrorLog = null
+        pendingDocument?.second?.success(false)
+        pendingDocument = null
         intro.dispose()
         chatPhotos.dispose()
         if (currentRef?.get() === this) {
@@ -99,7 +101,7 @@ class MainActivity : FlutterActivity() {
 
     @Deprecated("Used by the system document picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (handleSaveErrorLogResult(requestCode, resultCode, data)) return
+        if (handleSaveDocumentResult(requestCode, resultCode, data)) return
         if (!chatPhotos.handle(requestCode, resultCode, data)) {
             super.onActivityResult(requestCode, resultCode, data)
         }
@@ -157,6 +159,7 @@ class MainActivity : FlutterActivity() {
                     result.success(App.hasBundledCore(this))
                 }
                 "restartCore" -> restartBundledCore(result)
+                "quitApp" -> quitApplication(result)
                 "openKeepAliveItem" -> {
                     val id = call.argument<String>("id").orEmpty()
                     val force = call.argument<Boolean>("force") ?: true
@@ -197,7 +200,7 @@ class MainActivity : FlutterActivity() {
                     if (!url.isNullOrBlank()) openExternal(url)
                     result.success(null)
                 }
-                "saveErrorLog" -> saveErrorLog(
+                "saveDocument" -> saveDocument(
                     call.argument<String>("filename"),
                     call.argument<ByteArray>("bytes"),
                     result,
@@ -209,29 +212,29 @@ class MainActivity : FlutterActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun saveErrorLog(filename: String?, bytes: ByteArray?, result: MethodChannel.Result) {
-        if (filename.isNullOrBlank() || bytes == null || pendingErrorLog != null) {
-            result.error("save_error_log", "No log to save or a save dialog is already open", null)
+    private fun saveDocument(filename: String?, bytes: ByteArray?, result: MethodChannel.Result) {
+        if (filename.isNullOrBlank() || bytes == null || pendingDocument != null) {
+            result.error("save_document", "No document to save or a save dialog is already open", null)
             return
         }
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "text/plain"
+            type = if (filename.endsWith(".html")) "text/html" else "text/plain"
             putExtra(Intent.EXTRA_TITLE, filename)
         }
-        pendingErrorLog = bytes to result
+        pendingDocument = bytes to result
         try {
-            startActivityForResult(intent, REQ_SAVE_ERROR_LOG)
+            startActivityForResult(intent, REQ_SAVE_DOCUMENT)
         } catch (failure: Exception) {
-            pendingErrorLog = null
-            result.error("save_error_log", failure.message, null)
+            pendingDocument = null
+            result.error("save_document", failure.message, null)
         }
     }
 
-    private fun handleSaveErrorLogResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
-        if (requestCode != REQ_SAVE_ERROR_LOG) return false
-        val (bytes, result) = pendingErrorLog ?: return true
-        pendingErrorLog = null
+    private fun handleSaveDocumentResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode != REQ_SAVE_DOCUMENT) return false
+        val (bytes, result) = pendingDocument ?: return true
+        pendingDocument = null
         val uri = data?.data
         if (resultCode != Activity.RESULT_OK || uri == null) {
             result.success(false)
@@ -246,10 +249,10 @@ class MainActivity : FlutterActivity() {
             runOnUiThread {
                 saved.fold(
                     onSuccess = { result.success(true) },
-                    onFailure = { result.error("save_error_log", it.message, null) },
+                    onFailure = { result.error("save_document", it.message, null) },
                 )
             }
-        }, "Save error log").start()
+        }, "Save document").start()
         return true
     }
 
@@ -264,6 +267,67 @@ class MainActivity : FlutterActivity() {
                 REQ_POST_NOTIFICATIONS,
             )
         }
+    }
+
+    private fun quitApplication(result: MethodChannel.Result) {
+        if (quitting) {
+            result.success(true)
+            return
+        }
+        quitting = true
+        val app = applicationContext
+        Thread({
+            try {
+                KeepAlive.cancelWatchdog(app)
+                if (App.hasBundledCore(app)) {
+                    val corePid = KeepAlive.findCoreProcessPid(app)
+                    if (corePid != null) {
+                        val intent = Intent(app, CoreService::class.java)
+                            .setAction(CoreService.ACTION_STOP)
+                        try {
+                            app.startService(intent)
+                        } catch (_: Exception) {
+                            try {
+                                app.stopService(Intent(app, CoreService::class.java))
+                            } catch (_: Exception) {
+                            }
+                        }
+                        val deadline = System.currentTimeMillis() + 4500L
+                        while (System.currentTimeMillis() < deadline &&
+                            KeepAlive.findCoreProcessPid(app) == corePid
+                        ) {
+                            Thread.sleep(100)
+                        }
+                        val remaining = KeepAlive.findCoreProcessPid(app)
+                        if (remaining != null) {
+                            try {
+                                Process.killProcess(remaining)
+                            } catch (_: Exception) {
+                            }
+                            val killDeadline = System.currentTimeMillis() + 1000L
+                            while (System.currentTimeMillis() < killDeadline &&
+                                KeepAlive.findCoreProcessPid(app) != null
+                            ) {
+                                Thread.sleep(50)
+                            }
+                        }
+                    }
+                    File(app.filesDir, ".panel-url").delete()
+                    File(app.filesDir, CoreService.PID_FILE).delete()
+                }
+            } catch (_: Exception) {
+            }
+            runOnUiThread {
+                try {
+                    result.success(true)
+                } catch (_: Exception) {
+                }
+                finishAndRemoveTask()
+                window.decorView.postDelayed({
+                    Process.killProcess(Process.myPid())
+                }, 150L)
+            }
+        }, "Quit Dice!Next").start()
     }
 
     private fun restartBundledCore(result: MethodChannel.Result) {

@@ -1286,7 +1286,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
         'master_inherit': _masterInherit,
       });
       _newMasterPlat = plat;
-      await _loadAll();
+      await _loadAll(silent: true);
       if (mounted) _revision.value++;
     } catch (e) {
       _errorToast(e);
@@ -1318,7 +1318,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     final id = Uri.encodeComponent(m['id']?.toString() ?? '');
     try {
       await app.api.deleteJson('/api/masters/$plat/$adapterId/$id');
-      await _loadAll();
+      await _loadAll(silent: true);
       if (mounted) _revision.value++;
     } catch (e) {
       _errorToast(e);

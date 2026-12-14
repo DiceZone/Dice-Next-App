@@ -1,16 +1,27 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
+import '../api/api_models.dart';
 import '../api/core_api_client.dart';
 import '../api/generated/core_wire.g.dart';
 import '../l10n/app_localizations.dart';
+import '../platform/android_bridge.dart';
+import '../platform/desktop_windows.dart';
+import '../platform/device_hardware.dart';
 import '../platform/performance_sampler.dart';
+import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
+import '../update/app_updater.dart' show appVersion;
+import '../utils/hardware_fields.dart';
+import '../utils/local_file_io.dart';
 import '../utils/performance_format.dart';
+import '../utils/performance_report.dart';
 import '../widgets/v2_ui.dart';
 import 'hardware_view.dart';
 
@@ -32,8 +43,9 @@ class _PerformanceViewState extends State<PerformanceView> {
   late final Timer _timer;
   bool _loading = false;
   bool _failed = false;
-  bool _help = false;
-  int _minutes = 60;
+  bool _saving = false;
+  SystemInfo? _hardware;
+  static const _minutes = 60;
 
   @override
   void initState() {
@@ -52,15 +64,80 @@ class _PerformanceViewState extends State<PerformanceView> {
     if (_loading) return;
     _loading = true;
     try {
-      final data = await widget.api.fetchPerformance(since: _core.cursor);
+      final data = await widget.api.fetchPerformanceWithHardware(
+        since: _core.cursor,
+      );
       if (!mounted) return;
-      _core.update(data);
+      _hardware = data.hardware;
+      _core.update(data.snapshot);
       _failed = false;
     } catch (_) {
       _failed = true;
     } finally {
       _loading = false;
       if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _saveReport() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final device = await readDeviceHardware();
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
+      final view = View.of(context);
+      final generated = DateTime.now().toUtc();
+      final report = buildPerformanceReport(
+        tr: l10n.t,
+        language: l10n.languageCode,
+        created: generated,
+        appVersion: appVersion,
+        coreVersion: context.read<AppState?>()?.coreVersion?.formatted(),
+        bundled: widget.bundled,
+        offline: _failed,
+        core: _core.visible(_minutes * 60),
+        app: _app.history.visible(_minutes * 60),
+        hardware: [
+          if (_hardware case final host?)
+            ...hostHardware(host, l10n.t, forExport: true),
+          ...localHardware(device, view.display, l10n.t),
+        ],
+      );
+      final stamp = generated
+          .toIso8601String()
+          .substring(0, 19)
+          .replaceAll(':', '-');
+      final name = 'DiceNext-performance-${stamp}Z.html';
+      final bytes = utf8.encode(report);
+      if (AndroidBridge.isAndroid) {
+        final saved = await AndroidBridge.saveDocument(name, bytes);
+        if (saved && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(l10n.t('app_native.report.saved'))),
+          );
+        }
+      } else {
+        final windows = Platform.isMacOS
+            ? context.read<DesktopWindows?>()
+            : null;
+        await saveDownloadedBytes(
+          context,
+          filename: name,
+          bytes: bytes,
+          choosePath: windows == null
+              ? null
+              : (name) => windows.chooseSavePath(name, view.viewId),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr('app_native.report.failed'))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -86,18 +163,57 @@ class _PerformanceViewState extends State<PerformanceView> {
     final stamp = _core.latest?.t;
     final disk = info?.diskTotalMb;
     final nav = StudioSettingsNavScope.maybeOf(context);
-    Widget group(List<Widget> children) => Container(
-      margin: const EdgeInsets.only(top: 10),
-      decoration: BoxDecoration(
-        color: colors.cardGrouped,
-        borderRadius: BorderRadius.circular(colors.r(12)),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
-      ),
-    );
+    var hidden = false;
+    Widget? row({
+      required IconData icon,
+      required List<_Metric> metrics,
+      String? title,
+      bool local = false,
+    }) {
+      final rows = local ? _app.history.visible(_minutes * 60) : lines;
+      final android = local ? Platform.isAndroid : info?.osId == 'android';
+      // Keep the chart through gaps as long as the selected range has data.
+      final visible = android
+          ? metrics
+                .where((m) => rows.any((p) => hasReading(m.read(p))))
+                .toList()
+          : metrics;
+      // A rate needs two samples, even when the counters are readable.
+      final warmingUp = rows.length < 2 && metrics.first.unit == _Unit.rate;
+      if (android &&
+          !local &&
+          !warmingUp &&
+          rows.isNotEmpty &&
+          visible.length < metrics.length) {
+        hidden = true;
+      }
+      if (visible.isEmpty) return null;
+      return _MetricRow(
+        key: ValueKey((icon, visible.map((m) => m.label).join('|'))),
+        icon: icon,
+        title: title,
+        metrics: visible,
+        rows: rows,
+        span: local ? _app.history.chartSpan(_minutes) : span,
+      );
+    }
+
+    Widget? group(List<Widget?> rows) {
+      final children = rows.nonNulls.toList();
+      if (children.isEmpty) return null;
+      return Container(
+        margin: const EdgeInsets.only(top: 10),
+        decoration: BoxDecoration(
+          color: colors.cardGrouped,
+          borderRadius: BorderRadius.circular(colors.r(12)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      );
+    }
 
     Widget heading(String text, int? time, int window) => Wrap(
       alignment: WrapAlignment.spaceBetween,
@@ -109,75 +225,86 @@ class _PerformanceViewState extends State<PerformanceView> {
       ],
     );
 
+    final system = [
+      if (info != null) ...[
+        ?group([
+          row(
+            icon: LucideIcons.gauge,
+            title: label('load'),
+            metrics: [
+              _Metric('1 ${label('min')}', (p) => p.load1, unit: _Unit.load),
+              _Metric('5 ${label('min')}', (p) => p.load5, unit: _Unit.load),
+              _Metric('15 ${label('min')}', (p) => p.load15, unit: _Unit.load),
+            ],
+          ),
+        ]),
+        ?group([
+          row(
+            icon: LucideIcons.cpu,
+            metrics: [
+              _Metric(label('cpu'), (p) => p.cpuLoad, unit: _Unit.percent),
+            ],
+          ),
+        ]),
+        ?group([
+          row(
+            icon: LucideIcons.memoryStick,
+            metrics: [
+              _Metric(label('ram'), (p) => p.memUsedMb, total: info.memTotalMb),
+              _Metric(
+                label('swap'),
+                (p) => p.swapUsedMb,
+                total: info.swapTotalMb,
+              ),
+            ],
+          ),
+        ]),
+        ?group([
+          row(
+            icon: LucideIcons.hardDrive,
+            metrics: [_Metric(label('disk'), (p) => p.diskUsedMb, total: disk)],
+          ),
+          row(
+            icon: LucideIcons.arrowLeftRight,
+            title: label('io'),
+            metrics: [
+              _Metric(label('read'), (p) => p.diskReadBps, unit: _Unit.rate),
+              _Metric(label('write'), (p) => p.diskWriteBps, unit: _Unit.rate),
+            ],
+          ),
+        ]),
+        ?group([
+          row(
+            icon: LucideIcons.network,
+            title: label('network'),
+            metrics: [
+              _Metric(label('rx'), (p) => p.netRxBps, unit: _Unit.rate),
+              _Metric(label('tx'), (p) => p.netTxBps, unit: _Unit.rate),
+            ],
+          ),
+        ]),
+      ],
+    ];
+    final core = info == null
+        ? null
+        : group([
+            row(
+              icon: LucideIcons.box,
+              metrics: [
+                _Metric(label('core_rss'), (p) => p.procRssMb),
+                _Metric(label('core_swap'), (p) => p.procSwapMb),
+                if (info.osId == 'macos')
+                  _Metric(label('core_compressed'), (p) => p.procCompressedMb),
+              ],
+            ),
+          ]);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(child: Text(label('subtitle'), style: muted)),
-            V2Button(
-              icon: LucideIcons.circleHelp,
-              size: V2ButtonSize.icon,
-              variant: _help
-                  ? V2ButtonVariant.secondary
-                  : V2ButtonVariant.ghost,
-              tooltip: context.tr('common.feature_help', {
-                'title': label('title'),
-              }),
-              onPressed: () => setState(() => _help = !_help),
-            ),
-          ],
-        ),
-        if (_help) ...[
-          Text(label('scope'), style: muted),
-          const SizedBox(height: 4),
-          Text(label('help'), style: muted),
-        ],
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 5,
-          runSpacing: 6,
-          children: [
-            for (final m in const [10, 30, 60])
-              Semantics(
-                selected: m == _minutes,
-                child: V2Button(
-                  label: '$m ${context.tr('performance.min')}',
-                  size: V2ButtonSize.sm,
-                  variant: m == _minutes
-                      ? V2ButtonVariant.primary
-                      : V2ButtonVariant.outline,
-                  onPressed: () => setState(() => _minutes = m),
-                ),
-              ),
-            V2Button(
-              icon: LucideIcons.refreshCw,
-              size: V2ButtonSize.sm,
-              variant: V2ButtonVariant.ghost,
-              label: context.tr('common.refresh'),
-              onPressed: _fetch,
-            ),
-            if (nav != null)
-              V2Button(
-                icon: LucideIcons.circuitBoard,
-                size: V2ButtonSize.sm,
-                variant: V2ButtonVariant.outline,
-                label: context.tr('app_native.hardware.title'),
-                trailingIcon: LucideIcons.chevronRight,
-                onPressed: () => nav.pushPage(
-                  title: context.tr('app_native.hardware.title'),
-                  builder: (_) => HardwareView(
-                    key: ValueKey(widget.api.baseUrl),
-                    api: widget.api,
-                    bundled: widget.bundled,
-                  ),
-                ),
-              ),
-          ],
-        ),
         if (_failed || _core.legacy)
           Padding(
-            padding: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.only(bottom: 10),
             child: Text(
               context.tr(
                 _failed
@@ -189,157 +316,118 @@ class _PerformanceViewState extends State<PerformanceView> {
                   : muted,
             ),
           ),
-        const SizedBox(height: 12),
         if (info != null) ...[
-          heading(
-            [
-              label('system'),
-              if (!widget.bundled && host.isNotEmpty) host,
-              if ((info.os ?? '').isNotEmpty) info.os,
-            ].join(' · '),
-            stamp,
-            span,
-          ),
-          group([
-            _MetricRow(
-              icon: LucideIcons.gauge,
-              title: label('load'),
-              rows: lines,
-              span: span,
-              metrics: [
-                _Metric('1 ${label('min')}', (p) => p.load1, unit: _Unit.load),
-                _Metric('5 ${label('min')}', (p) => p.load5, unit: _Unit.load),
-                _Metric(
-                  '15 ${label('min')}',
-                  (p) => p.load15,
-                  unit: _Unit.load,
-                ),
-              ],
+          if (hidden)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(label('android_unavailable'), style: muted),
             ),
-          ]),
-          group([
-            _MetricRow(
-              icon: LucideIcons.cpu,
-              rows: lines,
-              span: span,
-              metrics: [
-                _Metric(label('cpu'), (p) => p.cpuLoad, unit: _Unit.percent),
-              ],
+          if (system.isNotEmpty)
+            heading(
+              [
+                label('system'),
+                if (!widget.bundled && host.isNotEmpty) host,
+                if ((info.os ?? '').isNotEmpty) info.os,
+              ].join(' · '),
+              stamp,
+              span,
             ),
-          ]),
-          group([
-            _MetricRow(
-              icon: LucideIcons.memoryStick,
-              rows: lines,
-              span: span,
-              metrics: [
-                _Metric(
-                  label('ram'),
-                  (p) => p.memUsedMb,
-                  total: info.memTotalMb,
-                ),
-                _Metric(
-                  label('swap'),
-                  (p) => p.swapUsedMb,
-                  total: info.swapTotalMb,
-                ),
-              ],
-            ),
-          ]),
-          group([
-            _MetricRow(
-              icon: LucideIcons.hardDrive,
-              rows: lines,
-              span: span,
-              metrics: [
-                _Metric(label('disk'), (p) => p.diskUsedMb, total: disk),
-              ],
-            ),
-            _MetricRow(
-              icon: LucideIcons.arrowLeftRight,
-              title: label('io'),
-              rows: lines,
-              span: span,
-              metrics: [
-                _Metric(label('read'), (p) => p.diskReadBps, unit: _Unit.rate),
-                _Metric(
-                  label('write'),
-                  (p) => p.diskWriteBps,
-                  unit: _Unit.rate,
-                ),
-              ],
-            ),
-          ]),
-          group([
-            _MetricRow(
-              icon: LucideIcons.network,
-              title: label('network'),
-              rows: lines,
-              span: span,
-              metrics: [
-                _Metric(label('rx'), (p) => p.netRxBps, unit: _Unit.rate),
-                _Metric(label('tx'), (p) => p.netTxBps, unit: _Unit.rate),
-              ],
-            ),
-          ]),
-          const SizedBox(height: 16),
-          heading(source, stamp, span),
-          group([
-            _MetricRow(
-              icon: LucideIcons.box,
-              rows: lines,
-              span: span,
-              metrics: [
-                _Metric(label('core_rss'), (p) => p.procRssMb),
-                _Metric(label('core_swap'), (p) => p.procSwapMb),
-                if (info.osId == 'macos')
-                  _Metric(label('core_compressed'), (p) => p.procCompressedMb),
-              ],
-            ),
-          ]),
+          ...system,
+          if (core != null) ...[
+            const SizedBox(height: 16),
+            heading(source, stamp, span),
+            core,
+          ],
         ] else if (!_failed)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
             child: LinearProgressIndicator(),
           ),
-        const SizedBox(height: 16),
         ListenableBuilder(
           listenable: _app,
-          builder: (_, _) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              heading(
-                context.tr('app_native.performance.client'),
-                _app.history.latest?.t,
-                _app.history.chartSpan(_minutes),
+          builder: (_, _) {
+            final app = group([
+              row(
+                icon: LucideIcons.monitor,
+                local: true,
+                metrics: [
+                  _Metric(
+                    context.tr('app_native.performance.rss'),
+                    (p) => p.procRssMb,
+                  ),
+                  _Metric(
+                    context.tr('app_native.performance.swap'),
+                    (p) => p.procSwapMb,
+                  ),
+                  if (Platform.isMacOS)
+                    _Metric(
+                      context.tr('app_native.performance.compressed'),
+                      (p) => p.procCompressedMb,
+                    ),
+                ],
               ),
-              group([
-                _MetricRow(
-                  icon: LucideIcons.monitor,
-                  rows: _app.history.visible(_minutes * 60),
-                  span: _app.history.chartSpan(_minutes),
-                  metrics: [
-                    _Metric(
-                      context.tr('app_native.performance.rss'),
-                      (p) => p.procRssMb,
-                    ),
-                    _Metric(
-                      context.tr('app_native.performance.swap'),
-                      (p) => p.procSwapMb,
-                    ),
-                    if (Platform.isMacOS)
-                      _Metric(
-                        context.tr('app_native.performance.compressed'),
-                        (p) => p.procCompressedMb,
-                      ),
-                  ],
+            ]);
+            if (app == null) return const SizedBox.shrink();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 16),
+                heading(
+                  context.tr('app_native.performance.client'),
+                  _app.history.latest?.t,
+                  _app.history.chartSpan(_minutes),
                 ),
-              ]),
-            ],
-          ),
+                app,
+              ],
+            );
+          },
         ),
-        const SizedBox(height: 12),
-        Text('${label('isolate')} ${label('note')}', style: muted),
+        const SizedBox(height: 16),
+        StudioGroupedSection(
+          footer: label('subtitle'),
+          children: [
+            StudioGroupedRow(
+              leading: Icon(
+                LucideIcons.refreshCw,
+                size: 19,
+                color: colors.primary,
+              ),
+              title: context.tr('common.refresh'),
+              titleColor: colors.primary,
+              showChevron: true,
+              onTap: _fetch,
+            ),
+            if (nav != null)
+              StudioGroupedRow(
+                leading: Icon(
+                  LucideIcons.circuitBoard,
+                  size: 19,
+                  color: colors.foreground,
+                ),
+                title: context.tr('app_native.hardware.title'),
+                showChevron: true,
+                onTap: () => nav.pushPage(
+                  title: context.tr('app_native.hardware.title'),
+                  builder: (_) => HardwareView(
+                    key: ValueKey(widget.api.baseUrl),
+                    api: widget.api,
+                    bundled: widget.bundled,
+                  ),
+                ),
+              ),
+            StudioGroupedRow(
+              leading: Icon(
+                LucideIcons.download,
+                size: 19,
+                color: colors.primary,
+              ),
+              title: context.tr('app_native.report.download'),
+              titleColor: colors.primary,
+              showChevron: !_saving,
+              onTap: _saving || (info == null && !_failed) ? null : _saveReport,
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -347,8 +435,6 @@ class _PerformanceViewState extends State<PerformanceView> {
 
 String _clock(int t) =>
     DateTime.fromMillisecondsSinceEpoch(t * 1000).toString().substring(11, 19);
-
-bool _known(double? v) => v != null && v.isFinite && v >= 0;
 
 enum _Unit { memory, percent, rate, load }
 
@@ -360,14 +446,14 @@ class _Metric {
   final double? total;
 
   String format(double? value) {
-    if (value == null || !_known(value)) return '—';
+    if (value == null || !hasReading(value)) return '—';
     if (unit == _Unit.load) return value.toStringAsFixed(2);
     if (unit == _Unit.rate) return formatTransferRate(value);
     return formatPerformanceValue(value, cpu: unit == _Unit.percent);
   }
 
   double? ratio(double? value) {
-    if (value == null || !_known(value)) return null;
+    if (value == null || !hasReading(value)) return null;
     final capacity = unit == _Unit.percent ? 100.0 : total;
     if (capacity == null || capacity <= 0) return null;
     return (value / capacity).clamp(0.0, 1.0);
@@ -376,6 +462,7 @@ class _Metric {
 
 class _MetricRow extends StatefulWidget {
   const _MetricRow({
+    super.key,
     required this.icon,
     this.title,
     required this.rows,
@@ -416,7 +503,7 @@ class _MetricRowState extends State<_MetricRow> {
         rows
             .map(metric.read)
             .whereType<double>()
-            .where(_known)
+            .where(hasReading)
             .fold(-1.0, math.max),
     ];
     final single = series.length == 1;
@@ -559,7 +646,7 @@ class _MetricRowState extends State<_MetricRow> {
                     for (final p in rows) {
                       final diff = (p.t! - target).abs();
                       if (diff <= distance &&
-                          visible.any((i) => _known(series[i].read(p)))) {
+                          visible.any((i) => hasReading(series[i].read(p)))) {
                         time = p.t;
                         distance = diff;
                       }
@@ -682,7 +769,7 @@ class _TrendPainter extends CustomPainter {
 
       for (final point in rows) {
         final value = metric.read(point);
-        if (value == null || !_known(value)) {
+        if (value == null || !hasReading(value)) {
           finish();
           continue;
         }

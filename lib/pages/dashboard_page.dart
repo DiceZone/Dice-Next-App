@@ -527,8 +527,10 @@ class _DashboardPageState extends State<DashboardPage> {
       IconData icon,
       String name,
       String version,
-      List<(String, double?)> rows,
-    ) {
+      List<(String, double?)> rows, {
+      required bool android,
+    }) {
+      final readings = rows.where((row) => !android || hasReading(row.$2));
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -560,8 +562,8 @@ class _DashboardPageState extends State<DashboardPage> {
                 ),
             ],
           ),
-          const SizedBox(height: 6),
-          for (final (key, value) in rows)
+          if (readings.isNotEmpty) const SizedBox(height: 6),
+          for (final (key, value) in readings)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(
@@ -605,6 +607,7 @@ class _DashboardPageState extends State<DashboardPage> {
             if (sys?.osId == 'macos')
               ('performance.core_compressed', core?.procCompressedMb),
           ],
+          android: sys?.osId == 'android',
         ),
         Divider(color: tokens.border, height: 28),
         ListenableBuilder(
@@ -624,6 +627,7 @@ class _DashboardPageState extends State<DashboardPage> {
                     local?.procCompressedMb,
                   ),
               ],
+              android: Platform.isAndroid,
             );
           },
         ),
@@ -660,6 +664,7 @@ class _DashboardPageState extends State<DashboardPage> {
           ].join(' · ');
 
     final info = sys?.performance;
+    final android = sys?.osId == 'android';
     final used = info?.swapUsedMb;
     final total = info?.swapTotalMb;
     final swap = used == null || used < 0
@@ -685,7 +690,7 @@ class _DashboardPageState extends State<DashboardPage> {
       icon: LucideIcons.memoryStick,
       label: l10n.t('dashboard.memory'),
       subtitle: memMeta,
-      swap: 'Swap  $swap',
+      swap: android && !hasReading(used) ? null : 'Swap  $swap',
       compact: compact,
       percent: memPct,
       color: _loadColor(memPct, tokens),
@@ -694,7 +699,7 @@ class _DashboardPageState extends State<DashboardPage> {
       valueSelector: (s) => s.memLoad,
     );
 
-    Widget rate(
+    Widget? rate(
       IconData icon,
       String key,
       String first,
@@ -702,6 +707,11 @@ class _DashboardPageState extends State<DashboardPage> {
       String second,
       double? b,
     ) {
+      final readings = [
+        (first, a),
+        (second, b),
+      ].where((row) => !android || hasReading(row.$2));
+      if (readings.isEmpty) return null;
       final style = TextStyle(
         fontSize: 12,
         color: tokens.mutedForeground,
@@ -715,7 +725,7 @@ class _DashboardPageState extends State<DashboardPage> {
             flex: 2,
             child: Text(l10n.t('performance.$key'), style: style),
           ),
-          for (final (label, value) in [(first, a), (second, b)])
+          for (final (label, value) in readings)
             Expanded(
               flex: 3,
               child: Text.rich(
@@ -736,6 +746,30 @@ class _DashboardPageState extends State<DashboardPage> {
       );
     }
 
+    final rates = [
+      ?rate(
+        LucideIcons.arrowLeftRight,
+        'io',
+        'read',
+        info?.diskReadBps,
+        'write',
+        info?.diskWriteBps,
+      ),
+      ?rate(
+        LucideIcons.network,
+        'network',
+        'rx',
+        info?.netRxBps,
+        'tx',
+        info?.netTxBps,
+      ),
+    ];
+    final showCpu =
+        !android ||
+        hasReading(cpuPct) ||
+        visibleSamples.any((s) => hasReading(s.cpuLoad));
+    final showMemory = !android || hasReading(memPct);
+    final showDisk = !android || sys?.disks.isNotEmpty == true;
     return _panel(
       icon: LucideIcons.server,
       title: l10n.t('dashboard.server_info'),
@@ -769,65 +803,55 @@ class _DashboardPageState extends State<DashboardPage> {
               ),
             ),
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: cpuChart),
-            SizedBox(width: compact ? 12 : 24),
-            Expanded(child: memChart),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Icon(
-              LucideIcons.hardDrive,
-              size: 16,
-              color: tokens.mutedForeground,
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                l10n.t('dashboard.disk'),
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w500,
-                  color: tokens.foreground,
+        if (showCpu || showMemory)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (showCpu) Expanded(child: cpuChart),
+              if (showCpu && showMemory) SizedBox(width: compact ? 12 : 24),
+              if (showMemory) Expanded(child: memChart),
+            ],
+          ),
+        if (showDisk) ...[
+          if (showCpu || showMemory) const SizedBox(height: 12),
+          Row(
+            children: [
+              Icon(
+                LucideIcons.hardDrive,
+                size: 16,
+                color: tokens.mutedForeground,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  l10n.t('dashboard.disk'),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: tokens.foreground,
+                  ),
                 ),
               ),
-            ),
-            _cardHelp(tokens, l10n.t('dashboard.disk_hint')),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (sys == null || sys.disks.isEmpty)
-          Text(
-            l10n.t('dashboard.disk_unavailable'),
-            style: TextStyle(fontSize: 12, color: tokens.mutedForeground),
-          )
-        else
-          for (var idx = 0; idx < sys.disks.length; idx++) ...[
-            if (idx > 0) const SizedBox(height: 12),
-            _buildDiskBar(sys.disks[idx], tokens),
-          ],
-        Divider(height: 24, color: tokens.hairline),
-        rate(
-          LucideIcons.arrowLeftRight,
-          'io',
-          'read',
-          info?.diskReadBps,
-          'write',
-          info?.diskWriteBps,
-        ),
-        const SizedBox(height: 8),
-        rate(
-          LucideIcons.network,
-          'network',
-          'rx',
-          info?.netRxBps,
-          'tx',
-          info?.netTxBps,
-        ),
+              _cardHelp(tokens, l10n.t('dashboard.disk_hint')),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (sys == null || sys.disks.isEmpty)
+            Text(
+              l10n.t('dashboard.disk_unavailable'),
+              style: TextStyle(fontSize: 12, color: tokens.mutedForeground),
+            )
+          else
+            for (var idx = 0; idx < sys.disks.length; idx++) ...[
+              if (idx > 0) const SizedBox(height: 12),
+              _buildDiskBar(sys.disks[idx], tokens),
+            ],
+        ],
+        if (rates.isNotEmpty) ...[
+          if (showCpu || showMemory || showDisk)
+            Divider(height: 24, color: tokens.hairline),
+          Column(spacing: 8, children: rates),
+        ],
       ],
     );
   }

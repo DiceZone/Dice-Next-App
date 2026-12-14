@@ -48,8 +48,8 @@ class AndroidBridge {
     return path;
   }
 
-  static Future<bool> saveErrorLog(String filename, Uint8List bytes) async {
-    return await _channel.invokeMethod<bool>('saveErrorLog', {
+  static Future<bool> saveDocument(String filename, Uint8List bytes) async {
+    return await _channel.invokeMethod<bool>('saveDocument', {
           'filename': filename,
           'bytes': bytes,
         }) ==
@@ -133,6 +133,18 @@ class AndroidBridge {
     if (!isAndroid) return false;
     try {
       final ok = await _channel.invokeMethod<bool>('restartCore');
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Cancels the keep-alive watchdog, stops the bundled `:core` service if
+  /// running, removes the task from recents, and terminates the Android app.
+  static Future<bool> quitApp() async {
+    if (!isAndroid) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('quitApp');
       return ok == true;
     } catch (_) {
       return false;

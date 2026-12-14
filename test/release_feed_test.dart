@@ -197,6 +197,40 @@ void main() {
 
     tearDown(() => temp.delete(recursive: true));
 
+    test('failed transfers offer the complete package URL for the chosen source', () async {
+      final releases = feed();
+      final asset = (await releases.latest(ReleaseSource.app)).assets.single;
+      final target = File('${temp.path}/app.exe');
+      for (final (mode, prefix) in [
+        ('auto', official.prefix), ('mirror', official.prefix),
+        ('direct', github.prefix), ('custom', '${mirror.prefix}/custom'),
+      ]) {
+        await expectLater(
+          releases.download(asset, target, sourceMode: mode, customMirror: '$prefix///'),
+          throwsA(isA<ReleaseFeedException>().having(
+            (e) => e.browserUrl.toString(), 'browser URL', '$prefix/${asset.url}')),
+        );
+      }
+      await expectLater(releases.download(asset, target, cancelled: () => true),
+          throwsA(isA<ReleaseFeedException>().having((e) => e.browserUrl, 'browser URL', isNull)));
+      expect(await releases.coreBrowserDownload(
+        tag: 'v3.0.7', name: 'DiceNext-Android-arm64.apk', source: 'auto', customMirror: '',
+      ), Uri.parse('${official.prefix}/https://github.com/DiceZone/Dice-Next/releases/download/v3.0.7/DiceNext-Android-arm64.apk'));
+      expect(ReleaseFeed.browserDownloadUrl(asset.url, 'javascript:bad'), isNull);
+      expect(ReleaseFeed.browserDownloadUrl(asset.url, 'https://example.org?key=private'), isNull);
+    });
+
+    test('a rejected checksum is not offered as a browser download', () async {
+      final releases = feed();
+      final asset = (await releases.latest(ReleaseSource.app)).assets.single;
+      mirror.handler = _asset([1,2,3], ranges: false);
+      await expectLater(
+        releases.download(asset, File('${temp.path}/app.exe'),
+            sourceMode: 'custom', customMirror: mirror.prefix),
+        throwsA(isA<ReleaseFeedException>().having((e) => e.browserUrl, 'browser URL', isNull)),
+      );
+    });
+
     test('come from the official mirror last, in 8 ranges', () async {
       official.handler = _asset(payload, ranges: true);
       final releases = feed();

@@ -21,7 +21,6 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
 
   override func applicationWillTerminate(_ notification: Notification) {
     bundledCoreHost.stopManagedCoreIfOwned()
-    super.applicationWillTerminate(notification)
   }
 
   private func hardwareInfo() -> [String: Any] {
@@ -114,6 +113,12 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
           DispatchQueue.main.async {
             result(ok)
           }
+        }
+      case "quitApp":
+        result(true)
+        DispatchQueue.main.async {
+          self.closeSettingsWindow()
+          NSApp.terminate(nil)
         }
       default:
         result(FlutterMethodNotImplemented)

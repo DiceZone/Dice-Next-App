@@ -210,6 +210,7 @@ class AppUpdater extends ChangeNotifier {
   ReleaseInfo? _latest;
   ReleaseAsset? _asset;
   String? _error;
+  Uri? _browserDownloadUrl;
   String _lastSource = '';
   int _received = 0;
   int _total = 0;
@@ -226,6 +227,7 @@ class AppUpdater extends ChangeNotifier {
   ReleaseInfo? get latest => _latest;
   ReleaseAsset? get asset => _asset;
   String? get error => _error;
+  Uri? get browserDownloadUrl => _browserDownloadUrl;
   String get lastSource => _lastSource;
   int get received => _received;
   int get total => _total;
@@ -271,6 +273,9 @@ class AppUpdater extends ChangeNotifier {
   /// the background check timer immediately.
   Future<void> updateSettings(ClientUpdateSettings next) async {
     final cleaned = next.sanitized();
+    if (cleaned.source != _settings.source || cleaned.customMirror != _settings.customMirror) {
+      _browserDownloadUrl = null;
+    }
     _settings = cleaned;
     _settingsLoaded = true;
     notifyListeners();
@@ -332,6 +337,7 @@ class AppUpdater extends ChangeNotifier {
     refreshBundledCoreVersion = null;
     _target = null;
     _phase = AppUpdatePhase.idle;
+    _browserDownloadUrl = null;
     _latest = null;
     _asset = null;
     _error = null;
@@ -882,11 +888,13 @@ class AppUpdater extends ChangeNotifier {
   }
 
   void _setPhase(AppUpdatePhase phase) {
+    if (phase != AppUpdatePhase.error) _browserDownloadUrl = null;
     _phase = phase;
     notifyListeners();
   }
 
   void _fail(Object error) {
+    _browserDownloadUrl = error is ReleaseFeedException ? error.browserUrl : null;
     _error = error.toString();
     _setPhase(AppUpdatePhase.error);
   }

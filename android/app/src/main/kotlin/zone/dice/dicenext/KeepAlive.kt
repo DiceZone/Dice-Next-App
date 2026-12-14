@@ -115,6 +115,20 @@ object KeepAlive {
         }
     }
 
+    fun cancelWatchdog(ctx: Context) {
+        val app = ctx.applicationContext
+        val am = app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val pending = watchdogPending(app)
+        try {
+            am.cancel(pending)
+        } catch (_: Exception) {
+        }
+        try {
+            pending.cancel()
+        } catch (_: Exception) {
+        }
+    }
+
     fun watchdogPending(ctx: Context): PendingIntent {
         val intent = Intent(ctx, KeepAliveReceiver::class.java).setAction(ACTION_WATCHDOG)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

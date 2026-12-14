@@ -26,6 +26,7 @@ class NoticeSettingsView extends StatefulWidget {
 class _NoticeSettingsViewState extends State<NoticeSettingsView> {
   final ValueNotifier<int> _rev = ValueNotifier<int>(0);
   bool _loading = true;
+  bool _hasLoaded = false;
   Map<String, dynamic> _meta = const {};
   List<Map<String, dynamic>> _windows = const [];
   int _total = 0;
@@ -62,7 +63,7 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
     final app = context.read<AppState>();
     final nextPage = page ?? _page;
     final nextQ = q ?? _search;
-    setState(() => _loading = true);
+    if (!_hasLoaded) setState(() => _loading = true);
     try {
       final params = <String>['page=$nextPage', 'pageSize=20'];
       if (nextQ.trim().isNotEmpty) {
@@ -97,9 +98,15 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
         _page = nextPage;
         _search = nextQ;
         _loading = false;
+        _hasLoaded = true;
       });
     } catch (_) {
-      if (mounted) _bump(() => _loading = false);
+      if (mounted) {
+        _bump(() {
+          _loading = false;
+          _hasLoaded = true;
+        });
+      }
     }
   }
 
@@ -687,6 +694,7 @@ class SchedulesSettingsView extends StatefulWidget {
 class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
   final TextEditingController _searchCtrl = TextEditingController();
   bool _loading = true;
+  bool _hasLoaded = false;
   List<Map<String, dynamic>> _tasks = const [];
   List<BotAdapter> _adapters = const [];
   int _tzMinutes = 480;
@@ -710,7 +718,7 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
 
   Future<void> _load() async {
     final app = context.read<AppState>();
-    setState(() => _loading = true);
+    if (!_hasLoaded) setState(() => _loading = true);
     try {
       final res = await Future.wait<dynamic>([
         app.api.getJson('/api/schedules').catchError((_) => const []),
@@ -727,9 +735,15 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
             (tz['offset_minutes'] as num?)?.toInt() ??
             480;
         _loading = false;
+        _hasLoaded = true;
       });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _hasLoaded = true;
+        });
+      }
     }
   }
 
@@ -1242,6 +1256,7 @@ class BackupSettingsView extends StatefulWidget {
 class _BackupSettingsViewState extends State<BackupSettingsView> {
   final ValueNotifier<int> _rev = ValueNotifier<int>(0);
   bool _loading = true;
+  bool _hasLoaded = false;
   final LoadTracker _loads = LoadTracker();
   bool _busy = false;
   List<Map<String, dynamic>> _backups = const [];
@@ -1326,7 +1341,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
 
   Future<void> _load() async {
     final app = context.read<AppState>();
-    setState(() => _loading = true);
+    if (!_hasLoaded) setState(() => _loading = true);
     _loads.reset();
     try {
       final res = await Future.wait<dynamic>([
@@ -1361,10 +1376,16 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
             ? res[2] as Map<String, dynamic>
             : null;
         _loading = false;
+        _hasLoaded = true;
       });
     } catch (_) {
       _loads.failAll();
-      if (mounted) _bump(() => _loading = false);
+      if (mounted) {
+        _bump(() {
+          _loading = false;
+          _hasLoaded = true;
+        });
+      }
     }
   }
 

@@ -29,6 +29,7 @@ class CloudSettingsView extends StatefulWidget {
 class _CloudSettingsViewState extends State<CloudSettingsView> {
   final ValueNotifier<int> _rev = ValueNotifier<int>(0);
   bool _loading = true;
+  bool _hasLoaded = false;
   final LoadTracker _loads = LoadTracker();
 
   // Adapters (for BDC Cloud Keys)
@@ -92,7 +93,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
 
   Future<void> _load() async {
     final app = context.read<AppState>();
-    setState(() => _loading = true);
+    if (!_hasLoaded) setState(() => _loading = true);
     _loads.reset();
     try {
       final res = await Future.wait<dynamic>([
@@ -140,10 +141,16 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
 
         _adapters = res[3] as List<BotAdapter>;
         _loading = false;
+        _hasLoaded = true;
       });
     } catch (_) {
       _loads.failAll();
-      if (mounted) _bump(() => _loading = false);
+      if (mounted) {
+        _bump(() {
+          _loading = false;
+          _hasLoaded = true;
+        });
+      }
     }
   }
 
@@ -735,6 +742,7 @@ class McpSettingsView extends StatefulWidget {
 class _McpSettingsViewState extends State<McpSettingsView> {
   final ValueNotifier<int> _rev = ValueNotifier<int>(0);
   bool _loading = true;
+  bool _hasLoaded = false;
   final LoadTracker _loads = LoadTracker();
   bool _saving = false;
 
@@ -789,7 +797,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
 
   Future<void> _load() async {
     final app = context.read<AppState>();
-    setState(() => _loading = true);
+    if (!_hasLoaded) setState(() => _loading = true);
     _loads.reset();
     try {
       final raw = await app.api.getJson('/api/system/mcp');
@@ -814,11 +822,15 @@ class _McpSettingsViewState extends State<McpSettingsView> {
             ? rawGrants.whereType<Map<String, dynamic>>().toList()
             : const [];
         _loading = false;
+        _hasLoaded = true;
       });
     } catch (e) {
       _loads.failAll();
       if (mounted) {
-        _bump(() => _loading = false);
+        _bump(() {
+          _loading = false;
+          _hasLoaded = true;
+        });
         _toast(context.tr('app_native.ui.settings_cloud_mcp.s075', {'p0': '$e'}));
       }
     }
