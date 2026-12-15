@@ -5,6 +5,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
@@ -4308,6 +4309,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Apple Silicon'), findsNothing);
     expect(find.text('硬件信息'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Dashboard disk capacity wraps at 130% and stays inline when space permits', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final jar = PersistentCookieJar();
+    final state = AppState(
+      cookieJar: jar,
+      api: CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: _createFullP0MockClient(startAuthed: true),
+      ),
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+    );
+    addTearDown(state.dispose);
+    await state.initialize(autoProbe: true);
+    await state.updatePersonalization(state.personalization.copyWith(fontScale: 1.30));
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    final disk = find.byTooltip('/ · Macintosh HD · Apple SSD');
+    final capacity = find.text('200 / 500 GB · 40%');
+    expect(tester.getTopLeft(capacity).dy, greaterThan(tester.getBottomLeft(disk).dy));
+    expect(tester.renderObject<RenderParagraph>(capacity).didExceedMaxLines, isFalse);
+
+    tester.view.physicalSize = const Size(1920, 1080);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(capacity).dy, closeTo(tester.getCenter(disk).dy, 1));
+    expect(tester.getTopLeft(capacity).dx, greaterThan(tester.getTopRight(disk).dx));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

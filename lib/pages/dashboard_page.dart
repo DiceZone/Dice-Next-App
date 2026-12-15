@@ -884,36 +884,35 @@ class _DashboardPageState extends State<DashboardPage> {
       if (disk.model.isNotEmpty) disk.model,
     ].join(' · ');
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 4,
           children: [
-            Expanded(
-              child: Tooltip(
-                message: details.isEmpty ? mount : '$mount · $details',
-                triggerMode: TooltipTriggerMode.tap,
-                child: Text.rich(
-                  TextSpan(
-                    text: mount,
-                    children: [
-                      if (details.isNotEmpty)
-                        TextSpan(
-                          text: ' · $details',
-                          style: TextStyle(color: tokens.mutedForeground),
-                        ),
-                    ],
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: tokens.foreground),
+            Tooltip(
+              message: details.isEmpty ? mount : '$mount · $details',
+              triggerMode: TooltipTriggerMode.tap,
+              child: Text.rich(
+                TextSpan(
+                  text: mount,
+                  children: [
+                    if (details.isNotEmpty)
+                      TextSpan(
+                        text: ' · $details',
+                        style: TextStyle(color: tokens.mutedForeground),
+                      ),
+                  ],
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: tokens.foreground),
               ),
             ),
-            const SizedBox(width: 10),
             Text(
               '${disk.usedGb.toStringAsFixed(0)} / ${disk.totalGb.toStringAsFixed(0)} GB · ${pct.toStringAsFixed(0)}%',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12.5,
                 color: tokens.mutedForeground,
