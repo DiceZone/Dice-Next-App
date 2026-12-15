@@ -480,6 +480,7 @@ class AuthStatusWire {
         authed = _bool(json['authed']),
         needSetup = _bool(json['need_setup']),
         setupOnDevice = _bool(json['setup_on_device']),
+        hasPassword = _bool(json['has_password']),
         passwordless = _bool(json['passwordless']),
         role = _string(json['role']),
         identity = _model(json['identity'], AuthIdentityWire.fromJson);
@@ -492,6 +493,8 @@ class AuthStatusWire {
   final bool? needSetup;
   /// `setup_on_device`
   final bool? setupOnDevice;
+  /// `has_password`
+  final bool? hasPassword;
   /// `passwordless`
   final bool? passwordless;
   /// `role`
