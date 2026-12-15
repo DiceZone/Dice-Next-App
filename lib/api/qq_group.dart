@@ -43,6 +43,50 @@ class QQGroupApi {
   final String adapter;
   final String endpoint;
 
+  Future<Map<String, dynamic>> readRaw(
+    String section, {
+    String cursor = '',
+    int? limit,
+  }) async {
+    final query = Uri(
+      queryParameters: {
+        'section': section,
+        'adapterId': adapter,
+        'endpointId': endpoint,
+        if (cursor.isNotEmpty) 'cursor': cursor,
+        if (limit != null) 'limit': '$limit',
+      },
+    ).query;
+    final platform = Uri.encodeComponent('qq_official');
+    final gid = Uri.encodeComponent(group);
+    final data = await client.getJson(
+      '/api/groups/$platform/$gid/qq-official-admin?$query',
+      timeout: const Duration(seconds: 12),
+    );
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('Invalid QQ response');
+    }
+    return data;
+  }
+
+  Future<dynamic> act(
+    String action, {
+    Map<String, dynamic> params = const {},
+  }) {
+    final platform = Uri.encodeComponent('qq_official');
+    final gid = Uri.encodeComponent(group);
+    return client.postJson(
+      '/api/groups/$platform/$gid/qq-official-admin',
+      body: {
+        'adapterId': adapter,
+        'endpointId': endpoint,
+        'action': action,
+        ...params,
+      },
+      timeout: const Duration(seconds: 15),
+    );
+  }
+
   Future<QQGroupAdminWire> read(
     String section, {
     String cursor = '',

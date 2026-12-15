@@ -11,9 +11,11 @@ import '../layout/app_shell.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/adapter_avatar.dart';
+import '../widgets/openopq_login_view.dart';
 import '../widgets/secret_text_field.dart';
 import '../widgets/v2_ui.dart';
 import '../widgets/official_qr_login.dart';
+import 'extensions/commands_personas_editors.dart';
 
 List<(String, String)> get _adapterTypes =>
     [
@@ -28,6 +30,7 @@ List<(String, String)> get _adapterTypes =>
 const List<String> _onebotConnectionModes = [
   'forward_ws',
   'reverse_ws',
+  'http',
 ];
 
 String _normalizeWsUrl(String raw) {
@@ -122,6 +125,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
   /// Official bot: show AppID / AppSecret fields instead of the QR login.
   bool _officialManual = false;
   bool _clearHeartApiKey = false;
+  bool _clearAccessToken = false;
   bool _formEnabled = true;
   bool _savingForm = false;
   String? _formError;
@@ -287,6 +291,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
     _qqInteractions = 'buttons';
     _showOfficialAdvanced = false;
     _clearHeartApiKey = false;
+    _clearAccessToken = false;
     _formEnabled = true;
     _formError = null;
 
@@ -303,14 +308,18 @@ class _AdaptersPageState extends State<AdaptersPage> {
     _eventEndpointCtrl.text = adapter.eventEndpoint ?? '';
     _appIdCtrl.text = adapter.appId ?? '';
     _qqNumberCtrl.text = adapter.type == 'openopq' ? (adapter.qqNumber ?? '') : '';
-    _tokenCtrl.text = adapter.accessToken ?? '';
+    _tokenCtrl.clear();
     _appSecretCtrl.clear();
     _heartKeyCtrl.clear();
     _officialManual = true;
     _formType = adapter.type;
     _formMode = adapter.type == 'milky'
         ? 'forward_ws'
-        : (adapter.connectionMode == 'reverse_ws' ? 'reverse_ws' : 'forward_ws');
+        : switch (adapter.connectionMode) {
+            'reverse_ws' => 'reverse_ws',
+            'http' => 'http',
+            _ => 'forward_ws',
+          };
     _openopqTransport =
         adapter.openopqTransport == 'reverse_ws' ? 'reverse_ws' : 'forward_ws';
     _qqReceiveMode =
@@ -322,6 +331,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
     _qqInteractions = adapter.qqInteractions;
     _showOfficialAdvanced = false;
     _clearHeartApiKey = false;
+    _clearAccessToken = false;
     _formEnabled = adapter.enabled;
     _formError = null;
 
@@ -391,7 +401,11 @@ class _AdaptersPageState extends State<AdaptersPage> {
       payload['endpoint'] = endpoint;
       payload['eventEndpoint'] = normalizedEvent;
       final token = _tokenCtrl.text.trim();
-      if (token.isNotEmpty) payload['accessToken'] = token;
+      if (_clearAccessToken) {
+        payload['accessToken'] = '';
+      } else if (token.isNotEmpty) {
+        payload['accessToken'] = token;
+      }
     } else if (_formType == 'discord' || _formType == 'kook') {
       final token = _tokenCtrl.text.trim();
       if (!isEdit && token.isEmpty) {
@@ -419,7 +433,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
       payload['qqRichReplies'] = _qqRichReplies;
       payload['qqInteractions'] = _qqInteractions;
     } else {
-      // OneBot v11: forward_ws or reverse_ws only
+      // OneBot v11: forward_ws, reverse_ws, or legacy http
       final raw = _endpointCtrl.text.trim();
       if (_formMode == 'reverse_ws') {
         final port = int.tryParse(raw);
@@ -428,6 +442,13 @@ class _AdaptersPageState extends State<AdaptersPage> {
           return;
         }
         payload['endpoint'] = '$port';
+      } else if (_formMode == 'http') {
+        final uri = Uri.tryParse(raw);
+        if (raw.isEmpty || uri == null || (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
+          setState(() => _formError = context.tr('app_native.ui.adapters.s005'));
+          return;
+        }
+        payload['endpoint'] = raw;
       } else {
         final normalized = _normalizeWsUrl(raw);
         final uri = Uri.tryParse(normalized);
@@ -439,7 +460,11 @@ class _AdaptersPageState extends State<AdaptersPage> {
       }
       payload['connectionMode'] = _formMode;
       final token = _tokenCtrl.text.trim();
-      if (token.isNotEmpty || isEdit) payload['accessToken'] = token;
+      if (_clearAccessToken) {
+        payload['accessToken'] = '';
+      } else if (token.isNotEmpty) {
+        payload['accessToken'] = token;
+      }
     }
 
     setState(() {
@@ -1097,6 +1122,61 @@ class _AdaptersPageState extends State<AdaptersPage> {
             ),
           ],
         ),
+        const SizedBox(height: 10),
+        StudioGroupedSection(
+          children: [
+            if (adapter.type == 'openopq')
+              StudioGroupedRow(
+                leading: Icon(LucideIcons.qrCode, size: 18, color: tokens.primary),
+                title: l10n.t('app_native.platform_ext.openopq_login_title'),
+                showChevron: true,
+                onTap: () {
+                  onPopSheet?.call();
+                  showOpenOpqLoginDialog(
+                    context,
+                    adapterId: adapter.id,
+                    adapterName: adapter.name,
+                  );
+                },
+              ),
+            if (adapter.connectionMode == 'reverse_ws')
+              StudioGroupedRow(
+                leading: Icon(LucideIcons.network, size: 18, color: tokens.primary),
+                title: l10n.t('app_native.platform_ext.reverse_ws_info'),
+                showChevron: true,
+                onTap: () {
+                  onPopSheet?.call();
+                  showReverseWsInfoDialog(context, port: adapter.endpoint);
+                },
+              ),
+            if (adapter.type == 'qq_official' && adapter.qqReceiveMode == 'webhook')
+              StudioGroupedRow(
+                leading: Icon(LucideIcons.webhook, size: 18, color: tokens.warning),
+                title: l10n.t('app_native.platform_ext.webhook_info'),
+                showChevron: true,
+                onTap: () {
+                  onPopSheet?.call();
+                  showOfficialWebhookInfoDialog(
+                    context,
+                    adapterName: adapter.name,
+                    coreBaseUrl: context.read<AppState>().api.baseUrl,
+                  );
+                },
+              ),
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.shield, size: 18, color: tokens.mutedForeground),
+              title: l10n.t('app_native.cmd_ext.persona_access'),
+              showChevron: true,
+              onTap: () {
+                onPopSheet?.call();
+                showPersonaAccessPolicyDialog(
+                  context,
+                  initialAdapterId: adapter.id,
+                );
+              },
+            ),
+          ],
+        ),
         if (!isDesktop) ...[
           const SizedBox(height: 10),
           Row(
@@ -1227,6 +1307,19 @@ class _AdaptersPageState extends State<AdaptersPage> {
             asciiOnly: false,
             hintText: isEdit ? context.tr('adapters.token_keep') : context.tr('app_native.ui.adapters.s015'),
           ),
+          if (isEdit) ...[
+            const SizedBox(height: 8),
+            _SwitchFormRow(
+              key: const ValueKey('adapter-clear-token-toggle'),
+              label: context.tr('app_native.nav_ext.clear_access_token'),
+              value: _clearAccessToken,
+              onChanged: (v) {
+                _clearAccessToken = v;
+                if (v) _tokenCtrl.clear();
+                onUpdate();
+              },
+            ),
+          ],
         ]
         // ── Milky ─────────────────────────────────────────────────────────
         else if (isMilky) ...[
@@ -1253,6 +1346,19 @@ class _AdaptersPageState extends State<AdaptersPage> {
             asciiOnly: false,
             hintText: isEdit ? context.tr('app_native.ui.adapters.s017') : context.tr('app_native.ui.adapters.s018'),
           ),
+          if (isEdit) ...[
+            const SizedBox(height: 8),
+            _SwitchFormRow(
+              key: const ValueKey('adapter-clear-token-toggle'),
+              label: context.tr('app_native.nav_ext.clear_access_token'),
+              value: _clearAccessToken,
+              onChanged: (v) {
+                _clearAccessToken = v;
+                if (v) _tokenCtrl.clear();
+                onUpdate();
+              },
+            ),
+          ],
         ]
         // ── Discord / KOOK ────────────────────────────────────────────────
         else if (isTokenBot) ...[
@@ -1530,6 +1636,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
 
 class _SwitchFormRow extends StatelessWidget {
   const _SwitchFormRow({
+    super.key,
     required this.label,
     required this.value,
     required this.onChanged,
@@ -1542,20 +1649,24 @@ class _SwitchFormRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w500,
-              color: tokens.foreground,
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => onChanged(!value),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+                color: tokens.foreground,
+              ),
             ),
           ),
-        ),
-        V2Switch(value: value, onChanged: onChanged),
-      ],
+          V2Switch(value: value, onChanged: onChanged),
+        ],
+      ),
     );
   }
 }
