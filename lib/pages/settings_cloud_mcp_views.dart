@@ -166,8 +166,8 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
         'url': _cbUrl.trim(),
         'token': token,
         'share': _cbShare,
-        'min_danger': _cbMinDanger,
-        'sync_interval': _cbSyncInterval,
+        'min_danger': _cbMinDanger.clamp(1, 3),
+        'sync_interval': _cbSyncInterval < 600 ? 600 : _cbSyncInterval,
       });
       await _load();
     } catch (e) {
@@ -509,19 +509,22 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                               ),
                             ],
                             destructiveActionLabel:
-                                a.heartApiKeyConfigured ? context.tr('app_native.ui.settings_cloud_mcp.s042') : null,
-                            onDestructiveAction: a.heartApiKeyConfigured
-                                ? () async {
-                                    await context
-                                        .read<AppState>()
-                                        .api
-                                        .updateAdapter(
-                                          a.id,
-                                          {'heartApiKey': ''},
-                                        );
-                                    await _load();
-                                  }
-                                : null,
+                                a.heartApiKeyConfigured && a.type != 'openopq'
+                                    ? context.tr('app_native.ui.settings_cloud_mcp.s042')
+                                    : null,
+                            onDestructiveAction:
+                                a.heartApiKeyConfigured && a.type != 'openopq'
+                                    ? () async {
+                                        await context
+                                            .read<AppState>()
+                                            .api
+                                            .updateAdapter(
+                                              a.id,
+                                              {'heartApiKey': ''},
+                                            );
+                                        await _load();
+                                      }
+                                    : null,
                             onSave: (v) async {
                               final key = (v['key'] ?? '').trim();
                               if (key.isEmpty) return;

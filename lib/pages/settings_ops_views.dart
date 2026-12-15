@@ -10,8 +10,10 @@ import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../utils/load_tracker.dart';
 import '../utils/local_file_io.dart';
+import '../widgets/confirm_dialog.dart';
 import '../widgets/load_failure_banner.dart';
 import '../widgets/v2_ui.dart';
+import 'notice_window_codec.dart';
 
 /// Notice Settings (`/api/system/notice/*` + `/api/system/audit`):
 /// Full Notice Window CRUD (chat / smtp / webhook with profiles & subscriptions),
@@ -169,6 +171,15 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
   Future<void> _deleteWindow(Map<String, dynamic> w) async {
     final id = w['id']?.toString();
     if (id == null) return;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: context.tr('app_native.ui.settings_ops.s014'),
+      message: '${w['name']?.toString().isNotEmpty == true ? w['name'] : _channelSummary(w)}',
+      confirmLabel: context.tr('common.delete'),
+      cancelLabel: context.tr('common.cancel'),
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
     try {
       await context
           .read<AppState>()
@@ -344,41 +355,65 @@ class _NoticeWindowDialog extends StatefulWidget {
 class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _chatIdCtrl;
+  late final TextEditingController _targetQueryCtrl;
   late final TextEditingController _emailCtrl;
   late final TextEditingController _webhookUrlCtrl;
   late final TextEditingController _webhookBodyCtrl;
+  late final TextEditingController _webhookHeadersCtrl;
 
   String _kind = 'chat';
   String _platform = 'onebot_v11';
   bool _isGroup = true;
   String _webhookProfile = 'generic';
-  int _levelMask = 15;
   bool _enabled = true;
+  bool _senderModified = false;
+  List<String> _senderAdapterIds = [];
+  late List<Map<String, dynamic>> _subscriptions;
+  int _activePolicy = 0;
+
+  bool _searchingTargets = false;
+  List<Map<String, dynamic>> _targetResults = const [];
+  String? _targetError;
   String? _error;
+
+  List<Map<String, dynamic>> get _accounts => noticeMetaAccounts(widget.meta);
+  List<Map<String, dynamic>> get _catalog => noticeMetaCatalog(widget.meta);
 
   @override
   void initState() {
     super.initState();
     final w = widget.existing;
     final ch = w?['channel'] is Map ? w!['channel'] as Map : const {};
-    final subs = w?['subscriptions'] is List && (w!['subscriptions'] as List).isNotEmpty
-        ? (w['subscriptions'] as List).first as Map
-        : const {};
 
     _kind = (ch['kind'] ?? 'chat').toString();
-    _platform = (ch['platform'] ?? 'onebot_v11').toString();
+    _platform = normalizeNoticePlatform((ch['platform'] ?? 'onebot_v11').toString());
     _isGroup = ch['is_group'] != false;
     _webhookProfile = (ch['profile'] ?? 'generic').toString();
-    _levelMask = (subs['level_mask'] as num?)?.toInt() ?? 15;
     _enabled = w?['enabled'] != false;
+    _subscriptions = noticeCloneSubscriptions(w?['subscriptions']);
+
+    if (ch['adapter_ids'] is List && (ch['adapter_ids'] as List).isNotEmpty) {
+      _senderAdapterIds =
+          (ch['adapter_ids'] as List).map((e) => e.toString()).toList();
+    } else if (w == null) {
+      _senderAdapterIds = List<String>.from(
+        noticeDefaultSendersForPlatform(_platform, _accounts),
+      );
+    }
 
     _nameCtrl = TextEditingController(text: '${w?['name'] ?? ''}');
     _chatIdCtrl = TextEditingController(text: '${ch['chat_id'] ?? ''}');
+    _targetQueryCtrl = TextEditingController();
     _emailCtrl = TextEditingController(text: '${ch['to'] ?? ''}');
     _webhookUrlCtrl = TextEditingController(text: '${ch['url'] ?? ''}');
     _webhookBodyCtrl = TextEditingController(
       text: ch['body_template'] != null
           ? const JsonEncoder.withIndent('  ').convert(ch['body_template'])
+          : '',
+    );
+    _webhookHeadersCtrl = TextEditingController(
+      text: ch['headers'] is Map && (ch['headers'] as Map).isNotEmpty
+          ? const JsonEncoder.withIndent('  ').convert(ch['headers'])
           : '',
     );
   }
@@ -387,84 +422,187 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
   void dispose() {
     _nameCtrl.dispose();
     _chatIdCtrl.dispose();
+    _targetQueryCtrl.dispose();
     _emailCtrl.dispose();
     _webhookUrlCtrl.dispose();
     _webhookBodyCtrl.dispose();
+    _webhookHeadersCtrl.dispose();
     super.dispose();
   }
 
+  List<Map<String, dynamic>> _accountsForPlatform(String platform) {
+    final norm = normalizeNoticePlatform(platform);
+    return _accounts
+        .where((a) => normalizeNoticePlatform('${a['platform'] ?? ''}') == norm)
+        .toList();
+  }
+
+  String _accountLabel(Map<String, dynamic> a) {
+    final name = '${a['name'] ?? a['login_name'] ?? ''}'.trim();
+    final id = '${a['login_id'] ?? a['id'] ?? ''}'.trim();
+    if (name.isNotEmpty && id.isNotEmpty && name != id) return '$name · $id';
+    return name.isNotEmpty ? name : id;
+  }
+
+  Future<void> _searchTargets() async {
+    final app = context.read<AppState>();
+    setState(() {
+      _searchingTargets = true;
+      _targetError = null;
+    });
+    try {
+      final kind = _isGroup ? 'group' : 'user';
+      final q = Uri.encodeQueryComponent(_targetQueryCtrl.text.trim());
+      final raw = await app.api.getJson(
+        '/api/system/notice/targets?kind=$kind&q=$q&page=1&pageSize=10',
+      );
+      if (!mounted) return;
+      final list = raw is Map && raw['items'] is List
+          ? (raw['items'] as List)
+              .whereType<Map>()
+              .map((m) => Map<String, dynamic>.from(m))
+              .toList()
+          : const <Map<String, dynamic>>[];
+      setState(() {
+        _targetResults = list;
+        _searchingTargets = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _searchingTargets = false;
+        _targetError = '$e';
+      });
+    }
+  }
+
+  void _selectTarget(Map<String, dynamic> t) {
+    final plat = normalizeNoticePlatform('${t['platform'] ?? _platform}');
+    final cid = '${t['chat_id'] ?? ''}'.trim();
+    final defaults = noticeDefaultSendersForPlatform(plat, _accounts);
+    setState(() {
+      _platform = plat;
+      _isGroup = t['is_group'] != false;
+      _chatIdCtrl.text = cid;
+      if (_nameCtrl.text.trim().isEmpty) {
+        final dn = '${t['display_name'] ?? t['name'] ?? ''}'.trim();
+        if (dn.isNotEmpty) _nameCtrl.text = dn;
+      }
+      if (defaults.isNotEmpty &&
+          (_senderAdapterIds.isEmpty ||
+              !_accountsForPlatform(plat)
+                  .any((a) => _senderAdapterIds.contains('${a['id']}')))) {
+        _senderAdapterIds = List<String>.from(defaults);
+        _senderModified = true;
+      }
+      _targetResults = const [];
+      _error = null;
+    });
+  }
+
+  void _updatePolicy(int index, void Function(Map<String, dynamic> p) fn) {
+    setState(() {
+      fn(_subscriptions[index]);
+      _error = null;
+    });
+  }
+
   void _submit() {
-    Map<String, dynamic> channel;
+    Map<String, dynamic>? bodyTpl;
+    Map<String, dynamic>? headersMap;
     if (_kind == 'smtp') {
       final to = _emailCtrl.text.trim();
       if (!to.contains('@')) {
         setState(() => _error = context.tr('app_native.ui.settings_ops.s018'));
         return;
       }
-      channel = {'kind': 'smtp', 'to': to, 'transport': 'shared'};
     } else if (_kind == 'webhook') {
       final url = _webhookUrlCtrl.text.trim();
       if (!url.startsWith('http://') && !url.startsWith('https://')) {
         setState(() => _error = context.tr('app_native.ui.settings_ops.s019'));
         return;
       }
-      Map<String, dynamic>? bodyTpl;
       if (_webhookProfile == 'custom' && _webhookBodyCtrl.text.trim().isNotEmpty) {
         try {
           final parsed = jsonDecode(_webhookBodyCtrl.text.trim());
-          if (parsed is Map<String, dynamic>) bodyTpl = parsed;
+          if (parsed is Map<String, dynamic>) {
+            bodyTpl = parsed;
+          } else {
+            setState(() => _error = context.tr('app_native.ui.settings_ops.s020'));
+            return;
+          }
         } catch (_) {
           setState(() => _error = context.tr('app_native.ui.settings_ops.s020'));
           return;
         }
       }
-      channel = {
-        'kind': 'webhook',
-        'url': url,
-        'profile': _webhookProfile,
-        'method': 'POST',
-        'body_template': ?bodyTpl,
-      };
+      if (_webhookHeadersCtrl.text.trim().isNotEmpty) {
+        try {
+          final parsed = jsonDecode(_webhookHeadersCtrl.text.trim());
+          if (parsed is Map<String, dynamic>) {
+            headersMap = parsed;
+          } else {
+            setState(() => _error = context.tr('app_native.ui.settings_ops.s020'));
+            return;
+          }
+        } catch (_) {
+          setState(() => _error = context.tr('app_native.ui.settings_ops.s020'));
+          return;
+        }
+      }
     } else {
       final cid = _chatIdCtrl.text.trim();
       if (cid.isEmpty) {
         setState(() => _error = context.tr('app_native.ui.settings_ops.s021'));
         return;
       }
-      channel = {
-        'kind': 'chat',
-        'platform': _platform,
-        'chat_id': cid,
-        'is_group': _isGroup,
-        'delivery': 'auto',
-      };
+      final isCreate = widget.existing == null;
+      final platAccounts = _accountsForPlatform(_platform);
+      if (isCreate && _senderAdapterIds.isEmpty && platAccounts.isNotEmpty) {
+        _senderAdapterIds = ['${platAccounts.first['id']}'];
+      }
+      if ((isCreate || _senderModified) && _senderAdapterIds.isEmpty) {
+        setState(() => _error = context.tr('app_native.notice_cfg.select_sender_required'));
+        return;
+      }
     }
 
-    Navigator.of(context).pop({
-      'name': _nameCtrl.text.trim(),
-      'enabled': _enabled,
-      'channel': channel,
-      'subscriptions': [
-        {
-          'name': '',
-          'enabled': true,
-          'subscription': 'levels',
-          'level_mask': _levelMask,
-          'events': const [],
-          'source': {
-            'mode': 'all',
-            'platforms': const [],
-            'adapter_ids': const [],
-            'include_system': true,
-          },
-        },
-      ],
-    });
+    final payload = buildNoticeWindowPayload(
+      existing: widget.existing,
+      name: _nameCtrl.text,
+      enabled: _enabled,
+      kind: _kind,
+      platform: _platform,
+      isGroup: _isGroup,
+      chatId: _chatIdCtrl.text,
+      senderAdapterIds: _senderAdapterIds,
+      senderModified: _senderModified,
+      emailTo: _emailCtrl.text,
+      webhookUrl: _webhookUrlCtrl.text,
+      webhookProfile: _webhookProfile,
+      webhookBodyTemplate: bodyTpl,
+      webhookHeaders: headersMap,
+      subscriptions: _subscriptions,
+    );
+    Navigator.of(context).pop(payload);
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
+    final platAccounts = _accountsForPlatform(_platform);
+    final allPlatforms = <String>{
+      for (final a in _accounts)
+        normalizeNoticePlatform('${a['platform'] ?? ''}'),
+    }..remove('');
+    final policyIdx = _activePolicy.clamp(0, _subscriptions.length - 1);
+    final policy = _subscriptions[policyIdx];
+    final src = policy['source'] as Map<String, dynamic>;
+    final srcMode = '${src['mode'] ?? 'all'}';
+    final subMode = '${policy['subscription'] ?? 'levels'}';
+    final levelMask = (policy['level_mask'] as num?)?.toInt() ?? 15;
+    final selectedEvents = (policy['events'] as List).cast<String>();
+
     return Dialog(
       backgroundColor: tokens.card,
       shape: RoundedRectangleBorder(
@@ -472,7 +610,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
         side: BorderSide(color: tokens.hairline),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480, maxHeight: 620),
+        constraints: const BoxConstraints(maxWidth: 540, maxHeight: 700),
         child: Padding(
           padding: const EdgeInsets.all(22),
           child: Column(
@@ -483,7 +621,9 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      widget.existing == null ? context.tr('app_native.ui.settings_ops.s016') : context.tr('app_native.ui.settings_ops.s022'),
+                      widget.existing == null
+                          ? context.tr('app_native.ui.settings_ops.s016')
+                          : context.tr('app_native.ui.settings_ops.s022'),
                       style: TextStyle(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w600,
@@ -507,7 +647,9 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                     children: [
                       TextField(
                         controller: _nameCtrl,
-                        decoration: InputDecoration(labelText: context.tr('app_native.ui.settings_ops.s023')),
+                        decoration: InputDecoration(
+                          labelText: context.tr('app_native.ui.settings_ops.s023'),
+                        ),
                       ),
                       const SizedBox(height: 12),
                       Text(
@@ -532,7 +674,10 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                                   : V2ButtonVariant.outline,
                               size: V2ButtonSize.sm,
                               label: lbl,
-                              onPressed: () => setState(() => _kind = k),
+                              onPressed: () => setState(() {
+                                _kind = k;
+                                _error = null;
+                              }),
                             ),
                         ],
                       ),
@@ -541,14 +686,22 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                         V2Select<String>(
                           value: _platform,
                           options: [
-                            V2SelectOption(value: 'onebot_v11', label: 'QQ / OneBot'),
-                            V2SelectOption(value: 'milky', label: 'Milky'),
-                            V2SelectOption(value: 'qq_official', label: context.tr('app_native.ui.settings_ops.s027')),
-                            V2SelectOption(value: 'discord', label: 'Discord'),
-                            V2SelectOption(value: 'kook', label: 'KOOK'),
-                            V2SelectOption(value: 'openopq', label: context.tr('app_native.ui.settings_ops.s028')),
+                            const V2SelectOption(value: 'onebot_v11', label: 'QQ / OneBot'),
+                            const V2SelectOption(value: 'milky', label: 'Milky'),
+                            V2SelectOption(
+                              value: 'qq_official',
+                              label: context.tr('app_native.ui.settings_ops.s027'),
+                            ),
+                            const V2SelectOption(value: 'discord', label: 'Discord'),
+                            const V2SelectOption(value: 'kook', label: 'KOOK'),
                           ],
-                          onChanged: (v) => setState(() => _platform = v),
+                          onChanged: (v) => setState(() {
+                            _platform = normalizeNoticePlatform(v);
+                            _senderAdapterIds = List<String>.from(
+                              noticeDefaultSendersForPlatform(_platform, _accounts),
+                            );
+                            _senderModified = true;
+                          }),
                         ),
                         const SizedBox(height: 10),
                         Row(
@@ -564,17 +717,146 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                             ),
                             V2Switch(
                               value: _isGroup,
-                              onChanged: (v) => setState(() => _isGroup = v),
+                              onChanged: (v) => setState(() {
+                                _isGroup = v;
+                                _targetResults = const [];
+                              }),
                             ),
                           ],
                         ),
                         const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                key: const ValueKey('notice-target-search'),
+                                controller: _targetQueryCtrl,
+                                decoration: InputDecoration(
+                                  labelText: context.tr('common.search'),
+                                  hintText: _isGroup
+                                      ? context.tr('app_native.ui.settings_ops.s030')
+                                      : context.tr('app_native.ui.settings_ops.s031'),
+                                ),
+                                onSubmitted: (_) => _searchTargets(),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            V2Button(
+                              key: const ValueKey('notice-target-search-btn'),
+                              variant: V2ButtonVariant.outline,
+                              size: V2ButtonSize.sm,
+                              icon: LucideIcons.search,
+                              loading: _searchingTargets,
+                              label: context.tr('common.search'),
+                              onPressed: _searchTargets,
+                            ),
+                          ],
+                        ),
+                        if (_targetError != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            _targetError!,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: tokens.destructive,
+                            ),
+                          ),
+                        ],
+                        if (_targetResults.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Material(
+                            color: tokens.surface,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              side: BorderSide(color: tokens.hairline),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Column(
+                              children: [
+                                for (final t in _targetResults)
+                                  InkWell(
+                                    onTap: () => _selectTarget(t),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 8,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              '${t['display_name'] ?? t['name'] ?? t['chat_id']} (${t['chat_id']})',
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                color: tokens.foreground,
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          Text(
+                                            '${t['platform'] ?? ''}',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: tokens.mutedForeground,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 10),
                         TextField(
                           controller: _chatIdCtrl,
                           decoration: InputDecoration(
-                            labelText: _isGroup ? context.tr('app_native.ui.settings_ops.s030') : context.tr('app_native.ui.settings_ops.s031'),
+                            labelText: _isGroup
+                                ? context.tr('app_native.ui.settings_ops.s030')
+                                : context.tr('app_native.ui.settings_ops.s031'),
                           ),
                         ),
+                        const SizedBox(height: 10),
+                        Text(
+                          context.tr('app_native.notice_cfg.sender_accounts'),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: tokens.mutedForeground,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        if (platAccounts.isEmpty)
+                          Text(
+                            context.tr('common.none'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: tokens.mutedForeground,
+                            ),
+                          )
+                        else
+                          for (final acc in platAccounts)
+                            CheckboxListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              value: _senderAdapterIds.contains('${acc['id']}'),
+                              title: Text(
+                                _accountLabel(acc),
+                                style: const TextStyle(fontSize: 12.5),
+                              ),
+                              onChanged: (v) => setState(() {
+                                final id = '${acc['id']}';
+                                if (v == true) {
+                                  if (!_senderAdapterIds.contains(id)) {
+                                    _senderAdapterIds.add(id);
+                                  }
+                                } else {
+                                  _senderAdapterIds.remove(id);
+                                }
+                                _senderModified = true;
+                              }),
+                            ),
                       ] else if (_kind == 'smtp') ...[
                         TextField(
                           controller: _emailCtrl,
@@ -619,33 +901,226 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                         ],
                       ],
                       const SizedBox(height: 14),
-                      Text(
-                        context.tr('app_native.ui.settings_ops.s039'),
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: tokens.mutedForeground,
+                      // Multi-subscription policies header
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${context.tr('app_native.ui.settings_ops.s039')} (${_subscriptions.length})',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: tokens.mutedForeground,
+                              ),
+                            ),
+                          ),
+                          V2Button(
+                            variant: V2ButtonVariant.outline,
+                            size: V2ButtonSize.sm,
+                            icon: LucideIcons.plus,
+                            label: context.tr('common.add'),
+                            onPressed: _subscriptions.length >= 128
+                                ? null
+                                : () => setState(() {
+                                      _subscriptions.add(emptyNoticeSubscription());
+                                      _activePolicy = _subscriptions.length - 1;
+                                    }),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      if (_subscriptions.length > 1) ...[
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (var i = 0; i < _subscriptions.length; i++)
+                              V2Button(
+                                variant: i == policyIdx
+                                    ? V2ButtonVariant.primary
+                                    : V2ButtonVariant.outline,
+                                size: V2ButtonSize.sm,
+                                label: '${_subscriptions[i]['name']}'.trim().isNotEmpty
+                                    ? '${_subscriptions[i]['name']}'
+                                    : '#${i + 1}',
+                                onPressed: () => setState(() => _activePolicy = i),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      Material(
+                        color: tokens.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: BorderSide(color: tokens.hairline),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${policy['name']}'.trim().isNotEmpty
+                                        ? '${policy['name']}'
+                                        : '#${policyIdx + 1}',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: tokens.foreground,
+                                    ),
+                                  ),
+                                ),
+                                V2Switch(
+                                  value: policy['enabled'] != false,
+                                  onChanged: (v) =>
+                                      _updatePolicy(policyIdx, (p) => p['enabled'] = v),
+                                ),
+                                if (_subscriptions.length > 1) ...[
+                                  const SizedBox(width: 6),
+                                  V2Button(
+                                    variant: V2ButtonVariant.ghost,
+                                    size: V2ButtonSize.icon,
+                                    destructiveText: true,
+                                    icon: LucideIcons.trash2,
+                                    onPressed: () => setState(() {
+                                      _subscriptions.removeAt(policyIdx);
+                                      _activePolicy = 0;
+                                    }),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            V2Select<String>(
+                              value: srcMode,
+                              options: [
+                                V2SelectOption(value: 'all', label: context.tr('common.all')),
+                                V2SelectOption(value: 'platforms', label: context.tr('app_native.notice_cfg.source_platforms')),
+                                V2SelectOption(value: 'accounts', label: context.tr('app_native.notice_cfg.source_accounts')),
+                              ],
+                              onChanged: (v) => _updatePolicy(policyIdx, (p) {
+                                (p['source'] as Map<String, dynamic>)['mode'] = v;
+                              }),
+                            ),
+                            if (srcMode == 'platforms') ...[
+                              for (final plat in allPlatforms)
+                                CheckboxListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  value: (src['platforms'] as List).contains(plat),
+                                  title: Text(plat, style: const TextStyle(fontSize: 12.5)),
+                                  onChanged: (v) => _updatePolicy(policyIdx, (p) {
+                                    final list = List<String>.from(
+                                      (p['source'] as Map)['platforms'] as List,
+                                    );
+                                    if (v == true) {
+                                      if (!list.contains(plat)) list.add(plat);
+                                    } else {
+                                      list.remove(plat);
+                                    }
+                                    (p['source'] as Map)['platforms'] = list;
+                                  }),
+                                ),
+                            ] else if (srcMode == 'accounts') ...[
+                              for (final acc in _accounts)
+                                CheckboxListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  value: (src['adapter_ids'] as List).contains('${acc['id']}'),
+                                  title: Text(
+                                    _accountLabel(acc),
+                                    style: const TextStyle(fontSize: 12.5),
+                                  ),
+                                  onChanged: (v) => _updatePolicy(policyIdx, (p) {
+                                    final id = '${acc['id']}';
+                                    final list = List<String>.from(
+                                      (p['source'] as Map)['adapter_ids'] as List,
+                                    );
+                                    if (v == true) {
+                                      if (!list.contains(id)) list.add(id);
+                                    } else {
+                                      list.remove(id);
+                                    }
+                                    (p['source'] as Map)['adapter_ids'] = list;
+                                  }),
+                                ),
+                            ],
+                            CheckboxListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              value: src['include_system'] != false,
+                              title: Text(
+                                context.tr('app_native.notice_cfg.include_system'),
+                                style: const TextStyle(fontSize: 12.5),
+                              ),
+                              onChanged: (v) => _updatePolicy(policyIdx, (p) {
+                                (p['source'] as Map)['include_system'] = v == true;
+                              }),
+                            ),
+                            const SizedBox(height: 6),
+                            V2Select<String>(
+                              value: subMode,
+                              options: [
+                                V2SelectOption(value: 'levels', label: context.tr('app_native.notice_cfg.sub_levels')),
+                                V2SelectOption(value: 'events', label: context.tr('app_native.notice_cfg.sub_events')),
+                              ],
+                              onChanged: (v) => _updatePolicy(policyIdx, (p) {
+                                p['subscription'] = v;
+                              }),
+                            ),
+                            if (subMode == 'levels') ...[
+                              for (final (bit, label) in [
+                                (1, context.tr('app_native.ui.settings_ops.s040')),
+                                (2, context.tr('app_native.ui.settings_ops.s041')),
+                                (4, context.tr('app_native.ui.settings_ops.s042')),
+                                (8, context.tr('app_native.ui.settings_ops.s043')),
+                              ])
+                                CheckboxListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  value: (levelMask & bit) != 0,
+                                  title: Text(label, style: const TextStyle(fontSize: 12.5)),
+                                  onChanged: (v) => _updatePolicy(policyIdx, (p) {
+                                    var m = (p['level_mask'] as num?)?.toInt() ?? 15;
+                                    if (v == true) {
+                                      m |= bit;
+                                    } else {
+                                      m &= ~bit;
+                                    }
+                                    p['level_mask'] = m;
+                                  }),
+                                ),
+                            ] else ...[
+                              for (final ev in _catalog)
+                                CheckboxListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  value: selectedEvents.contains('${ev['op']}'),
+                                  title: Text(
+                                    '${ev['op']}',
+                                    style: const TextStyle(fontSize: 12.5),
+                                  ),
+                                  onChanged: (v) => _updatePolicy(policyIdx, (p) {
+                                    final op = '${ev['op']}';
+                                    final list = List<String>.from(p['events'] as List);
+                                    if (v == true) {
+                                      if (!list.contains(op)) list.add(op);
+                                    } else {
+                                      list.remove(op);
+                                    }
+                                    p['events'] = list;
+                                  }),
+                                ),
+                            ],
+                          ],
+                        ),
                         ),
                       ),
-                      for (final (bit, label) in [
-                        (1, context.tr('app_native.ui.settings_ops.s040')),
-                        (2, context.tr('app_native.ui.settings_ops.s041')),
-                        (4, context.tr('app_native.ui.settings_ops.s042')),
-                        (8, context.tr('app_native.ui.settings_ops.s043')),
-                      ])
-                        CheckboxListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          value: (_levelMask & bit) != 0,
-                          title: Text(label, style: const TextStyle(fontSize: 13)),
-                          onChanged: (v) => setState(() {
-                            if (v == true) {
-                              _levelMask |= bit;
-                            } else {
-                              _levelMask &= ~bit;
-                            }
-                          }),
-                        ),
                     ],
                   ),
                 ),
@@ -971,6 +1446,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
   String _targetType = 'group';
   String _triggerType = 'daily';
   String _action = 'send';
+  final Set<int> _days = <int>{};
   String? _error;
 
   @override
@@ -980,8 +1456,14 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
     _adapterId = '${t?['adapterId'] ?? ''}';
     _platform = '${t?['platform'] ?? 'onebot_v11'}';
     _targetType = '${t?['targetType'] ?? 'group'}';
-    _triggerType = '${t?['triggerType'] ?? 'daily'}';
+    final rawTrigger = '${t?['triggerType'] ?? ''}';
+    _triggerType = rawTrigger.isEmpty ? 'daily' : rawTrigger;
     _action = '${t?['action'] ?? 'send'}';
+    final rawDays = '${t?['days'] ?? ''}';
+    for (final part in rawDays.split(',')) {
+      final d = int.tryParse(part.trim());
+      if (d != null && d >= 0 && d <= 6) _days.add(d);
+    }
 
     _nameCtrl = TextEditingController(text: '${t?['name'] ?? ''}');
     _targetIdCtrl = TextEditingController(text: '${t?['targetId'] ?? ''}');
@@ -1014,6 +1496,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
       setState(() => _error = context.tr('app_native.ui.settings_ops.s021'));
       return;
     }
+    final sortedDays = _days.toList()..sort();
     Navigator.of(context).pop({
       'name': _nameCtrl.text.trim(),
       'adapterId': _adapterId,
@@ -1022,6 +1505,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
       'targetId': _targetIdCtrl.text.trim(),
       'triggerType': _triggerType,
       'cronTime': _cronTimeCtrl.text.trim(),
+      'days': sortedDays.join(','),
       'intervalMin': int.tryParse(_intervalCtrl.text.trim()) ?? 30,
       'onceDate': _onceDateCtrl.text.trim(),
       'action': _action,
@@ -1093,7 +1577,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                             _adapterId = v;
                             final matched = widget.adapters.where((a) => a.id == v);
                             if (matched.isNotEmpty) {
-                              _platform = matched.first.type;
+                              _platform = matched.first.chatPlatform;
                             }
                           }),
                         ),
@@ -1157,6 +1641,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                                 V2SelectOption(value: 'send', label: context.tr('schedules.action_send')),
                                 V2SelectOption(value: 'command', label: context.tr('app_native.ui.settings_ops.s048')),
                                 V2SelectOption(value: 'leave', label: context.tr('app_native.ui.settings_ops.s049')),
+                                const V2SelectOption(value: 'lua', label: 'Lua'),
                               ],
                               onChanged: (v) => setState(() => _action = v),
                             ),
@@ -1178,6 +1663,36 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                             hintText: '09:00',
                           ),
                         ),
+                        if (_triggerType == 'daily') ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            context.tr('app_native.platform_ext.sched_days'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: tokens.mutedForeground,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (var d = 0; d < 7; d++)
+                                FilterChip(
+                                  label: Text(context
+                                      .tr('app_native.platform_ext.day_$d')),
+                                  selected: _days.contains(d),
+                                  onSelected: (sel) => setState(() {
+                                    if (sel) {
+                                      _days.add(d);
+                                    } else {
+                                      _days.remove(d);
+                                    }
+                                  }),
+                                ),
+                            ],
+                          ),
+                        ],
                         if (_triggerType == 'once') ...[
                           const SizedBox(height: 10),
                           TextField(
@@ -1401,7 +1916,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
         'schedule': _schedule,
         'intervalHours': _intervalHours,
         'dailyTime': _dailyTime,
-        'keepDays': _keepDays,
+        'keepDays': _keepDays.clamp(1, 3650),
         'selection': _autoSelection,
       });
     } catch (e) {
@@ -1663,35 +2178,99 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
   void _openLegacyImportPage(BuildContext ctx, AppLocalizations l10n) {
     final nav = StudioSettingsNavScope.maybeOf(ctx);
     if (nav == null) return;
-    nav.openFormEditor(
-      ctx,
+    final dirCtrl = TextEditingController();
+    var overwrite = false;
+    var overwriteData = false;
+    var busy = false;
+    String? err;
+    nav.pushPage(
       title: context.tr('app_native.ui.settings_ops.s115'),
-      description: context.tr('app_native.ui.settings_ops.s116'),
-      saveLabel: context.tr('backup.legacy_import'),
-      cancelLabel: l10n.t('common.cancel'),
-      fields: [
-        StudioFormFieldSpec(
-          key: 'dir',
-          label: context.tr('app_native.ui.settings_ops.s117'),
-          hintText: '/path/to/Dice',
-          monospace: true,
-          autofocus: true,
+      builder: (pageCtx) => StatefulBuilder(
+        builder: (pageCtx, setPage) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            StudioGroupedSection(
+              footer: context.tr('app_native.ui.settings_ops.s116'),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: TextField(
+                    controller: dirCtrl,
+                    style: const TextStyle(fontFamily: 'monospace'),
+                    decoration: InputDecoration(
+                      labelText: context.tr('app_native.ui.settings_ops.s117'),
+                      hintText: '/path/to/Dice',
+                      errorText: err,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                StudioGroupedRow(
+                  title:
+                      context.tr('app_native.platform_ext.legacy_overwrite'),
+                  trailing: V2Switch(
+                    value: overwrite,
+                    onChanged: busy
+                        ? null
+                        : (v) => setPage(() => overwrite = v),
+                  ),
+                ),
+                StudioGroupedRow(
+                  title: context
+                      .tr('app_native.platform_ext.legacy_overwrite_data'),
+                  trailing: V2Switch(
+                    value: overwriteData,
+                    onChanged: busy
+                        ? null
+                        : (v) => setPage(() => overwriteData = v),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            V2Button(
+              label: context.tr('backup.legacy_import'),
+              loading: busy,
+              fullWidth: true,
+              onPressed: busy
+                  ? null
+                  : () async {
+                      final dir = dirCtrl.text.trim();
+                      if (dir.isEmpty) {
+                        setPage(() => err =
+                            context.tr('app_native.ui.settings_ops.s118'));
+                        return;
+                      }
+                      setPage(() {
+                        busy = true;
+                        err = null;
+                      });
+                      try {
+                        final res = await context.read<AppState>().api.postJson(
+                          '/api/legacy/import',
+                          body: {
+                            'dir': dir,
+                            'overwrite': overwrite,
+                            'overwrite_data': overwriteData,
+                          },
+                        );
+                        _toast(appTr('app_native.ui.settings_ops.s119', {
+                          'p0':
+                              '${res is Map ? (res['summary'] ?? appTr('app_native.ui.settings_ops.f04')) : appTr('app_native.ui.settings_ops.f04')}',
+                        }));
+                        await _load();
+                        if (mounted) nav.popPage();
+                      } catch (e) {
+                        setPage(() {
+                          busy = false;
+                          err = '$e';
+                        });
+                      }
+                    },
+            ),
+          ],
         ),
-      ],
-      validator: (v) =>
-          (v['dir'] ?? '').trim().isEmpty ? context.tr('app_native.ui.settings_ops.s118') : null,
-      onSave: (v) async {
-        final res = await context.read<AppState>().api.postJson(
-          '/api/legacy/import',
-          body: {
-            'dir': v['dir']!.trim(),
-            'overwrite': false,
-            'overwrite_data': false,
-          },
-        );
-        _toast(appTr('app_native.ui.settings_ops.s119', {'p0': '${res is Map ? (res['summary'] ?? appTr('app_native.ui.settings_ops.f04')) : appTr('app_native.ui.settings_ops.f04')}'}));
-        await _load();
-      },
+      ),
     );
   }
 

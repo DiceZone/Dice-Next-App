@@ -19,7 +19,6 @@ List<(String, String)> get _scopePlatforms =>
   ('qq_official', appTr('app_native.ui.bot_basic_settings.s001')),
   ('discord', 'Discord'),
   ('kook', 'KOOK'),
-  ('openopq', appTr('app_native.ui.bot_basic_settings.s002')),
 ];
 
 /// Global selectable timezone catalog with UTC offset (minutes) and representative cities.
@@ -410,12 +409,32 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                             '/api/system/censor',
                             body: {'text': text},
                           );
+                          if (!mounted) return;
                           if (r is Map<String, dynamic>) {
                             final lv = r['level'] ?? r['max_level'] ?? 0;
-                            final matched = r['matched'] ?? r['words'] ?? [];
+                            final rawMatched = r['matched'];
+                            String detail;
+                            if (rawMatched is bool) {
+                              if (rawMatched) {
+                                final word = '${r['word'] ?? r['keyword'] ?? r['term'] ?? ''}'.trim();
+                                detail = word.isNotEmpty
+                                    ? word
+                                    : appTr('common.yes');
+                              } else {
+                                detail = appTr('app_native.ui.bot_basic_settings.f01');
+                              }
+                            } else if (rawMatched is List && rawMatched.isNotEmpty) {
+                              detail = rawMatched.join('、');
+                            } else if (r['words'] is List && (r['words'] as List).isNotEmpty) {
+                              detail = (r['words'] as List).join('、');
+                            } else {
+                              detail = appTr('app_native.ui.bot_basic_settings.f01');
+                            }
                             _bump(() {
-                              _censorTestResult =
-                                  context.tr('app_native.ui.bot_basic_settings.s050', {'p0': '$lv', 'p1': matched is List && matched.isNotEmpty ? matched.join('、') : context.tr('app_native.ui.bot_basic_settings.f01')});
+                              _censorTestResult = appTr(
+                                'app_native.ui.bot_basic_settings.s050',
+                                {'p0': '$lv', 'p1': detail},
+                              );
                             });
                           } else {
                             _bump(() => _censorTestResult = '$r');
@@ -896,6 +915,10 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                                   label: 'INFO',
                                 ),
                                 StudioChoiceOption(
+                                  value: 'success',
+                                  label: 'SUCCESS',
+                                ),
+                                StudioChoiceOption(
                                   value: 'warn',
                                   label: 'WARN',
                                 ),
@@ -1039,7 +1062,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
 
   String get _scopePlatform {
     if (_scope == 'adapter') return _target;
-    if (_scope == 'account') return _selectedAccount?.type ?? '';
+    if (_scope == 'account') return _selectedAccount?.chatPlatform ?? '';
     return '';
   }
 
@@ -1103,7 +1126,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
       setState(() {
         _adapters = adapters;
         if (_scope == 'adapter' && _target.isEmpty) {
-          _target = adapters.isNotEmpty ? adapters.first.type : 'onebot_v11';
+          _target = adapters.isNotEmpty ? adapters.first.chatPlatform : 'onebot_v11';
         } else if (_scope == 'account' && _target.isEmpty && adapters.isNotEmpty) {
           _target = adapters.first.id;
         }
@@ -1652,6 +1675,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
           trailing: V2Switch(
             value: _masterInherit,
             onChanged: (v) async {
+              final prev = _masterInherit;
               _bump(() => _masterInherit = v);
               try {
                 await context
@@ -1659,6 +1683,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                     .api
                     .postJson('/api/masters', body: {'master_inherit': v});
               } catch (e) {
+                _bump(() => _masterInherit = prev);
                 _errorToast(e);
               }
             },
@@ -2587,7 +2612,13 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
 
     final botMsg = (_globals['bot_msg'] ?? '').toString();
     final botHeader = (_globals['bot_header'] ?? '').toString();
-    final snBanner = gBool('qq_sn_banner');
+    String normalizeSnBanner(dynamic raw) {
+      if (raw is bool) return raw ? 'small_red' : 'off';
+      final s = '${raw ?? 'small_red'}'.trim();
+      const valid = {'small_red', 'quote', 'plain', 'custom', 'off'};
+      return valid.contains(s) ? s : 'small_red';
+    }
+    final snBanner = normalizeSnBanner(_globals['qq_sn_banner']);
     final deckHideUnderscore = gBool('deck_hide_underscore');
     final apiEnabled = gBool('api_enabled');
     final apiTimeout = '${_globals['api_timeout'] ?? 10}';
@@ -2863,9 +2894,12 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                       ),
             ),
             StudioGroupedRow(
+              key: const ValueKey('bot-sn-banner-row'),
               leading: Icon(LucideIcons.creditCard, size: 19, color: iconInk),
               title: context.tr('app_native.ui.bot_basic_settings.s193'),
-              value: snBanner ? context.tr('about.keep_alive_on') : context.tr('app_native.ui.bot_basic_settings.s194'),
+              value: snBanner == 'off'
+                  ? context.tr('app_native.ui.bot_basic_settings.s194')
+                  : snBanner,
               showChevron: true,
               onTap: nav == null
                   ? null
@@ -2874,25 +2908,37 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                         builder: (_) => ListenableBuilder(
                           listenable: _revision,
                           builder: (c, _) {
-                            final curOn = gBool('qq_sn_banner');
+                            final curStyle = normalizeSnBanner(_globals['qq_sn_banner']);
                             final curColor =
-                                (_globals['qq_sn_color'] ?? '#5865F2')
+                                (_globals['qq_sn_color'] ?? '#E5484D')
                                     .toString();
                             final curTpl =
-                                (_globals['qq_sn_template'] ?? '').toString();
+                                (_globals['qq_sn_template'] ?? '> {sn}').toString();
                             return StudioGroupedSection(
                               title: context.tr('app_native.ui.bot_basic_settings.s195'),
                               footer: context.tr('app_native.ui.bot_basic_settings.s196'),
                               children: [
-                                StudioGroupedRow(
-                                  title: context.tr('app_native.ui.bot_basic_settings.s197'),
-                                  trailing: V2Switch(
-                                    value: curOn,
-                                    onChanged: (v) => _saveScopedGlobalValues({
-                                      'qq_sn_banner': v,
+                                for (final (styleCode, styleLabel) in const [
+                                  ('small_red', 'small_red'),
+                                  ('quote', 'quote'),
+                                  ('plain', 'plain'),
+                                  ('custom', 'custom'),
+                                  ('off', 'off'),
+                                ])
+                                  StudioGroupedRow(
+                                    key: ValueKey('sn-banner-style-$styleCode'),
+                                    title: styleLabel,
+                                    trailing: curStyle == styleCode
+                                        ? Icon(
+                                            LucideIcons.check,
+                                            size: 18,
+                                            color: AppTokens.of(c).primary,
+                                          )
+                                        : const SizedBox(width: 18),
+                                    onTap: () => _saveScopedGlobalValues({
+                                      'qq_sn_banner': styleCode,
                                     }),
                                   ),
-                                ),
                                 StudioGroupedRow(
                                   title: context.tr('app_native.ui.bot_basic_settings.s198'),
                                   value: curColor,
@@ -3443,8 +3489,9 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                   )
                                 : <String, dynamic>{};
                             final mode = (cur['mode'] ?? 'qq').toString();
-                            final preset =
-                                (cur['preset'] ?? 'custom').toString();
+                            final provider =
+                                (cur['provider'] ?? cur['preset'] ?? 'custom')
+                                    .toString();
                             final url = (cur['url'] ?? '').toString();
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3480,7 +3527,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                     children: [
                                       StudioGroupedRow(
                                         title: context.tr('app_native.ui.bot_basic_settings.s243'),
-                                        value: url.isEmpty ? preset : url,
+                                        value: url.isEmpty ? provider : url,
                                         valueMono: url.isNotEmpty,
                                         showChevron: true,
                                         onTap: () => nav.openFormEditor(
@@ -3490,10 +3537,10 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                           cancelLabel: l10n.t('common.cancel'),
                                           fields: [
                                             StudioFormFieldSpec(
-                                              key: 'preset',
+                                              key: 'provider',
                                               label:
                                                   context.tr('app_native.ui.bot_basic_settings.s245'),
-                                              initialValue: preset,
+                                              initialValue: provider,
                                               monospace: true,
                                             ),
                                             StudioFormFieldSpec(
@@ -3527,13 +3574,12 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                               monospace: true,
                                             ),
                                           ],
-                                          onSave: (v) =>
-                                              _saveScopedGlobalValues({
-                                            'image_host': {
+                                          onSave: (v) {
+                                            final nextHost = <String, dynamic>{
                                               ...cur,
                                               'mode': 'generic',
-                                              'preset':
-                                                  (v['preset'] ?? 'custom')
+                                              'provider':
+                                                  (v['provider'] ?? 'custom')
                                                       .trim(),
                                               'url': (v['url'] ?? '').trim(),
                                               if ((v['api_key'] ?? '')
@@ -3545,8 +3591,11 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                               'result_path': (v['result_path'] ??
                                                       'data.url')
                                                   .trim(),
-                                            },
-                                          }),
+                                            }..remove('preset');
+                                            return _saveScopedGlobalValues({
+                                              'image_host': nextHost,
+                                            });
+                                          },
                                         ),
                                       ),
                                     ],
@@ -3741,7 +3790,7 @@ class _AddMasterDialogState extends State<_AddMasterDialog> {
     final fieldBorder =
         isDark ? const Color(0xFF34394A) : const Color(0xFFE3E5EA);
     final matchingAdapters =
-        widget.adapters.where((a) => a.type == _platform).toList();
+        widget.adapters.where((a) => a.chatPlatform == _platform).toList();
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -4007,7 +4056,7 @@ class _AddMasterSubPageState extends State<_AddMasterSubPage> {
     final fieldBorder =
         isDark ? const Color(0xFF323646) : const Color(0xFFE3E5EA);
     final matchingAdapters =
-        widget.adapters.where((a) => a.type == _platform).toList();
+        widget.adapters.where((a) => a.chatPlatform == _platform).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4025,7 +4074,7 @@ class _AddMasterSubPageState extends State<_AddMasterSubPage> {
                 onTap: () => setState(() {
                   _platform = code;
                   if (!widget.adapters
-                      .any((a) => a.id == _adapterId && a.type == code)) {
+                      .any((a) => a.id == _adapterId && a.chatPlatform == code)) {
                     _adapterId = '';
                   }
                 }),
