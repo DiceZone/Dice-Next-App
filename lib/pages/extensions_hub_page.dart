@@ -44,33 +44,17 @@ class _ExtensionsHubPageState extends State<ExtensionsHubPage> {
         api.getJson('/api/mod/lua').catchError((_) => const []),
         api.getJson('/api/rules').catchError((_) => const {}),
         api.getJson('/api/decks').catchError((_) => const []),
-        api.getJson('/api/causal/rules').catchError((_) => const []),
-        api.getJson('/api/commands').catchError((_) => const []),
-        api.getJson('/api/help/files').catchError((_) => const []),
-        api.getJson('/api/system/ai').catchError((_) => const {}),
       ]);
       if (!mounted) return;
       final jsCount = extractExtMaps(results[0]).length;
       final luaCount = extractExtMaps(results[1]).length;
       final ruleCount = extractExtMaps(results[2], ['packs']).length;
       final deckCount = extractExtMaps(results[3]).length;
-      final replyCount = extractExtMaps(results[4]).length;
-      final cmdCount = extractExtMaps(results[5]).length;
-      final helpCount = extractExtMaps(results[6]).length;
-      final aiMap = results[7] is Map<String, dynamic>
-          ? results[7] as Map<String, dynamic>
-          : const <String, dynamic>{};
-      final aiModels =
-          aiMap['models'] is List ? (aiMap['models'] as List).length : 0;
 
       setState(() {
         _counts['/modules'] = jsCount + luaCount;
         _counts['/rules'] = ruleCount;
         _counts['/decks'] = deckCount;
-        _counts['/replies'] = replyCount;
-        _counts['/commands'] = cmdCount;
-        _counts['/help'] = helpCount;
-        _counts['/ai'] = aiModels;
       });
     } catch (_) {
       // ignore transient network errors
@@ -114,38 +98,6 @@ class _ExtensionsHubPageState extends State<ExtensionsHubPage> {
         cardBg: isDark ? const Color(0xFF332D1D) : const Color(0xFFFEF5DE),
         title: l10n.t('nav.decks'),
         desc: l10n.t('decks.subtitle'),
-      ),
-      (
-        path: '/replies',
-        icon: LucideIcons.messageSquareText,
-        tint: const Color(0xFF0D9488),
-        cardBg: isDark ? const Color(0xFF1C3028) : const Color(0xFFE3F6EE),
-        title: l10n.t('nav.replies'),
-        desc: l10n.t('replies.subtitle'),
-      ),
-      (
-        path: '/commands',
-        icon: LucideIcons.bookText,
-        tint: const Color(0xFF8B5CF6),
-        cardBg: isDark ? const Color(0xFF2C223B) : const Color(0xFFF2E8FD),
-        title: l10n.t('nav.commands'),
-        desc: l10n.t('commands.subtitle'),
-      ),
-      (
-        path: '/help',
-        icon: LucideIcons.circleHelp,
-        tint: const Color(0xFFDB2777),
-        cardBg: isDark ? const Color(0xFF36212C) : const Color(0xFFFCEAF1),
-        title: l10n.t('nav.help'),
-        desc: l10n.t('helpdoc.desc'),
-      ),
-      (
-        path: '/ai',
-        icon: LucideIcons.sparkles,
-        tint: const Color(0xFFEA580C),
-        cardBg: isDark ? const Color(0xFF35261E) : const Color(0xFFFDEEE5),
-        title: l10n.t('nav.ai'),
-        desc: l10n.t('ai.desc'),
       ),
     ];
 

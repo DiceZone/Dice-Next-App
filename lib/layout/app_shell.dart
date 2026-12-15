@@ -82,7 +82,7 @@ const List<_NavItem> _primaryNavItems = [
     labelKey: 'nav.ext_mgmt',
     shortKey: 'app.tab_extensions',
     icon: LucideIcons.boxes,
-    keywords: ['extensions', 'plugins', 'rules', 'decks', 'replies', 'ai', '扩展', '插件', '规则', '牌堆'],
+    keywords: ['extensions', 'plugins', 'rules', 'decks', '扩展', '插件', '规则', '牌堆'],
   ),
 ];
 
@@ -100,6 +100,33 @@ const List<_NavItem> _secondaryDirectItems = [
     labelKey: 'nav.statistics',
     icon: LucideIcons.barChart3,
     keywords: ['statistics', 'charts', '统计', '数据统计'],
+  ),
+];
+
+const List<_NavItem> _directToolItems = [
+  _NavItem(
+    path: '/replies',
+    labelKey: 'nav.replies',
+    icon: LucideIcons.messageSquareText,
+    keywords: ['replies', 'custom', '高级回复', '自定义回复'],
+  ),
+  _NavItem(
+    path: '/commands',
+    labelKey: 'nav.commands',
+    icon: LucideIcons.bookText,
+    keywords: ['commands', 'personas', '指令列表', '文案'],
+  ),
+  _NavItem(
+    path: '/help',
+    labelKey: 'nav.help',
+    icon: LucideIcons.circleHelp,
+    keywords: ['help', 'docs', '帮助文档'],
+  ),
+  _NavItem(
+    path: '/ai',
+    labelKey: 'nav.ai',
+    icon: LucideIcons.sparkles,
+    keywords: ['ai', 'npc', 'knowledge', '人工智能', '知识库'],
   ),
 ];
 
@@ -184,30 +211,6 @@ const List<_NavItem> _extensionSubRoutes = [
     icon: LucideIcons.layers,
     keywords: ['decks', '牌堆'],
   ),
-  _NavItem(
-    path: '/replies',
-    labelKey: 'nav.replies',
-    icon: LucideIcons.messageSquareText,
-    keywords: ['replies', 'custom', '高级回复', '自定义回复'],
-  ),
-  _NavItem(
-    path: '/commands',
-    labelKey: 'nav.commands',
-    icon: LucideIcons.bookText,
-    keywords: ['commands', 'personas', '指令列表', '文案'],
-  ),
-  _NavItem(
-    path: '/help',
-    labelKey: 'nav.help',
-    icon: LucideIcons.circleHelp,
-    keywords: ['help', 'docs', '帮助文档'],
-  ),
-  _NavItem(
-    path: '/ai',
-    labelKey: 'nav.ai',
-    icon: LucideIcons.sparkles,
-    keywords: ['ai', 'npc', 'knowledge', '人工智能', '知识库'],
-  ),
 ];
 
 /// Android / iOS, including tablets that otherwise use the wide desktop rail.
@@ -229,7 +232,9 @@ bool isTouchShell(BuildContext context) {
 List<_NavItem> get _allSearchableItems => [
       ..._primaryNavItems,
       ..._secondaryDirectItems,
+      // Keep the palette and saved shortcut colors in their original order.
       ..._extensionSubRoutes,
+      ..._directToolItems,
       for (final g in _secondaryGroups) ...g.children,
       ..._systemNavItems,
       const _NavItem(
@@ -1157,8 +1162,8 @@ class _LeftNavRail extends StatelessWidget {
                 ),
               ],
 
-              // Secondary direct items: 平台连接, 数据统计
-              for (final item in _secondaryDirectItems)
+              // Direct destinations shared by the rail and the mobile drawer.
+              for (final item in const [..._secondaryDirectItems, ..._directToolItems])
                 _RailNavRow(
                   item: item,
                   selected: currentPath == item.path,

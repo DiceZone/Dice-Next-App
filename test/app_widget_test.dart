@@ -22,12 +22,14 @@ import 'package:dice_next_app/api/cookie_jar.dart';
 import 'package:dice_next_app/api/core_api_client.dart';
 import 'package:dice_next_app/auth/auth_gate.dart';
 import 'package:dice_next_app/l10n/app_localizations.dart';
+import 'package:dice_next_app/layout/app_shell.dart';
 import 'package:dice_next_app/main.dart';
 import 'package:dice_next_app/pages/about_page.dart';
 import 'package:dice_next_app/pages/adapters_page.dart';
 import 'package:dice_next_app/pages/chat_page.dart';
 import 'package:dice_next_app/pages/dashboard_page.dart';
 import 'package:dice_next_app/pages/data_pages.dart';
+import 'package:dice_next_app/pages/extensions_hub_page.dart';
 import 'package:dice_next_app/pages/playground_page.dart';
 import 'package:dice_next_app/pages/runtime_logs_page.dart';
 import 'package:dice_next_app/pages/settings_page.dart';
@@ -95,7 +97,9 @@ const _personaReply = '人设测试回复';
 MockClient _createFullP0MockClient({
   bool startAuthed = false,
   bool initialAllowExternal = true,
+  ValueChanged<String>? onRequest,
   List<Map<String, dynamic>>? recentChats,
+  List<Map<String, dynamic>>? groupMessages,
   List<Map<String, dynamic>>? groups,
   List<Map<String, dynamic>>? players,
 }) {
@@ -114,6 +118,7 @@ MockClient _createFullP0MockClient({
   };
   return MockClient((request) async {
     final path = request.url.path;
+    onRequest?.call(path);
     if (path == '/api/auth/status') {
       return _okJson({
         'required': true,
@@ -236,6 +241,9 @@ MockClient _createFullP0MockClient({
     }
     if (path == '/api/chat/recent' && recentChats != null) {
       return _okJson(recentChats);
+    }
+    if (path == '/api/groups/onebot_v11/88001234/messages' && groupMessages != null) {
+      return _okJson({'messages': groupMessages});
     }
     if (path == '/api/resources/images') {
       final dir = request.url.queryParameters['directory'] ?? '';
@@ -490,6 +498,14 @@ Future<void> _openGroupPlayground(WidgetTester tester) async {
   await tester.tap(find.text('测试台'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('群测试'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapDrawerItem(WidgetTester tester, String label) async {
+  final item = find.descendant(of: find.byType(Drawer), matching: find.text(label));
+  await tester.ensureVisible(item);
+  await tester.pumpAndSettle();
+  await tester.tap(item);
   await tester.pumpAndSettle();
 }
 
@@ -1119,7 +1135,7 @@ void main() {
   });
 
   testWidgets(
-    'Chat opens the newest room and retains the selected room and draft',
+    'Chat opens the newest room and retains the selected room, scroll and draft',
     (tester) async {
       SharedPreferences.setMockInitialValues({
         'chat.active.pinned.a1': ['group:onebot_v11:88001234'],
@@ -1137,6 +1153,10 @@ void main() {
         cookieJar: jar,
         httpClient: _createFullP0MockClient(
           startAuthed: true,
+          groupMessages: [
+            for (var i = 1; i <= 40; i++)
+              {'id': i, 'msgId': '$i', 'sender': '测试成员', 'content': '群消息 $i', 'time': 1764500000 + i},
+          ],
           recentChats: [
             {
               'platform': 'onebot_v11',
@@ -1182,13 +1202,23 @@ void main() {
             widget.decoration?.hintText == '输入消息发送到当前群聊 / 私聊…',
       );
       await tester.enterText(composer, '未发送的草稿');
-      await tester.tap(find.text('平台连接').first);
+      final timeline = find.descendant(
+        of: find.byKey(const PageStorageKey('chat-messages:latest:group:onebot_v11:88001234')),
+        matching: find.byType(Scrollable),
+      ).first;
+      ScrollPosition position() => tester.state<ScrollableState>(timeline).position;
+      expect(position().maxScrollExtent, greaterThan(200));
+      position().jumpTo(160);
       await tester.pumpAndSettle();
+      await tester.tap(find.text('高级回复').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(RepliesPage), findsOneWidget);
       await tester.tap(find.text('聊天').first);
       await tester.pumpAndSettle();
 
       expect(find.byTooltip('群插件'), findsOneWidget);
       expect(tester.widget<TextField>(composer).controller?.text, '未发送的草稿');
+      expect(position().pixels, closeTo(160, 1));
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
@@ -1335,6 +1365,16 @@ void main() {
       expect(memberQueries, [
         {'adapterId': 'a2', 'endpointId': '88001235'},
       ]);
+
+      await tester.tap(find.text('指令列表').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(CommandsPage), findsOneWidget);
+      await tester.tap(find.text('聊天').first);
+      await tester.pumpAndSettle();
+      expect(roundPortrait(secondPortrait), findsOneWidget);
+      expect(find.text('乙的群聊'), findsAtLeastNWidgets(2));
+      expect(find.text('甲的私聊联系人'), findsNothing);
+      expect(requestedAccounts.last, 'a2');
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
@@ -2305,6 +2345,121 @@ void main() {
     state.dispose();
   });
 
+  testWidgets('Extensions only requests counts for its three remaining cards', (tester) async {
+    final requests = <String>[];
+    final jar = PersistentCookieJar();
+    final state = AppState(
+      cookieJar: jar,
+      api: CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: _createFullP0MockClient(startAuthed: true, onRequest: requests.add),
+      ),
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+    );
+    addTearDown(state.dispose);
+    await tester.pumpWidget(_wrapWithApp(state, const Scaffold(body: ExtensionsHubPage())));
+    await tester.pumpAndSettle();
+    expect(requests, unorderedEquals([
+      '/api/plugins/js', '/api/mod/lua', '/api/rules', '/api/decks',
+    ]));
+    for (final title in ['插件', '规则', '牌堆']) {
+      expect(find.text(title), findsOneWidget);
+    }
+    for (final title in ['高级回复', '指令列表', '帮助文档', '人工智能']) {
+      expect(find.text(title), findsNothing);
+    }
+  });
+
+  testWidgets('Direct menu pages keep existing shortcuts, search and mobile back destinations',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const pages = [
+      ('/replies', '高级回复', RepliesPage),
+      ('/commands', '指令列表', CommandsPage),
+      ('/help', '帮助文档', HelpDocsPage),
+      ('/ai', '人工智能', AiPage),
+    ];
+    final jar = PersistentCookieJar();
+    final state = AppState(
+      cookieJar: jar,
+      api: CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: _createFullP0MockClient(startAuthed: true),
+      ),
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+    );
+    addTearDown(state.dispose);
+    await state.initialize(autoProbe: true);
+    await state.saveDashboardActions([for (final page in pages) page.$1]);
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+
+    Future<void> checkPageAndReturn(Type type) async {
+      expect(find.byType(type), findsOneWidget);
+      final shell = tester.element(find.byType(type)).getInheritedWidgetOfExactType<StudioShellScope>();
+      expect(shell!.inlineBackTarget, '/');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(DashboardPage), findsOneWidget);
+      expect(find.byType(Drawer), findsNothing);
+    }
+
+    for (final (path, label, type) in pages) {
+      final action = find.byKey(ValueKey('dashboard-action-$path'));
+      await tester.ensureVisible(action);
+      await tester.pumpAndSettle();
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      await checkPageAndReturn(type);
+
+      await tester.tap(find.byIcon(LucideIcons.search).first);
+      await tester.pumpAndSettle();
+      final dialog = find.byType(Dialog);
+      await tester.enterText(find.descendant(of: dialog, matching: find.byType(TextField)), path);
+      await tester.pumpAndSettle();
+      final result = find.descendant(of: dialog, matching: find.text(label));
+      expect(result, findsOneWidget);
+      await tester.tap(result);
+      await tester.pumpAndSettle();
+      await checkPageAndReturn(type);
+    }
+
+    await tester.tap(find.text('扩展').last);
+    await tester.pumpAndSettle();
+    await state.updatePersonalization(state.personalization.copyWith(fontScale: 1.30));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(const Offset(60, 280), const Offset(210, 0));
+    await tester.pumpAndSettle();
+    final drawer = find.byType(Drawer);
+    final list = find.descendant(of: drawer, matching: find.byType(Scrollable)).first;
+    double lastY = -1;
+    for (final label in ['平台连接', '数据统计', ...pages.map((p) => p.$2), '数据管理', '系统设置']) {
+      final item = find.descendant(of: drawer, matching: find.text(label));
+      await tester.scrollUntilVisible(item, 80, scrollable: list);
+      await tester.pumpAndSettle();
+      expect(item.hitTestable(), findsOneWidget);
+      final y = tester.getTopLeft(item).dy + tester.state<ScrollableState>(list).position.pixels;
+      expect(y, greaterThan(lastY), reason: label);
+      lastY = y;
+    }
+    await _tapDrawerItem(tester, '帮助文档');
+    expect(find.byType(HelpDocsPage), findsOneWidget);
+    await tester.dragFrom(const Offset(8, 280), const Offset(190, 0));
+    await tester.pumpAndSettle();
+    expect(drawer, findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ExtensionsHubPage), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Mobile narrow viewport shows 4 frosted bottom tabs and swipe-right drawer',
       (tester) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -2353,10 +2508,7 @@ void main() {
     // Open drawer by swiping right from left edge, then navigate to System Settings
     await tester.dragFrom(const Offset(6, 300), const Offset(240, 0));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(of: find.byType(Drawer), matching: find.text('系统设置')),
-    );
-    await tester.pumpAndSettle();
+    await _tapDrawerItem(tester, '系统设置');
     expect(find.text('WebUI 设置'), findsWidgets);
 
     // Drill into WebUI Settings -> single centered QQ-style header (NO duplicate '< 运行概览' bar!)
@@ -2595,7 +2747,7 @@ void main() {
 
     await tester.tap(find.text('扩展管理').first);
     await tester.pumpAndSettle();
-    expect(find.text('帮助文档'), findsWidgets);
+    expect(find.byType(ExtensionsHubPage), findsOneWidget);
     expect(settings, findsNothing);
     expect(
       tester.state(find.byType(SettingsPage, skipOffstage: false)),
@@ -2613,7 +2765,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(settings, findsNothing);
-    expect(find.text('帮助文档'), findsWidgets);
+    expect(find.byType(ExtensionsHubPage), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.linux}));
 
@@ -2801,13 +2953,24 @@ void main() {
     expect(find.byIcon(LucideIcons.panelLeftClose), findsOneWidget);
     expect(find.text('切换核心地址'), findsNothing);
 
-    // Visit every Extensions Hub sub-page
-    for (final extLabel in ['插件', '规则', '牌堆', '高级回复', '指令列表', '帮助文档', '人工智能']) {
-      await tester.tap(find.text('扩展管理').first);
-      await tester.pumpAndSettle();
+    const hubItems = ['插件', '规则', '牌堆'];
+    for (final extLabel in [...hubItems, '高级回复', '指令列表', '帮助文档', '人工智能']) {
+      if (hubItems.contains(extLabel)) {
+        await tester.tap(find.text('扩展管理').first);
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.text(extLabel).first);
       await tester.tap(find.text(extLabel).first);
       await tester.pumpAndSettle();
       expect(find.byType(StudioSettingsPageShell), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.text('扩展管理').first).style?.fontWeight,
+        hubItems.contains(extLabel) ? FontWeight.w600 : FontWeight.w500,
+      );
+      if (!hubItems.contains(extLabel)) {
+        expect(tester.widget<Text>(find.text(extLabel).first).style?.fontWeight,
+            FontWeight.w600);
+      }
       if (extLabel == '插件') {
         expect(find.text('v1.2.3 · 测试作者'), findsOneWidget);
         expect(find.text(_moduleDescription), findsNothing);
@@ -3060,7 +3223,7 @@ void main() {
     expect(find.text('每日使用趋势'), findsOneWidget);
 
     final logs = find.text('核心实时运行输出与诊断信息');
-    final extensions = find.text('帮助文档');
+    final extensions = find.byType(ExtensionsHubPage);
 
     Future<void> expectSmoothSwitch(String label, Finder from, Finder to) async {
       await tester.tap(find.text(label).first);
@@ -3325,6 +3488,15 @@ void main() {
     await tester.tap(updateRow);
     await tester.pumpAndSettle();
     expect(find.byType(UpdateSettingsView), findsOneWidget);
+    final coreRow = find.widgetWithText(StudioGroupedRow, '核心更新');
+    await tester.ensureVisible(coreRow);
+    await tester.pumpAndSettle();
+    await tester.tap(coreRow);
+    await tester.pumpAndSettle();
+    expect(find.byType(CoreUpdatePage), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(UpdateSettingsView), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(AboutScrollHost), findsOneWidget);
@@ -3397,10 +3569,7 @@ void main() {
     }
 
     // Tap 系统设置 FROM the Drawer -> drill into WebUI 设置 -> 监听地址
-    await tester.tap(
-      find.descendant(of: find.byType(Drawer), matching: find.text('系统设置')),
-    );
-    await tester.pumpAndSettle();
+    await _tapDrawerItem(tester, '系统设置');
     expect(find.byType(Drawer), findsNothing);
 
     await tester.ensureVisible(find.text('WebUI 设置').first);
@@ -3437,7 +3606,10 @@ void main() {
     await tester.tap(find.byIcon(LucideIcons.search).first);
     await tester.pumpAndSettle();
     expect(find.textContaining('1d100'), findsNothing);
-    await tester.tap(find.byIcon(LucideIcons.x).first);
+    await tester.tap(find.descendant(
+      of: find.byType(Dialog),
+      matching: find.byIcon(LucideIcons.x),
+    ));
     await tester.pumpAndSettle();
 
     // 5. Chat tab: enter room -> swipe right returns to room list (not home!)
@@ -4354,10 +4526,7 @@ void main() {
     // 5. Android/Xiaomi system back (handlePopRoute) on N+2 Settings pops ONE level at a time
     await tester.tap(find.byKey(const ValueKey('mobile-drawer-trigger')));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(of: find.byType(Drawer), matching: find.text('系统设置')),
-    );
-    await tester.pumpAndSettle();
+    await _tapDrawerItem(tester, '系统设置');
     await tester.tap(find.text('功能设置').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('添加审批').first);
@@ -4429,8 +4598,10 @@ void main() {
       find.descendant(of: bottomBarFinder, matching: find.text('扩展')),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('人工智能').first);
+    expect(find.text('人工智能'), findsNothing);
+    await tester.dragFrom(const Offset(80, 320), const Offset(230, 0));
     await tester.pumpAndSettle();
+    await _tapDrawerItem(tester, '人工智能');
     expect(find.text('启用 AI 引擎'), findsOneWidget);
     expect(find.text('模型提供商'), findsOneWidget);
     expect(find.text('场景模型路由'), findsOneWidget);
@@ -4442,14 +4613,13 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('启用 AI 引擎'), findsOneWidget);
-    // System back again pops /ai back to Extensions Hub
+    // System back reveals the drawer above the original Extensions tab.
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('高级回复'), findsOneWidget);
 
     // Check Replies Settings multi-level layout
-    await tester.tap(find.text('高级回复').first);
-    await tester.pumpAndSettle();
+    await _tapDrawerItem(tester, '高级回复');
     expect(find.text('自定义回复'), findsOneWidget);
     expect(find.text('触发匹配测试器'), findsOneWidget);
     await tester.tap(find.text('触发匹配测试器').first);
@@ -4459,6 +4629,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+
+    expect(find.byType(Drawer), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ExtensionsHubPage), findsOneWidget);
 
     void expectSectionActions(List<String> labels) {
       final group = find.ancestor(
@@ -4495,8 +4670,16 @@ void main() {
       ('指令列表', '指令表', ['导出文案']),
       ('帮助文档', '帮助文档文件', ['新建帮助文件']),
     ]) {
-      await tester.tap(find.text(page).first);
-      await tester.pumpAndSettle();
+      if (page == '指令列表' || page == '帮助文档') {
+        if (find.byType(Drawer).evaluate().isEmpty) {
+          await tester.dragFrom(const Offset(80, 320), const Offset(230, 0));
+          await tester.pumpAndSettle();
+        }
+        await _tapDrawerItem(tester, page);
+      } else {
+        await tester.tap(find.text(page).first);
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.text(category));
       await tester.pumpAndSettle();
       expectSectionActions(actions);
@@ -4566,6 +4749,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    expect(find.byType(Drawer), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('牌堆').first);
     await tester.pumpAndSettle();
     expect(find.text('自定义'), findsOneWidget);
@@ -4585,7 +4771,8 @@ void main() {
     expect(find.text('内置'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('高级回复'), findsOneWidget);
+    expect(find.byType(ExtensionsHubPage), findsOneWidget);
+    expect(find.text('高级回复'), findsNothing);
 
     state.dispose();
   });
