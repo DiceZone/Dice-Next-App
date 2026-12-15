@@ -70,9 +70,10 @@ class _PermissionsPageState extends State<PermissionsPage> {
       setState(() {
         _entries = extractDataMaps(res[0], ['entries']);
         _whitelistOnly = wl['enabled'] == true;
-        _trustedPlayers = players
-            .where((p) => ((p['trust'] as num?)?.toInt() ?? 0) > 0)
-            .toList();
+        _trustedPlayers = players.where((p) {
+          final lv = ((p['trustLevel'] ?? p['trust']) as num?)?.toInt() ?? 0;
+          return lv > 0;
+        }).toList();
         _masters = mastersList;
         _loading = false;
       });
@@ -128,6 +129,13 @@ class _PermissionsPageState extends State<PermissionsPage> {
           autofocus: true,
         ),
         StudioFormFieldSpec(
+          key: 'adapter_id',
+          label: context.tr('app_native.ui.permissions_stats.s005'),
+          hintText: 'Adapter ID (QQ Official Master)',
+          initialValue: '',
+          monospace: true,
+        ),
+        StudioFormFieldSpec(
           key: 'trust',
           label: context.tr('app_native.ui.permissions_stats.s006'),
           initialValue: '1',
@@ -143,12 +151,13 @@ class _PermissionsPageState extends State<PermissionsPage> {
     if (vals == null || !mounted) return;
     final plat = (vals['platform'] ?? 'onebot_v11').trim();
     final uid = vals['userId']!.trim();
+    final adapterId = (vals['adapter_id'] ?? '').trim();
     final trust = int.tryParse((vals['trust'] ?? '1').trim()) ?? 1;
     try {
       if (trust >= 256) {
         await context.read<AppState>().api.postJson(
           '/api/masters',
-          body: {'platform': plat, 'adapter_id': '', 'id': uid},
+          body: {'platform': plat, 'adapter_id': adapterId, 'id': uid},
         );
       } else {
         await context.read<AppState>().api.putJson(
@@ -306,15 +315,15 @@ class _PermissionsPageState extends State<PermissionsPage> {
                                   confirmLabel: l10n.t('app_native.master.remove'),
                                 );
                                 if (!ok || !context.mounted) return;
+                                final rawPlat =
+                                    (m['platform']?.toString() ?? '').trim();
                                 final plat = Uri.encodeComponent(
-                                  '${m['platform'] ?? '_'}'.isEmpty
-                                      ? '_'
-                                      : '${m['platform']}',
+                                  rawPlat.isEmpty ? '_' : rawPlat,
                                 );
+                                final rawAid =
+                                    (m['adapter_id']?.toString() ?? '').trim();
                                 final aid = Uri.encodeComponent(
-                                  '${m['adapter_id'] ?? '_'}'.isEmpty
-                                      ? '_'
-                                      : '${m['adapter_id']}',
+                                  rawAid.isEmpty ? '_' : rawAid,
                                 );
                                 final id = Uri.encodeComponent('${m['id'] ?? ''}');
                                 try {
@@ -354,7 +363,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
                             title: '${p['nickname'] ?? p['userId'] ?? ''}',
                             subtitle: '${p['userId'] ?? ''}',
                             badge: V2Badge(
-                              label: context.tr('app_native.ui.permissions_stats.s017', {'p0': '${p['trust']}'}),
+                              label: context.tr('app_native.ui.permissions_stats.s017', {'p0': '${p['trustLevel'] ?? p['trust'] ?? 0}'}),
                               variant: V2BadgeVariant.success,
                             ),
                             trailing: V2Button(

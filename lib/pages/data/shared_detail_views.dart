@@ -11,6 +11,7 @@ import '../../api/qq_group.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/local_file_io.dart';
 import '../../widgets/brand_icons.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/draggable_panel.dart';
 import '../../widgets/v2_ui.dart';
 import 'groups_players_pages.dart';
@@ -904,13 +905,19 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
                     if ('${lg['lastAt'] ?? lg['updatedAt'] ?? ''}'.isNotEmpty)
                       '${lg['lastAt'] ?? lg['updatedAt']}',
                   ].join(' · '),
-                  badge: lg['status'] == 1 || lg['active'] == true
+                  badge: lg['status'] == 0 || lg['active'] == true
                       ? V2Badge(
                           label: context.tr('groups.recording'),
                           variant: V2BadgeVariant.success,
                           dot: true,
                         )
-                      : null,
+                      : lg['status'] == 1
+                          ? V2Badge(
+                              label: context.tr('logs.status_paused'),
+                              variant: V2BadgeVariant.warning,
+                              dot: true,
+                            )
+                          : null,
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -960,8 +967,12 @@ class GroupFilesManagerView extends StatefulWidget {
 class _GroupFilesManagerViewState extends State<GroupFilesManagerView> {
   final TextEditingController _searchCtrl = TextEditingController();
   List<Map<String, dynamic>> _files = const [];
+  List<Map<String, dynamic>> _folders = const [];
+  final List<({String id, String name})> _folderStack = [];
   bool _loading = true;
   bool _uploading = false;
+
+  String get _folderId => _folderStack.isEmpty ? '' : _folderStack.last.id;
 
   String get _base =>
       '/api/groups/${Uri.encodeComponent(widget.platform)}/${Uri.encodeComponent(widget.groupId)}';
@@ -982,14 +993,60 @@ class _GroupFilesManagerViewState extends State<GroupFilesManagerView> {
     if (!mounted) return;
     setState(() => _loading = true);
     try {
-      final raw = await context.read<AppState>().api.getJson('$_base/files');
+      final plat = Uri.encodeComponent(widget.platform);
+      final gid = Uri.encodeComponent(widget.groupId);
+      final raw = await context.read<AppState>().api.getJson(
+            _folderId.isEmpty
+                ? '/api/groups/$plat/$gid/files'
+                : '/api/groups/$plat/$gid/files?folder=${Uri.encodeQueryComponent(_folderId)}',
+          );
       if (!mounted) return;
       setState(() {
         _files = extractDataMaps(raw, ['files', 'items']);
+        _folders = raw is Map && raw['folders'] is List
+            ? (raw['folders'] as List)
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList()
+            : const [];
         _loading = false;
       });
     } catch (_) {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _copyFileUrl(Map<String, dynamic> f) async {
+    final fid = '${f['fileId'] ?? f['file_id'] ?? f['id'] ?? ''}';
+    final busid = '${f['busid'] ?? f['busId'] ?? ''}';
+    if (fid.isEmpty) return;
+    try {
+      final plat = Uri.encodeComponent(widget.platform);
+      final gid = Uri.encodeComponent(widget.groupId);
+      final raw = await context.read<AppState>().api.getJson(
+            '/api/groups/$plat/$gid/file-url?file_id=${Uri.encodeQueryComponent(fid)}&busid=${Uri.encodeQueryComponent(busid)}',
+          );
+      final url = raw is Map ? '${raw['url'] ?? ''}'.trim() : '';
+      if (url.isEmpty) {
+        if (mounted) {
+          showDataToast(context, context.tr('app_native.ui.shared_detail.s038', {'p0': 'empty url'}));
+        }
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: url));
+      if (mounted) {
+        showDataToast(
+          context,
+          context.tr('app_native.platform_ext.group_file_url_copied'),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        showDataToast(
+          context,
+          context.tr('app_native.ui.shared_detail.s038', {'p0': '$e'}),
+        );
+      }
     }
   }
 
@@ -1060,6 +1117,35 @@ class _GroupFilesManagerViewState extends State<GroupFilesManagerView> {
           ],
         ),
         const SizedBox(height: 14),
+        if (_folderStack.isNotEmpty) ...[
+          Row(
+            children: [
+              V2Button(
+                variant: V2ButtonVariant.secondary,
+                size: V2ButtonSize.sm,
+                icon: LucideIcons.arrowLeft,
+                label: context.tr('app_native.platform_ext.group_file_up'),
+                onPressed: () {
+                  setState(() => _folderStack.removeLast());
+                  _load();
+                },
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  [
+                    context.tr('app_native.platform_ext.group_file_root'),
+                    for (final seg in _folderStack) seg.name,
+                  ].join(' / '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, color: tokens.mutedForeground),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+        ],
         if (_loading)
           const Center(
             child: Padding(
@@ -1067,40 +1153,82 @@ class _GroupFilesManagerViewState extends State<GroupFilesManagerView> {
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
           )
-        else if (filtered.isEmpty)
+        else if (filtered.isEmpty && _folders.isEmpty)
           V2EmptyState(
             icon: LucideIcons.folderOpen,
             title: context.tr('app_native.ui.shared_detail.s041'),
             description: context.tr('app_native.ui.shared_detail.s042'),
           )
-        else
-          StudioGroupedSection(
-            title: context.tr('app_native.ui.shared_detail.s043', {'p0': '${filtered.length}'}),
-            children: [
-              for (final f in filtered)
-                StudioGroupedRow(
-                  leading: Icon(
-                    LucideIcons.fileText,
-                    size: 17,
-                    color: tokens.primary,
+        else ...[
+          if (_folders.isNotEmpty) ...[
+            StudioGroupedSection(
+              children: [
+                for (final folder in _folders)
+                  StudioGroupedRow(
+                    leading: Icon(
+                      LucideIcons.folder,
+                      size: 17,
+                      color: tokens.warning,
+                    ),
+                    title: '${folder['name'] ?? folder['folderId'] ?? '—'}',
+                    value: folder['count'] != null ? '${folder['count']}' : null,
+                    showChevron: true,
+                    onTap: () {
+                      final fid = '${folder['folderId'] ?? folder['folder_id'] ?? ''}';
+                      if (fid.isEmpty) return;
+                      setState(() => _folderStack.add((
+                            id: fid,
+                            name: '${folder['name'] ?? fid}',
+                          )));
+                      _load();
+                    },
                   ),
-                  title: '${f['name'] ?? f['fileName'] ?? context.tr('app_native.ui.shared_detail.f01')}',
-                  subtitle: [
-                    if (f['size'] != null) formatByteSize(f['size'] as num?),
-                    if ('${f['uploaderName'] ?? f['uploader'] ?? ''}'.isNotEmpty)
-                      context.tr('app_native.ui.shared_detail.s045', {'p0': '${f['uploaderName'] ?? f['uploader']}'}),
-                  ].join(' · '),
-                  trailing: V2Button(
-                    variant: V2ButtonVariant.ghost,
-                    size: V2ButtonSize.icon,
-                    icon: LucideIcons.download,
-                    tooltip: context.tr('common.download'),
-                    onPressed: () => _download(f),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (filtered.isNotEmpty)
+            StudioGroupedSection(
+              title: context.tr('app_native.ui.shared_detail.s043', {'p0': '${filtered.length}'}),
+              children: [
+                for (final f in filtered)
+                  StudioGroupedRow(
+                    leading: Icon(
+                      LucideIcons.fileText,
+                      size: 17,
+                      color: tokens.primary,
+                    ),
+                    title: '${f['name'] ?? f['fileName'] ?? context.tr('app_native.ui.shared_detail.f01')}',
+                    subtitle: [
+                      if (f['size'] != null) formatByteSize(f['size'] as num?),
+                      if ('${f['uploaderName'] ?? f['uploader'] ?? ''}'.isNotEmpty)
+                        context.tr('app_native.ui.shared_detail.s045', {'p0': '${f['uploaderName'] ?? f['uploader']}'}),
+                    ].join(' · '),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        V2Button(
+                          key: ValueKey('group-file-copy-url-${f['fileId'] ?? f['file_id'] ?? f['name']}'),
+                          variant: V2ButtonVariant.ghost,
+                          size: V2ButtonSize.icon,
+                          icon: LucideIcons.link,
+                          tooltip: context.tr('app_native.platform_ext.group_file_copy_url'),
+                          onPressed: () => _copyFileUrl(f),
+                        ),
+                        V2Button(
+                          variant: V2ButtonVariant.ghost,
+                          size: V2ButtonSize.icon,
+                          icon: LucideIcons.download,
+                          tooltip: context.tr('common.download'),
+                          onPressed: () => _download(f),
+                        ),
+                      ],
+                    ),
+                    onTap: () => _download(f),
                   ),
-                  onTap: () => _download(f),
-                ),
-            ],
-          ),
+              ],
+            ),
+        ],
       ],
     );
   }
@@ -1591,8 +1719,9 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
 
   Future<void> _updateMeta({int? trustLevel, int? favor}) async {
     setState(() => _saving = true);
+    final api = context.read<AppState>().api;
     try {
-      await context.read<AppState>().api.putJson(
+      await api.putJson(
         _base,
         body: {
           'trustLevel': ?trustLevel,
@@ -1600,6 +1729,16 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
           'favor': ?favor,
         },
       );
+      if (trustLevel != null && trustLevel >= 256) {
+        await api.postJson(
+          '/api/masters',
+          body: {
+            'platform': widget.platform,
+            'adapter_id': '',
+            'id': widget.userId,
+          },
+        );
+      }
       if (mounted) {
         setState(() {
           if (trustLevel != null) {
@@ -1675,6 +1814,18 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
           );
         }
       }
+      for (final oldEntry in visibleEntries) {
+        if (!nextMap.containsKey(oldEntry.key)) {
+          await api.postJson(
+            '$_base/card-attr',
+            body: {
+              'card': cardName,
+              'attr': oldEntry.key,
+              'value': null,
+            },
+          );
+        }
+      }
       await _load();
       widget.onChanged?.call();
     } catch (e) {
@@ -1718,7 +1869,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
 
   Future<void> _editSetting(Map<String, dynamic> s) async {
     final id = s['id'];
-    final key = '${s['key'] ?? s['scope'] ?? context.tr('app_native.ui.shared_detail.f03')}';
+    final key = '${s['key'] ?? s['groupId'] ?? s['scope'] ?? context.tr('app_native.ui.shared_detail.f03')}';
     final next = await showStudioInputDialog(
       context,
       title: context.tr('app_native.ui.shared_detail.s067', {'p0': key}),
@@ -1734,6 +1885,114 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
         body: {'id': id, 'value': next},
       );
       await _load();
+    } catch (e) {
+      if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s061', {'p0': '$e'}));
+    }
+  }
+
+  Future<void> _deleteSetting(Map<String, dynamic> s) async {
+    final id = s['id'];
+    if (id == null) return;
+    final key = '${s['key'] ?? '#$id'}';
+    final ok = await showConfirmDialog(
+      context,
+      title: context.tr('common.delete'),
+      message: key,
+      confirmLabel: context.tr('common.delete'),
+      cancelLabel: context.tr('app_native.ui.shared_detail.s009'),
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await context.read<AppState>().api.postJson(
+        '$_base/setting',
+        body: {'id': id},
+      );
+      await _load();
+    } catch (e) {
+      if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s061', {'p0': '$e'}));
+    }
+  }
+
+  Future<void> _editLuaCard(Map<String, dynamic> lc) async {
+    final scope = '${lc['scope'] ?? ''}';
+    final rawData = lc['data'];
+    String initialJson;
+    if (rawData is Map) {
+      initialJson = const JsonEncoder.withIndent('  ').convert(rawData);
+    } else {
+      final s = '${rawData ?? '{}'}'.trim();
+      try {
+        final parsed = jsonDecode(s);
+        initialJson = const JsonEncoder.withIndent('  ').convert(parsed);
+      } catch (_) {
+        initialJson = s.isEmpty ? '{}' : s;
+      }
+    }
+    final vals = await showStudioFormDialog(
+      context,
+      title: scope.isEmpty ? 'Lua Card' : scope,
+      fields: [
+        StudioFormFieldSpec(
+          key: 'data',
+          label: 'JSON',
+          initialValue: initialJson,
+          monospace: true,
+          maxLines: 10,
+          autofocus: true,
+        ),
+      ],
+      validator: (v) {
+        try {
+          final parsed = jsonDecode((v['data'] ?? '').trim());
+          if (parsed is! Map) return context.tr('app_native.ui.settings_ops.s020');
+          return null;
+        } catch (_) {
+          return context.tr('app_native.ui.settings_ops.s020');
+        }
+      },
+      cancelLabel: context.tr('app_native.ui.shared_detail.s009'),
+      confirmLabel: context.tr('common.save'),
+    );
+    if (vals == null || !mounted) return;
+    try {
+      final parsed = jsonDecode((vals['data'] ?? '').trim());
+      final encPlat = Uri.encodeComponent(widget.platform);
+      final encUid = Uri.encodeComponent(widget.userId);
+      await context.read<AppState>().api.postJson(
+        '/api/players/$encPlat/$encUid/luacard',
+        body: {
+          'scope': scope,
+          'data': jsonEncode(parsed),
+        },
+      );
+      await _load();
+      widget.onChanged?.call();
+    } catch (e) {
+      if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s061', {'p0': '$e'}));
+    }
+  }
+
+  Future<void> _deleteLuaCard(Map<String, dynamic> lc) async {
+    final scope = '${lc['scope'] ?? ''}';
+    final ok = await showConfirmDialog(
+      context,
+      title: context.tr('common.delete'),
+      message: scope.isEmpty ? 'default' : scope,
+      confirmLabel: context.tr('common.delete'),
+      cancelLabel: context.tr('app_native.ui.shared_detail.s009'),
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    try {
+      final encPlat = Uri.encodeComponent(widget.platform);
+      final encUid = Uri.encodeComponent(widget.userId);
+      await context.read<AppState>().api.postJson(
+        '/api/players/$encPlat/$encUid/luacard',
+        body: {'scope': scope},
+      );
+      await _load();
+      widget.onChanged?.call();
     } catch (e) {
       if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s061', {'p0': '$e'}));
     }
@@ -2237,11 +2496,21 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
               for (final s in settings)
                 StudioGroupedRow(
                   title: '${s['key'] ?? s['name'] ?? '#${s['id']}'}',
-                  subtitle: '${s['scope'] ?? ''}'.isNotEmpty
-                      ? context.tr('app_native.ui.shared_detail.s109', {'p0': '${s['scope']}'})
+                  subtitle: '${s['groupId'] ?? s['scope'] ?? ''}'.isNotEmpty
+                      ? context.tr('app_native.ui.shared_detail.s109', {'p0': '${s['groupId'] ?? s['scope']}'})
                       : null,
                   value: '${s['value'] ?? ''}',
                   valueMono: true,
+                  trailing: s['id'] != null
+                      ? V2Button(
+                          variant: V2ButtonVariant.ghost,
+                          size: V2ButtonSize.icon,
+                          destructiveText: true,
+                          icon: LucideIcons.trash2,
+                          tooltip: context.tr('common.delete'),
+                          onPressed: () => _deleteSetting(s),
+                        )
+                      : null,
                   showChevron: s['id'] != null,
                   onTap: s['id'] != null ? () => _editSetting(s) : null,
                 ),
@@ -2282,8 +2551,20 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
               children: [
                 for (final lc in luaCards)
                   StudioGroupedRow(
-                    title: '${lc['scope'] ?? 'default'}',
+                    title: '${lc['scope'] ?? ''}'.isEmpty
+                        ? 'default'
+                        : '${lc['scope']}',
                     subtitle: '${lc['data'] ?? ''}',
+                    showChevron: true,
+                    trailing: V2Button(
+                      variant: V2ButtonVariant.ghost,
+                      size: V2ButtonSize.icon,
+                      destructiveText: true,
+                      icon: LucideIcons.trash2,
+                      tooltip: context.tr('common.delete'),
+                      onPressed: () => _deleteLuaCard(lc),
+                    ),
+                    onTap: () => _editLuaCard(lc),
                   ),
               ],
             ),

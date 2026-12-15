@@ -111,6 +111,11 @@ class _FilesPageState extends State<FilesPage> {
   String _itemId(Map<String, dynamic> item) =>
       '${item['id'] ?? 'data/images/${_itemPath(item)}'}';
 
+  /// Core trash operations (`restore`/`purge`) take opaque item `id`, whereas
+  /// live directory operations (`delete`/`move`/`copy`/`archive`) take `path`.
+  String _selectionKey(Map<String, dynamic> item) =>
+      _trash ? _itemId(item) : _itemPath(item);
+
   Future<void> _load({int? page, String? directory, bool? trash}) async {
     if (!mounted) return;
     final api = context.read<AppState>().api;
@@ -639,9 +644,9 @@ class _FilesPageState extends State<FilesPage> {
       case 'delete':
         await _confirmDeleteOrPurge([path], purge: false);
       case 'restore':
-        await _runOperation('restore', [path]);
+        await _runOperation('restore', [_itemId(item)]);
       case 'purge':
-        await _confirmDeleteOrPurge([path], purge: true);
+        await _confirmDeleteOrPurge([_itemId(item)], purge: true);
     }
   }
 
@@ -793,9 +798,10 @@ class _FilesPageState extends State<FilesPage> {
   ) {
     final isDir = _isDir(item);
     final path = _itemPath(item);
+    final selKey = _selectionKey(item);
     final name = '${item['name'] ?? path.split('/').last}';
     final refs = (item['references'] as num?)?.toInt();
-    final selected = _selectedPaths.contains(path);
+    final selected = _selectedPaths.contains(selKey);
 
     final subtitleParts = <String>[
       if (isDir) context.tr('app_native.ui.logs_files.s079') else formatByteSize(item['size'] as num?),
@@ -813,9 +819,9 @@ class _FilesPageState extends State<FilesPage> {
               value: selected,
               onChanged: (checked) => setState(() {
                 if (checked) {
-                  _selectedPaths.add(path);
+                  _selectedPaths.add(selKey);
                 } else {
-                  _selectedPaths.remove(path);
+                  _selectedPaths.remove(selKey);
                 }
               }),
             ),
@@ -894,8 +900,9 @@ class _FilesPageState extends State<FilesPage> {
   ) {
     final isDir = _isDir(item);
     final path = _itemPath(item);
+    final selKey = _selectionKey(item);
     final name = '${item['name'] ?? path.split('/').last}';
-    final selected = _selectedPaths.contains(path);
+    final selected = _selectedPaths.contains(selKey);
 
     return Builder(
       builder: (tileCtx) => _FileGridTile(
@@ -905,9 +912,9 @@ class _FilesPageState extends State<FilesPage> {
         selected: selected,
         onToggleSelect: (checked) => setState(() {
           if (checked) {
-            _selectedPaths.add(path);
+            _selectedPaths.add(selKey);
           } else {
-            _selectedPaths.remove(path);
+            _selectedPaths.remove(selKey);
           }
         }),
         onOpenMenu: () => _openItemMenu(tileCtx, item),
@@ -1013,7 +1020,8 @@ class _FilesPageState extends State<FilesPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final tokens = AppTokens.of(context);
-    final allSelectablePaths = _items.map(_itemPath).where((p) => p.isNotEmpty).toList();
+    final allSelectablePaths =
+        _items.map(_selectionKey).where((p) => p.isNotEmpty).toList();
     final allSelected = allSelectablePaths.isNotEmpty &&
         allSelectablePaths.every(_selectedPaths.contains);
     final fileActions = _fileActions(context);

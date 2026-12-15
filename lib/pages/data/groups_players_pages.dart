@@ -263,6 +263,15 @@ class _GroupsPageState extends State<GroupsPage> {
     _shell?.notifyBackStateChanged();
   }
 
+  Map<String, dynamic> _groupAccountScope(Map<String, dynamic> g) {
+    final adapterId = '${g['adapterId'] ?? g['adapter_id'] ?? ''}'.trim();
+    final endpointId = '${g['endpointId'] ?? g['endpoint_id'] ?? ''}'.trim();
+    return {
+      if (adapterId.isNotEmpty) 'adapterId': adapterId,
+      if (endpointId.isNotEmpty) 'endpointId': endpointId,
+    };
+  }
+
   Future<void> _patchGroup(
     Map<String, dynamic> g,
     Map<String, dynamic> patch,
@@ -270,10 +279,14 @@ class _GroupsPageState extends State<GroupsPage> {
     final plat = g['platform']?.toString() ?? 'onebot_v11';
     final gid = g['groupId']?.toString() ?? g['id']?.toString() ?? '';
     if (gid.isEmpty) return;
+    final payload = {
+      ..._groupAccountScope(g),
+      ...patch,
+    };
     try {
       await context.read<AppState>().api.putJson(
         '/api/groups/${Uri.encodeComponent(plat)}/${Uri.encodeComponent(gid)}',
-        body: patch,
+        body: payload,
       );
       if (mounted &&
           _activeGroup != null &&
@@ -283,6 +296,74 @@ class _GroupsPageState extends State<GroupsPage> {
       await _load();
     } catch (e) {
       if (mounted) showDataToast(context, context.tr('app_native.ui.groups_players.s001', {'p0': '$e'}));
+    }
+  }
+
+  Future<void> _openGroupPersonaPicker(Map<String, dynamic> g) async {
+    final plat = g['platform']?.toString() ?? 'onebot_v11';
+    final gid = g['groupId']?.toString() ?? g['id']?.toString() ?? '';
+    if (gid.isEmpty) return;
+    final api = context.read<AppState>().api;
+    final adapterId = '${g['adapterId'] ?? g['adapter_id'] ?? ''}'.trim();
+    try {
+      final res = await Future.wait<dynamic>([
+        api.getJson('/api/personas').catchError((_) => const []),
+        api
+            .getJson(
+              '/api/personas/active?groupId=${Uri.encodeQueryComponent(gid)}&platform=${Uri.encodeQueryComponent(plat)}'
+              '${adapterId.isNotEmpty ? '&adapterId=${Uri.encodeQueryComponent(adapterId)}' : ''}',
+            )
+            .catchError((_) => const {}),
+      ]);
+      if (!mounted) return;
+      final personas = extractDataMaps(res[0], ['items', 'personas']);
+      final activeMap = res[1] is Map ? res[1] as Map : const {};
+      final activeId = (activeMap['activeId'] as num?)?.toInt() ?? 0;
+      final hasOverride = activeMap['hasGroupOverride'] == true;
+
+      final chosen = await showStudioPopoverMenu<int>(
+        context: context,
+        minWidth: 220,
+        entries: [
+          StudioPopoverItem<int>(
+            value: -1,
+            label: context.tr('groups.persona_source_global'),
+            selected: !hasOverride,
+          ),
+          const StudioPopoverDivider<int>(),
+          StudioPopoverItem<int>(
+            value: 0,
+            label: context.tr('persona.default_name'),
+            selected: hasOverride && activeId == 0,
+          ),
+          for (final p in personas)
+            if ((p['id'] as num?) != null)
+              StudioPopoverItem<int>(
+                value: (p['id'] as num).toInt(),
+                label: '${p['name'] ?? '#${p['id']}'}',
+                selected: hasOverride && activeId == (p['id'] as num).toInt(),
+              ),
+        ],
+      );
+      if (chosen == null || !mounted) return;
+      if (chosen == -1) {
+        await api.deleteJson(
+          '/api/personas/active?groupId=${Uri.encodeQueryComponent(gid)}&platform=${Uri.encodeQueryComponent(plat)}'
+          '${adapterId.isNotEmpty ? '&adapterId=${Uri.encodeQueryComponent(adapterId)}' : ''}',
+        );
+      } else {
+        await api.postJson(
+          '/api/personas/$chosen/activate',
+          body: {'groupId': gid, 'platform': plat},
+        );
+      }
+      if (mounted) {
+        showDataToast(context, context.tr('common.save_success'));
+      }
+    } catch (e) {
+      if (mounted) {
+        showDataToast(context, context.tr('app_native.ui.groups_players.s001', {'p0': '$e'}));
+      }
     }
   }
 
@@ -315,11 +396,23 @@ class _GroupsPageState extends State<GroupsPage> {
       ),
     );
     if (ok != true || !mounted) return;
+    final scope = _groupAccountScope(g);
     try {
-      await context.read<AppState>().api.deleteJson(
-        '/api/groups/${Uri.encodeComponent(plat)}/${Uri.encodeComponent(gid)}',
-        body: {'leave': leave},
-      );
+      if (leave) {
+        await context.read<AppState>().api.postJson(
+          '/api/groups/${Uri.encodeComponent(plat)}/${Uri.encodeComponent(gid)}/action',
+          body: {
+            'action': 'leave',
+            ...scope,
+            'removeRecord': false,
+          },
+        );
+      } else {
+        await context.read<AppState>().api.deleteJson(
+          '/api/groups/${Uri.encodeComponent(plat)}/${Uri.encodeComponent(gid)}',
+          body: scope.isEmpty ? null : scope,
+        );
+      }
       if (_activeGroup != null && _groupKey(_activeGroup!) == _groupKey(g)) {
         _closeDetail();
       }
@@ -340,16 +433,22 @@ class _GroupsPageState extends State<GroupsPage> {
       final gid = Uri.encodeComponent(
         g['groupId']?.toString() ?? g['id']?.toString() ?? '',
       );
+      final scope = _groupAccountScope(g);
       try {
         if (action == 'enable' || action == 'disable') {
           await api.putJson(
             '/api/groups/$plat/$gid',
-            body: {'enabled': action == 'enable'},
+            body: {...scope, 'enabled': action == 'enable'},
           );
-        } else if (action == 'leave' || action == 'delete') {
+        } else if (action == 'leave') {
+          await api.postJson(
+            '/api/groups/$plat/$gid/action',
+            body: {'action': 'leave', ...scope, 'removeRecord': false},
+          );
+        } else if (action == 'delete') {
           await api.deleteJson(
             '/api/groups/$plat/$gid',
-            body: {'leave': action == 'leave'},
+            body: scope.isEmpty ? null : scope,
           );
         }
       } catch (_) {}
@@ -395,8 +494,8 @@ class _GroupsPageState extends State<GroupsPage> {
       );
     } else {
       filtered.sort(
-        (a, b) => '${b['lastActiveAt'] ?? b['updatedAt'] ?? ''}'
-            .compareTo('${a['lastActiveAt'] ?? a['updatedAt'] ?? ''}'),
+        (a, b) => '${b['lastCommandAt'] ?? b['lastActiveAt'] ?? b['updatedAt'] ?? ''}'
+            .compareTo('${a['lastCommandAt'] ?? a['lastActiveAt'] ?? a['updatedAt'] ?? ''}'),
       );
     }
 
@@ -404,7 +503,7 @@ class _GroupsPageState extends State<GroupsPage> {
       for (final g in _groups)
         if ((g['platform']?.toString() ?? '').isNotEmpty)
           g['platform'].toString(),
-      for (final a in _adapters) a.type,
+      for (final a in _adapters) a.chatPlatform,
     }.toList()
       ..sort();
     final pageItems = filtered.skip((_page - 1) * _pageSize).take(_pageSize);
@@ -874,20 +973,19 @@ class _GroupsPageState extends State<GroupsPage> {
                                   StudioGroupedRow(
                                     title: context.tr('app_native.ui.groups_players.s034'),
                                     trailing: V2Switch(
-                                      value: d['ai_enabled'] == true ||
-                                          features['ai_enabled'] == true,
+                                      value: d['ai_enabled'] != false &&
+                                          features['ai_enabled'] != false,
                                       onChanged: (v) =>
                                           _patchGroup(g, {'ai_enabled': v}),
                                     ),
                                   ),
                                   StudioGroupedRow(
-                                    title: context.tr('app_native.ui.groups_players.s035'),
+                                    title: context.tr('groups.locked'),
                                     trailing: V2Switch(
-                                      value: d['welcome_enabled'] == true,
-                                      onChanged: (v) => _patchGroup(
-                                        g,
-                                        {'welcome_enabled': v},
-                                      ),
+                                      key: const ValueKey('group-locked-switch'),
+                                      value: d['locked'] == true,
+                                      onChanged: (v) =>
+                                          _patchGroup(g, {'locked': v}),
                                     ),
                                   ),
                                 ],
@@ -950,10 +1048,10 @@ class _GroupsPageState extends State<GroupsPage> {
                                         entries: [
                                           for (final (code, lbl) in [
                                             ('', context.tr('app_native.ui.groups_players.s045')),
-                                            ('zh-CN', context.tr('app_native.ui.groups_players.s046')),
-                                            ('zh-TW', context.tr('app_native.ui.groups_players.s047')),
-                                            ('en-US', 'English (en-US)'),
-                                            ('ja-JP', context.tr('app_native.ui.groups_players.s048')),
+                                            ('zh-Hans', context.tr('app_native.ui.groups_players.s046')),
+                                            ('zh-Hant', context.tr('app_native.ui.groups_players.s047')),
+                                            ('en', 'English (en)'),
+                                            ('ja', context.tr('app_native.ui.groups_players.s048')),
                                           ])
                                             StudioPopoverItem<String>(
                                               value: code,
@@ -973,29 +1071,33 @@ class _GroupsPageState extends State<GroupsPage> {
                                     },
                                   ),
                                   StudioGroupedRow(
-                                    title: context.tr('app_native.ui.groups_players.s049'),
-                                    value: '${d['persona_id'] ?? ''}'.isEmpty
-                                        ? context.tr('app_native.ui.groups_players.s050')
-                                        : '${d['persona_id']}',
+                                    title: context.tr('app_native.ui.groups_players.s053'),
+                                    value: '${d['welcome'] ?? ''}'.isEmpty
+                                        ? context.tr('common.none')
+                                        : '${d['welcome']}',
                                     showChevron: true,
                                     onTap: () async {
                                       final vals = await showStudioFormDialog(
                                         context,
-                                        title: context.tr('app_native.ui.groups_players.s051'),
+                                        title: context.tr('app_native.ui.groups_players.s053'),
                                         fields: [
                                           StudioFormFieldSpec(
-                                            key: 'persona_id',
-                                            label: context.tr('app_native.ui.groups_players.s052'),
-                                            initialValue:
-                                                '${d['persona_id'] ?? ''}',
-                                            monospace: true,
+                                            key: 'welcome',
+                                            label: context.tr('app_native.ui.groups_players.s053'),
+                                            initialValue: '${d['welcome'] ?? ''}',
+                                            maxLines: 4,
                                           ),
                                           StudioFormFieldSpec(
-                                            key: 'welcome_msg',
-                                            label: context.tr('app_native.ui.groups_players.s053'),
-                                            initialValue:
-                                                '${d['welcome_msg'] ?? d['welcome'] ?? ''}',
-                                            maxLines: 4,
+                                            key: 'welcome_delay',
+                                            label: context.tr('app_native.ui.chat.s160'),
+                                            initialValue: '${d['welcome_delay'] ?? ''}',
+                                            keyboardType: TextInputType.number,
+                                          ),
+                                          StudioFormFieldSpec(
+                                            key: 'welcome_cooldown',
+                                            label: context.tr('app_native.ui.chat.s161'),
+                                            initialValue: '${d['welcome_cooldown'] ?? ''}',
+                                            keyboardType: TextInputType.number,
                                           ),
                                         ],
                                         cancelLabel: context.tr('app_native.ui.groups_players.s006'),
@@ -1003,13 +1105,17 @@ class _GroupsPageState extends State<GroupsPage> {
                                       );
                                       if (vals != null) {
                                         await _patchGroup(g, {
-                                          'persona_id':
-                                              vals['persona_id'] ?? '',
-                                          'welcome_msg':
-                                              vals['welcome_msg'] ?? '',
+                                          'welcome': vals['welcome'] ?? '',
+                                          'welcome_delay': (vals['welcome_delay'] ?? '').trim(),
+                                          'welcome_cooldown': (vals['welcome_cooldown'] ?? '').trim(),
                                         });
                                       }
                                     },
+                                  ),
+                                  StudioGroupedRow(
+                                    title: context.tr('app_native.ui.groups_players.s049'),
+                                    showChevron: true,
+                                    onTap: () => _openGroupPersonaPicker(g),
                                   ),
                                 ],
                               ),
@@ -1018,6 +1124,7 @@ class _GroupsPageState extends State<GroupsPage> {
                                 title: context.tr('app_native.ui.groups_players.s054'),
                                 children: [
                                   StudioGroupedRow(
+                                    key: const ValueKey('group-leave-or-delete-row'),
                                     leading: Icon(
                                       LucideIcons.logOut,
                                       size: 18,

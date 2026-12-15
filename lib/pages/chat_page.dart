@@ -986,7 +986,7 @@ class _ChatPageState extends State<ChatPage> {
   _ChatRoom? _findRoom(String? id, AppLocalizations l10n) {
     if (id == null) return null;
     if (id == 'sim:group' || id == 'sim:private') {
-      final platform = _activeBot?.type ?? _simPlatform;
+      final platform = _activeBot?.chatPlatform ?? _simPlatform;
       final group = id == 'sim:group';
       return _ChatRoom(
         id: id,
@@ -1186,6 +1186,56 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  Future<void> _requestPlatformGroupHistory(_ChatRoom room) async {
+    if (room.kind != _RoomKind.group || room.groupId == null) return;
+    if (room.platform != 'onebot_v11' && room.platform != 'milky') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr(
+                'app_native.platform_ext.fetch_platform_history_unsupported'),
+          ),
+        ),
+      );
+      return;
+    }
+    final app = context.read<AppState>();
+    final plat = Uri.encodeComponent(room.platform);
+    final gid = Uri.encodeComponent(room.groupId!);
+    final bot = _activeBot;
+    final adapterId =
+        bot != null && bot.chatPlatform == room.platform ? bot.id : '';
+    final samePlatOnline = _adapters
+        .where((a) => a.chatPlatform == room.platform && a.status == 'connected')
+        .length;
+    try {
+      await app.api.postJson(
+        '/api/groups/$plat/$gid/fetch-history',
+        body: {
+          if (adapterId.isNotEmpty) 'adapterId': adapterId,
+          if (adapterId.isNotEmpty) 'adapterAccount': adapterId,
+        },
+      );
+      if (!mounted) return;
+      final msg = StringBuffer(
+        context.tr('app_native.platform_ext.fetch_platform_history_sent'),
+      );
+      if (samePlatOnline > 1) {
+        msg.write(
+          '\n${context.tr('app_native.platform_ext.fetch_platform_history_multi_warn')}',
+        );
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg.toString())),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$e')),
+      );
+    }
+  }
+
   Future<void> _loadRoomSettingsDetail(
     _ChatRoom room, {
     bool silent = false,
@@ -1314,8 +1364,7 @@ class _ChatPageState extends State<ChatPage> {
     final name = _memberDisplayName(member);
     final isRealGroup = room.kind == _RoomKind.group && room.groupId != null;
     final isBot = _isBotMember(member);
-    final isMuted = (member['muted'] == true) ||
-        ((member['shutUpTimestamp'] as num?) ?? 0) > 0;
+    final adapterScope = _roomAccountScope(room);
 
     final chosen = await showStudioPopoverMenu<String>(
       context: anchorCtx,
@@ -1362,16 +1411,20 @@ class _ChatPageState extends State<ChatPage> {
           ),
           if (!isBot) ...[
             StudioPopoverItem<String>(
-              value: isMuted ? 'unmute' : 'mute_10m',
-              icon: isMuted ? LucideIcons.volume2 : LucideIcons.volumeX,
-              label: isMuted ? context.tr('app_native.ui.chat.s042') : context.tr('app_native.ui.chat.s043'),
+              value: 'mute_10m',
+              icon: LucideIcons.volumeX,
+              label: context.tr('app_native.ui.chat.s043'),
             ),
-            if (!isMuted)
-              StudioPopoverItem<String>(
-                value: 'mute_1h',
-                icon: LucideIcons.clock,
-                label: context.tr('app_native.ui.chat.s044'),
-              ),
+            StudioPopoverItem<String>(
+              value: 'mute_1h',
+              icon: LucideIcons.clock,
+              label: context.tr('app_native.ui.chat.s044'),
+            ),
+            StudioPopoverItem<String>(
+              value: 'unmute',
+              icon: LucideIcons.volume2,
+              label: context.tr('app_native.ui.chat.s042'),
+            ),
             const StudioPopoverDivider<String>(),
             StudioPopoverItem<String>(
               value: 'kick',
@@ -1480,7 +1533,12 @@ class _ChatPageState extends State<ChatPage> {
         try {
           await app.api.postJson(
             '/api/groups/$plat/$gid/member-action',
-            body: {'userId': uid, 'action': 'card', 'card': vals['card'] ?? ''},
+            body: {
+              ...adapterScope,
+              'userId': uid,
+              'action': 'card',
+              'card': vals['card'] ?? '',
+            },
           );
           await _loadRoomSettingsDetail(room, silent: true);
         } catch (e) {
@@ -1500,8 +1558,8 @@ class _ChatPageState extends State<ChatPage> {
           await app.api.postJson(
             '/api/groups/$plat/$gid/member-action',
             body: dur == 0
-                ? {'userId': uid, 'action': 'unban'}
-                : {'userId': uid, 'action': 'ban', 'duration': dur},
+                ? {...adapterScope, 'userId': uid, 'action': 'unban'}
+                : {...adapterScope, 'userId': uid, 'action': 'ban', 'duration': dur},
           );
           await _loadRoomSettingsDetail(room, silent: true);
         } catch (e) {
@@ -1523,7 +1581,7 @@ class _ChatPageState extends State<ChatPage> {
         try {
           await app.api.postJson(
             '/api/groups/$plat/$gid/member-action',
-            body: {'userId': uid, 'action': 'kick'},
+            body: {...adapterScope, 'userId': uid, 'action': 'kick'},
           );
           await _loadRoomSettingsDetail(room, silent: true);
         } catch (e) {
@@ -1816,6 +1874,22 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  Map<String, dynamic> _roomAccountScope(_ChatRoom room) {
+    final bot = _activeBot;
+    final rawAdapter = '${room.rawData['adapterId'] ?? room.rawData['adapter_id'] ?? ''}'.trim();
+    final adapterId = rawAdapter.isNotEmpty
+        ? rawAdapter
+        : (bot != null && bot.chatPlatform == room.platform ? bot.id : '');
+    final rawEndpoint = '${room.rawData['endpointId'] ?? room.rawData['endpoint_id'] ?? ''}'.trim();
+    final endpointId = rawEndpoint.isNotEmpty
+        ? rawEndpoint
+        : (bot != null ? _outboundEndpoint(room, bot) : (room.groupId ?? ''));
+    return {
+      if (adapterId.isNotEmpty) 'adapterId': adapterId,
+      if (endpointId.isNotEmpty) 'endpointId': endpointId,
+    };
+  }
+
   Future<void> _leaveGroupRoom(_ChatRoom room) async {
     if (room.groupId == null) return;
     final ok = await _confirmDestructive(
@@ -1825,10 +1899,15 @@ class _ChatPageState extends State<ChatPage> {
     );
     if (!ok || !mounted) return;
     final app = context.read<AppState>();
+    final scope = _roomAccountScope(room);
     try {
-      await app.api.deleteJson(
-        '/api/groups/${Uri.encodeComponent(room.platform)}/${Uri.encodeComponent(room.groupId!)}',
-        body: {'leave': true},
+      await app.api.postJson(
+        '/api/groups/${Uri.encodeComponent(room.platform)}/${Uri.encodeComponent(room.groupId!)}/action',
+        body: {
+          'action': 'leave',
+          ...scope,
+          'removeRecord': false,
+        },
       );
       if (!mounted) return;
       setState(() {
@@ -2203,7 +2282,7 @@ class _ChatPageState extends State<ChatPage> {
         _isLiveRoom(room) &&
         _activeRooms.values.any(
           (target) =>
-              target.platform == bot!.type && target.rawData['left'] != true,
+              target.platform == bot!.chatPlatform && target.rawData['left'] != true,
         );
     var canRecall = false;
     if (available && connected && bot != null && bot.type == 'qq_official' &&
@@ -3014,7 +3093,7 @@ class _ChatPageState extends State<ChatPage> {
   void _activateBot(BotAdapter? bot) {
     _session._activeBotId = bot?.id;
     _session._botSelected = true;
-    if (bot != null) _session._simPlatform = bot.type;
+    if (bot != null) _session._simPlatform = bot.chatPlatform;
     _composerCtrl.restore(_savedDraft);
     _cmdHistoryIdx = -1;
     _resetRoomDetails();
@@ -3095,10 +3174,14 @@ class _ChatPageState extends State<ChatPage> {
     if (room.groupId == null) return;
     final app = context.read<AppState>();
     final l10n = AppLocalizations.of(context);
+    final payload = {
+      ..._roomAccountScope(room),
+      ...patch,
+    };
     try {
       await app.api.putJson(
         '/api/groups/${Uri.encodeComponent(room.platform)}/${Uri.encodeComponent(room.groupId!)}',
-        body: patch,
+        body: payload,
       );
       if (!mounted) return;
       setState(() {
@@ -3710,6 +3793,15 @@ class _ChatPageState extends State<ChatPage> {
               tooltip: l10n.t('app.chat_fetch_history'),
               onPressed: () => _loadRoomHistory(room),
             ),
+            if (room.platform == 'onebot_v11' || room.platform == 'milky') ...[
+              const SizedBox(width: 2),
+              _ChatHeaderActionButton(
+                icon: LucideIcons.cloudDownload,
+                tooltip:
+                    context.tr('app_native.platform_ext.fetch_platform_history'),
+                onPressed: () => _requestPlatformGroupHistory(room),
+              ),
+            ],
             const SizedBox(width: 2),
           ],
           if (isSplit &&
@@ -5500,10 +5592,7 @@ class _ChatPageState extends State<ChatPage> {
                     confirmLabel: context.tr('common.save'),
                   );
                   if (next != null && mounted) {
-                    await _updateGroupSetting(room, {
-                      'card': next,
-                      'bot_nickname': next,
-                    });
+                    await _updateGroupSetting(room, {'card': next});
                   }
                 },
               ),
@@ -5903,10 +5992,9 @@ class _ChatPageState extends State<ChatPage> {
         );
 
       case 'welcome':
-        final welcomeOn = d['welcome_enabled'] == true;
-        final welcomeMsg = (d['welcome_msg'] ?? '').toString();
-        final delay = '${d['welcome_delay'] ?? 0}';
-        final cooldown = '${d['welcome_cooldown'] ?? 0}';
+        final welcomeMsg = (d['welcome'] ?? d['welcome_msg'] ?? '').toString();
+        final delay = '${d['welcome_delay'] ?? ''}';
+        final cooldown = '${d['welcome_cooldown'] ?? ''}';
         return ListView(
           padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
           children: [
@@ -5914,14 +6002,6 @@ class _ChatPageState extends State<ChatPage> {
               title: context.tr('app_native.ui.chat.s151'),
               footer: context.tr('app_native.ui.chat.s152'),
               children: [
-                StudioGroupedRow(
-                  title: context.tr('app_native.ui.chat.s153'),
-                  trailing: V2Switch(
-                    value: welcomeOn,
-                    onChanged: (v) =>
-                        _updateGroupSetting(room, {'welcome_enabled': v}),
-                  ),
-                ),
                 StudioGroupedRow(
                   title: context.tr('app_native.ui.chat.s154'),
                   value: welcomeMsg.isEmpty ? context.tr('app_native.ui.chat.s155') : welcomeMsg,
@@ -5932,7 +6012,7 @@ class _ChatPageState extends State<ChatPage> {
                       title: context.tr('app_native.ui.chat.s156'),
                       fields: [
                         StudioFormFieldSpec(
-                          key: 'welcome_msg',
+                          key: 'welcome',
                           label: context.tr('app_native.ui.chat.s154'),
                           initialValue: welcomeMsg,
                           hintText: context.tr('app_native.ui.chat.s157'),
@@ -5946,14 +6026,14 @@ class _ChatPageState extends State<ChatPage> {
                     if (vals != null && mounted) {
                       await _updateGroupSetting(
                         room,
-                        {'welcome_msg': vals['welcome_msg'] ?? ''},
+                        {'welcome': vals['welcome'] ?? ''},
                       );
                     }
                   },
                 ),
                 StudioGroupedRow(
                   title: context.tr('app_native.ui.chat.s158'),
-                  value: '${delay}s / ${cooldown}s',
+                  value: '${delay.isEmpty ? '0' : delay}s / ${cooldown.isEmpty ? '0' : cooldown}s',
                   showChevron: true,
                   onTap: () async {
                     final vals = await showStudioFormDialog(
@@ -5978,10 +6058,8 @@ class _ChatPageState extends State<ChatPage> {
                     );
                     if (vals != null && mounted) {
                       await _updateGroupSetting(room, {
-                        'welcome_delay':
-                            int.tryParse(vals['welcome_delay'] ?? '0') ?? 0,
-                        'welcome_cooldown':
-                            int.tryParse(vals['welcome_cooldown'] ?? '0') ?? 0,
+                        'welcome_delay': (vals['welcome_delay'] ?? '').trim(),
+                        'welcome_cooldown': (vals['welcome_cooldown'] ?? '').trim(),
                       });
                     }
                   },
@@ -5993,14 +6071,12 @@ class _ChatPageState extends State<ChatPage> {
 
       case 'rules':
         final locale = (d['locale'] ?? '').toString();
-        final defaultRule = (d['default_rule'] ?? d['rule'] ?? '').toString();
-        final personaId = (d['persona_id'] ?? d['personaId'] ?? '').toString();
         final locales = [
           ('', context.tr('app_native.ui.chat.s162')),
-          ('zh-CN', context.tr('language.zh-Hans')),
-          ('zh-TW', context.tr('language.zh-Hant')),
-          ('en-US', 'English'),
-          ('ja-JP', context.tr('language.ja')),
+          ('zh-Hans', context.tr('language.zh-Hans')),
+          ('zh-Hant', context.tr('language.zh-Hant')),
+          ('en', 'English'),
+          ('ja', context.tr('language.ja')),
         ];
         return ListView(
           padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
@@ -6027,58 +6103,80 @@ class _ChatPageState extends State<ChatPage> {
               title: context.tr('app_native.ui.chat.s163'),
               children: [
                 StudioGroupedRow(
-                  title: context.tr('app_native.ui.chat.s164'),
-                  value: defaultRule.isEmpty ? context.tr('persona.current_badge') : defaultRule,
-                  showChevron: true,
-                  onTap: () async {
-                    final vals = await showStudioFormDialog(
-                      context,
-                      title: context.tr('app_native.ui.chat.s165'),
-                      fields: [
-                        StudioFormFieldSpec(
-                          key: 'default_rule',
-                          label: context.tr('app_native.ui.chat.s166'),
-                          initialValue: defaultRule,
-                          hintText: context.tr('app_native.ui.chat.s167'),
-                          autofocus: true,
-                        ),
-                      ],
-                      cancelLabel: context.tr('app_native.ui.chat.s053'),
-                      confirmLabel: context.tr('common.save'),
-                    );
-                    if (vals != null && mounted) {
-                      await _updateGroupSetting(
-                        room,
-                        {'default_rule': vals['default_rule'] ?? ''},
-                      );
-                    }
-                  },
-                ),
-                StudioGroupedRow(
                   title: context.tr('app_native.ui.chat.s168'),
-                  value: personaId.isEmpty ? context.tr('groups.persona_source_global') : personaId,
                   showChevron: true,
                   onTap: () async {
-                    final vals = await showStudioFormDialog(
-                      context,
-                      title: context.tr('app_native.ui.chat.s169'),
-                      fields: [
-                        StudioFormFieldSpec(
-                          key: 'persona_id',
-                          label: context.tr('app_native.ui.chat.s170'),
-                          initialValue: personaId,
-                          hintText: context.tr('app_native.ui.chat.s171'),
-                          autofocus: true,
-                        ),
-                      ],
-                      cancelLabel: context.tr('app_native.ui.chat.s053'),
-                      confirmLabel: context.tr('common.save'),
-                    );
-                    if (vals != null && mounted) {
-                      await _updateGroupSetting(
-                        room,
-                        {'persona_id': vals['persona_id'] ?? ''},
+                    final gid = room.groupId;
+                    if (gid == null) return;
+                    final api = context.read<AppState>().api;
+                    final adapterId = _roomAccountScope(room)['adapterId']?.toString() ?? '';
+                    try {
+                      final res = await Future.wait<dynamic>([
+                        api.getJson('/api/personas').catchError((_) => const []),
+                        api
+                            .getJson(
+                              '/api/personas/active?groupId=${Uri.encodeQueryComponent(gid)}&platform=${Uri.encodeQueryComponent(room.platform)}'
+                              '${adapterId.isNotEmpty ? '&adapterId=${Uri.encodeQueryComponent(adapterId)}' : ''}',
+                            )
+                            .catchError((_) => const {}),
+                      ]);
+                      if (!mounted) return;
+                      final rawList = res[0];
+                      final personas = rawList is List
+                          ? rawList.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList()
+                          : (rawList is Map && rawList['items'] is List
+                              ? (rawList['items'] as List).whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList()
+                              : const <Map<String, dynamic>>[]);
+                      final activeMap = res[1] is Map ? res[1] as Map : const {};
+                      final activeId = (activeMap['activeId'] as num?)?.toInt() ?? 0;
+                      final hasOverride = activeMap['hasGroupOverride'] == true;
+                      final chosen = await showStudioPopoverMenu<int>(
+                        context: context,
+                        minWidth: 220,
+                        entries: [
+                          StudioPopoverItem<int>(
+                            value: -1,
+                            label: context.tr('groups.persona_source_global'),
+                            selected: !hasOverride,
+                          ),
+                          const StudioPopoverDivider<int>(),
+                          StudioPopoverItem<int>(
+                            value: 0,
+                            label: context.tr('persona.default_name'),
+                            selected: hasOverride && activeId == 0,
+                          ),
+                          for (final p in personas)
+                            if ((p['id'] as num?) != null)
+                              StudioPopoverItem<int>(
+                                value: (p['id'] as num).toInt(),
+                                label: '${p['name'] ?? '#${p['id']}'}',
+                                selected: hasOverride && activeId == (p['id'] as num).toInt(),
+                              ),
+                        ],
                       );
+                      if (chosen == null || !mounted) return;
+                      if (chosen == -1) {
+                        await api.deleteJson(
+                          '/api/personas/active?groupId=${Uri.encodeQueryComponent(gid)}&platform=${Uri.encodeQueryComponent(room.platform)}'
+                          '${adapterId.isNotEmpty ? '&adapterId=${Uri.encodeQueryComponent(adapterId)}' : ''}',
+                        );
+                      } else {
+                        await api.postJson(
+                          '/api/personas/$chosen/activate',
+                          body: {'groupId': gid, 'platform': room.platform},
+                        );
+                      }
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(context.tr('common.save_success'))),
+                        );
+                      }
+                    } catch (e) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('$e')),
+                        );
+                      }
                     }
                   },
                 ),
