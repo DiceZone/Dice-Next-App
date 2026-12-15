@@ -4,23 +4,45 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../api/core_api_client.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
-import '../../utils/local_file_io.dart';
 import '../../utils/load_tracker.dart';
+import '../../utils/local_file_io.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/load_failure_banner.dart';
-import '../../widgets/secret_text_field.dart';
 import '../../widgets/studio_drilldown.dart';
 import '../../widgets/v2_ui.dart';
+import 'ai_config_codec.dart';
+import 'ai_sections.dart';
 import 'modules_rules_decks_pages.dart';
 
 // ============================================================================
-// 7. AI & Knowledge Base Page (/ai) — Multi-Level Settings Grouped Layout
+// 7. AI & Knowledge Base Page (/ai) — Lossless Patching & 7 Unified Categories
 // ============================================================================
 
+const List<String> kAiCategoryIds = [
+  'models',
+  'chat',
+  'npc',
+  'tools',
+  'memory',
+  'knowledge',
+  'polish_translate',
+];
+
 class AiPage extends StatefulWidget {
-  const AiPage({super.key});
+  const AiPage({
+    super.key,
+    this.initialCategory,
+    this.hideInnerSidebar = false,
+    this.startInMobileDetail = false,
+  });
+
+  final String? initialCategory;
+  final bool hideInnerSidebar;
+  final bool startInMobileDetail;
 
   @override
   State<AiPage> createState() => _AiPageState();
@@ -29,47 +51,60 @@ class AiPage extends StatefulWidget {
 class _AiPageState extends State<AiPage> {
   final StudioDrillController _drill = StudioDrillController();
   final ValueNotifier<int> _rev = ValueNotifier<int>(0);
-  String _activeCat = 'providers';
+  late String _activeCat;
 
   Map<String, dynamic> _aiCfg = {};
   Map<String, dynamic> _kbStatus = {};
   Map<String, dynamic> _kbSettings = {};
   List<Map<String, dynamic>> _kbEntries = const [];
-  List<Map<String, dynamic>> _memories = const [];
 
+  // Memory browser state (split by kind: summary | fact | alias)
+  String _memKind = 'summary';
+  String _memScopeFilter = '';
+  List<Map<String, dynamic>> _memories = const [];
+  bool _memLoading = false;
   final TextEditingController _memSearchCtrl = TextEditingController();
+
+  // Models & Routing UI state
+  bool _showAllUsages = true;
+  final Map<String, AiModelTestOutcome> _modelTestOutcomes = {};
+  final Set<String> _testingModelIds = {};
+
   bool _loading = true;
   final LoadTracker _loads = LoadTracker();
   bool _saving = false;
-
-  static List<(String, String, String)> get _usageDefs =>
-      [
-    ('reply', appTr('ai.usage_reply'), 'reply'),
-    ('npc', appTr('app_native.ui.ai.s001'), 'npc'),
-    ('polish', appTr('app_native.ui.ai.s002'), 'polish'),
-    ('translate', appTr('app_native.ui.ai.s003'), 'translate'),
-    ('memory', appTr('app_native.ui.ai.s004'), 'memory'),
-    ('summary', appTr('app_native.ui.ai.s005'), 'summary'),
-    ('vision', appTr('app_native.ui.ai.s006'), 'vision'),
-    ('speech', appTr('app_native.ui.ai.s007'), 'speech'),
-    ('tools', appTr('app_native.ui.ai.s008'), 'tools'),
-    ('embed', appTr('app_native.ui.ai.s009'), 'embed'),
-    ('rerank', appTr('app_native.ui.ai.s010'), 'rerank'),
-  ];
-
-  static List<(String, String, String, IconData)> get _featureDefs =>
-      [
-    ('chat', appTr('app_native.ui.ai.s011'), appTr('app_native.ui.ai.s012'), LucideIcons.messageSquare),
-    ('npc', appTr('app_native.ui.ai.s013'), appTr('app_native.ui.ai.s014'), LucideIcons.venetianMask),
-    ('polish', appTr('app_native.ui.ai.s015'), appTr('app_native.ui.ai.s016'), LucideIcons.wandSparkles),
-    ('translate', appTr('app_native.ui.ai.s017'), appTr('app_native.ui.ai.s018'), LucideIcons.languages),
-    ('speech', appTr('app_native.ui.ai.s019'), appTr('app_native.ui.ai.s020'), LucideIcons.mic),
-  ];
+  int _loadEpoch = 0;
+  String? _loadedCoreUrl;
 
   @override
   void initState() {
     super.initState();
+    _activeCat = _normalizeCategory(widget.initialCategory);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void didUpdateWidget(covariant AiPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialCategory != oldWidget.initialCategory &&
+        widget.initialCategory != null) {
+      final next = _normalizeCategory(widget.initialCategory);
+      if (next != _activeCat) {
+        _drill.clear();
+        setState(() => _activeCat = next);
+      }
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final currentUrl = context.read<AppState>().api.baseUrl;
+    if (_loadedCoreUrl != null && _loadedCoreUrl != currentUrl) {
+      _drill.clear();
+      _modelTestOutcomes.clear();
+      _load();
+    }
   }
 
   @override
@@ -80,155 +115,401 @@ class _AiPageState extends State<AiPage> {
     super.dispose();
   }
 
-  List<Map<String, dynamic>> get _providers => _aiCfg['providers'] is List
-      ? (_aiCfg['providers'] as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList()
+  String _normalizeCategory(String? raw) {
+    if (raw == null || raw.isEmpty) return 'models';
+    if (kAiCategoryIds.contains(raw)) return raw;
+    if (raw == 'providers' || raw == 'routing' || raw == 'params') {
+      return 'models';
+    }
+    if (raw == 'features') return 'chat';
+    if (raw == 'polish' || raw == 'translate') return 'polish_translate';
+    return 'models';
+  }
+
+  List<Map<String, dynamic>> _mapList(dynamic raw) => raw is List
+      ? raw.whereType<Map>().map((e) => aiDeepCopyMap(e)).toList()
       : const [];
 
-  List<Map<String, dynamic>> get _models => _aiCfg['models'] is List
-      ? (_aiCfg['models'] as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList()
-      : const [];
+  Map<String, dynamic> _mapSection(String key) => _aiCfg[key] is Map
+      ? aiDeepCopyMap(_aiCfg[key] as Map)
+      : const <String, dynamic>{};
 
-  Map<String, dynamic> get _usages => _aiCfg['usages'] is Map
-      ? Map<String, dynamic>.from(_aiCfg['usages'] as Map)
-      : const {};
+  List<Map<String, dynamic>> get _providers => _mapList(_aiCfg['providers']);
+  List<Map<String, dynamic>> get _models => _mapList(_aiCfg['models']);
+  Map<String, dynamic> get _usages => _mapSection('usages');
+  Map<String, dynamic> get _params => _mapSection('params');
+  Map<String, dynamic> get _chat => _mapSection('chat');
+  Map<String, dynamic> get _polish => _mapSection('polish');
+  Map<String, dynamic> get _translate => _mapSection('translate');
+  Map<String, dynamic> get _memoryCfg => _mapSection('memory');
+  Map<String, dynamic> get _tools => _mapSection('tools');
+  Map<String, dynamic> get _npc => _mapSection('npc');
+  Map<String, dynamic> get _whitelist => _mapSection('whitelist');
+  Map<String, dynamic> get _vision => _mapSection('vision');
+  Map<String, dynamic> get _speech => _mapSection('speech');
+  Map<String, dynamic> get _defaults => _mapSection('defaults');
 
-  Map<String, dynamic> get _params => _aiCfg['params'] is Map
-      ? Map<String, dynamic>.from(_aiCfg['params'] as Map)
-      : const {};
+  List<Map<String, dynamic>> get _npcList => _mapList(_npc['list']);
+
+  bool get _hasEmbedModel {
+    if (_kbStatus['embedModel'] == true) return true;
+    final embedSlot = _usages['embed'];
+    if (embedSlot is Map && embedSlot['models'] is List) {
+      return (embedSlot['models'] as List).isNotEmpty;
+    }
+    return false;
+  }
 
   Future<void> _load() async {
     if (!mounted) return;
     final api = context.read<AppState>().api;
+    final coreUrl = api.baseUrl;
+    final epoch = ++_loadEpoch;
+    _loadedCoreUrl = coreUrl;
     _loads.reset();
     try {
       final res = await Future.wait<dynamic>([
         _loads.track('/api/system/ai', api.getJson('/api/system/ai'), const {}),
         api.getJson('/api/knowledge/status').catchError((_) => const {}),
-        _loads.track('/api/knowledge/settings', api.getJson('/api/knowledge/settings'), const {}),
+        _loads.track(
+          '/api/knowledge/settings',
+          api.getJson('/api/knowledge/settings'),
+          const {},
+        ),
         api.getJson('/api/knowledge/entries').catchError((_) => const []),
-        api.getJson('/api/system/ai/memory').catchError((_) => const []),
+        _fetchMemoriesRaw(api, _memKind, _memScopeFilter),
       ]);
-      if (!mounted) return;
+      if (!mounted || epoch != _loadEpoch) return;
+      if (context.read<AppState>().api.baseUrl != coreUrl) return;
       setState(() {
-        _aiCfg = res[0] is Map<String, dynamic>
-            ? Map<String, dynamic>.from(res[0] as Map)
-            : {};
-        _kbStatus = res[1] is Map<String, dynamic>
-            ? Map<String, dynamic>.from(res[1] as Map)
-            : {};
-        _kbSettings = res[2] is Map<String, dynamic>
-            ? Map<String, dynamic>.from(res[2] as Map)
-            : {};
+        _aiCfg = res[0] is Map ? aiDeepCopyMap(res[0] as Map) : {};
+        _kbStatus = res[1] is Map ? aiDeepCopyMap(res[1] as Map) : {};
+        _kbSettings = res[2] is Map ? aiDeepCopyMap(res[2] as Map) : {};
         _kbEntries = extractExtMaps(res[3]);
-        _memories = extractExtMaps(res[4], ['memories', 'items', 'entries']);
+        _memories = res[4] as List<Map<String, dynamic>>;
         _loading = false;
       });
       _rev.value++;
     } catch (_) {
+      if (!mounted || epoch != _loadEpoch) return;
       _loads.failAll();
-      if (mounted) setState(() => _loading = false);
+      setState(() => _loading = false);
     }
   }
 
-  Future<bool> _saveAi(Map<String, dynamic> patch) async {
-    // Merging into an unread (empty) config would replace the whole AI setup.
-    if (refuseUnreadSave(context, _loads, '/api/system/ai')) return false;
+  Future<List<Map<String, dynamic>>> _fetchMemoriesRaw(
+    CoreApiClient api,
+    String kind,
+    String scopeId,
+  ) async {
+    try {
+      final params = <String, String>{
+        'kind': kind,
+        if (scopeId.isNotEmpty) 'scope_id': scopeId,
+      };
+      final uri = Uri(path: '/api/system/ai/memory', queryParameters: params);
+      final res = await api.getJson(uri.toString());
+      return extractExtMaps(res, ['items', 'memories', 'entries']);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _reloadMemories({String? kind, String? scopeId}) async {
+    final nextKind = kind ?? _memKind;
+    final nextScope = scopeId ?? _memScopeFilter;
     final api = context.read<AppState>().api;
+    final coreUrl = api.baseUrl;
+    final epoch = _loadEpoch;
+    setState(() {
+      _memKind = nextKind;
+      _memScopeFilter = nextScope;
+      _memLoading = true;
+    });
+    final items = await _fetchMemoriesRaw(api, nextKind, nextScope);
+    if (!mounted || epoch != _loadEpoch) return;
+    if (context.read<AppState>().api.baseUrl != coreUrl) return;
+    setState(() {
+      _memories = items;
+      _memLoading = false;
+    });
+    _rev.value++;
+  }
+
+  /// Sends ONLY a minimal RFC 7396 merge patch to `PUT /api/system/ai`.
+  /// Never sends untouched sections or read-only `defaults`.
+  Future<bool> _patchAi(Map<String, dynamic> patch) async {
+    if (patch.isEmpty) return true;
+    if (refuseUnreadSave(context, _loads, '/api/system/ai')) return false;
+    if (_saving) return false;
+    final api = context.read<AppState>().api;
+    final coreUrl = api.baseUrl;
+    final cleanPatch = aiDeepCopyMap(patch)..remove('defaults');
+    if (cleanPatch.isEmpty) return true;
+
     setState(() => _saving = true);
     try {
-      final merged = {..._aiCfg, ...patch};
-      final saved = await api.putJson('/api/system/ai', body: merged);
-      if (!mounted) return false;
+      final saved = await api.putJson('/api/system/ai', body: cleanPatch);
+      if (!mounted || context.read<AppState>().api.baseUrl != coreUrl) {
+        return false;
+      }
       setState(() {
-        _aiCfg = saved is Map<String, dynamic>
-            ? Map<String, dynamic>.from(saved)
-            : merged;
+        if (saved is Map) {
+          _aiCfg = aiDeepCopyMap(saved);
+        }
       });
       _rev.value++;
       return true;
     } catch (e) {
-      if (mounted) showExtToast(context, context.tr('app_native.ui.ai.s021', {'p0': '$e'}));
+      if (mounted) {
+        showExtToast(context, context.tr('app_native.ui.ai.s021', {'p0': '$e'}));
+      }
       return false;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
-  Future<void> _testModel(Map<String, dynamic> m) async {
-    final prov = _providers
-        .where((p) => p['id'] == m['provider_id'])
-        .firstOrNull;
+  /// Re-reads `/api/system/ai`, merges a single array mutation by stable key,
+  /// blocks overwrite on concurrent conflict, and sends ONLY the updated array.
+  Future<bool> _mutateAiArray({
+    required List<Map<String, dynamic>> Function(Map<String, dynamic> cfg)
+        extractList,
+    required Map<String, dynamic> Function(
+      List<Map<String, dynamic>> merged,
+      Map<String, dynamic> freshCfg,
+    ) buildPatch,
+    required String Function(Map<String, dynamic> item) keyOf,
+    Map<String, dynamic>? baselineItem,
+    Map<String, dynamic>? editedItem,
+    bool delete = false,
+    Set<String> ignoreServerFields = const {},
+    String? Function(Map<String, dynamic> freshCfg)? precheckError,
+  }) async {
+    if (refuseUnreadSave(context, _loads, '/api/system/ai')) return false;
+    if (_saving) return false;
+    final api = context.read<AppState>().api;
+    final coreUrl = api.baseUrl;
+    setState(() => _saving = true);
     try {
-      final res = await context.read<AppState>().api.postJson(
+      // Save-time re-read so concurrent edits on sibling items are never lost!
+      final freshRaw = await api.getJson('/api/system/ai');
+      if (!mounted || context.read<AppState>().api.baseUrl != coreUrl) {
+        return false;
+      }
+      final freshCfg = freshRaw is Map ? aiDeepCopyMap(freshRaw) : _aiCfg;
+      if (precheckError != null) {
+        final err = precheckError(freshCfg);
+        if (err != null) {
+          showExtToast(context, err);
+          return false;
+        }
+      }
+      final freshList = extractList(freshCfg);
+      final merge = aiMergeArrayItem(
+        freshList: freshList,
+        keyOf: keyOf,
+        baselineItem: baselineItem,
+        editedItem: editedItem,
+        delete: delete,
+        ignoreServerFields: ignoreServerFields,
+      );
+      if (merge.conflict) {
+        if (mounted) {
+          setState(() => _aiCfg = freshCfg);
+          _rev.value++;
+          WidgetsBinding.instance.addPostFrameCallback((_) async {
+            if (!mounted) return;
+            final reload = await showConfirmDialog(
+              context,
+              title: context.tr('app_native.ai_cfg.conflict_title'),
+              message: context.tr('app_native.ai_cfg.conflict_desc'),
+              confirmLabel: context.tr('app_native.ai_cfg.reload_latest'),
+              cancelLabel: context.tr('app_native.ai_cfg.keep_editing'),
+            );
+            if (reload && mounted) {
+              _drill.pop();
+              await _load();
+            }
+          });
+        }
+        return false;
+      }
+
+      final patch = buildPatch(merge.merged, freshCfg);
+      final saved = await api.putJson('/api/system/ai', body: patch);
+      if (!mounted || context.read<AppState>().api.baseUrl != coreUrl) {
+        return false;
+      }
+      setState(() {
+        if (saved is Map) _aiCfg = aiDeepCopyMap(saved);
+      });
+      _rev.value++;
+      return true;
+    } catch (e) {
+      if (mounted) {
+        showExtToast(context, context.tr('app_native.ui.ai.s021', {'p0': '$e'}));
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<AiModelTestOutcome> _runModelTest(
+    Map<String, dynamic> modelDraft, {
+    bool storeInline = false,
+  }) async {
+    final api = context.read<AppState>().api;
+    final prov = _providers
+        .where((p) => '${p['id']}' == '${modelDraft['provider_id']}')
+        .firstOrNull;
+    final modelId = '${modelDraft['id'] ?? ''}';
+    if (storeInline && modelId.isNotEmpty) {
+      setState(() => _testingModelIds.add(modelId));
+    }
+    try {
+      final res = await api.postJson(
         '/api/system/ai/test',
         body: {
-          'id': m['id'],
-          'model': m,
+          if (modelId.isNotEmpty) 'id': modelId,
+          'model': modelDraft,
           'provider': ?prov,
         },
+        timeout: const Duration(seconds: 35),
       );
+      final outcome = aiParseModelTestResult(res);
       if (mounted) {
-        final latency = res is Map && res['latency_ms'] != null
-            ? ' (${res['latency_ms']}ms)'
-            : '';
-        showExtToast(context, context.tr('app_native.ui.ai.s022', {'p0': latency}));
+        if (storeInline && modelId.isNotEmpty) {
+          setState(() => _modelTestOutcomes[modelId] = outcome);
+        }
+        if (outcome.ok) {
+          showExtToast(
+            context,
+            context.tr('app_native.ai_cfg.test_passed_reply', {
+              'p0': '${outcome.latencyMs ?? 0}',
+            }),
+          );
+        } else {
+          showExtToast(
+            context,
+            context.tr('app_native.ai_cfg.test_failed_msg', {
+              'p0': outcome.error.isNotEmpty ? outcome.error : 'Failed',
+            }),
+          );
+        }
       }
+      return outcome;
     } catch (e) {
-      if (mounted) showExtToast(context, context.tr('app_native.ui.ai.s023', {'p0': '$e'}));
+      final outcome = AiModelTestOutcome(ok: false, reply: '', error: '$e');
+      if (mounted) {
+        if (storeInline && modelId.isNotEmpty) {
+          setState(() => _modelTestOutcomes[modelId] = outcome);
+        }
+        showExtToast(
+          context,
+          context.tr('app_native.ai_cfg.test_failed_msg', {'p0': '$e'}),
+        );
+      }
+      return outcome;
+    } finally {
+      if (mounted && storeInline && modelId.isNotEmpty) {
+        setState(() => _testingModelIds.remove(modelId));
+      }
     }
   }
 
   Future<void> _importKbJson() async {
     final picked = await pickLocalFile(
       context,
-      title: context.tr('app_native.ui.ai.s024'),
+      title: context.tr('knowledge.import'),
       extensions: const ['json'],
     );
     if (picked == null || !mounted) return;
     try {
       final decoded =
           jsonDecode(utf8.decode(picked.bytes, allowMalformed: true));
-      await context.read<AppState>().api.postJson(
-        '/api/knowledge/import',
-        body: decoded is Map ? decoded : {'entries': decoded},
-      );
+      Map<String, dynamic> payload;
+      if (decoded is List) {
+        payload = {'entries': decoded};
+      } else if (decoded is Map && decoded['entries'] is List) {
+        payload = {'entries': decoded['entries']};
+      } else {
+        showExtToast(context, context.tr('knowledge.import_invalid'));
+        return;
+      }
+      final res = await context
+          .read<AppState>()
+          .api
+          .postJson('/api/knowledge/import', body: payload);
       await _load();
-      if (mounted) showExtToast(context, context.tr('app_native.ui.ai.s025'));
+      if (!mounted) return;
+      final count = res is Map ? (res['imported'] as num?)?.toInt() : null;
+      showExtToast(
+        context,
+        count != null
+            ? context.tr('knowledge.import_done', {'count': '$count'})
+            : context.tr('app_native.ui.ai.s025'),
+      );
     } catch (e) {
-      if (mounted) showExtToast(context, context.tr('app_native.ui.ai.s026', {'p0': '$e'}));
+      if (mounted) {
+        showExtToast(context, context.tr('app_native.ui.ai.s026', {'p0': '$e'}));
+      }
     }
   }
 
+  // ── Sub-page openers with unsaved-changes guard ───────────────────────────
+
   void _openProviderEditor({Map<String, dynamic>? existing}) {
+    final dirty = ValueNotifier<bool>(false);
+    final baseline = existing == null ? null : aiDeepCopyMap(existing);
+    final inUseCount = existing == null
+        ? 0
+        : _models
+            .where((m) => '${m['provider_id']}' == '${existing['id']}')
+            .length;
     _drill.push(
-      title: existing == null ? context.tr('app_native.ui.ai.s027') : context.tr('ai.edit_provider'),
-      builder: (_) => _AiProviderEditorSubPage(
-        existing: existing,
+      title: existing == null
+          ? context.tr('ai.add_provider')
+          : context.tr('ai.edit_provider'),
+      confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
+      builder: (_) => AiProviderEditorSubPage(
+        existing: baseline,
+        dirty: dirty,
+        inUseModelCount: inUseCount,
         onSave: (entry) async {
-          final list = _providers.toList();
-          final idx = list.indexWhere((p) => p['id'] == entry['id']);
-          if (idx >= 0) {
-            list[idx] = entry;
-          } else {
-            list.add(entry);
-          }
-          final ok = await _saveAi({'providers': list});
+          final ok = await _mutateAiArray(
+            extractList: (cfg) => _mapList(cfg['providers']),
+            buildPatch: (merged, _) => {'providers': merged},
+            keyOf: (item) => '${item['id'] ?? ''}',
+            baselineItem: baseline,
+            editedItem: entry,
+          );
           if (ok && mounted) _drill.pop();
+          return ok;
         },
-        onDelete: existing == null
+        onDelete: baseline == null
             ? null
             : () async {
-                final next = _providers
-                    .where((p) => p['id'] != existing['id'])
-                    .toList();
-                final ok = await _saveAi({'providers': next});
+                final ok = await _mutateAiArray(
+                  extractList: (cfg) => _mapList(cfg['providers']),
+                  buildPatch: (merged, _) => {'providers': merged},
+                  keyOf: (item) => '${item['id'] ?? ''}',
+                  baselineItem: baseline,
+                  delete: true,
+                  precheckError: (freshCfg) {
+                    final refs = _mapList(freshCfg['models'])
+                        .where((m) => '${m['provider_id']}' == '${baseline['id']}')
+                        .length;
+                    if (refs > 0) {
+                      return context
+                          .tr('ai.provider_in_use', {'count': '$refs'});
+                    }
+                    return null;
+                  },
+                );
                 if (ok && mounted) _drill.pop();
+                return ok;
               },
       ),
     );
@@ -237,103 +518,208 @@ class _AiPageState extends State<AiPage> {
   void _openModelEditor({Map<String, dynamic>? existing}) {
     final providers = _providers;
     if (providers.isEmpty) {
-      showExtToast(context, context.tr('app_native.ui.ai.s028'));
+      showExtToast(context, context.tr('ai.provider_none'));
       return;
     }
+    final dirty = ValueNotifier<bool>(false);
+    final baseline = existing == null ? null : aiDeepCopyMap(existing);
     _drill.push(
-      title: existing == null ? context.tr('app_native.ui.ai.s029') : context.tr('app_native.ui.ai.s030'),
-      builder: (_) => _AiModelEditorSubPage(
-        existing: existing,
+      title: existing == null
+          ? context.tr('ai.add_model')
+          : context.tr('ai.edit_model'),
+      confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
+      builder: (_) => AiModelEditorSubPage(
+        existing: baseline,
         providers: providers,
-        onTest: existing == null ? null : () => _testModel(existing),
+        dirty: dirty,
+        onTestDraft: (draft) => _runModelTest(draft),
         onSave: (entry) async {
-          final list = _models.toList();
-          final idx = list.indexWhere((m) => m['id'] == entry['id']);
-          if (idx >= 0) {
-            list[idx] = entry;
-          } else {
-            list.add(entry);
-          }
-          final ok = await _saveAi({'models': list});
+          final ok = await _mutateAiArray(
+            extractList: (cfg) => _mapList(cfg['models']),
+            buildPatch: (merged, freshCfg) {
+              final freshUsages = freshCfg['usages'] is Map
+                  ? aiDeepCopyMap(freshCfg['usages'] as Map)
+                  : const <String, dynamic>{};
+              final cleanedUsages = aiPruneInvalidUsages(freshUsages, merged);
+              return {
+                'models': merged,
+                'usages': ?cleanedUsages,
+              };
+            },
+            keyOf: (item) => '${item['id'] ?? ''}',
+            baselineItem: baseline,
+            editedItem: entry,
+            ignoreServerFields: const {'used_tokens', 'used_cost'},
+          );
           if (ok && mounted) _drill.pop();
+          return ok;
         },
-        onDelete: existing == null
+        onDelete: baseline == null
             ? null
             : () async {
-                final next =
-                    _models.where((m) => m['id'] != existing['id']).toList();
-                final ok = await _saveAi({'models': next});
+                final ok = await _mutateAiArray(
+                  extractList: (cfg) => _mapList(cfg['models']),
+                  buildPatch: (merged, freshCfg) {
+                    final freshUsages = freshCfg['usages'] is Map
+                        ? aiDeepCopyMap(freshCfg['usages'] as Map)
+                        : const <String, dynamic>{};
+                    final cleanedUsages =
+                        aiPruneInvalidUsages(freshUsages, merged);
+                    return {
+                      'models': merged,
+                      'usages': ?cleanedUsages,
+                    };
+                  },
+                  keyOf: (item) => '${item['id'] ?? ''}',
+                  baselineItem: baseline,
+                  delete: true,
+                  ignoreServerFields: const {'used_tokens', 'used_cost'},
+                );
                 if (ok && mounted) _drill.pop();
+                return ok;
               },
       ),
     );
   }
 
-  void _openUsageEditor(String usageKey, String label) {
+  void _openUsageEditor(String usageKey) {
+    final def = aiUsageDefByKey(usageKey);
+    if (def == null) return;
+    final dirty = ValueNotifier<bool>(false);
+    final currentSlot = _usages[usageKey] is Map
+        ? aiDeepCopyMap(_usages[usageKey] as Map)
+        : const <String, dynamic>{'strategy': 'balance', 'models': []};
     _drill.push(
-      title: label,
-      builder: (_) => _AiUsageEditorSubPage(
-        usageKey: usageKey,
-        title: label,
+      title: context.tr(def.labelKey),
+      confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
+      builder: (_) => AiUsageEditorSubPage(
+        def: def,
         models: _models,
-        current: _usages[usageKey] is Map
-            ? Map<String, dynamic>.from(_usages[usageKey] as Map)
-            : const {'strategy': 'balance', 'models': []},
+        current: currentSlot,
+        dirty: dirty,
         onSave: (slot) async {
-          final next = Map<String, dynamic>.from(_usages);
-          next[usageKey] = slot;
-          final ok = await _saveAi({'usages': next});
+          // Send ONLY this single usage slot — untouched usages stay intact!
+          final ok = await _patchAi({
+            'usages': {usageKey: slot},
+          });
           if (ok && mounted) _drill.pop();
+          return ok;
         },
       ),
     );
   }
 
-  void _openFeatureEditor(String key, String label, String desc) {
-    final sub = _aiCfg[key] is Map
-        ? Map<String, dynamic>.from(_aiCfg[key] as Map)
-        : <String, dynamic>{};
+  void _openNpcEditor({Map<String, dynamic>? existing}) {
+    final dirty = ValueNotifier<bool>(false);
+    final baseline = existing == null ? null : aiDeepCopyMap(existing);
+    final chatModels = _models
+        .where((m) => m['kind'] != 'embedding' && m['enabled'] != false)
+        .toList();
     _drill.push(
-      title: label,
-      builder: (_) => _AiFeatureEditorSubPage(
-        label: label,
-        description: desc,
-        initial: sub,
-        onSave: (next) async {
-          final ok = await _saveAi({key: next});
+      title: existing == null
+          ? context.tr('ai.npc_add')
+          : '${existing['name'] ?? context.tr('ai.npc')}',
+      confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
+      builder: (_) => AiNpcEditorSubPage(
+        existing: baseline,
+        chatModels: chatModels,
+        dirty: dirty,
+        onSave: (entry) async {
+          final ok = await _mutateAiArray(
+            extractList: (cfg) =>
+                cfg['npc'] is Map ? _mapList((cfg['npc'] as Map)['list']) : [],
+            buildPatch: (merged, _) => {
+              'npc': {'list': merged},
+            },
+            keyOf: (item) => '${item['id'] ?? ''}',
+            baselineItem: baseline,
+            editedItem: entry,
+          );
           if (ok && mounted) _drill.pop();
+          return ok;
+        },
+        onDelete: baseline == null
+            ? null
+            : () async {
+                final ok = await _mutateAiArray(
+                  extractList: (cfg) => cfg['npc'] is Map
+                      ? _mapList((cfg['npc'] as Map)['list'])
+                      : [],
+                  buildPatch: (merged, _) => {
+                    'npc': {'list': merged},
+                  },
+                  keyOf: (item) => '${item['id'] ?? ''}',
+                  baselineItem: baseline,
+                  delete: true,
+                );
+                if (ok && mounted) _drill.pop();
+                return ok;
+              },
+      ),
+    );
+  }
+
+  void _openMemoryEditor(Map<String, dynamic> item) {
+    final dirty = ValueNotifier<bool>(false);
+    final api = context.read<AppState>().api;
+    _drill.push(
+      title: context.tr('ai.memory_content'),
+      confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
+      builder: (_) => AiMemoryEditorSubPage(
+        api: api,
+        kind: '${item['kind'] ?? _memKind}',
+        item: item,
+        dirty: dirty,
+        onChanged: () async {
+          await _reloadMemories();
+          if (mounted) _drill.pop();
         },
       ),
     );
   }
 
   void _openKbEntryEditor({Map<String, dynamic>? existing}) {
+    final dirty = ValueNotifier<bool>(false);
+    final baseline = existing == null ? null : aiDeepCopyMap(existing);
     _drill.push(
-      title: existing == null ? context.tr('app_native.ui.ai.s031') : context.tr('app_native.ui.ai.s032'),
-      builder: (_) => _AiKbEntryEditorSubPage(
-        existing: existing,
+      title: existing == null
+          ? context.tr('knowledge.add')
+          : context.tr('knowledge.edit'),
+      confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
+      builder: (_) => AiKbEntryEditorSubPage(
+        existing: baseline,
+        dirty: dirty,
         onSave: (body) async {
           final api = context.read<AppState>().api;
           try {
-            // POST creates or, when the entry carries an id, updates.
             await api.postJson('/api/knowledge/entries', body: body);
             await _load();
             if (mounted) _drill.pop();
+            return true;
           } catch (e) {
-            if (mounted) showExtToast(context, context.tr('app_native.ui.ai.s033', {'p0': '$e'}));
+            if (mounted) {
+              showExtToast(
+                  context, context.tr('app_native.ui.ai.s033', {'p0': '$e'}));
+            }
+            return false;
           }
         },
-        onDelete: existing == null || existing['id'] == null
+        onDelete: baseline == null || baseline['id'] == null
             ? null
             : () async {
                 try {
                   await context.read<AppState>().api.deleteJson(
-                        '/api/knowledge/entries?id=${Uri.encodeQueryComponent('${existing['id']}')}',
+                        '/api/knowledge/entries?id=${Uri.encodeQueryComponent('${baseline['id']}')}',
                       );
                   await _load();
                   if (mounted) _drill.pop();
+                  return true;
                 } catch (e) {
-                  if (mounted) showExtToast(context, context.tr('app_native.ui.ai.s034', {'p0': '$e'}));
+                  if (mounted) {
+                    showExtToast(context,
+                        context.tr('app_native.ui.ai.s034', {'p0': '$e'}));
+                  }
+                  return false;
                 }
               },
       ),
@@ -341,25 +727,38 @@ class _AiPageState extends State<AiPage> {
   }
 
   void _openKbSettingsEditor() {
+    final dirty = ValueNotifier<bool>(false);
     _drill.push(
       title: context.tr('app_native.ui.ai.s035'),
-      builder: (_) => _AiKbSettingsSubPage(
-        initial: _kbSettings,
-        onSave: (next) async {
+      confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
+      builder: (_) => AiKbSettingsSubPage(
+        initial: aiDeepCopyMap(_kbSettings),
+        hasEmbedModel: _hasEmbedModel,
+        dirty: dirty,
+        onSave: (diff) async {
           if (refuseUnreadSave(context, _loads, '/api/knowledge/settings')) {
-            return;
+            return false;
           }
           try {
-            await context
+            final saved = await context
                 .read<AppState>()
                 .api
-                .putJson('/api/knowledge/settings', body: next);
-            if (!mounted) return;
-            setState(() => _kbSettings = next);
+                .putJson('/api/knowledge/settings', body: diff);
+            if (!mounted) return false;
+            setState(() {
+              _kbSettings = saved is Map
+                  ? aiDeepCopyMap(saved)
+                  : {..._kbSettings, ...diff};
+            });
             _rev.value++;
             _drill.pop();
+            return true;
           } catch (e) {
-            if (mounted) showExtToast(context, context.tr('app_native.ui.ai.s036', {'p0': '$e'}));
+            if (mounted) {
+              showExtToast(
+                  context, context.tr('app_native.ui.ai.s036', {'p0': '$e'}));
+            }
+            return false;
           }
         },
       ),
@@ -367,28 +766,84 @@ class _AiPageState extends State<AiPage> {
   }
 
   void _openKbSearchTester() {
+    final api = context.read<AppState>().api;
     _drill.push(
-      title: context.tr('app_native.ui.ai.s037'),
-      builder: (_) => _AiKbSearchSubPage(settings: _kbSettings),
+      title: context.tr('knowledge.test_title'),
+      builder: (_) => AiKbSearchSubPage(api: api, settings: _kbSettings),
+    );
+  }
+
+  // ── Shared UI Builders ────────────────────────────────────────────────────
+
+  Widget _buildMasterOffBanner(AppTokens tokens) {
+    if (_aiCfg['enabled'] == true || _loads.hasFailures) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: tokens.warning.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(tokens.r(10)),
+          border: Border.all(color: tokens.warning.withValues(alpha: 0.4)),
+        ),
+        child: Row(
+          children: [
+            Icon(LucideIcons.triangleAlert, size: 17, color: tokens.warning),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                context.tr('ai.master_off_hint'),
+                style: TextStyle(fontSize: 13, color: tokens.foreground),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _buildEngineMasterCard(AppTokens tokens) {
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
     return StudioGroupedSection(
-      footer: context.tr('app_native.ui.ai.s038'),
+      footer: context.tr('ai.warn'),
       children: [
         StudioGroupedRow(
           leading: Icon(LucideIcons.sparkles, size: 19, color: iconInk),
-          title: context.tr('app_native.ui.ai.s039'),
-          subtitle: _aiCfg['enabled'] == true ? context.tr('app_native.ui.ai.s040') : context.tr('app_native.ui.ai.s041'),
+          title: context.tr('ai.master'),
+          subtitle: _aiCfg['enabled'] == true
+              ? context.tr('app_native.ui.ai.s040')
+              : context.tr('ai.master_desc'),
           trailing: V2Switch(
             value: _aiCfg['enabled'] == true,
-            onChanged: _saving ? null : (v) => _saveAi({'enabled': v}),
+            onChanged: _saving ? null : (v) => _patchAi({'enabled': v}),
           ),
         ),
       ],
     );
+  }
+
+  String _usageSummaryValue(AiUsageDef def) {
+    final slot = _usages[def.key];
+    if (slot is Map) {
+      final entries = aiParseUsageModels(aiDeepCopyMap(slot));
+      if (entries.isNotEmpty) {
+        final rawStrat = '${slot['strategy'] ?? 'balance'}';
+        final stratKey = def.maxModels == 1
+            ? 'ai.strategy_priority'
+            : (kAiUsageStrategies.contains(rawStrat)
+                ? 'ai.strategy_$rawStrat'
+                : 'ai.strategy_balance');
+        return context.tr('app_native.ui.ai.s054', {
+          'p0': '${entries.length}',
+          'p1': context.tr(stratKey),
+        });
+      }
+    }
+    return def.noFallback
+        ? context.tr('ai.usage_unassigned_none')
+        : context.tr('ai.usage_unassigned_fallback');
   }
 
   Widget _buildSection(BuildContext context, String catId) {
@@ -403,222 +858,443 @@ class _AiPageState extends State<AiPage> {
   Widget _buildSectionBody(BuildContext context, String catId) {
     final tokens = AppTokens.of(context);
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
-    final isDesktop = MediaQuery.sizeOf(context).width >= 760;
 
-    if (_loading) {
-      return const StudioDelayedSpinner();
-    }
+    if (_loading) return const StudioDelayedSpinner();
 
     switch (catId) {
-      case 'providers':
+      case 'models':
         final providers = _providers;
+        final models = _models;
+        final providersById = {
+          for (final p in providers) '${p['id']}': '${p['name'] ?? p['id']}',
+        };
+        final visibleUsages = _showAllUsages
+            ? kAiUsageDefs
+            : kAiUsageDefs.where((d) => d.primary).toList();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (isDesktop) ...[
-              _buildEngineMasterCard(tokens),
-              const SizedBox(height: 16),
-            ],
+            _buildEngineMasterCard(tokens),
+            const SizedBox(height: 16),
             StudioGroupedSection(
-              title: context.tr('app_native.ui.ai.s042', {'p0': '${providers.length}'}),
-              footer: context.tr('app_native.ui.ai.s043'),
+              title: context
+                  .tr('app_native.ui.ai.s042', {'p0': '${providers.length}'}),
+              footer: context.tr('ai.providers_desc'),
               children: [
                 if (providers.isEmpty)
                   StudioGroupedRow(
-                    title: context.tr('app_native.ui.ai.s044'),
-                    subtitle: context.tr('app_native.ui.ai.s045'),
+                    title: context.tr('ai.no_providers'),
                   )
                 else
                   for (final p in providers)
                     StudioGroupedRow(
-                      leading: Icon(LucideIcons.server, size: 18, color: iconInk),
+                      leading:
+                          Icon(LucideIcons.server, size: 18, color: iconInk),
                       title: p['name']?.toString() ?? 'Provider',
-                      subtitle: p['base_url']?.toString(),
-                      value: p['enabled'] == false ? context.tr('replies.filter_disabled') : context.tr('common.enabled'),
+                      subtitle:
+                          '${p['base_url'] ?? ''} · ${context.tr('ai.provider_models', {'count': '${models.where((m) => '${m['provider_id']}' == '${p['id']}').length}'})}',
+                      value: p['enabled'] == false
+                          ? context.tr('replies.filter_disabled')
+                          : context.tr('common.enabled'),
                       showChevron: true,
                       onTap: () => _openProviderEditor(existing: p),
                     ),
                 StudioGroupedRow(
-                  leading: Icon(
-                    LucideIcons.plus,
-                    size: 18,
-                    color: tokens.primary,
-                  ),
-                  title: context.tr('app_native.ui.ai.s027'),
+                  leading:
+                      Icon(LucideIcons.plus, size: 18, color: tokens.primary),
+                  title: context.tr('ai.add_provider'),
                   titleColor: tokens.primary,
                   showChevron: true,
                   onTap: () => _openProviderEditor(),
                 ),
               ],
             ),
-          ],
-        );
-
-      case 'models':
-        final models = _models;
-        final providersById = {
-          for (final p in _providers) '${p['id']}': '${p['name'] ?? p['id']}',
-        };
-        return StudioGroupedSection(
-          title: context.tr('app_native.ui.ai.s046', {'p0': '${models.length}'}),
-          footer: context.tr('app_native.ui.ai.s047'),
-          children: [
-            if (models.isEmpty)
-              StudioGroupedRow(
-                title: context.tr('app_native.ui.ai.s048'),
-                subtitle: context.tr('app_native.ui.ai.s049'),
-              )
-            else
-              for (final m in models)
+            const SizedBox(height: 16),
+            StudioGroupedSection(
+              title: context
+                  .tr('app_native.ui.ai.s046', {'p0': '${models.length}'}),
+              footer: context.tr('ai.models_desc'),
+              children: [
+                if (models.isEmpty)
+                  StudioGroupedRow(title: context.tr('ai.no_models'))
+                else
+                  for (final m in models) ...[
+                    StudioGroupedRow(
+                      leading: Icon(LucideIcons.cpu, size: 18, color: iconInk),
+                      title: '${m['name'] ?? m['model'] ?? 'Model'}',
+                      subtitle:
+                          '${m['model'] ?? ''} · ${m['kind'] == 'embedding' ? context.tr('ai.kind_embedding') : context.tr('ai.kind_chat')}${m['vision'] == true ? ' · Vision' : ''} · ${providersById['${m['provider_id']}'] ?? m['provider_id'] ?? ''}',
+                      trailing: V2Button(
+                        variant: V2ButtonVariant.outline,
+                        size: V2ButtonSize.sm,
+                        label: context.tr('ai.test'),
+                        loading: _testingModelIds.contains('${m['id']}'),
+                        onPressed: _testingModelIds.contains('${m['id']}')
+                            ? null
+                            : () => _runModelTest(m, storeInline: true),
+                      ),
+                      showChevron: true,
+                      onTap: () => _openModelEditor(existing: m),
+                    ),
+                    if (_modelTestOutcomes['${m['id']}'] != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                        child: AiTestOutcomeBanner(
+                          outcome: _modelTestOutcomes['${m['id']}']!,
+                        ),
+                      ),
+                  ],
                 StudioGroupedRow(
-                  leading: Icon(LucideIcons.cpu, size: 18, color: iconInk),
-                  title:
-                      '${m['name'] ?? m['model'] ?? 'Model'}',
-                  subtitle:
-                      '${m['model'] ?? ''} · ${m['kind'] ?? 'chat'} · ${providersById['${m['provider_id']}'] ?? m['provider_id'] ?? ''}',
-                  trailing: V2Button(
-                    variant: V2ButtonVariant.outline,
-                    size: V2ButtonSize.sm,
-                    label: context.tr('common.test'),
-                    onPressed: () => _testModel(m),
-                  ),
+                  leading:
+                      Icon(LucideIcons.plus, size: 18, color: tokens.primary),
+                  title: context.tr('ai.add_model'),
+                  titleColor: tokens.primary,
                   showChevron: true,
-                  onTap: () => _openModelEditor(existing: m),
+                  onTap: () => _openModelEditor(),
                 ),
-            StudioGroupedRow(
-              leading: Icon(LucideIcons.plus, size: 18, color: tokens.primary),
-              title: context.tr('app_native.ui.ai.s029'),
-              titleColor: tokens.primary,
-              showChevron: true,
-              onTap: () => _openModelEditor(),
+              ],
+            ),
+            const SizedBox(height: 16),
+            StudioGroupedSection(
+              title: context.tr('ai.tab_usages'),
+              footer: context.tr('ai.usages_desc'),
+              children: [
+                for (final def in visibleUsages)
+                  StudioGroupedRow(
+                    title: context.tr(def.labelKey),
+                    subtitle: def.key,
+                    value: _usageSummaryValue(def),
+                    showChevron: true,
+                    onTap: () => _openUsageEditor(def.key),
+                  ),
+                if (!_showAllUsages)
+                  StudioGroupedRow(
+                    title: context.tr('ai.advanced_usages'),
+                    showChevron: true,
+                    onTap: () => setState(() => _showAllUsages = true),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            AiGlobalParamsSection(
+              params: _params,
+              saving: _saving,
+              onSave: (diff) => _patchAi({'params': diff}),
             ),
           ],
         );
 
-      case 'routing':
-        final usages = _usages;
-        return StudioGroupedSection(
-          title: context.tr('app_native.ui.ai.s050'),
-          footer: context.tr('app_native.ui.ai.s051'),
+      case 'chat':
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (key, label, code) in _usageDefs)
-              StudioGroupedRow(
-                title: label,
-                subtitle: code,
-                value: () {
-                  final u = usages[key];
-                  if (u is Map && u['models'] is List) {
-                    final cnt = (u['models'] as List).length;
-                    if (cnt == 0) return context.tr('app_native.ui.ai.s052');
-                    final strat =
-                        u['strategy'] == 'priority' ? context.tr('app_native.ui.ai.s053') : context.tr('ai.strategy_balance');
-                    return context.tr('app_native.ui.ai.s054', {'p0': '$cnt', 'p1': strat});
-                  }
-                  return context.tr('app_native.ui.ai.s052');
-                }(),
-                showChevron: true,
-                onTap: () => _openUsageEditor(key, label),
-              ),
+            _buildMasterOffBanner(tokens),
+            AiChatSettingsSection(
+              chat: _chat,
+              vision: _vision,
+              speech: _speech,
+              memory: _memoryCfg,
+              defaults: _defaults,
+              saving: _saving,
+              onPatchAi: _patchAi,
+              onOpenUsage: _openUsageEditor,
+              onOpenMemoryKind: (kind) {
+                setState(() => _activeCat = 'memory');
+                _reloadMemories(kind: kind);
+              },
+            ),
           ],
         );
 
-      case 'params':
-        return _AiGlobalParamsSection(
-          params: _params,
-          saving: _saving,
-          onSave: (p) => _saveAi({'params': p}),
+      case 'npc':
+        final npcs = _npcList;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildMasterOffBanner(tokens),
+            StudioGroupedSection(
+              title: context.tr('ai.npc'),
+              footer: context.tr('ai.npc_desc'),
+              children: [
+                StudioGroupedRow(
+                  title: context.tr('ai.npc'),
+                  trailing: V2Switch(
+                    value: _npc['enabled'] == true,
+                    onChanged: _saving
+                        ? null
+                        : (v) => _patchAi({
+                              'npc': {'enabled': v},
+                            }),
+                  ),
+                ),
+                StudioGroupedRow(
+                  title: context.tr('ai.usage_npc'),
+                  value: _usageSummaryValue(aiUsageDefByKey('npc')!),
+                  showChevron: true,
+                  onTap: () => _openUsageEditor('npc'),
+                ),
+                StudioGroupedRow(
+                  title: context.tr('ai.usage_mood'),
+                  value: _usageSummaryValue(aiUsageDefByKey('mood')!),
+                  showChevron: true,
+                  onTap: () => _openUsageEditor('mood'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            StudioGroupedSection(
+              title: '${context.tr('ai.npc')} (${npcs.length})',
+              children: [
+                if (npcs.isEmpty)
+                  StudioGroupedRow(title: context.tr('ai.npc_empty'))
+                else
+                  for (final n in npcs)
+                    StudioGroupedRow(
+                      leading: Icon(LucideIcons.venetianMask,
+                          size: 18, color: iconInk),
+                      title: '${n['name'] ?? n['id']}',
+                      subtitle: [
+                        if (n['group']?.toString().isNotEmpty == true)
+                          '${n['group']}'
+                        else
+                          context.tr('app_native.ai_cfg.all_scopes'),
+                        if (n['mood_enabled'] == true) context.tr('ai.npc_mood'),
+                      ].join(' · '),
+                      value: n['enabled'] == false
+                          ? context.tr('replies.filter_disabled')
+                          : context.tr('common.enabled'),
+                      showChevron: true,
+                      onTap: () => _openNpcEditor(existing: n),
+                    ),
+                StudioGroupedRow(
+                  leading:
+                      Icon(LucideIcons.plus, size: 18, color: tokens.primary),
+                  title: context.tr('ai.npc_add'),
+                  titleColor: tokens.primary,
+                  showChevron: true,
+                  onTap: () => _openNpcEditor(),
+                ),
+              ],
+            ),
+          ],
         );
 
-      case 'features':
-        return StudioGroupedSection(
-          title: context.tr('app_native.ui.ai.s055'),
-          footer: context.tr('app_native.ui.ai.s056'),
+      case 'tools':
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (key, label, desc, icon) in _featureDefs)
-              StudioGroupedRow(
-                leading: Icon(icon, size: 18, color: iconInk),
-                title: label,
-                subtitle: desc,
-                trailing: V2Switch(
-                  value: _aiCfg[key] is Map &&
-                      (_aiCfg[key] as Map)['enabled'] == true,
-                  onChanged: _saving
-                      ? null
-                      : (v) {
-                          final sub = _aiCfg[key] is Map
-                              ? Map<String, dynamic>.from(_aiCfg[key] as Map)
-                              : <String, dynamic>{};
-                          sub['enabled'] = v;
-                          _saveAi({key: sub});
-                        },
-                ),
-                showChevron: true,
-                onTap: () => _openFeatureEditor(key, label, desc),
+            _buildMasterOffBanner(tokens),
+            AiToolsWhitelistSection(
+              tools: _tools,
+              whitelist: _whitelist,
+              saving: _saving,
+              onPatchTools: (diff) => _patchAi({'tools': diff}),
+              onToggleWhitelistEnabled: (v) => _patchAi({
+                'whitelist': {'enabled': v},
+              }),
+              onAddWhitelistItem: (item) => _mutateAiArray(
+                extractList: (cfg) => cfg['whitelist'] is Map
+                    ? _mapList((cfg['whitelist'] as Map)['list'])
+                    : [],
+                buildPatch: (merged, _) => {
+                  'whitelist': {'list': merged},
+                },
+                keyOf: (e) =>
+                    '${e['platform'] ?? ''}:${e['is_group'] == false ? 'u' : 'g'}:${e['id'] ?? ''}',
+                editedItem: item,
               ),
+              onRemoveWhitelistItem: (item) => _mutateAiArray(
+                extractList: (cfg) => cfg['whitelist'] is Map
+                    ? _mapList((cfg['whitelist'] as Map)['list'])
+                    : [],
+                buildPatch: (merged, _) => {
+                  'whitelist': {'list': merged},
+                },
+                keyOf: (e) =>
+                    '${e['platform'] ?? ''}:${e['is_group'] == false ? 'u' : 'g'}:${e['id'] ?? ''}',
+                baselineItem: item,
+                delete: true,
+              ),
+              onFetchGroupsAndPlayers: () async {
+                final api = context.read<AppState>().api;
+                final res = await Future.wait<dynamic>([
+                  api.getJson('/api/groups').catchError((_) => const []),
+                  api.getJson('/api/players').catchError((_) => const []),
+                ]);
+                return (
+                  groups: extractExtMaps(res[0], ['groups', 'items']),
+                  players: extractExtMaps(res[1], ['players', 'items']),
+                );
+              },
+            ),
           ],
         );
 
       case 'memory':
         final q = _memSearchCtrl.text.trim().toLowerCase();
+        final scopes = <String>{
+          for (final m in _memories)
+            if ('${m['scope_id'] ?? ''}'.isNotEmpty) '${m['scope_id']}',
+          if (_memScopeFilter.isNotEmpty) _memScopeFilter,
+        }.toList()
+          ..sort();
         final filtered = q.isEmpty
             ? _memories
             : _memories
                 .where((m) =>
-                    '${m['content'] ?? ''} ${m['summary'] ?? ''} ${m['scope'] ?? ''} ${m['groupId'] ?? ''}'
+                    '${m['content'] ?? ''} ${m['scope_id'] ?? ''} ${m['kind'] ?? ''} ${(m['meta'] is Map ? (m['meta'] as Map)['term'] : '') ?? ''}'
                         .toLowerCase()
                         .contains(q))
                 .toList();
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            StudioSearchField(
-              controller: _memSearchCtrl,
-              hintText: context.tr('app_native.ui.ai.s057'),
-              onChanged: (_) => setState(() {}),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (k, labelKey) in const [
+                  ('summary', 'ai.mem_stored'),
+                  ('fact', 'ai.mlong_stored'),
+                  ('alias', 'ai.group_terms'),
+                ])
+                  V2Button(
+                    size: V2ButtonSize.sm,
+                    variant: _memKind == k
+                        ? V2ButtonVariant.primary
+                        : V2ButtonVariant.outline,
+                    label: context.tr(labelKey),
+                    onPressed: () => _reloadMemories(kind: k),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (scopes.isNotEmpty) ...[
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  V2Button(
+                    size: V2ButtonSize.sm,
+                    variant: _memScopeFilter.isEmpty
+                        ? V2ButtonVariant.primary
+                        : V2ButtonVariant.outline,
+                    label: context.tr('app_native.ai_cfg.memory_all_groups'),
+                    onPressed: () => _reloadMemories(scopeId: ''),
+                  ),
+                  for (final s in scopes)
+                    V2Button(
+                      size: V2ButtonSize.sm,
+                      variant: _memScopeFilter == s
+                          ? V2ButtonVariant.primary
+                          : V2ButtonVariant.outline,
+                      label: s,
+                      onPressed: () => _reloadMemories(scopeId: s),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
+            Row(
+              children: [
+                Expanded(
+                  child: StudioSearchField(
+                    controller: _memSearchCtrl,
+                    hintText: context.tr('ai.memory_search'),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                if (_memScopeFilter.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  V2Button(
+                    size: V2ButtonSize.sm,
+                    variant: V2ButtonVariant.outline,
+                    label: context.tr('app_native.ai_cfg.memory_fold_now'),
+                    onPressed: () async {
+                      final api = this.context.read<AppState>().api;
+                      final doneMsg =
+                          this.context.tr('app_native.ai_cfg.memory_fold_done');
+                      try {
+                        await api.postJson(
+                          '/api/system/ai/memory',
+                          body: {'scope_id': _memScopeFilter},
+                          timeout: const Duration(seconds: 35),
+                        );
+                        await _reloadMemories();
+                        if (mounted) {
+                          showExtToast(this.context, doneMsg);
+                        }
+                      } catch (e) {
+                        if (mounted) showExtToast(this.context, '$e');
+                      }
+                    },
+                  ),
+                ],
+              ],
             ),
             const SizedBox(height: 14),
-            if (filtered.isEmpty)
+            if (_memLoading)
+              const StudioDelayedSpinner()
+            else if (filtered.isEmpty)
               V2EmptyState(
                 icon: LucideIcons.brain,
                 title: context.tr('app_native.ui.ai.s058'),
               )
             else
               StudioGroupedSection(
-                title: context.tr('app_native.ui.ai.s059', {'p0': '${filtered.length}'}),
+                title: context
+                    .tr('app_native.ui.ai.s059', {'p0': '${filtered.length}'}),
                 children: [
-                  for (final mem in filtered.take(80))
+                  for (final mem in filtered)
                     StudioGroupedRow(
-                      title:
-                          '${mem['content'] ?? mem['summary'] ?? mem['text'] ?? ''}',
-                      subtitle:
-                          '${mem['type'] ?? 'fact'} · ${mem['scope'] ?? mem['groupId'] ?? context.tr('app_native.ui.ai.f01')}',
-                      trailing: mem['id'] != null
-                          ? V2Button(
-                              variant: V2ButtonVariant.ghost,
-                              size: V2ButtonSize.icon,
-                              destructiveText: true,
-                              icon: LucideIcons.trash2,
-                              onPressed: () async {
-                                await context.read<AppState>().api.deleteJson(
-                                      '/api/system/ai/memory?id=${Uri.encodeQueryComponent('${mem['id']}')}',
-                                    );
-                                await _load();
-                              },
-                            )
-                          : null,
+                      title: '${mem['content'] ?? ''}',
+                      subtitle: [
+                        '${mem['kind'] ?? _memKind}',
+                        '${mem['scope_id'] ?? context.tr('app_native.ui.ai.f01')}',
+                        if (mem['kind'] == 'alias' && mem['meta'] is Map)
+                          (mem['meta'] as Map)['approved'] == true
+                              ? context.tr('ai.term_active')
+                              : context.tr('ai.term_pending'),
+                      ].join(' · '),
+                      showChevron: true,
+                      onTap: () => _openMemoryEditor(mem),
                     ),
                 ],
               ),
           ],
         );
 
-      case 'knowledge':
-      default:
+      case 'polish_translate':
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _buildMasterOffBanner(tokens),
+            AiPolishTranslateSection(
+              polish: _polish,
+              translate: _translate,
+              defaults: _defaults,
+              saving: _saving,
+              onPatchAi: _patchAi,
+              onOpenUsage: _openUsageEditor,
+            ),
+          ],
+        );
+
+      case 'knowledge':
+      default:
+        final embedLabel = _kbStatus['aiEnabled'] == true
+            ? (_kbStatus['embedModel'] == true
+                ? context.tr('app_native.ai_cfg.embed_configured')
+                : context.tr('app_native.ai_cfg.embed_unconfigured'))
+            : context.tr('app_native.ui.ai.s065');
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildMasterOffBanner(tokens),
             StudioGroupedSection(
               title: context.tr('app_native.ui.ai.s061'),
+              footer: context.tr('knowledge.desc'),
               children: [
                 StudioGroupedRow(
                   leading: Icon(LucideIcons.database, size: 18, color: iconInk),
@@ -630,30 +1306,30 @@ class _AiPageState extends State<AiPage> {
                 StudioGroupedRow(
                   leading: Icon(LucideIcons.radar, size: 18, color: iconInk),
                   title: context.tr('app_native.ui.ai.s063'),
-                  value: _kbStatus['aiEnabled'] == true
-                      ? '${_kbStatus['embedModel'] ?? context.tr('app_native.ui.ai.f02')}'
-                      : context.tr('app_native.ui.ai.s065'),
+                  value: embedLabel,
                 ),
                 StudioGroupedRow(
                   leading: Icon(LucideIcons.slidersHorizontal,
                       size: 18, color: iconInk),
                   title: context.tr('app_native.ui.ai.s035'),
-                  value:
-                      context.tr('app_native.ui.ai.s066', {'p0': '${_kbSettings['topK'] ?? _kbSettings['top_k'] ?? 5}', 'p1': '${_kbSettings['threshold'] ?? 0.5}'}),
+                  value: context.tr('app_native.ui.ai.s066', {
+                    'p0': '${_kbSettings['top_k'] ?? 3}',
+                    'p1': '${_kbSettings['min_score'] ?? 0.45}',
+                  }),
                   showChevron: true,
                   onTap: _openKbSettingsEditor,
                 ),
                 StudioGroupedRow(
                   leading: Icon(LucideIcons.search, size: 18, color: iconInk),
-                  title: context.tr('app_native.ui.ai.s067'),
+                  title: context.tr('knowledge.test_title'),
                   subtitle: context.tr('app_native.ui.ai.s068'),
                   showChevron: true,
                   onTap: _openKbSearchTester,
                 ),
                 StudioGroupedRow(
-                  leading: Icon(LucideIcons.upload,
-                      size: 18, color: tokens.primary),
-                  title: context.tr('app_native.ui.ai.s024'),
+                  leading:
+                      Icon(LucideIcons.upload, size: 18, color: tokens.primary),
+                  title: context.tr('knowledge.import'),
                   titleColor: tokens.primary,
                   showChevron: true,
                   onTap: _importKbJson,
@@ -662,27 +1338,66 @@ class _AiPageState extends State<AiPage> {
             ),
             const SizedBox(height: 16),
             StudioGroupedSection(
-              title: context.tr('app_native.ui.ai.s069', {'p0': '${_kbEntries.length}'}),
+              title: context.tr('app_native.ui.ai.s069',
+                  {'p0': '${_kbEntries.length}'}),
+              footer: context.tr('knowledge.entries_desc'),
               children: [
                 if (_kbEntries.isEmpty)
                   StudioGroupedRow(
-                    title: context.tr('app_native.ui.ai.s070'),
-                    subtitle: context.tr('app_native.ui.ai.s071'),
+                    title: context.tr('knowledge.empty'),
                   )
                 else
-                  for (final e in _kbEntries.take(80))
+                  for (final e in _kbEntries)
                     StudioGroupedRow(
-                      title: e['title']?.toString() ??
-                          e['topic']?.toString() ??
-                          '#${e['id']}',
-                      subtitle: '${e['content'] ?? e['text'] ?? ''}',
+                      title:
+                          '${e['title']?.toString().isNotEmpty == true ? e['title'] : context.tr('knowledge.untitled')}${e['direct'] == true ? ' · ${context.tr('knowledge.direct_badge')}' : ''}',
+                      subtitle: [
+                        if (e['questions'] is List &&
+                            (e['questions'] as List).isNotEmpty)
+                          context.tr('knowledge.questions_list', {
+                            'list': (e['questions'] as List).join(' / '),
+                          }),
+                        '${e['content'] ?? ''}',
+                      ].join('\n'),
+                      trailing: V2Switch(
+                        value: e['enabled'] != false,
+                        onChanged: (v) async {
+                          final payload = aiBuildKbEntryPayload(
+                            existing: e,
+                            title: '${e['title'] ?? ''}',
+                            content: '${e['content'] ?? ''}',
+                            tags: e['tags'] is List
+                                ? (e['tags'] as List)
+                                    .map((x) => '$x')
+                                    .toList()
+                                : const [],
+                            questions: e['questions'] is List
+                                ? (e['questions'] as List)
+                                    .map((x) => '$x')
+                                    .toList()
+                                : const [],
+                            direct: e['direct'] == true,
+                            enabled: v,
+                          );
+                          final api = this.context.read<AppState>().api;
+                          try {
+                            await api.postJson(
+                              '/api/knowledge/entries',
+                              body: payload,
+                            );
+                            await _load();
+                          } catch (err) {
+                            if (mounted) showExtToast(this.context, '$err');
+                          }
+                        },
+                      ),
                       showChevron: true,
                       onTap: () => _openKbEntryEditor(existing: e),
                     ),
                 StudioGroupedRow(
                   leading:
                       Icon(LucideIcons.plus, size: 18, color: tokens.primary),
-                  title: context.tr('app_native.ui.ai.s031'),
+                  title: context.tr('knowledge.add'),
                   titleColor: tokens.primary,
                   showChevron: true,
                   onTap: () => _openKbEntryEditor(),
@@ -698,70 +1413,64 @@ class _AiPageState extends State<AiPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final tokens = AppTokens.of(context);
-    final providers = _providers;
     final models = _models;
-    final usages = _usages;
-    final boundUsages = _usageDefs.where((u) {
-      final slot = usages[u.$1];
-      return slot is Map &&
-          slot['models'] is List &&
-          (slot['models'] as List).isNotEmpty;
-    }).length;
-    final enabledFeatures = _featureDefs.where((f) {
-      final sub = _aiCfg[f.$1];
-      return sub is Map && sub['enabled'] == true;
-    }).length;
-    final temp = _params['temperature'] ?? 0.7;
+    final npcs = _npcList;
 
     final categories = [
-      StudioSettingsCategory(
-        id: 'providers',
-        group: context.tr('app_native.ui.ai.s072'),
-        icon: LucideIcons.server,
-        title: context.tr('app_native.ui.ai.s073'),
-        value: context.tr('app_native.ui.ai.s074', {'p0': '${providers.length}'}),
-      ),
       StudioSettingsCategory(
         id: 'models',
         group: context.tr('app_native.ui.ai.s072'),
         icon: LucideIcons.cpu,
-        title: context.tr('app_native.ui.ai.s075'),
+        title: context.tr('app_native.ai_cfg.cat_models_routing'),
         value: context.tr('app_native.ui.ai.s074', {'p0': '${models.length}'}),
       ),
       StudioSettingsCategory(
-        id: 'routing',
-        group: context.tr('app_native.ui.ai.s072'),
-        icon: LucideIcons.gitBranch,
-        title: context.tr('app_native.ui.ai.s076'),
-        value: '$boundUsages / ${_usageDefs.length}',
-      ),
-      StudioSettingsCategory(
-        id: 'params',
-        group: context.tr('app_native.ui.ai.s072'),
-        icon: LucideIcons.slidersHorizontal,
-        title: context.tr('app_native.ui.ai.s077'),
-        value: 'T=$temp',
-      ),
-      StudioSettingsCategory(
-        id: 'features',
+        id: 'chat',
         group: context.tr('app_native.ui.ai.s078'),
-        icon: LucideIcons.wandSparkles,
-        title: context.tr('app_native.ui.ai.s079'),
-        value: '$enabledFeatures / ${_featureDefs.length}',
+        icon: LucideIcons.messageSquare,
+        title: context.tr('app_native.ai_cfg.cat_chat'),
+        value: _chat['enabled'] == true
+            ? context.tr('common.enabled')
+            : context.tr('app_native.ui.ai.s084'),
+      ),
+      StudioSettingsCategory(
+        id: 'npc',
+        group: context.tr('app_native.ui.ai.s078'),
+        icon: LucideIcons.venetianMask,
+        title: context.tr('app_native.ai_cfg.cat_npc'),
+        value: context.tr('app_native.ui.ai.s074', {'p0': '${npcs.length}'}),
+      ),
+      StudioSettingsCategory(
+        id: 'tools',
+        group: context.tr('app_native.ui.ai.s078'),
+        icon: LucideIcons.wrench,
+        title: context.tr('app_native.ai_cfg.cat_tools'),
+        value: _tools['enabled'] == true
+            ? context.tr('common.enabled')
+            : context.tr('app_native.ui.ai.s084'),
       ),
       StudioSettingsCategory(
         id: 'memory',
         group: context.tr('app_native.ui.ai.s080'),
         icon: LucideIcons.brain,
-        title: context.tr('app_native.ui.ai.s081'),
+        title: context.tr('app_native.ai_cfg.cat_memory'),
         value: context.tr('app_native.ui.ai.s082', {'p0': '${_memories.length}'}),
       ),
       StudioSettingsCategory(
         id: 'knowledge',
         group: context.tr('app_native.ui.ai.s080'),
         icon: LucideIcons.bookOpen,
-        title: context.tr('app_native.ui.ai.s083'),
+        title: context.tr('app_native.ai_cfg.cat_knowledge'),
         value: context.tr('app_native.ui.ai.s082', {'p0': '${_kbEntries.length}'}),
+      ),
+      StudioSettingsCategory(
+        id: 'polish_translate',
+        group: context.tr('app_native.ui.ai.s078'),
+        icon: LucideIcons.languages,
+        title: context.tr('app_native.ai_cfg.cat_polish_translate'),
+        value: (_polish['enabled'] == true || _translate['enabled'] == true)
+            ? context.tr('common.enabled')
+            : context.tr('app_native.ui.ai.s084'),
       ),
     ];
 
@@ -772,11 +1481,18 @@ class _AiPageState extends State<AiPage> {
           pageTitle: l10n.t('nav.ai'),
           categories: categories,
           activeCategoryId: _activeCat,
-          onSelectCategory: (id) => setState(() => _activeCat = id),
+          onSelectCategory: (id) {
+            setState(() => _activeCat = id);
+            if (id == 'memory') _reloadMemories();
+          },
           drillController: _drill,
           mobileIndexTopBuilder: (_) => _buildEngineMasterCard(tokens),
+          hideDesktopSidebar: widget.hideInnerSidebar,
+          startInMobileDetail: widget.startInMobileDetail,
           headerTrailing: V2Badge(
-            label: _aiCfg['enabled'] == true ? context.tr('common.enabled') : context.tr('app_native.ui.ai.s084'),
+            label: _aiCfg['enabled'] == true
+                ? context.tr('common.enabled')
+                : context.tr('app_native.ui.ai.s084'),
             variant: _aiCfg['enabled'] == true
                 ? V2BadgeVariant.success
                 : V2BadgeVariant.neutral,
@@ -785,1183 +1501,6 @@ class _AiPageState extends State<AiPage> {
           sectionBuilder: _buildSection,
         );
       },
-    );
-  }
-}
-
-// ── Sub-Pages (Clean QQ-NT Grouped Editors — zero cramped raw-ID dialogs) ──
-
-class _AiProviderEditorSubPage extends StatefulWidget {
-  const _AiProviderEditorSubPage({
-    required this.existing,
-    required this.onSave,
-    this.onDelete,
-  });
-
-  final Map<String, dynamic>? existing;
-  final Future<void> Function(Map<String, dynamic> entry) onSave;
-  final Future<void> Function()? onDelete;
-
-  @override
-  State<_AiProviderEditorSubPage> createState() =>
-      _AiProviderEditorSubPageState();
-}
-
-class _AiProviderEditorSubPageState extends State<_AiProviderEditorSubPage> {
-  late final TextEditingController _nameCtrl;
-  late final TextEditingController _urlCtrl;
-  late final ObscuringTextEditingController _keyCtrl;
-  late bool _enabled;
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameCtrl = TextEditingController(text: '${widget.existing?['name'] ?? ''}');
-    _urlCtrl = TextEditingController(
-      text: '${widget.existing?['base_url'] ?? 'https://api.openai.com/v1'}',
-    );
-    _keyCtrl = ObscuringTextEditingController(
-      text: '${widget.existing?['api_key'] ?? ''}',
-    );
-    _enabled = widget.existing?['enabled'] != false;
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _urlCtrl.dispose();
-    _keyCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final name = _nameCtrl.text.trim();
-    final url = _urlCtrl.text.trim();
-    if (name.isEmpty || url.isEmpty) {
-      showExtToast(context, context.tr('app_native.ui.ai.s085'));
-      return;
-    }
-    setState(() => _saving = true);
-    try {
-      final id = widget.existing?['id']?.toString() ??
-          'prov_${DateTime.now().millisecondsSinceEpoch}';
-      final entry = <String, dynamic>{
-        ...?widget.existing,
-        'id': id,
-        'name': name,
-        'base_url': url,
-        if (_keyCtrl.text.trim().isNotEmpty) 'api_key': _keyCtrl.text.trim(),
-        'enabled': _enabled,
-      };
-      await widget.onSave(entry);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.ai.s086'),
-          footer: context.tr('app_native.ui.ai.s087'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    context.tr('app_native.ui.ai.s088'),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      color: tokens.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _nameCtrl,
-                    decoration: InputDecoration(
-                      hintText: context.tr('app_native.ui.ai.s089'),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Base URL',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      color: tokens.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _urlCtrl,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-                    decoration: const InputDecoration(
-                      hintText: 'https://api.openai.com/v1',
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'API Key',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      color: tokens.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  SecretTextField(
-                    controller: _keyCtrl,
-                    hintText: widget.existing != null ? context.tr('app_native.ui.ai.s090') : 'sk-...',
-                  ),
-                ],
-              ),
-            ),
-            StudioGroupedRow(
-              title: context.tr('app_native.ui.ai.s091'),
-              trailing: V2Switch(
-                value: _enabled,
-                onChanged: (v) => setState(() => _enabled = v),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        V2Button(
-          label: _saving ? context.tr('app_native.ui.ai.s092') : context.tr('app_native.ui.ai.s093'),
-          icon: LucideIcons.check,
-          fullWidth: true,
-          loading: _saving,
-          onPressed: _saving ? null : _submit,
-        ),
-        if (widget.onDelete != null) ...[
-          const SizedBox(height: 14),
-          StudioGroupedSection(
-            children: [
-              StudioGroupedRow(
-                leading: Icon(
-                  LucideIcons.trash2,
-                  size: 18,
-                  color: tokens.destructive,
-                ),
-                title: context.tr('app_native.ui.ai.s094'),
-                destructive: true,
-                onTap: () => widget.onDelete!(),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _AiModelEditorSubPage extends StatefulWidget {
-  const _AiModelEditorSubPage({
-    required this.existing,
-    required this.providers,
-    required this.onSave,
-    this.onTest,
-    this.onDelete,
-  });
-
-  final Map<String, dynamic>? existing;
-  final List<Map<String, dynamic>> providers;
-  final Future<void> Function(Map<String, dynamic> entry) onSave;
-  final VoidCallback? onTest;
-  final Future<void> Function()? onDelete;
-
-  @override
-  State<_AiModelEditorSubPage> createState() => _AiModelEditorSubPageState();
-}
-
-class _AiModelEditorSubPageState extends State<_AiModelEditorSubPage> {
-  late final TextEditingController _nameCtrl;
-  late final TextEditingController _modelCtrl;
-  late final TextEditingController _maxTokensCtrl;
-  late String _providerId;
-  late String _kind;
-  late bool _enabled;
-  bool _saving = false;
-
-  static List<(String, String)> get _kinds =>
-      [
-    ('chat', appTr('app_native.ui.ai.s095')),
-    ('embed', appTr('app_native.ui.ai.s096')),
-    ('vision', appTr('app_native.ui.ai.s097')),
-    ('speech', appTr('app_native.ui.ai.s098')),
-    ('rerank', appTr('app_native.ui.ai.s099')),
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    _nameCtrl = TextEditingController(text: '${widget.existing?['name'] ?? ''}');
-    _modelCtrl =
-        TextEditingController(text: '${widget.existing?['model'] ?? ''}');
-    _maxTokensCtrl = TextEditingController(
-      text: '${widget.existing?['max_tokens'] ?? 2048}',
-    );
-    _providerId = widget.existing?['provider_id']?.toString() ??
-        '${widget.providers.first['id']}';
-    _kind = widget.existing?['kind']?.toString() ?? 'chat';
-    _enabled = widget.existing?['enabled'] != false;
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _modelCtrl.dispose();
-    _maxTokensCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final model = _modelCtrl.text.trim();
-    if (model.isEmpty) {
-      showExtToast(context, context.tr('app_native.ui.ai.s100'));
-      return;
-    }
-    setState(() => _saving = true);
-    try {
-      final id = widget.existing?['id']?.toString() ??
-          'mdl_${DateTime.now().millisecondsSinceEpoch}';
-      final entry = <String, dynamic>{
-        ...?widget.existing,
-        'id': id,
-        'name': _nameCtrl.text.trim().isEmpty ? model : _nameCtrl.text.trim(),
-        'provider_id': _providerId,
-        'model': model,
-        'kind': _kind,
-        'max_tokens': int.tryParse(_maxTokensCtrl.text.trim()) ?? 2048,
-        'enabled': _enabled,
-      };
-      await widget.onSave(entry);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.ai.s101'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    context.tr('ruleed.full_name'),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      color: tokens.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _nameCtrl,
-                    decoration: InputDecoration(hintText: context.tr('app_native.ui.ai.s102')),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    context.tr('app_native.ui.ai.s103'),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      color: tokens.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _modelCtrl,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-                    decoration: const InputDecoration(
-                      hintText: 'deepseek-chat / gpt-4o-mini / qwen2.5',
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    context.tr('app_native.ui.ai.s104'),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      color: tokens.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _maxTokensCtrl,
-                    keyboardType: TextInputType.number,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-                  ),
-                ],
-              ),
-            ),
-            StudioGroupedRow(
-              title: context.tr('app_native.ui.ai.s105'),
-              trailing: V2Switch(
-                value: _enabled,
-                onChanged: (v) => setState(() => _enabled = v),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.ai.s106'),
-          children: [
-            for (final p in widget.providers)
-              StudioGroupedRow(
-                title: '${p['name'] ?? p['id']}',
-                subtitle: p['base_url']?.toString(),
-                trailing: '${p['id']}' == _providerId
-                    ? Icon(LucideIcons.check, size: 18, color: tokens.primary)
-                    : null,
-                onTap: () => setState(() => _providerId = '${p['id']}'),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.ai.s107'),
-          children: [
-            for (final (k, label) in _kinds)
-              StudioGroupedRow(
-                title: label,
-                trailing: k == _kind
-                    ? Icon(LucideIcons.check, size: 18, color: tokens.primary)
-                    : null,
-                onTap: () => setState(() => _kind = k),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            if (widget.onTest != null) ...[
-              Expanded(
-                child: V2Button(
-                  variant: V2ButtonVariant.outline,
-                  icon: LucideIcons.activity,
-                  label: context.tr('app_native.ui.ai.s108'),
-                  onPressed: widget.onTest,
-                ),
-              ),
-              const SizedBox(width: 10),
-            ],
-            Expanded(
-              child: V2Button(
-                label: _saving ? context.tr('app_native.ui.ai.s092') : context.tr('app_native.ui.ai.s109'),
-                icon: LucideIcons.check,
-                loading: _saving,
-                onPressed: _saving ? null : _submit,
-              ),
-            ),
-          ],
-        ),
-        if (widget.onDelete != null) ...[
-          const SizedBox(height: 14),
-          StudioGroupedSection(
-            children: [
-              StudioGroupedRow(
-                leading: Icon(
-                  LucideIcons.trash2,
-                  size: 18,
-                  color: tokens.destructive,
-                ),
-                title: context.tr('app_native.ui.ai.s110'),
-                destructive: true,
-                onTap: () => widget.onDelete!(),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _AiUsageEditorSubPage extends StatefulWidget {
-  const _AiUsageEditorSubPage({
-    required this.usageKey,
-    required this.title,
-    required this.models,
-    required this.current,
-    required this.onSave,
-  });
-
-  final String usageKey;
-  final String title;
-  final List<Map<String, dynamic>> models;
-  final Map<String, dynamic> current;
-  final Future<void> Function(Map<String, dynamic> slot) onSave;
-
-  @override
-  State<_AiUsageEditorSubPage> createState() => _AiUsageEditorSubPageState();
-}
-
-class _AiUsageEditorSubPageState extends State<_AiUsageEditorSubPage> {
-  late String _strategy;
-  late List<String> _selectedIds;
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _strategy = '${widget.current['strategy'] ?? 'balance'}';
-    final raw = widget.current['models'];
-    _selectedIds = raw is List
-        ? raw
-            .map((e) => e is Map ? '${e['id']}' : '$e')
-            .where((s) => s.isNotEmpty)
-            .toList()
-        : <String>[];
-  }
-
-  Future<void> _submit() async {
-    setState(() => _saving = true);
-    try {
-      await widget.onSave({
-        'strategy': _strategy,
-        'models': [
-          for (final id in _selectedIds) {'id': id, 'weight': 1},
-        ],
-      });
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.ai.s111'),
-          children: [
-            StudioGroupedRow(
-              title: context.tr('app_native.ui.ai.s112'),
-              subtitle: context.tr('app_native.ui.ai.s113'),
-              trailing: _strategy == 'balance'
-                  ? Icon(LucideIcons.check, size: 18, color: tokens.primary)
-                  : null,
-              onTap: () => setState(() => _strategy = 'balance'),
-            ),
-            StudioGroupedRow(
-              title: context.tr('app_native.ui.ai.s114'),
-              subtitle: context.tr('app_native.ui.ai.s115'),
-              trailing: _strategy == 'priority'
-                  ? Icon(LucideIcons.check, size: 18, color: tokens.primary)
-                  : null,
-              onTap: () => setState(() => _strategy = 'priority'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.ai.s116', {'p0': '${_selectedIds.length}'}),
-          footer: widget.models.isEmpty
-              ? context.tr('app_native.ui.ai.s117')
-              : context.tr('app_native.ui.ai.s118', {'p0': widget.title}),
-          children: [
-            if (widget.models.isEmpty)
-              StudioGroupedRow(title: context.tr('app_native.ui.ai.s119'))
-            else
-              for (final m in widget.models)
-                StudioGroupedRow(
-                  leading: StudioCheckbox(
-                    value: _selectedIds.contains('${m['id']}'),
-                    onChanged: (v) {
-                      final id = '${m['id']}';
-                      setState(() {
-                        if (v) {
-                          if (!_selectedIds.contains(id)) _selectedIds.add(id);
-                        } else {
-                          _selectedIds.remove(id);
-                        }
-                      });
-                    },
-                  ),
-                  title: '${m['name'] ?? m['model']}',
-                  subtitle: '${m['model'] ?? ''} · ${m['kind'] ?? 'chat'}',
-                  onTap: () {
-                    final id = '${m['id']}';
-                    setState(() {
-                      if (_selectedIds.contains(id)) {
-                        _selectedIds.remove(id);
-                      } else {
-                        _selectedIds.add(id);
-                      }
-                    });
-                  },
-                ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        V2Button(
-          label: _saving ? context.tr('app_native.ui.ai.s092') : context.tr('app_native.ui.ai.s120'),
-          icon: LucideIcons.check,
-          fullWidth: true,
-          loading: _saving,
-          onPressed: _saving ? null : _submit,
-        ),
-      ],
-    );
-  }
-}
-
-class _AiGlobalParamsSection extends StatefulWidget {
-  const _AiGlobalParamsSection({
-    required this.params,
-    required this.saving,
-    required this.onSave,
-  });
-
-  final Map<String, dynamic> params;
-  final bool saving;
-  final Future<bool> Function(Map<String, dynamic> params) onSave;
-
-  @override
-  State<_AiGlobalParamsSection> createState() => _AiGlobalParamsSectionState();
-}
-
-class _AiGlobalParamsSectionState extends State<_AiGlobalParamsSection> {
-  late double _temperature;
-  late double _topP;
-  late TextEditingController _timeoutCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _temperature =
-        ((widget.params['temperature'] as num?)?.toDouble() ?? 0.7)
-            .clamp(0.0, 2.0);
-    _topP = ((widget.params['top_p'] as num?)?.toDouble() ?? 0.95)
-        .clamp(0.05, 1.0);
-    _timeoutCtrl = TextEditingController(
-      text: '${widget.params['timeout_sec'] ?? 30}',
-    );
-  }
-
-  @override
-  void dispose() {
-    _timeoutCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.ai.s121'),
-          footer: context.tr('app_native.ui.ai.s122'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          context.tr('app_native.ui.ai.s123'),
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        _temperature.toStringAsFixed(2),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontFamily: 'monospace',
-                          color: tokens.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Slider(
-                    value: _temperature,
-                    min: 0.0,
-                    max: 2.0,
-                    divisions: 40,
-                    activeColor: tokens.primary,
-                    onChanged: (v) => setState(() => _temperature = v),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          context.tr('app_native.ui.ai.s124'),
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        _topP.toStringAsFixed(2),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontFamily: 'monospace',
-                          color: tokens.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Slider(
-                    value: _topP,
-                    min: 0.05,
-                    max: 1.0,
-                    divisions: 19,
-                    activeColor: tokens.primary,
-                    onChanged: (v) => setState(() => _topP = v),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    context.tr('app_native.ui.ai.s125'),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: tokens.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _timeoutCtrl,
-                    keyboardType: TextInputType.number,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        V2Button(
-          label: widget.saving ? context.tr('app_native.ui.ai.s092') : context.tr('app_native.ui.ai.s126'),
-          icon: LucideIcons.check,
-          fullWidth: true,
-          loading: widget.saving,
-          onPressed: widget.saving
-              ? null
-              : () async {
-                  await widget.onSave({
-                    ...widget.params,
-                    'temperature': double.parse(_temperature.toStringAsFixed(2)),
-                    'top_p': double.parse(_topP.toStringAsFixed(2)),
-                    'timeout_sec': int.tryParse(_timeoutCtrl.text.trim()) ?? 30,
-                  });
-                },
-        ),
-      ],
-    );
-  }
-}
-
-class _AiFeatureEditorSubPage extends StatefulWidget {
-  const _AiFeatureEditorSubPage({
-    required this.label,
-    required this.description,
-    required this.initial,
-    required this.onSave,
-  });
-
-  final String label;
-  final String description;
-  final Map<String, dynamic> initial;
-  final Future<void> Function(Map<String, dynamic> next) onSave;
-
-  @override
-  State<_AiFeatureEditorSubPage> createState() =>
-      _AiFeatureEditorSubPageState();
-}
-
-class _AiFeatureEditorSubPageState extends State<_AiFeatureEditorSubPage> {
-  late bool _enabled;
-  late final TextEditingController _promptCtrl;
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _enabled = widget.initial['enabled'] == true;
-    _promptCtrl = TextEditingController(
-      text: '${widget.initial['system_prompt'] ?? widget.initial['prompt'] ?? ''}',
-    );
-  }
-
-  @override
-  void dispose() {
-    _promptCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          footer: widget.description,
-          children: [
-            StudioGroupedRow(
-              title: context.tr('app_native.ui.ai.s127', {'p0': widget.label}),
-              trailing: V2Switch(
-                value: _enabled,
-                onChanged: (v) => setState(() => _enabled = v),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.ai.s128'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: TextField(
-                controller: _promptCtrl,
-                minLines: 6,
-                maxLines: 14,
-                style: TextStyle(fontSize: 13.5, color: tokens.foreground),
-                decoration: InputDecoration(
-                  hintText: context.tr('app_native.ui.ai.s129'),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        V2Button(
-          label: _saving ? context.tr('app_native.ui.ai.s092') : context.tr('app_native.ui.ai.s130'),
-          icon: LucideIcons.check,
-          fullWidth: true,
-          loading: _saving,
-          onPressed: _saving
-              ? null
-              : () async {
-                  setState(() => _saving = true);
-                  try {
-                    await widget.onSave({
-                      ...widget.initial,
-                      'enabled': _enabled,
-                      'system_prompt': _promptCtrl.text,
-                    });
-                  } finally {
-                    if (mounted) setState(() => _saving = false);
-                  }
-                },
-        ),
-      ],
-    );
-  }
-}
-
-class _AiKbSettingsSubPage extends StatefulWidget {
-  const _AiKbSettingsSubPage({
-    required this.initial,
-    required this.onSave,
-  });
-
-  final Map<String, dynamic> initial;
-  final Future<void> Function(Map<String, dynamic> next) onSave;
-
-  @override
-  State<_AiKbSettingsSubPage> createState() => _AiKbSettingsSubPageState();
-}
-
-class _AiKbSettingsSubPageState extends State<_AiKbSettingsSubPage> {
-  late final TextEditingController _topKCtrl;
-  late double _threshold;
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _topKCtrl = TextEditingController(
-      text: '${widget.initial['topK'] ?? widget.initial['top_k'] ?? 5}',
-    );
-    _threshold =
-        ((widget.initial['threshold'] as num?)?.toDouble() ?? 0.5)
-            .clamp(0.0, 1.0);
-  }
-
-  @override
-  void dispose() {
-    _topKCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.ai.s131'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    context.tr('app_native.ui.ai.s132'),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: tokens.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _topKCtrl,
-                    keyboardType: TextInputType.number,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          context.tr('app_native.ui.ai.s133'),
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        _threshold.toStringAsFixed(2),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontFamily: 'monospace',
-                          color: tokens.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Slider(
-                    value: _threshold,
-                    min: 0.0,
-                    max: 1.0,
-                    divisions: 20,
-                    activeColor: tokens.primary,
-                    onChanged: (v) => setState(() => _threshold = v),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        V2Button(
-          label: _saving ? context.tr('app_native.ui.ai.s092') : context.tr('app_native.ui.ai.s134'),
-          icon: LucideIcons.check,
-          fullWidth: true,
-          loading: _saving,
-          onPressed: _saving
-              ? null
-              : () async {
-                  setState(() => _saving = true);
-                  try {
-                    await widget.onSave({
-                      ...widget.initial,
-                      'topK': int.tryParse(_topKCtrl.text.trim()) ?? 5,
-                      'threshold': double.parse(_threshold.toStringAsFixed(2)),
-                    });
-                  } finally {
-                    if (mounted) setState(() => _saving = false);
-                  }
-                },
-        ),
-      ],
-    );
-  }
-}
-
-class _AiKbSearchSubPage extends StatefulWidget {
-  const _AiKbSearchSubPage({required this.settings});
-
-  final Map<String, dynamic> settings;
-
-  @override
-  State<_AiKbSearchSubPage> createState() => _AiKbSearchSubPageState();
-}
-
-class _AiKbSearchSubPageState extends State<_AiKbSearchSubPage> {
-  final TextEditingController _ctrl = TextEditingController();
-  List<Map<String, dynamic>> _hits = const [];
-  List<Map<String, dynamic>> _below = const [];
-  bool _searching = false;
-  bool _searched = false;
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _run() async {
-    final q = _ctrl.text.trim();
-    if (q.isEmpty) return;
-    setState(() => _searching = true);
-    try {
-      final res = await context.read<AppState>().api.postJson(
-        '/api/knowledge/search',
-        body: {'query': q, 'settings': widget.settings},
-      );
-      if (!mounted) return;
-      setState(() {
-        _hits = extractExtMaps(res, ['hits', 'results']);
-        _below = res is Map && res['below'] is List
-            ? (res['below'] as List).whereType<Map<String, dynamic>>().toList()
-            : const [];
-        _searched = true;
-      });
-    } catch (e) {
-      if (mounted) showExtToast(context, context.tr('app_native.ui.ai.s135', {'p0': '$e'}));
-    } finally {
-      if (mounted) setState(() => _searching = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.ai.s136'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: StudioSearchField(
-                      controller: _ctrl,
-                      hintText: context.tr('app_native.ui.ai.s137'),
-                      onSubmitted: (_) => _run(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  V2Button(
-                    size: V2ButtonSize.sm,
-                    label: _searching ? context.tr('app_native.ui.ai.s138') : context.tr('knowledge.test_run'),
-                    loading: _searching,
-                    onPressed: _searching ? null : _run,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        if (_searched && _hits.isEmpty)
-          V2EmptyState(
-            icon: LucideIcons.searchX,
-            title: context.tr('app_native.ui.ai.s139'),
-            description: context.tr('app_native.ui.ai.s140'),
-          )
-        else if (_hits.isNotEmpty)
-          StudioGroupedSection(
-            title: context.tr('app_native.ui.ai.s141', {'p0': '${_hits.length}', 'p1': '${_below.length}'}),
-            children: [
-              for (final h in _hits)
-                StudioGroupedRow(
-                  title:
-                      '${h['title'] ?? h['source'] ?? context.tr('app_native.ui.ai.f03')}${h['score'] != null ? ' (${(h['score'] as num).toStringAsFixed(2)})' : ''}',
-                  subtitle: '${h['text'] ?? h['content'] ?? h['snippet'] ?? ''}',
-                ),
-            ],
-          ),
-      ],
-    );
-  }
-}
-
-class _AiKbEntryEditorSubPage extends StatefulWidget {
-  const _AiKbEntryEditorSubPage({
-    required this.existing,
-    required this.onSave,
-    this.onDelete,
-  });
-
-  final Map<String, dynamic>? existing;
-  final Future<void> Function(Map<String, dynamic> body) onSave;
-  final Future<void> Function()? onDelete;
-
-  @override
-  State<_AiKbEntryEditorSubPage> createState() =>
-      _AiKbEntryEditorSubPageState();
-}
-
-class _AiKbEntryEditorSubPageState extends State<_AiKbEntryEditorSubPage> {
-  late final TextEditingController _titleCtrl;
-  late final TextEditingController _tagsCtrl;
-  late final TextEditingController _contentCtrl;
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _titleCtrl = TextEditingController(
-      text: '${widget.existing?['title'] ?? widget.existing?['topic'] ?? ''}',
-    );
-    _tagsCtrl = TextEditingController(
-      text: widget.existing?['tags'] is List
-          ? (widget.existing!['tags'] as List).join(', ')
-          : '${widget.existing?['tags'] ?? ''}',
-    );
-    _contentCtrl = TextEditingController(
-      text: '${widget.existing?['content'] ?? widget.existing?['text'] ?? ''}',
-    );
-  }
-
-  @override
-  void dispose() {
-    _titleCtrl.dispose();
-    _tagsCtrl.dispose();
-    _contentCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.ai.s143'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    context.tr('app_native.ui.ai.s144'),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: tokens.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _titleCtrl,
-                    decoration: InputDecoration(hintText: context.tr('app_native.ui.ai.s145')),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    context.tr('app_native.ui.ai.s146'),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: tokens.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _tagsCtrl,
-                    decoration: InputDecoration(hintText: context.tr('app_native.ui.ai.s147')),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    context.tr('app_native.ui.ai.s148'),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: tokens.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _contentCtrl,
-                    minLines: 6,
-                    maxLines: 14,
-                    decoration: InputDecoration(hintText: context.tr('app_native.ui.ai.s149')),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        V2Button(
-          label: _saving ? context.tr('app_native.ui.ai.s092') : context.tr('app_native.ui.ai.s150'),
-          icon: LucideIcons.check,
-          fullWidth: true,
-          loading: _saving,
-          onPressed: _saving
-              ? null
-              : () async {
-                  if (_contentCtrl.text.trim().isEmpty) {
-                    showExtToast(context, context.tr('app_native.ui.ai.s151'));
-                    return;
-                  }
-                  setState(() => _saving = true);
-                  try {
-                    final tags = _tagsCtrl.text
-                        .split(RegExp(r'[,，]+'))
-                        .map((s) => s.trim())
-                        .where((s) => s.isNotEmpty)
-                        .toList();
-                    await widget.onSave({
-                      if (widget.existing?['id'] != null)
-                        'id': widget.existing!['id'],
-                      'title': _titleCtrl.text.trim(),
-                      'tags': tags,
-                      'content': _contentCtrl.text.trim(),
-                    });
-                  } finally {
-                    if (mounted) setState(() => _saving = false);
-                  }
-                },
-        ),
-        if (widget.onDelete != null) ...[
-          const SizedBox(height: 14),
-          StudioGroupedSection(
-            children: [
-              StudioGroupedRow(
-                leading: Icon(
-                  LucideIcons.trash2,
-                  size: 18,
-                  color: tokens.destructive,
-                ),
-                title: context.tr('app_native.ui.ai.s152'),
-                destructive: true,
-                onTap: () => widget.onDelete!(),
-              ),
-            ],
-          ),
-        ],
-      ],
     );
   }
 }
