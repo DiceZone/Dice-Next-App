@@ -3,6 +3,84 @@
 // then run the generator (see tool/api_contract/generate.dart).
 // ignore_for_file: type=lint, unused_element
 
+/// Response fields of `QQGroupAdmin`. A field is null when the core
+/// leaves it out or sends a value of another type.
+class QQGroupAdminWire {
+  QQGroupAdminWire.fromJson(Map<String, dynamic> json)
+      : ownerOpenid = _string(json['owner_openid']),
+        ownerUnionOpenid = _string(json['owner_union_openid']),
+        memberRole = _string(json['member_role']),
+        allowProactiveMsg = _bool(json['allow_proactive_msg']),
+        recvMsgSetting = _string(json['recv_msg_setting']),
+        adminPermissions = _list(json['admin_permissions'], (e) => _model(e, QQGroupPermissionWire.fromJson)),
+        canRecallMember = _bool(json['can_recall_member']),
+        announces = _list(json['announces'], (e) => _model(e, QQAnnouncementWire.fromJson)),
+        nextCursor = _string(json['next_cursor']);
+
+  /// `owner_openid`
+  final String? ownerOpenid;
+  /// `owner_union_openid`
+  final String? ownerUnionOpenid;
+  /// `member_role`
+  final String? memberRole;
+  /// `allow_proactive_msg`
+  final bool? allowProactiveMsg;
+  /// `recv_msg_setting`
+  final String? recvMsgSetting;
+  /// `admin_permissions`
+  final List<QQGroupPermissionWire>? adminPermissions;
+  /// `can_recall_member`
+  final bool? canRecallMember;
+  /// `announces`
+  final List<QQAnnouncementWire>? announces;
+  /// `next_cursor`
+  final String? nextCursor;
+}
+
+/// Response fields of `QQGroupPermission`. A field is null when the core
+/// leaves it out or sends a value of another type.
+class QQGroupPermissionWire {
+  QQGroupPermissionWire.fromJson(Map<String, dynamic> json)
+      : permission = _string(json['permission']),
+        groupAuthorized = _bool(json['group_authorized']);
+
+  /// `permission`
+  final String? permission;
+  /// `group_authorized`
+  final bool? groupAuthorized;
+}
+
+/// Response fields of `QQAnnouncement`. A field is null when the core
+/// leaves it out or sends a value of another type.
+class QQAnnouncementWire {
+  QQAnnouncementWire.fromJson(Map<String, dynamic> json)
+      : type = _string(json['type']),
+        content = _string(json['content']),
+        publishTime = _string(json['publish_time']),
+        pinned = _bool(json['pinned']),
+        publisherOpenid = _string(json['publisher_openid']),
+        publisherName = _string(json['publisher_name']),
+        readCount = _int(json['read_count']),
+        images = _list(json['images'], (e) => _string(e));
+
+  /// `type`
+  final String? type;
+  /// `content`
+  final String? content;
+  /// `publish_time`
+  final String? publishTime;
+  /// `pinned`
+  final bool? pinned;
+  /// `publisher_openid`
+  final String? publisherOpenid;
+  /// `publisher_name`
+  final String? publisherName;
+  /// `read_count`
+  final int? readCount;
+  /// `images`
+  final List<String>? images;
+}
+
 /// Response fields of `PerformanceSnapshot`. A field is null when the core
 /// leaves it out or sends a value of another type.
 class PerformanceSnapshotWire {

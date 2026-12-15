@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api_models.dart';
 import '../api/core_api_client.dart';
+import '../api/qq_group.dart';
 import '../l10n/app_localizations.dart';
 import '../layout/app_shell.dart';
 import '../state/app_state.dart';
@@ -29,6 +30,7 @@ import '../widgets/chat_emoji_picker.dart';
 import '../widgets/entity_avatar.dart';
 import '../widgets/v2_ui.dart';
 import 'data/shared_detail_views.dart';
+import 'data/qq_group_view.dart';
 import 'settings_page.dart';
 
 enum _RoomKind { simGroup, simPrivate, group, player }
@@ -1724,8 +1726,9 @@ class _ChatPageState extends State<ChatPage> {
     }
     final gid = room.groupId ?? '100001';
     final d = _roomDetail ?? room.rawData;
-    final adapterId = '${d['adapterId'] ?? _activeBotId ?? ''}';
-    final endpointId = '${d['endpointId'] ?? ''}';
+    final official = room.platform == 'qq_official';
+    final adapterId = official ? _activeBotId ?? '' : '${d['adapterId'] ?? _activeBotId ?? ''}';
+    final endpointId = official ? _outboundEndpoint(room, _activeBot) : '${d['endpointId'] ?? ''}';
     final features = d['features'] is Map<String, dynamic>
         ? d['features'] as Map<String, dynamic>
         : d;
@@ -2075,6 +2078,31 @@ class _ChatPageState extends State<ChatPage> {
         : endpoints.firstOrNull ?? '';
   }
 
+  Future<void> _mentionEveryone(_ChatRoom room, String fallback) async {
+    final bot = _activeBot;
+    if (room.platform != 'qq_official') {
+      _insertAtCursor(fallback);
+      return;
+    }
+    if (bot == null || bot.type != 'qq_official' || room.groupId == null) return;
+    final api = QQGroupApi(context.read<AppState>().api, room.groupId!,
+        bot.id, _outboundEndpoint(room, bot));
+    bool? granted;
+    try {
+      granted = qqGrant(await api.read('botState'), 'at_all_members');
+    } catch (_) {
+      // A missing state API on an older core does not prove a denial.
+    }
+    if (!mounted || _selectedRoomId != room.id || _activeBotId != bot.id) return;
+    if (granted == false) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        [context.tr('qq_group.at_all_members'), context.tr('qq_group.no')].join(' · '),
+      )));
+      return;
+    }
+    _insertAtCursor('<qqbot-at-everyone /> ');
+  }
+
   bool _supportsNativeReply(_ChatRoom room, BotAdapter? bot) {
     final caps = _session._platformCaps[room.platform];
     return _isLiveRoom(room) && bot?.chatPlatform == room.platform &&
@@ -2177,13 +2205,26 @@ class _ChatPageState extends State<ChatPage> {
           (target) =>
               target.platform == bot!.type && target.rawData['left'] != true,
         );
-    final canRecall =
-        available &&
-        connected &&
-        bot?.type == 'qq_official' &&
-        msg.fromSelf &&
-        msg.platformMessageId.isNotEmpty &&
-        room.groupId != null;
+    var canRecall = false;
+    if (available && connected && bot != null && bot.type == 'qq_official' &&
+        msg.platformMessageId.isNotEmpty && room.groupId != null &&
+        inQQRecallWindow(msg.timestamp, DateTime.now())) {
+      canRecall = msg.fromSelf;
+      if (!canRecall) {
+        final api = QQGroupApi(context.read<AppState>().api, room.groupId!,
+            bot.id, _outboundEndpoint(room, bot));
+        try {
+          final result = await api.read('recallCheck', messageId: msg.platformMessageId);
+          canRecall = result.canRecallMember == true;
+        } catch (_) {
+          // Keep other menu actions available on older cores and offline bots.
+        }
+        if (!mounted || _account != account || _selectedRoomId != room.id ||
+            _activeBot?.id != bot.id) {
+          return;
+        }
+      }
+    }
     final canQuote = available && msg.platformMessageId.isNotEmpty && _supportsNativeReply(room, bot);
     String label(String id) => context.tr('app_native.chat.$id');
     final favorite = account._favorites.containsKey(key);
@@ -2354,15 +2395,18 @@ class _ChatPageState extends State<ChatPage> {
         case _MessageAction.feature:
           break;
         case _MessageAction.recall:
-          if (!canRecall) return;
+          if (!canRecall || bot == null || _activeBot?.id != bot.id) return;
+          if (!inQQRecallWindow(msg.timestamp, DateTime.now())) {
+            throw const ApiException(40064004, 'expired');
+          }
           final platform = Uri.encodeComponent(room.platform);
           final group = Uri.encodeComponent(room.groupId!);
           await context.read<AppState>().api.postJson(
             '/api/groups/$platform/$group/qq-official-admin',
             body: {
-              'action': 'recall',
-              'adapterId': bot!.id,
-              'endpointId': '${room.rawData['endpointId'] ?? ''}',
+              'action': msg.fromSelf ? 'recall' : 'recallMember',
+              'adapterId': bot.id,
+              'endpointId': _outboundEndpoint(room, bot),
               'messageId': msg.platformMessageId,
             },
           );
@@ -2372,6 +2416,15 @@ class _ChatPageState extends State<ChatPage> {
           await _hideMessages(room, [msg]);
       }
     } catch (error) {
+      if (mounted && action == _MessageAction.recall && qqGroupError(error) != 'failed') {
+        if (qqGroupError(error) == 'recalled') {
+          setState(() => account._recalledMessages.add(key));
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr('qq_group.${qqGroupError(error)}'))),
+        );
+        return;
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -4066,11 +4119,7 @@ class _ChatPageState extends State<ChatPage> {
                                   tooltip: context.tr('app_native.ui.chat.s080'),
                                   onPressed: _sending
                                       ? null
-                                      : () => _insertAtCursor(
-                                            room.platform == 'qq_official'
-                                                ? '<qqbot-at-everyone /> '
-                                                : context.tr('app_native.ui.chat.s081'),
-                                          ),
+                                      : () => _mentionEveryone(room, context.tr('app_native.ui.chat.s081')),
                                 ),
                               _ComposerToolButton(
                                 icon: LucideIcons.braces,
@@ -4387,9 +4436,7 @@ class _ChatPageState extends State<ChatPage> {
                     if (photosEnabled && AndroidBridge.isAndroid)
                       (LucideIcons.camera, label('camera'), () => _pickMobilePhotos(room, camera: true)),
                     if (group && (_nativeQqFaces(room) || room.platform == 'qq_official'))
-                      (LucideIcons.atSign, tool('s080'), edit(() => _insertAtCursor(
-                        room.platform == 'qq_official' ? '<qqbot-at-everyone /> ' : '[CQ:at,qq=all] ',
-                      ))),
+                      (LucideIcons.atSign, tool('s080'), edit(() => _mentionEveryone(room, '[CQ:at,qq=all] '))),
                     (LucideIcons.braces, tool('s082'), edit(_openVariablePicker)),
                     (LucideIcons.dices, tool('s093'), edit(() {
                       _composerFocus.requestFocus();
@@ -4817,6 +4864,7 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   String _roomSettingsSubPageTitle(String sub) => switch (sub) {
+        'official' => context.tr('qq_group.title'),
         'members' => context.tr('app_native.ui.chat.s078'),
         'welcome' => context.tr('app_native.ui.chat.s112'),
         'rules' => context.tr('app_native.ui.chat.s113'),
@@ -5357,6 +5405,13 @@ class _ChatPageState extends State<ChatPage> {
                   ],
                 ),
               ),
+              if (room.platform == 'qq_official' && _activeBot?.type == 'qq_official' && room.groupId != null)
+                StudioGroupedRow(
+                  title: context.tr('qq_group.title'),
+                  value: context.tr('qq_group.announces'),
+                  showChevron: true,
+                  onTap: () => _openRoomSettingsSubPage('official'),
+                ),
               StudioGroupedRow(
                 title: context.tr('app_native.ui.chat.s133'),
                 value: platformDisplayName(room.platform),
@@ -5746,6 +5801,17 @@ class _ChatPageState extends State<ChatPage> {
   ) {
     final d = _roomDetail ?? room.rawData;
     switch (sub) {
+      case 'official':
+        final bot = _activeBot;
+        if (bot == null || bot.type != 'qq_official' || room.groupId == null) {
+          return const SizedBox.shrink();
+        }
+        return QQGroupView(
+          key: ValueKey((room.id, bot.id)),
+          group: room.groupId!,
+          accounts: [{'adapterId': bot.id, 'endpointId': _outboundEndpoint(room, bot)}],
+          padding: 14,
+        );
       case 'members':
         final members = _effectiveMembers(room);
         final q = _memberSearchCtrl.text.trim().toLowerCase();

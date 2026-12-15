@@ -12,6 +12,7 @@ import '../../widgets/brand_icons.dart';
 import '../../widgets/entity_avatar.dart';
 import '../../widgets/v2_ui.dart';
 import 'shared_detail_views.dart';
+import 'qq_group_view.dart';
 
 List<Map<String, dynamic>> extractDataMaps(
   dynamic raw, [
@@ -178,6 +179,7 @@ class _GroupsPageState extends State<GroupsPage> {
   // 2nd-level full detail page state (NOT a cramped narrow side panel!)
   Map<String, dynamic>? _activeGroup;
   Map<String, dynamic> _detailData = const {};
+  String? _officialAccount;
   String _detailTab = 'settings'; // settings | members | plugins | ai | logs | files
   bool _loadingDetail = false;
   bool _navForward = true;
@@ -251,6 +253,7 @@ class _GroupsPageState extends State<GroupsPage> {
     setState(() {
       _navForward = true;
       _activeGroup = g;
+      _officialAccount = null;
       _detailTab = 'settings';
       // The group list already carries every setting; the core has no
       // per-group GET (the WebUI reads the list entry too).
@@ -660,6 +663,15 @@ class _GroupsPageState extends State<GroupsPage> {
     final gid = g['groupId']?.toString() ?? g['id']?.toString() ?? '';
     final adapterId = '${d['adapterId'] ?? g['adapterId'] ?? ''}';
     final endpointId = '${d['endpointId'] ?? g['endpointId'] ?? ''}';
+    final official = extractDataMaps(d['accounts']).where((a) =>
+        a['platform'] == 'qq_official' && a['left'] != true &&
+        '${a['adapterId'] ?? ''}'.isNotEmpty).toList();
+    if (official.isEmpty && plat == 'qq_official' && adapterId.isNotEmpty && d['left'] != true) {
+      official.add(d);
+    }
+    final selectedBot = official.where((a) => a['adapterId'] == _officialAccount).firstOrNull ??
+        official.where((a) => a['connected'] == true).firstOrNull ?? official.firstOrNull;
+    final memberAccount = plat == 'qq_official' ? selectedBot : null;
     final groupTitle = (d['name']?.toString().trim().isNotEmpty == true)
         ? d['name'].toString()
         : gid;
@@ -732,6 +744,7 @@ class _GroupsPageState extends State<GroupsPage> {
                         value: _detailTab,
                         options: [
                           V2SelectOption(value: 'settings', label: context.tr('app_native.ui.groups_players.s024')),
+                          if (official.isNotEmpty) V2SelectOption(value: 'official', label: context.tr('qq_group.title')),
                           V2SelectOption(value: 'members', label: context.tr('app_native.ui.groups_players.s025')),
                           V2SelectOption(value: 'plugins', label: context.tr('app_native.ui.groups_players.s026')),
                           V2SelectOption(value: 'ai', label: context.tr('app_native.ui.groups_players.s027')),
@@ -753,12 +766,20 @@ class _GroupsPageState extends State<GroupsPage> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 900),
                   child: switch (_detailTab) {
+                    'official' when official.isNotEmpty => QQGroupView(
+                        key: ValueKey('official-$gid'),
+                        group: gid,
+                        accounts: official,
+                        selectedId: selectedBot?['adapterId']?.toString(),
+                        onSelected: (v) => setState(() => _officialAccount = v),
+                        padding: hPad,
+                      ),
                     'members' => GroupMembersManagerView(
-                        key: ValueKey('gm-$plat-$gid'),
+                        key: ValueKey(('gm-$plat-$gid', _officialAccount)),
                         platform: plat,
                         groupId: gid,
-                        adapterId: adapterId,
-                        endpointId: endpointId,
+                        adapterId: memberAccount?['adapterId']?.toString() ?? adapterId,
+                        endpointId: memberAccount?['endpointId']?.toString() ?? endpointId,
                         padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
                         onSendDm: (m) {
                           final uid = '${m['userId'] ?? m['id'] ?? ''}';

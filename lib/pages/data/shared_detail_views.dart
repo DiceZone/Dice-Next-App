@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../state/app_state.dart';
+import '../../api/qq_group.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/local_file_io.dart';
 import '../../widgets/brand_icons.dart';
@@ -1136,6 +1137,7 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
   final TextEditingController _searchCtrl = TextEditingController();
   List<Map<String, dynamic>> _members = const [];
   String _botRole = '';
+  bool? _removeGranted;
   bool _loading = true;
 
   String get _base =>
@@ -1168,6 +1170,17 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
           .api
           .getJson('$_base/members${q.isNotEmpty ? '?$q' : ''}');
       if (!mounted) return;
+      bool? removeGranted;
+      if (widget.platform == 'qq_official' && widget.adapterId.isNotEmpty) {
+        try {
+          final api = QQGroupApi(context.read<AppState>().api, widget.groupId,
+              widget.adapterId, widget.endpointId);
+          removeGranted = qqGrant(await api.read('botState'), 'remove_member');
+        } catch (_) {
+          // The platform may allow moderation without the state API.
+        }
+      }
+      if (!mounted) return;
       final list = extractDataMaps(raw, ['members', 'items']);
       list.sort((a, b) {
         int rank(String? r) => r == 'owner' ? 0 : (r == 'admin' ? 1 : 2);
@@ -1176,6 +1189,7 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
       });
       setState(() {
         _members = list;
+        _removeGranted = removeGranted;
         _botRole = raw is Map ? '${raw['botRole'] ?? ''}' : '';
         _loading = false;
       });
@@ -1254,6 +1268,7 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
           ),
           StudioPopoverItem(
             value: 'kick',
+            enabled: _removeGranted != false,
             label: context.tr('app_native.ui.shared_detail.s052'),
             icon: LucideIcons.userMinus,
             destructive: true,
