@@ -9,6 +9,7 @@ import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/brand_icons.dart';
+import '../../widgets/load_failure_banner.dart';
 import '../../widgets/v2_ui.dart';
 import 'groups_players_pages.dart';
 
@@ -36,6 +37,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
   List<BotAdapter> _adapters = const [];
   Map<String, dynamic> _data = const {};
   bool _loading = true;
+  bool _loadFailed = false;
 
   // Interactive chart states
   int? _hoveredDailyIdx;
@@ -93,7 +95,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
       _granularity = '1h';
     }
 
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
     try {
       final qp = <String, String>{
         'days': '$_effectiveDays',
@@ -112,9 +117,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
       final query = Uri(queryParameters: qp).query;
       final res = await Future.wait<dynamic>([
-        api
-            .getJson('/api/statistics/overview?$query')
-            .catchError((_) => const <String, dynamic>{}),
+        api.getJson('/api/statistics/overview?$query'),
         api.fetchAdapters().catchError((_) => const <BotAdapter>[]),
         api
             .getJson('/api/system/timezone')
@@ -127,7 +130,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
           : const <String, dynamic>{};
       final adapters = res[1] as List<BotAdapter>;
       final tz = res[2] is Map ? res[2] as Map : const {};
-      final tzRaw = tz['offset_minutes'];
+      final tzRaw = tz['offset_minutes'] ?? tz['effective_offset_minutes'];
 
       setState(() {
         _data = data;
@@ -137,19 +140,26 @@ class _StatisticsPageState extends State<StatisticsPage> {
         _hoveredHourIdx = null;
         _selectedAvailSlotIdx = null;
         _loading = false;
+        _loadFailed = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadFailed = true;
+        });
+      }
     }
   }
 
   Future<void> _pickCustomDate({required bool isStart}) async {
+    final today = DateTime.now();
     final initial = isStart ? _customFrom : _customTo;
     final picked = await showDatePicker(
       context: context,
-      initialDate: initial,
+      initialDate: initial.isAfter(today) ? today : initial,
       firstDate: DateTime(2023),
-      lastDate: DateTime.now().add(const Duration(days: 1)),
+      lastDate: today,
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -212,7 +222,9 @@ class _StatisticsPageState extends State<StatisticsPage> {
     final hourly = _normalizeHourly(
       extractDataMaps(_data['usage_by_hour'] ?? _data['by_hour']),
     );
-    final availHistory = extractDataMaps(_data['availability_history']);
+    final availHistory = extractDataMaps(
+      _data['online_history'] ?? _data['availability_history'],
+    );
     final availDaily = extractDataMaps(_data['availability_daily']);
     final scopeComp = extractDataMaps(
       _data['scope_comparison'] ??
@@ -220,7 +232,9 @@ class _StatisticsPageState extends State<StatisticsPage> {
           _data['adapter_comparison'],
     );
     final cmdDist = extractDataMaps(_data['command_distribution']);
-    final adapterAvail = extractDataMaps(_data['adapter_availability']);
+    final adapterAvail = extractDataMaps(
+      _data['adapter_availability'] ?? _data['adapters'],
+    );
     final checkResults = _data['check_results'] is Map
         ? Map<String, dynamic>.from(_data['check_results'] as Map)
         : const <String, dynamic>{};
@@ -228,22 +242,29 @@ class _StatisticsPageState extends State<StatisticsPage> {
     final topGroups = extractDataMaps(_data['top_groups']);
     final topUsers = extractDataMaps(_data['top_users']);
 
-    // Build platform & adapter filter options (matching WebUI available_platforms / available_adapters)
+    // Build platform & adapter filter options (matching Core filters.platforms / filters.adapters)
+    final filtersMap = _data['filters'] is Map
+        ? _data['filters'] as Map
+        : const <String, dynamic>{};
+    final rawFilterPlats = filtersMap['platforms'] ?? _data['available_platforms'];
+    final rawFilterAdapters = filtersMap['adapters'] ?? _data['available_adapters'];
+
     final platSet = <String>{
-      for (final a in _adapters) a.type,
-      if (_data['available_platforms'] is List)
-        for (final p in (_data['available_platforms'] as List))
-          if ('$p'.isNotEmpty) '$p',
+      for (final a in _adapters) a.chatPlatform,
+      if (rawFilterPlats is List)
+        for (final p in rawFilterPlats)
+          if ('$p'.isNotEmpty && '$p' != 'openopq') '$p',
     };
     final platforms = platSet.toList()..sort();
 
     final adapterOptions = <({String id, String name, String platform})>[];
     final seenAdapterIds = <String>{};
-    if (_data['available_adapters'] is List) {
-      for (final item in (_data['available_adapters'] as List)) {
+    if (rawFilterAdapters is List) {
+      for (final item in rawFilterAdapters) {
         if (item is Map) {
           final id = '${item['id'] ?? item['adapter_id'] ?? ''}';
-          final plat = '${item['platform'] ?? item['type'] ?? ''}';
+          final rawPlat = '${item['platform'] ?? item['type'] ?? ''}';
+          final plat = rawPlat == 'openopq' ? 'onebot_v11' : rawPlat;
           final name = '${item['name'] ?? id}';
           if (id.isNotEmpty &&
               seenAdapterIds.add(id) &&
@@ -255,8 +276,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
     }
     for (final a in _adapters) {
       if (seenAdapterIds.add(a.id) &&
-          (_platformFilter.isEmpty || a.type == _platformFilter)) {
-        adapterOptions.add((id: a.id, name: a.name, platform: a.type));
+          (_platformFilter.isEmpty || a.chatPlatform == _platformFilter)) {
+        adapterOptions.add((id: a.id, name: a.name, platform: a.chatPlatform));
       }
     }
     final validAdapter = adapterOptions.any((a) => a.id == _adapterFilter)
@@ -284,6 +305,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   children: [
                     V2PageHeader(title: l10n.t('nav.statistics')),
                     const SizedBox(height: 16),
+                    if (_loadFailed) ...[
+                      LoadFailureBanner(onRetry: _load),
+                      const SizedBox(height: 12),
+                    ],
 
                     // 1. WebUI Filter Card (Date Range + Platform + Account + Methodology note)
                     _buildFilterCard(
@@ -585,10 +610,14 @@ class _StatisticsPageState extends State<StatisticsPage> {
             summary['availability_rate'] ??
             0) as num)
         .toDouble();
-    final onlineAdapters = (summary['online_adapters'] as num?)?.toInt() ??
-        _adapters.where((a) => a.status == 'connected').length;
+    final onlineAdapters =
+        ((summary['adapter_online'] ?? summary['online_adapters']) as num?)
+                ?.toInt() ??
+            _adapters.where((a) => a.status == 'connected').length;
     final totalAdapters =
-        (summary['total_adapters'] as num?)?.toInt() ?? _adapters.length;
+        ((summary['adapter_total'] ?? summary['total_adapters']) as num?)
+                ?.toInt() ??
+            _adapters.length;
 
     final metrics = [
       (
@@ -980,10 +1009,12 @@ class _StatisticsPageState extends State<StatisticsPage> {
         (item['total_samples'] as num?)?.toInt() ??
         -1;
     if (samples == 0) return 'none';
-    final total = (item['total'] as num?)?.toInt() ??
+    final total = (item['total_count'] as num?)?.toInt() ??
+        (item['total'] as num?)?.toInt() ??
         (item['total_adapters'] as num?)?.toInt() ??
         0;
-    final online = (item['online'] as num?)?.toInt() ??
+    final online = (item['online_count'] as num?)?.toInt() ??
+        (item['online'] as num?)?.toInt() ??
         (item['online_adapters'] as num?)?.toInt() ??
         0;
     if (total > 0) {
@@ -1006,7 +1037,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
     if (ts.length >= 10 && ts[4] == '-' && ts[7] == '-') {
       return ts.substring(0, 10);
     }
-    final epoch = (slot['ts'] as num?)?.toInt() ??
+    final epoch = (slot['sampled_at'] as num?)?.toInt() ??
+        (slot['ts'] as num?)?.toInt() ??
         (slot['timestamp'] is num ? (slot['timestamp'] as num).toInt() : null);
     if (epoch != null) {
       final dt = DateTime.fromMillisecondsSinceEpoch(
@@ -1024,7 +1056,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
         .trim();
     if (ts.contains('T') && ts.length >= 16) return ts.substring(11, 16);
     if (ts.contains(' ') && ts.length >= 16) return ts.substring(11, 16);
-    final epoch = (slot['ts'] as num?)?.toInt() ??
+    final epoch = (slot['sampled_at'] as num?)?.toInt() ??
+        (slot['ts'] as num?)?.toInt() ??
         (slot['timestamp'] is num ? (slot['timestamp'] as num).toInt() : null);
     if (epoch != null) {
       final dt = DateTime.fromMillisecondsSinceEpoch(
@@ -1628,7 +1661,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       : (pct >= 90
                           ? const Color(0xFFF59E0B)
                           : const Color(0xFFF43F5E));
-                  final onlineNow = a['online'] == true ||
+                  final onlineNow = a['connected'] == true ||
+                      a['online'] == true ||
                       a['status']?.toString() == 'connected';
                   return _ProgressMetricRow(
                     leading: Container(
@@ -1963,7 +1997,9 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       width: 58,
                       child: Text(
                         _shortRelativeTime(
-                          groups[i]['last_used_at'] ?? groups[i]['last_active'],
+                          groups[i]['last_command_at'] ??
+                              groups[i]['last_used_at'] ??
+                              groups[i]['last_active'],
                         ),
                         textAlign: TextAlign.right,
                         style: TextStyle(
@@ -2035,10 +2071,6 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   SizedBox(
                     width: 56,
                     child: _th(context.tr('luamod.kind_cmd'), tokens, align: TextAlign.right),
-                  ),
-                  SizedBox(
-                    width: 52,
-                    child: _th(context.tr('commands.categories.掷骰'), tokens, align: TextAlign.right),
                   ),
                   SizedBox(
                     width: 58,
@@ -2143,26 +2175,12 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       ),
                     ),
                     SizedBox(
-                      width: 52,
-                      child: Text(
-                        _formatCount(
-                          (users[i]['roll_count'] ??
-                              users[i]['rolls'] ??
-                              0) as num,
-                        ),
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontFamily: 'monospace',
-                          color: tokens.mutedForeground,
-                        ),
-                      ),
-                    ),
-                    SizedBox(
                       width: 58,
                       child: Text(
                         _shortRelativeTime(
-                          users[i]['last_used_at'] ?? users[i]['last_active'],
+                          users[i]['last_command_at'] ??
+                              users[i]['last_used_at'] ??
+                              users[i]['last_active'],
                         ),
                         textAlign: TextAlign.right,
                         style: TextStyle(

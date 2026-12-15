@@ -135,36 +135,43 @@ class _ModulesPageState extends State<ModulesPage> {
     final picked = await pickLocalFile(
       context,
       title: isJs ? context.tr('app_native.ui.modules_rules_decks.s003') : context.tr('app_native.ui.modules_rules_decks.s004'),
-      extensions: isJs ? const ['js'] : const ['lua'],
+      extensions: isJs ? const ['js'] : const ['lua', 'zip', 'json'],
     );
     if (picked == null || !mounted) return;
-    final content = utf8.decode(picked.bytes, allowMalformed: true);
     final api = context.read<AppState>().api;
     setState(() => _busy = true);
     try {
       if (isJs) {
+        final content = utf8.decode(picked.bytes, allowMalformed: true);
         await api.postJson('/api/plugins/js/upload', body: {
           'filename': picked.name,
           'content': content,
         });
       } else {
+        final b64 = base64Encode(picked.bytes);
         final check = await api.postJson('/api/mod/lua/upload', body: {
           'filename': picked.name,
-          'content': content,
+          'content': b64,
           'dry_run': true,
         });
         if (!mounted) return;
-        final warnings = (check is Map && check['warnings'] is List)
-            ? (check['warnings'] as List).map((e) => e.toString()).toList()
-            : const <String>[];
-        if (warnings.isNotEmpty) {
+        final notices = <String>[];
+        if (check is Map) {
+          for (final key in const ['permissions', 'risks', 'warnings']) {
+            final raw = check[key];
+            if (raw is List) {
+              notices.addAll(raw.map((e) => e.toString()).where((s) => s.isNotEmpty));
+            }
+          }
+        }
+        if (notices.isNotEmpty) {
           final ok = await showDialog<bool>(
             context: context,
             builder: (ctx) => AlertDialog(
               title: Text(context.tr('app_native.ui.modules_rules_decks.s005')),
               content: SingleChildScrollView(
                 child: Text(
-                  context.tr('app_native.ui.modules_rules_decks.s006', {'p0': picked.name, 'p1': warnings.map((w) => '• $w').join('\n')}),
+                  context.tr('app_native.ui.modules_rules_decks.s006', {'p0': picked.name, 'p1': notices.map((w) => '• $w').join('\n')}),
                 ),
               ),
               actions: [
@@ -183,7 +190,7 @@ class _ModulesPageState extends State<ModulesPage> {
         }
         await api.postJson('/api/mod/lua/upload', body: {
           'filename': picked.name,
-          'content': content,
+          'content': b64,
           'dry_run': false,
         });
       }
@@ -225,17 +232,28 @@ class _ModulesPageState extends State<ModulesPage> {
         body: {'file': file, 'filename': file},
       );
       if (!mounted) return;
+      if (res is Map && res['ok'] == false) {
+        final err = '${res['error'] ?? res['message'] ?? ''}'.trim();
+        showExtToast(
+          context,
+          context.tr('app_native.ui.modules_rules_decks.s018', {'p0': err.isEmpty ? 'unknown' : err}),
+        );
+        return;
+      }
       final hasUpdate = res is Map && res['hasUpdate'] == true;
       if (!hasUpdate) {
         showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s012', {'p0': '${item['name'] ?? file}'}));
         return;
       }
+      final latestVer = '${res['latest'] ?? res['latestVersion'] ?? context.tr('app_native.ui.modules_rules_decks.f03')}';
+      final currentVer = '${res['current'] ?? item['version'] ?? ''}'.trim();
+      final detailNote = '${res['changelog'] ?? (currentVer.isNotEmpty ? '$currentVer → $latestVer' : '')}';
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(context.tr('app_native.ui.modules_rules_decks.s013', {'p0': '${item['name'] ?? file}'})),
           content: Text(
-            context.tr('app_native.ui.modules_rules_decks.s014', {'p0': '${res['latestVersion'] ?? context.tr('app_native.ui.modules_rules_decks.f03')}', 'p1': '${res['changelog'] ?? ''}'}),
+            context.tr('app_native.ui.modules_rules_decks.s014', {'p0': latestVer, 'p1': detailNote}),
           ),
           actions: [
             TextButton(
@@ -513,7 +531,7 @@ class _ModulesPageState extends State<ModulesPage> {
     final filtered = q.isEmpty
         ? source
         : source.where((p) {
-            return '${p['name'] ?? ''} ${p['author'] ?? ''} ${p['desc'] ?? ''} ${p['description'] ?? ''}'
+            return '${p['name'] ?? ''} ${p['author'] ?? ''} ${p['brief'] ?? ''} ${p['desc'] ?? ''} ${p['description'] ?? ''}'
                 .toLowerCase()
                 .contains(q);
           }).toList();
@@ -719,12 +737,14 @@ class _RulesPageState extends State<RulesPage> {
     );
     if (picked == null || !mounted) return;
     try {
-      await context.read<AppState>().api.postMultipart(
-            '/api/rulepacks/upload',
-            fieldName: 'file',
-            filename: picked.name,
-            bytes: picked.bytes,
-          );
+      await context.read<AppState>().api.postJson(
+        '/api/rulepacks/upload',
+        body: {
+          'filename': picked.name,
+          'content': base64Encode(picked.bytes),
+        },
+        timeout: const Duration(seconds: 60),
+      );
       await _load();
       if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s044', {'p0': picked.name}));
     } catch (e) {
@@ -890,17 +910,18 @@ class _RulesPageState extends State<RulesPage> {
   }
 
   void _openBundleDetail(Map<String, dynamic> initialBundle) {
-    final bid = '${initialBundle['id'] ?? ''}';
+    final folder = '${initialBundle['folder'] ?? initialBundle['id'] ?? ''}';
     _drill.push(
-      title: '${initialBundle['name'] ?? bid}',
+      title: '${initialBundle['name'] ?? folder}',
       builder: (_) => ListenableBuilder(
         listenable: _rev,
         builder: (c, _) {
           final tokens = AppTokens.of(c);
           final b = _bundles.firstWhere(
-            (x) => '${x['id'] ?? ''}' == bid,
+            (x) => '${x['folder'] ?? x['id'] ?? ''}' == folder,
             orElse: () => initialBundle,
           );
+          final bFolder = '${b['folder'] ?? b['id'] ?? folder}';
           final desc = '${b['description'] ?? ''}'.trim();
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -915,8 +936,8 @@ class _RulesPageState extends State<RulesPage> {
                       size: 18,
                       color: tokens.primary,
                     ),
-                    title: '${b['name'] ?? bid}',
-                    subtitle: bid.isNotEmpty ? bid : null,
+                    title: '${b['name'] ?? bFolder}',
+                    subtitle: bFolder.isNotEmpty ? bFolder : null,
                   ),
                   if ('${b['version'] ?? ''}'.isNotEmpty)
                     StudioGroupedRow(
@@ -936,7 +957,7 @@ class _RulesPageState extends State<RulesPage> {
                       onChanged: (v) async {
                         await context.read<AppState>().api.postJson(
                           '/api/rulepacks/toggle',
-                          body: {'id': b['id'], 'enabled': v},
+                          body: {'folder': bFolder, 'enabled': v},
                         );
                         await _load();
                       },
@@ -958,7 +979,7 @@ class _RulesPageState extends State<RulesPage> {
                     onTap: () async {
                       await context.read<AppState>().api.postJson(
                         '/api/rulepacks/delete',
-                        body: {'id': b['id']},
+                        body: {'folder': bFolder},
                       );
                       await _load();
                       if (mounted) _drill.pop();
@@ -1016,29 +1037,35 @@ class _RulesPageState extends State<RulesPage> {
               : StudioGroupedSection(
                   children: [
                     for (final b in filteredBundles)
-                      StudioGroupedRow(
-                        leading: Icon(
-                          LucideIcons.package,
-                          size: 17,
-                          color: iconInk,
-                        ),
-                        title:
-                            '${b['name'] ?? b['id'] ?? context.tr('app_native.ui.modules_rules_decks.f05')}',
-                        subtitle:
-                            '${b['version'] ?? ''} · ${b['author'] ?? ''} ${b['description'] ?? ''}'
-                                .trim(),
-                        trailing: V2Switch(
-                          value: b['enabled'] != false,
-                          onChanged: (v) async {
-                            await context.read<AppState>().api.postJson(
-                              '/api/rulepacks/toggle',
-                              body: {'id': b['id'], 'enabled': v},
-                            );
-                            await _load();
-                          },
-                        ),
-                        showChevron: true,
-                        onTap: () => _openBundleDetail(b),
+                      Builder(
+                        builder: (_) {
+                          final bFolder = '${b['folder'] ?? b['id'] ?? ''}';
+                          return StudioGroupedRow(
+                            leading: Icon(
+                              LucideIcons.package,
+                              size: 17,
+                              color: iconInk,
+                            ),
+                            title:
+                                '${b['name'] ?? bFolder}',
+                            subtitle:
+                                '${b['version'] ?? ''} · ${b['author'] ?? ''} ${b['description'] ?? ''}'
+                                    .trim(),
+                            trailing: V2Switch(
+                              key: ValueKey('rulepack-switch-$bFolder'),
+                              value: b['enabled'] != false,
+                              onChanged: (v) async {
+                                await context.read<AppState>().api.postJson(
+                                  '/api/rulepacks/toggle',
+                                  body: {'folder': bFolder, 'enabled': v},
+                                );
+                                await _load();
+                              },
+                            ),
+                            showChevron: true,
+                            onTap: () => _openBundleDetail(b),
+                          );
+                        },
                       ),
                   ],
                 )
@@ -1228,9 +1255,16 @@ class _DecksPageState extends State<DecksPage> {
       final bytes =
           await context.read<AppState>().api.getBytes('/api/decks/export?$q');
       if (mounted) {
+        final isZip = bytes.length >= 4 &&
+            bytes[0] == 0x50 &&
+            bytes[1] == 0x4B &&
+            bytes[2] == 0x03 &&
+            bytes[3] == 0x04;
+        final base = filename.replaceAll(RegExp(r'\.(json|deck)$'), '');
+        final outName = isZip ? '$base.deck' : '$base.json';
         await saveDownloadedBytes(
           context,
-          filename: filename.endsWith('.json') ? filename : '$filename.json',
+          filename: outName,
           bytes: bytes,
         );
       }
@@ -1243,10 +1277,59 @@ class _DecksPageState extends State<DecksPage> {
     final filename =
         deck['filename']?.toString() ?? deck['name']?.toString() ?? '';
     if (filename.isEmpty) return;
+    final api = context.read<AppState>().api;
+    final entries = <String>[];
     try {
-      await context.read<AppState>().api.postJson('/api/decks/copy', body: {
-        'name': filename,
+      final raw = await api.getJson(
+        '/api/decks/file?name=${Uri.encodeQueryComponent(filename)}&source=builtin',
+      );
+      if (raw is Map) {
+        final content = raw['content'];
+        final decoded = content is String ? jsonDecode(content) : raw;
+        if (decoded is Map) {
+          for (final e in decoded.entries) {
+            final k = '${e.key}';
+            if (!k.startsWith('_') && e.value is List) entries.add(k);
+          }
+        }
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    final baseName = filename.replaceAll(RegExp(r'\.json$'), '');
+    final vals = await showStudioFormDialog(
+      context,
+      title: context.tr('decks.copy'),
+      fields: [
+        StudioFormFieldSpec(
+          key: 'entry',
+          label: context.tr('decks.entry'),
+          initialValue: entries.isNotEmpty ? entries.first : (deck['name']?.toString() ?? ''),
+          autofocus: true,
+        ),
+        StudioFormFieldSpec(
+          key: 'targetFilename',
+          label: context.tr('decks.filename'),
+          initialValue: 'custom_$baseName.json',
+          monospace: true,
+        ),
+      ],
+      validator: (v) {
+        if ((v['entry'] ?? '').trim().isEmpty) return context.tr('common.required');
+        if ((v['targetFilename'] ?? '').trim().isEmpty) return context.tr('common.required');
+        return null;
+      },
+      cancelLabel: context.tr('common.cancel'),
+      confirmLabel: context.tr('common.confirm'),
+    );
+    if (vals == null || !mounted) return;
+    final entry = vals['entry']!.trim();
+    var target = vals['targetFilename']!.trim();
+    if (!target.endsWith('.json')) target = '$target.json';
+    try {
+      await api.postJson('/api/decks/copy', body: {
         'filename': filename,
+        'entry': entry,
+        'targetFilename': target,
       });
       await _load();
       if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s075'));
@@ -1702,11 +1785,31 @@ class _RuleTesterSubPage extends StatefulWidget {
 }
 
 class _RuleTesterSubPageState extends State<_RuleTesterSubPage> {
-  TextEditingController get _ctrl =>
-      
-      TextEditingController(text: context.tr('app_native.ui.modules_rules_decks.s097'));
+  late final TextEditingController _ctrl = TextEditingController(
+    text: appTr('app_native.ui.modules_rules_decks.s097'),
+  );
+  String? _ruleContent;
   String? _output;
   bool _running = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadRuleContent());
+  }
+
+  Future<void> _loadRuleContent() async {
+    if (!mounted) return;
+    try {
+      final raw = await context.read<AppState>().api.getJson(
+            '/api/rules/file?file=${Uri.encodeQueryComponent(widget.file)}',
+          );
+      if (!mounted) return;
+      _ruleContent = raw is Map<String, dynamic>
+          ? (raw['content']?.toString() ?? jsonEncode(raw))
+          : raw.toString();
+    } catch (_) {}
+  }
 
   @override
   void dispose() {
@@ -1719,9 +1822,17 @@ class _RuleTesterSubPageState extends State<_RuleTesterSubPage> {
     if (cmd.isEmpty) return;
     setState(() => _running = true);
     try {
+      if (_ruleContent == null) {
+        await _loadRuleContent();
+      }
+      if (!mounted) return;
       final res = await context.read<AppState>().api.postJson(
         '/api/rules/test',
-        body: {'file': widget.file, 'input': cmd, 'text': cmd},
+        body: {
+          'content': _ruleContent ?? '',
+          'command': cmd,
+          'file': widget.file,
+        },
       );
       if (mounted) {
         setState(
