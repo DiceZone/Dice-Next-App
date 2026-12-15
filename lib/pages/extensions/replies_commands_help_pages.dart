@@ -10,10 +10,17 @@ import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/load_tracker.dart';
 import '../../utils/local_file_io.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/load_failure_banner.dart';
 import '../../widgets/studio_drilldown.dart';
 import '../../widgets/v2_ui.dart';
+import 'ai_config_codec.dart';
+import 'ai_sections.dart';
+import 'commands_personas_editors.dart';
 import 'modules_rules_decks_pages.dart';
+import 'qq_official_editors.dart';
+import 'replies_config_codec.dart';
+import 'replies_editors.dart';
 
 // ============================================================================
 // 4. Replies, Causal Rules, Poke Reply, Broadcast & Counters (/replies)
@@ -21,7 +28,16 @@ import 'modules_rules_decks_pages.dart';
 // ============================================================================
 
 class RepliesPage extends StatefulWidget {
-  const RepliesPage({super.key});
+  const RepliesPage({
+    super.key,
+    this.initialCategory,
+    this.hideInnerSidebar = false,
+    this.startInMobileDetail = false,
+  });
+
+  final String? initialCategory;
+  final bool hideInnerSidebar;
+  final bool startInMobileDetail;
 
   @override
   State<RepliesPage> createState() => _RepliesPageState();
@@ -30,21 +46,51 @@ class RepliesPage extends StatefulWidget {
 class _RepliesPageState extends State<RepliesPage> {
   final StudioDrillController _drill = StudioDrillController();
   final ValueNotifier<int> _rev = ValueNotifier<int>(0);
-  String _activeCat = 'replies';
+  final QqAccountDraftStore _qqDrafts = QqAccountDraftStore();
+  late String _activeCat;
 
   List<Map<String, dynamic>> _replies = const [];
   List<Map<String, dynamic>> _causalRules = const [];
   List<Map<String, dynamic>> _counters = const [];
-  String _pokeReply = '';
-  String _broadcastMsg = '';
+  List<Map<String, dynamic>> _adapters = const [];
+  bool _pokeEnabled = true;
+  Map<String, dynamic> _pokeReplyObj = parsePokeReplyObject(null);
+  String _broadcastContent = '';
   bool _broadcastActive = false;
+  int _broadcastPushed = 0;
+  int _broadcastTotal = 0;
   bool _loading = true;
   final LoadTracker _loads = LoadTracker();
+  int _loadEpoch = 0;
+  String? _loadedCoreUrl;
 
   @override
   void initState() {
     super.initState();
+    _activeCat = widget.initialCategory ?? 'replies';
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void didUpdateWidget(covariant RepliesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialCategory != oldWidget.initialCategory &&
+        widget.initialCategory != null &&
+        widget.initialCategory != _activeCat) {
+      _drill.clear();
+      setState(() => _activeCat = widget.initialCategory!);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final url = context.read<AppState>().api.baseUrl;
+    if (_loadedCoreUrl != null && _loadedCoreUrl != url) {
+      _drill.clear();
+      _qqDrafts.clear();
+      _load();
+    }
   }
 
   @override
@@ -57,87 +103,164 @@ class _RepliesPageState extends State<RepliesPage> {
   Future<void> _load() async {
     if (!mounted) return;
     final api = context.read<AppState>().api;
+    final coreUrl = api.baseUrl;
+    final epoch = ++_loadEpoch;
+    _loadedCoreUrl = coreUrl;
     _loads.reset();
     try {
       final res = await Future.wait<dynamic>([
-        api.getJson('/api/replies').catchError((_) => const []),
-        api.getJson('/api/causal/rules').catchError((_) => const []),
+        _loads.track('/api/replies', api.getJson('/api/replies'), const []),
+        _loads.track(
+            '/api/causal/rules', api.getJson('/api/causal/rules'), const []),
         api.getJson('/api/counters').catchError((_) => const []),
-        _loads.track('/api/system/events', api.getJson('/api/system/events?scope=global'), const {}),
+        _loads.track(
+          '/api/system/events',
+          api.getJson('/api/system/events?scope=global'),
+          const {},
+        ),
         _loads.track('/api/broadcast', api.getJson('/api/broadcast'), const {}),
+        api.getJson('/api/adapters').catchError((_) => const []),
       ]);
-      if (!mounted) return;
+      if (!mounted || epoch != _loadEpoch) return;
+      if (context.read<AppState>().api.baseUrl != coreUrl) return;
       final ev = res[3] is Map ? res[3] as Map : const {};
       final bc = res[4] is Map ? res[4] as Map : const {};
+      final content = '${bc['content'] ?? ''}';
       setState(() {
         _replies = extractExtMaps(res[0]);
         _causalRules = extractExtMaps(res[1]);
         _counters = extractExtMaps(res[2], ['counters']);
-        _pokeReply = '${ev['poke_reply'] ?? ''}';
-        _broadcastMsg = '${bc['message'] ?? bc['text'] ?? ''}';
-        _broadcastActive = bc['active'] == true || _broadcastMsg.isNotEmpty;
+        _adapters = extractExtMaps(res[5]);
+        _pokeEnabled = ev['poke_enabled'] != false;
+        _pokeReplyObj = parsePokeReplyObject(ev['poke_reply']);
+        _broadcastContent = content;
+        _broadcastActive = bc['active'] == true || content.isNotEmpty;
+        _broadcastPushed = (bc['pushed'] as num?)?.toInt() ?? 0;
+        _broadcastTotal = (bc['total'] as num?)?.toInt() ?? 0;
         _loading = false;
       });
       _rev.value++;
     } catch (_) {
+      if (!mounted || epoch != _loadEpoch) return;
       _loads.failAll();
-      if (mounted) setState(() => _loading = false);
+      setState(() => _loading = false);
     }
   }
 
+  void _showRemoteConflictDialog() {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final reload = await showConfirmDialog(
+        context,
+        title: context.tr('app_native.ai_cfg.conflict_title'),
+        message: context.tr('app_native.ai_cfg.conflict_desc'),
+        confirmLabel: context.tr('app_native.ai_cfg.reload_latest'),
+        cancelLabel: context.tr('app_native.ai_cfg.keep_editing'),
+      );
+      if (reload && mounted) {
+        _drill.pop();
+        await _load();
+      }
+    });
+  }
+
   void _openCustomReplyEditor({Map<String, dynamic>? existing}) {
+    final dirty = ValueNotifier<bool>(false);
+    final baseline = existing == null ? null : aiDeepCopyMap(existing);
     _drill.push(
-      title: existing == null ? context.tr('app_native.ui.replies_commands_help.s001') : context.tr('app_native.ui.replies_commands_help.s002'),
-      builder: (_) => _CustomReplyEditorSubPage(
-        existing: existing,
+      title: existing == null
+          ? context.tr('replies.add_title')
+          : context.tr('replies.edit_title'),
+      confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
+      builder: (_) => CustomReplyEditorSubPage(
+        existing: baseline,
+        adapters: _adapters,
+        dirty: dirty,
         onSave: (body) async {
+          if (refuseUnreadSave(context, _loads, '/api/replies')) return false;
           final api = context.read<AppState>().api;
-          if (existing != null && existing['id'] != null) {
-            await api.putJson('/api/replies/${existing['id']}', body: body);
+          if (baseline != null && baseline['id'] != null) {
+            final freshList = extractExtMaps(await api.getJson('/api/replies'));
+            final freshItem = freshList
+                .where((r) => '${r['id']}' == '${baseline['id']}')
+                .firstOrNull;
+            if (freshItem == null ||
+                !aiDeepEquals(
+                  stripRuleTimestamps(freshItem),
+                  stripRuleTimestamps(baseline),
+                )) {
+              _showRemoteConflictDialog();
+              return false;
+            }
+            await api.putJson('/api/replies/${baseline['id']}', body: body);
           } else {
             await api.postJson('/api/replies', body: body);
           }
           await _load();
           if (mounted) _drill.pop();
+          return true;
         },
-        onDelete: existing == null || existing['id'] == null
+        onDelete: baseline == null || baseline['id'] == null
             ? null
             : () async {
                 await context
                     .read<AppState>()
                     .api
-                    .deleteJson('/api/replies/${existing['id']}');
+                    .deleteJson('/api/replies/${baseline['id']}');
                 await _load();
                 if (mounted) _drill.pop();
+                return true;
               },
       ),
     );
   }
 
   void _openCausalRuleEditor({Map<String, dynamic>? existing}) {
+    final dirty = ValueNotifier<bool>(false);
+    final baseline = existing == null ? null : aiDeepCopyMap(existing);
+    final api = context.read<AppState>().api;
     _drill.push(
-      title: existing == null ? context.tr('app_native.ui.replies_commands_help.s003') : context.tr('causal.ed.edit_title'),
-      builder: (_) => _CausalRuleEditorSubPage(
-        existing: existing,
+      title: existing == null
+          ? context.tr('causal.ed.new_title')
+          : context.tr('causal.ed.edit_title'),
+      confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
+      builder: (_) => CausalRuleEditorSubPage(
+        existing: baseline,
+        api: api,
+        dirty: dirty,
         onSave: (body) async {
-          final api = context.read<AppState>().api;
-          if (existing != null && existing['id'] != null) {
-            await api.putJson('/api/causal/rules/${existing['id']}', body: body);
+          if (refuseUnreadSave(context, _loads, '/api/causal/rules')) {
+            return false;
+          }
+          if (baseline != null && baseline['id'] != null) {
+            final freshList =
+                extractExtMaps(await api.getJson('/api/causal/rules'));
+            final freshItem = freshList
+                .where((r) => '${r['id']}' == '${baseline['id']}')
+                .firstOrNull;
+            if (freshItem == null ||
+                !aiDeepEquals(
+                  stripRuleTimestamps(freshItem),
+                  stripRuleTimestamps(baseline),
+                )) {
+              _showRemoteConflictDialog();
+              return false;
+            }
+            await api.putJson('/api/causal/rules/${baseline['id']}', body: body);
           } else {
             await api.postJson('/api/causal/rules', body: body);
           }
           await _load();
           if (mounted) _drill.pop();
+          return true;
         },
-        onDelete: existing == null || existing['id'] == null
+        onDelete: baseline == null || baseline['id'] == null
             ? null
             : () async {
-                await context
-                    .read<AppState>()
-                    .api
-                    .deleteJson('/api/causal/rules/${existing['id']}');
+                await api.deleteJson('/api/causal/rules/${baseline['id']}');
                 await _load();
                 if (mounted) _drill.pop();
+                return true;
               },
       ),
     );
@@ -159,6 +282,13 @@ class _RepliesPageState extends State<RepliesPage> {
           if (mounted) _drill.pop();
         },
         onDelete: () async {
+          final confirmed = await showConfirmDialog(
+            context,
+            title: context.tr('app_native.ui.replies_commands_help.s081'),
+            message: context.tr('common.delete_confirm'),
+            destructive: true,
+          );
+          if (!confirmed || !mounted) return;
           await context.read<AppState>().api.deleteJson('/api/counters/$key');
           await _load();
           if (mounted) _drill.pop();
@@ -186,27 +316,55 @@ class _RepliesPageState extends State<RepliesPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             StudioGroupedSection(
-              title: context.tr('app_native.ui.replies_commands_help.s006', {'p0': '${_replies.length}'}),
+              title: context.tr('app_native.ui.replies_commands_help.s006',
+                  {'p0': '${_replies.length}'}),
               footer: context.tr('app_native.ui.replies_commands_help.s007'),
               children: [
                 if (_replies.isEmpty)
                   StudioGroupedRow(
                     title: context.tr('app_native.ui.replies_commands_help.s008'),
-                    subtitle: context.tr('app_native.ui.replies_commands_help.s009'),
+                    subtitle:
+                        context.tr('app_native.ui.replies_commands_help.s009'),
                   )
                 else
                   for (final r in _replies)
-                    StudioGroupedRow(
-                      title: '${r['name'] ?? r['pattern'] ?? '#${r['id']}'}',
-                      subtitle:
-                          '[${r['matchType'] ?? r['match_type'] ?? 'keyword'}] ${r['pattern'] ?? ''} → ${r['reply'] ?? (r['replies'] is List && (r['replies'] as List).isNotEmpty ? (r['replies'] as List).first : '')}',
-                      showChevron: true,
-                      onTap: () => _openCustomReplyEditor(existing: r),
+                    Builder(
+                      builder: (_) {
+                        final conds = parseReplyConditions(r);
+                        final results = parseReplyResults(r);
+                        final firstCond = conds.isNotEmpty
+                            ? '[${context.tr('replies.mt_${conds.first.type}')}] ${conds.first.content}'
+                            : '#${r['id']}';
+                        final extraCond =
+                            conds.length > 1 ? ' (+${conds.length - 1})' : '';
+                        final preview =
+                            results.isNotEmpty ? results.first.text : '';
+                        final scopeTag = '${r['channelScope'] ?? 'global'}' !=
+                                'global'
+                            ? ' · ${r['channelScope']}:${r['channelTarget']}'
+                            : '';
+                        return StudioGroupedRow(
+                          title: '$firstCond$extraCond',
+                          subtitle: '$preview$scopeTag',
+                          trailing: V2Switch(
+                            value: r['enabled'] != false,
+                            onChanged: (v) async {
+                              await context.read<AppState>().api.putJson(
+                                '/api/replies/${r['id']}',
+                                body: {'enabled': v},
+                              );
+                              await _load();
+                            },
+                          ),
+                          showChevron: true,
+                          onTap: () => _openCustomReplyEditor(existing: r),
+                        );
+                      },
                     ),
                 StudioGroupedRow(
                   leading:
                       Icon(LucideIcons.plus, size: 18, color: tokens.primary),
-                  title: context.tr('app_native.ui.replies_commands_help.s001'),
+                  title: context.tr('replies.add'),
                   titleColor: tokens.primary,
                   showChevron: true,
                   onTap: () => _openCustomReplyEditor(),
@@ -221,20 +379,29 @@ class _RepliesPageState extends State<RepliesPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             StudioGroupedSection(
-              title: context.tr('app_native.ui.replies_commands_help.s010', {'p0': '${_causalRules.length}'}),
+              title: context.tr('app_native.ui.replies_commands_help.s010',
+                  {'p0': '${_causalRules.length}'}),
               footer: context.tr('app_native.ui.replies_commands_help.s011'),
               children: [
                 if (_causalRules.isEmpty)
                   StudioGroupedRow(
                     title: context.tr('app_native.ui.replies_commands_help.s012'),
-                    subtitle: context.tr('app_native.ui.replies_commands_help.s013'),
+                    subtitle:
+                        context.tr('app_native.ui.replies_commands_help.s013'),
                   )
                 else
                   for (final r in _causalRules)
                     StudioGroupedRow(
                       title: '${r['name'] ?? '#${r['id']}'}',
-                      subtitle:
-                          context.tr('app_native.ui.replies_commands_help.s014', {'p0': '${r['conditions'] is List ? (r['conditions'] as List).length : 0}', 'p1': '${r['actions'] is List ? (r['actions'] as List).length : 0}'}),
+                      subtitle: context.tr(
+                        'app_native.ui.replies_commands_help.s014',
+                        {
+                          'p0':
+                              '${r['conditions'] is List ? (r['conditions'] as List).length : 0}',
+                          'p1':
+                              '${r['actions'] is List ? (r['actions'] as List).length : 0}',
+                        },
+                      ),
                       trailing: V2Switch(
                         value: r['enabled'] != false,
                         onChanged: (v) async {
@@ -251,7 +418,7 @@ class _RepliesPageState extends State<RepliesPage> {
                 StudioGroupedRow(
                   leading:
                       Icon(LucideIcons.plus, size: 18, color: tokens.primary),
-                  title: context.tr('app_native.ui.replies_commands_help.s003'),
+                  title: context.tr('causal.new'),
                   titleColor: tokens.primary,
                   showChevron: true,
                   onTap: () => _openCausalRuleEditor(),
@@ -275,7 +442,10 @@ class _RepliesPageState extends State<RepliesPage> {
                         .postJson('/api/causal/cooldowns/clear')
                         .catchError((_) => null);
                     if (context.mounted) {
-                      showExtToast(context, context.tr('app_native.ui.replies_commands_help.s016'));
+                      showExtToast(
+                        context,
+                        context.tr('app_native.ui.replies_commands_help.s016'),
+                      );
                     }
                   },
                 ),
@@ -286,7 +456,8 @@ class _RepliesPageState extends State<RepliesPage> {
 
       case 'counters':
         return StudioGroupedSection(
-          title: context.tr('app_native.ui.replies_commands_help.s017', {'p0': '${_counters.length}'}),
+          title: context.tr('app_native.ui.replies_commands_help.s017',
+              {'p0': '${_counters.length}'}),
           footer: context.tr('app_native.ui.replies_commands_help.s018'),
           children: [
             if (_counters.isEmpty)
@@ -295,6 +466,12 @@ class _RepliesPageState extends State<RepliesPage> {
               for (final c in _counters)
                 StudioGroupedRow(
                   title: '${c['counterName'] ?? c['key'] ?? ''}',
+                  subtitle: [
+                    if (c['ruleId'] != null) '#${c['ruleId']}',
+                    if (c['scope'] != null) '${c['scope']}',
+                    if ('${c['scopeId'] ?? ''}'.isNotEmpty) '${c['scopeId']}',
+                    if (c['key'] != null) '${c['key']}',
+                  ].join(' · '),
                   value: '${c['value'] ?? 0}',
                   valueMono: true,
                   showChevron: true,
@@ -304,98 +481,162 @@ class _RepliesPageState extends State<RepliesPage> {
         );
 
       case 'poke':
-        return _SingleTextSettingSection(
-          sectionTitle: context.tr('app_native.ui.replies_commands_help.s019'),
-          footer: context.tr('app_native.ui.replies_commands_help.s020'),
-          initialText: _pokeReply,
-          hintText: context.tr('app_native.ui.replies_commands_help.s021'),
-          saveLabel: context.tr('app_native.ui.replies_commands_help.s022'),
-          onSave: (txt) async {
-            if (refuseUnreadSave(context, _loads, '/api/system/events')) return;
-            await context.read<AppState>().api.putJson('/api/system/events', body: {
-              'scope': 'global',
-              'values': {'poke_reply': txt},
-            });
-            await _load();
-            if (context.mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s023'));
+        return PokeReplySection(
+          pokeEnabled: _pokeEnabled,
+          pokeReplyObject: _pokeReplyObj,
+          onSave: (enabled, pokeObj) async {
+            if (refuseUnreadSave(context, _loads, '/api/system/events')) {
+              return false;
+            }
+            try {
+              await context
+                  .read<AppState>()
+                  .api
+                  .putJson('/api/system/events', body: {
+                'scope': 'global',
+                'values': {
+                  'poke_enabled': enabled,
+                  'poke_reply': pokeObj,
+                },
+              });
+              await _load();
+              if (context.mounted) {
+                showExtToast(
+                  context,
+                  context.tr('app_native.ui.replies_commands_help.s023'),
+                );
+              }
+              return true;
+            } catch (e) {
+              if (context.mounted) showExtToast(context, '$e');
+              return false;
+            }
           },
         );
 
       case 'broadcast':
-        return _SingleTextSettingSection(
-          sectionTitle: context.tr('app_native.ui.replies_commands_help.s024'),
-          footer: context.tr('app_native.ui.replies_commands_help.s025'),
-          initialText: _broadcastMsg,
-          hintText: context.tr('app_native.ui.replies_commands_help.s026'),
-          saveLabel: context.tr('app_native.ui.replies_commands_help.s027'),
-          destructiveLabel: _broadcastActive ? context.tr('app_native.ui.replies_commands_help.s028') : null,
-          onDestructive: _broadcastActive
-              ? () async {
-                  await context.read<AppState>().api.deleteJson('/api/broadcast');
-                  await _load();
-                  if (context.mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s029'));
-                }
-              : null,
-          onSave: (txt) async {
+        return BroadcastSection(
+          active: _broadcastActive,
+          content: _broadcastContent,
+          pushed: _broadcastPushed,
+          total: _broadcastTotal,
+          onPublish: (txt) async {
             if (refuseUnreadSave(context, _loads, '/api/broadcast')) return;
             final api = context.read<AppState>().api;
-            if (txt.isEmpty) {
-              await api.deleteJson('/api/broadcast');
-            } else {
-              await api.postJson('/api/broadcast', body: {
-                'message': txt,
-                'text': txt,
-              });
+            try {
+              if (txt.isEmpty) {
+                await api.deleteJson('/api/broadcast');
+              } else {
+                await api.postJson('/api/broadcast', body: {'content': txt});
+              }
+              await _load();
+              if (context.mounted) {
+                showExtToast(
+                  context,
+                  context.tr('app_native.ui.replies_commands_help.s030'),
+                );
+              }
+            } catch (e) {
+              if (context.mounted) showExtToast(context, '$e');
             }
-            await _load();
-            if (context.mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s030'));
           },
+          onCancel: () async {
+            try {
+              await context.read<AppState>().api.deleteJson('/api/broadcast');
+              await _load();
+              if (context.mounted) {
+                showExtToast(
+                  context,
+                  context.tr('app_native.ui.replies_commands_help.s029'),
+                );
+              }
+            } catch (e) {
+              if (context.mounted) showExtToast(context, '$e');
+            }
+          },
+        );
+
+      case 'qq_menu':
+      case 'qq_panel':
+      case 'qq_card':
+        return QqOfficialWorkspaceView(
+          section: catId,
+          adapters: _adapters,
+          draftStore: _qqDrafts,
         );
 
       case 'tester':
       default:
-        return const _ReplyMatchTesterSection();
+        return const StructuredReplyMatchTester();
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final pokeResults = parseReplyResults(_pokeReplyObj);
+    final pokeSet = pokeResults.any((r) => r.text.isNotEmpty) ||
+        '${_pokeReplyObj['command'] ?? ''}'.isNotEmpty;
     final categories = [
       StudioSettingsCategory(
         id: 'replies',
         group: context.tr('app_native.ui.replies_commands_help.s031'),
         icon: LucideIcons.messageSquareText,
         title: context.tr('nav.custom_replies'),
-        value: context.tr('app_native.ui.replies_commands_help.s032', {'p0': '${_replies.length}'}),
+        value: context.tr('app_native.ui.replies_commands_help.s032',
+            {'p0': '${_replies.length}'}),
       ),
       StudioSettingsCategory(
         id: 'causal',
         group: context.tr('app_native.ui.replies_commands_help.s031'),
         icon: LucideIcons.gitBranch,
         title: context.tr('replies.tab_causal'),
-        value: context.tr('app_native.ui.replies_commands_help.s032', {'p0': '${_causalRules.length}'}),
+        value: context.tr('app_native.ui.replies_commands_help.s032',
+            {'p0': '${_causalRules.length}'}),
       ),
       StudioSettingsCategory(
         id: 'counters',
         group: context.tr('app_native.ui.replies_commands_help.s031'),
         icon: LucideIcons.hash,
         title: context.tr('app_native.ui.replies_commands_help.s033'),
-        value: context.tr('app_native.ui.replies_commands_help.s034', {'p0': '${_counters.length}'}),
+        value: context.tr('app_native.ui.replies_commands_help.s034',
+            {'p0': '${_counters.length}'}),
+      ),
+      StudioSettingsCategory(
+        id: 'qq_menu',
+        group: context.tr('app_native.ui.adapters.s001'),
+        icon: LucideIcons.menu,
+        title: context.tr('app_native.nav_ext.qq_menu'),
+      ),
+      StudioSettingsCategory(
+        id: 'qq_panel',
+        group: context.tr('app_native.ui.adapters.s001'),
+        icon: LucideIcons.layoutPanelTop,
+        title: context.tr('app_native.nav_ext.qq_panel'),
+      ),
+      StudioSettingsCategory(
+        id: 'qq_card',
+        group: context.tr('app_native.ui.adapters.s001'),
+        icon: LucideIcons.fileImage,
+        title: context.tr('app_native.nav_ext.qq_card'),
       ),
       StudioSettingsCategory(
         id: 'poke',
         group: context.tr('app_native.ui.replies_commands_help.s035'),
         icon: LucideIcons.hand,
         title: context.tr('commands.text_labels.poke'),
-        value: _pokeReply.isEmpty ? context.tr('banlist.cloudban_token_unset_ph') : context.tr('app_native.ui.replies_commands_help.s036'),
+        value: pokeSet
+            ? context.tr('app_native.ui.replies_commands_help.s036')
+            : context.tr('banlist.cloudban_token_unset_ph'),
       ),
       StudioSettingsCategory(
         id: 'broadcast',
         group: context.tr('app_native.ui.replies_commands_help.s035'),
         icon: LucideIcons.megaphone,
         title: context.tr('app_native.ui.replies_commands_help.s037'),
-        value: _broadcastActive ? context.tr('app_native.ui.replies_commands_help.s038') : context.tr('app_native.ui.replies_commands_help.s039'),
+        value: _broadcastActive
+            ? context.tr('app_native.ui.replies_commands_help.s038')
+            : context.tr('app_native.ui.replies_commands_help.s039'),
       ),
       StudioSettingsCategory(
         id: 'tester',
@@ -414,6 +655,8 @@ class _RepliesPageState extends State<RepliesPage> {
           activeCategoryId: _activeCat,
           onSelectCategory: (id) => setState(() => _activeCat = id),
           drillController: _drill,
+          hideDesktopSidebar: widget.hideInnerSidebar,
+          startInMobileDetail: widget.startInMobileDetail,
           sectionBuilder: _buildSection,
         );
       },
@@ -422,451 +665,6 @@ class _RepliesPageState extends State<RepliesPage> {
 }
 
 // ── Replies Sub-Pages ──────────────────────────────────────────────────────
-
-class _CustomReplyEditorSubPage extends StatefulWidget {
-  const _CustomReplyEditorSubPage({
-    required this.existing,
-    required this.onSave,
-    this.onDelete,
-  });
-
-  final Map<String, dynamic>? existing;
-  final Future<void> Function(Map<String, dynamic> body) onSave;
-  final Future<void> Function()? onDelete;
-
-  @override
-  State<_CustomReplyEditorSubPage> createState() =>
-      _CustomReplyEditorSubPageState();
-}
-
-class _CustomReplyEditorSubPageState extends State<_CustomReplyEditorSubPage> {
-  late final TextEditingController _nameCtrl;
-  late final TextEditingController _patternCtrl;
-  late final TextEditingController _repliesCtrl;
-  late final TextEditingController _probCtrl;
-  late final TextEditingController _cdCtrl;
-  late String _matchType;
-  late bool _enabled;
-  bool _saving = false;
-
-  static List<(String, String)> get _matchTypes =>
-      [
-    ('keyword', appTr('app_native.ui.replies_commands_help.s042')),
-    ('prefix', appTr('app_native.ui.replies_commands_help.s043')),
-    ('exact', appTr('app_native.ui.replies_commands_help.s044')),
-    ('regex', appTr('app_native.ui.replies_commands_help.s045')),
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    final ex = widget.existing;
-    _nameCtrl = TextEditingController(text: '${ex?['name'] ?? ''}');
-    _patternCtrl = TextEditingController(
-      text: '${ex?['pattern'] ?? ex?['keyword'] ?? ''}',
-    );
-    _repliesCtrl = TextEditingController(
-      text: ex?['replies'] is List
-          ? (ex!['replies'] as List).join('\n')
-          : '${ex?['reply'] ?? ''}',
-    );
-    _probCtrl = TextEditingController(
-      text: '${ex?['prob'] ?? ex?['probability'] ?? 100}',
-    );
-    _cdCtrl = TextEditingController(text: '${ex?['cooldown'] ?? 0}');
-    _matchType = '${ex?['matchType'] ?? ex?['match_type'] ?? 'keyword'}';
-    _enabled = ex?['enabled'] != false;
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _patternCtrl.dispose();
-    _repliesCtrl.dispose();
-    _probCtrl.dispose();
-    _cdCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final pattern = _patternCtrl.text.trim();
-    final lines = _repliesCtrl.text
-        .split('\n')
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .toList();
-    if (pattern.isEmpty || lines.isEmpty) {
-      showExtToast(context, context.tr('app_native.ui.replies_commands_help.s046'));
-      return;
-    }
-    setState(() => _saving = true);
-    try {
-      await widget.onSave({
-        'name': _nameCtrl.text.trim().isEmpty ? pattern : _nameCtrl.text.trim(),
-        'matchType': _matchType,
-        'pattern': pattern,
-        'reply': lines.first,
-        'replies': lines,
-        'prob': (int.tryParse(_probCtrl.text.trim()) ?? 100).clamp(1, 100),
-        'cooldown': (int.tryParse(_cdCtrl.text.trim()) ?? 0).clamp(0, 86400),
-        'enabled': _enabled,
-      });
-    } catch (e) {
-      if (mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s047', {'p0': '$e'}));
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: context.tr('replies.cond_label'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(context.tr('causal.ed.name'),
-                      style: TextStyle(
-                          fontSize: 12.5, color: tokens.mutedForeground)),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _nameCtrl,
-                    decoration: InputDecoration(hintText: context.tr('app_native.ui.replies_commands_help.s048')),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(context.tr('app_native.ui.replies_commands_help.s049'),
-                      style: TextStyle(
-                          fontSize: 12.5, color: tokens.mutedForeground)),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _patternCtrl,
-                    decoration: InputDecoration(hintText: context.tr('app_native.ui.replies_commands_help.s050')),
-                  ),
-                ],
-              ),
-            ),
-            StudioGroupedRow(
-              title: context.tr('app_native.ui.replies_commands_help.s051'),
-              trailing: V2Switch(
-                value: _enabled,
-                onChanged: (v) => setState(() => _enabled = v),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.replies_commands_help.s052'),
-          children: [
-            for (final (v, label) in _matchTypes)
-              StudioGroupedRow(
-                title: label,
-                trailing: v == _matchType
-                    ? Icon(LucideIcons.check, size: 18, color: tokens.primary)
-                    : null,
-                onTap: () => setState(() => _matchType = v),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.replies_commands_help.s053'),
-          footer: context.tr('app_native.ui.replies_commands_help.s054'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    controller: _repliesCtrl,
-                    minLines: 5,
-                    maxLines: 12,
-                    decoration: InputDecoration(
-                      hintText: context.tr('app_native.ui.replies_commands_help.s055'),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(context.tr('app_native.ui.replies_commands_help.s056'),
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    color: tokens.mutedForeground)),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: _probCtrl,
-                              keyboardType: TextInputType.number,
-                              style: const TextStyle(fontFamily: 'monospace'),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(context.tr('app_native.ui.replies_commands_help.s057'),
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    color: tokens.mutedForeground)),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: _cdCtrl,
-                              keyboardType: TextInputType.number,
-                              style: const TextStyle(fontFamily: 'monospace'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        V2Button(
-          label: _saving ? context.tr('app_native.ui.replies_commands_help.s058') : context.tr('app_native.ui.replies_commands_help.s059'),
-          icon: LucideIcons.check,
-          fullWidth: true,
-          loading: _saving,
-          onPressed: _saving ? null : _submit,
-        ),
-        if (widget.onDelete != null) ...[
-          const SizedBox(height: 14),
-          StudioGroupedSection(
-            children: [
-              StudioGroupedRow(
-                leading: Icon(
-                  LucideIcons.trash2,
-                  size: 18,
-                  color: tokens.destructive,
-                ),
-                title: context.tr('app_native.ui.replies_commands_help.s060'),
-                destructive: true,
-                onTap: () => widget.onDelete!(),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _CausalRuleEditorSubPage extends StatefulWidget {
-  const _CausalRuleEditorSubPage({
-    required this.existing,
-    required this.onSave,
-    this.onDelete,
-  });
-
-  final Map<String, dynamic>? existing;
-  final Future<void> Function(Map<String, dynamic> body) onSave;
-  final Future<void> Function()? onDelete;
-
-  @override
-  State<_CausalRuleEditorSubPage> createState() =>
-      _CausalRuleEditorSubPageState();
-}
-
-class _CausalRuleEditorSubPageState extends State<_CausalRuleEditorSubPage> {
-  late final TextEditingController _nameCtrl;
-  late final TextEditingController _condCtrl;
-  late final TextEditingController _repliesCtrl;
-  late String _condType;
-  late bool _enabled;
-  bool _saving = false;
-
-  static List<(String, String)> get _condTypes =>
-      [
-    ('search', appTr('app_native.ui.replies_commands_help.s061')),
-    ('keyword', appTr('app_native.ui.replies_commands_help.s062')),
-    ('prefix', appTr('app_native.ui.replies_commands_help.s043')),
-    ('regex', appTr('app_native.ui.replies_commands_help.s063')),
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    final ex = widget.existing;
-    final initCond = ex?['conditions'] is List && (ex!['conditions'] as List).isNotEmpty
-        ? (ex['conditions'] as List).first as Map
-        : const {};
-    final initAct = ex?['actions'] is List && (ex!['actions'] as List).isNotEmpty
-        ? (ex['actions'] as List).first as Map
-        : const {};
-    _nameCtrl = TextEditingController(text: '${ex?['name'] ?? ''}');
-    _condCtrl = TextEditingController(text: '${initCond['content'] ?? ''}');
-    _repliesCtrl = TextEditingController(
-      text: initAct['replies'] is List
-          ? (initAct['replies'] as List)
-              .map((e) => e is Map ? (e['text'] ?? e['content'] ?? '') : '$e')
-              .join('\n')
-          : '',
-    );
-    _condType = '${initCond['type'] ?? 'search'}';
-    _enabled = ex?['enabled'] != false;
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _condCtrl.dispose();
-    _repliesCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final cond = _condCtrl.text.trim();
-    if (cond.isEmpty) {
-      showExtToast(context, context.tr('app_native.ui.replies_commands_help.s064'));
-      return;
-    }
-    final replyLines = _repliesCtrl.text
-        .split('\n')
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .toList();
-    setState(() => _saving = true);
-    try {
-      await widget.onSave({
-        'name': _nameCtrl.text.trim().isEmpty ? cond : _nameCtrl.text.trim(),
-        'enabled': _enabled,
-        'conditions': [
-          {'type': _condType, 'content': cond},
-        ],
-        'actions': [
-          {
-            'type': 'reply',
-            'replies': [
-              for (final line in replyLines) {'text': line, 'weight': 1},
-            ],
-          },
-        ],
-      });
-    } catch (e) {
-      if (mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s047', {'p0': '$e'}));
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.replies_commands_help.s065'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(context.tr('causal.ed.name'),
-                      style: TextStyle(
-                          fontSize: 12.5, color: tokens.mutedForeground)),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _nameCtrl,
-                    decoration: InputDecoration(hintText: context.tr('app_native.ui.replies_commands_help.s066')),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(context.tr('app_native.ui.replies_commands_help.s067'),
-                      style: TextStyle(
-                          fontSize: 12.5, color: tokens.mutedForeground)),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _condCtrl,
-                    decoration: InputDecoration(hintText: context.tr('app_native.ui.replies_commands_help.s068')),
-                  ),
-                ],
-              ),
-            ),
-            StudioGroupedRow(
-              title: context.tr('app_native.ui.replies_commands_help.s069'),
-              trailing: V2Switch(
-                value: _enabled,
-                onChanged: (v) => setState(() => _enabled = v),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.replies_commands_help.s070'),
-          children: [
-            for (final (v, label) in _condTypes)
-              StudioGroupedRow(
-                title: label,
-                trailing: v == _condType
-                    ? Icon(LucideIcons.check, size: 18, color: tokens.primary)
-                    : null,
-                onTap: () => setState(() => _condType = v),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.replies_commands_help.s071'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: TextField(
-                controller: _repliesCtrl,
-                minLines: 4,
-                maxLines: 10,
-                decoration: InputDecoration(hintText: context.tr('app_native.ui.replies_commands_help.s072')),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        V2Button(
-          label: _saving ? context.tr('app_native.ui.replies_commands_help.s058') : context.tr('app_native.ui.replies_commands_help.s073'),
-          icon: LucideIcons.check,
-          fullWidth: true,
-          loading: _saving,
-          onPressed: _saving ? null : _submit,
-        ),
-        if (widget.onDelete != null) ...[
-          const SizedBox(height: 14),
-          StudioGroupedSection(
-            children: [
-              StudioGroupedRow(
-                leading: Icon(
-                  LucideIcons.trash2,
-                  size: 18,
-                  color: tokens.destructive,
-                ),
-                title: context.tr('app_native.ui.replies_commands_help.s074'),
-                destructive: true,
-                onTap: () => widget.onDelete!(),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
 
 class _CounterEditorSubPage extends StatefulWidget {
   const _CounterEditorSubPage({
@@ -990,249 +788,6 @@ class _CounterEditorSubPageState extends State<_CounterEditorSubPage> {
   }
 }
 
-class _SingleTextSettingSection extends StatefulWidget {
-  const _SingleTextSettingSection({
-    required this.sectionTitle,
-    required this.footer,
-    required this.initialText,
-    required this.hintText,
-    required this.saveLabel,
-    required this.onSave,
-    this.destructiveLabel,
-    this.onDestructive,
-  });
-
-  final String sectionTitle;
-  final String footer;
-  final String initialText;
-  final String hintText;
-  final String saveLabel;
-  final Future<void> Function(String text) onSave;
-  final String? destructiveLabel;
-  final Future<void> Function()? onDestructive;
-
-  @override
-  State<_SingleTextSettingSection> createState() =>
-      _SingleTextSettingSectionState();
-}
-
-class _SingleTextSettingSectionState extends State<_SingleTextSettingSection> {
-  late final TextEditingController _ctrl;
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = TextEditingController(text: widget.initialText);
-  }
-
-  @override
-  void didUpdateWidget(covariant _SingleTextSettingSection oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialText != widget.initialText &&
-        _ctrl.text == oldWidget.initialText) {
-      _ctrl.text = widget.initialText;
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: widget.sectionTitle,
-          footer: widget.footer,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: TextField(
-                controller: _ctrl,
-                minLines: 4,
-                maxLines: 10,
-                decoration: InputDecoration(hintText: widget.hintText),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        V2Button(
-          label: _saving ? context.tr('app_native.ui.replies_commands_help.s058') : widget.saveLabel,
-          icon: LucideIcons.check,
-          fullWidth: true,
-          loading: _saving,
-          onPressed: _saving
-              ? null
-              : () async {
-                  setState(() => _saving = true);
-                  try {
-                    await widget.onSave(_ctrl.text.trim());
-                  } finally {
-                    if (mounted) setState(() => _saving = false);
-                  }
-                },
-        ),
-        if (widget.destructiveLabel != null && widget.onDestructive != null) ...[
-          const SizedBox(height: 14),
-          StudioGroupedSection(
-            children: [
-              StudioGroupedRow(
-                leading: Icon(
-                  LucideIcons.circleX,
-                  size: 18,
-                  color: tokens.destructive,
-                ),
-                title: widget.destructiveLabel!,
-                destructive: true,
-                onTap: () => widget.onDestructive!(),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _ReplyMatchTesterSection extends StatefulWidget {
-  const _ReplyMatchTesterSection();
-
-  @override
-  State<_ReplyMatchTesterSection> createState() =>
-      _ReplyMatchTesterSectionState();
-}
-
-class _ReplyMatchTesterSectionState extends State<_ReplyMatchTesterSection> {
-  String _mode = 'replies'; // replies | causal
-  final TextEditingController _ctrl = TextEditingController();
-  String? _output;
-  bool _running = false;
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _run() async {
-    final text = _ctrl.text.trim();
-    if (text.isEmpty) return;
-    final api = context.read<AppState>().api;
-    setState(() => _running = true);
-    try {
-      final res = _mode == 'causal'
-          ? await api.postJson('/api/causal/rules/test', body: {
-              'msg': text,
-              'userId': '10001',
-              'groupId': '100001',
-              'nick': 'Tester',
-            })
-          : await api.postJson('/api/replies/test', body: {
-              'msg': text,
-              'text': text,
-              'userId': '10001',
-              'groupId': '100001',
-              'nick': 'Tester',
-            });
-      if (mounted) {
-        setState(
-          () => _output = const JsonEncoder.withIndent('  ').convert(res),
-        );
-      }
-    } catch (e) {
-      if (mounted) setState(() => _output = context.tr('app_native.ui.replies_commands_help.s082', {'p0': '$e'}));
-    } finally {
-      if (mounted) setState(() => _running = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.replies_commands_help.s083'),
-          children: [
-            StudioGroupedRow(
-              title: context.tr('app_native.ui.replies_commands_help.s084'),
-              trailing: _mode == 'replies'
-                  ? Icon(LucideIcons.check, size: 18, color: tokens.primary)
-                  : null,
-              onTap: () => setState(() => _mode = 'replies'),
-            ),
-            StudioGroupedRow(
-              title: context.tr('app_native.ui.replies_commands_help.s085'),
-              trailing: _mode == 'causal'
-                  ? Icon(LucideIcons.check, size: 18, color: tokens.primary)
-                  : null,
-              onTap: () => setState(() => _mode = 'causal'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.replies_commands_help.s086'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _ctrl,
-                      decoration: InputDecoration(
-                        hintText: context.tr('app_native.ui.replies_commands_help.s087'),
-                        isDense: true,
-                      ),
-                      onSubmitted: (_) => _run(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  V2Button(
-                    size: V2ButtonSize.sm,
-                    icon: LucideIcons.play,
-                    label: _running ? context.tr('settings.heartbeat_testing') : context.tr('settings.censor_test_title'),
-                    loading: _running,
-                    onPressed: _running ? null : _run,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        if (_output != null) ...[
-          const SizedBox(height: 16),
-          StudioGroupedSection(
-            title: context.tr('app_native.ui.replies_commands_help.s088'),
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: SelectableText(
-                  _output!,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontFamily: 'monospace',
-                    height: 1.5,
-                    color: tokens.foreground,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
 
 // ============================================================================
 // 5. Commands, Reply Templates & Personas Page (/commands) — Multi-Level V2
@@ -1276,6 +831,7 @@ class _CommandsPageState extends State<CommandsPage> {
   Map<String, _CommandText> _allTexts = const {};
   Map<String, _CommandText> _personaTexts = const {};
   List<Map<String, dynamic>> _personas = const [];
+  List<({String code, String name})> _availableLocales = const [];
   int? _activePersonaId;
   Map<int, int> _personaPool = const {};
   bool _savingPool = false;
@@ -1375,6 +931,7 @@ class _CommandsPageState extends State<CommandsPage> {
           api.getJson('/api/personas/active'),
           const {},
         ),
+        api.getJson('/api/i18n/locales').catchError((_) => const []),
         if (personaId != null)
           loads.track(
             '/api/personas/$personaId/entries',
@@ -1388,6 +945,16 @@ class _CommandsPageState extends State<CommandsPage> {
           : const {};
       final rawPool = activeMap['pool'];
       final personas = extractExtMaps(res[2]);
+      final fetchedLocales = <({String code, String name})>[];
+      for (final row in extractExtMaps(res[4])) {
+        final code = '${row['code'] ?? ''}'.trim();
+        if (code.isNotEmpty) {
+          fetchedLocales.add((
+            code: code,
+            name: '${row['name'] ?? code}'.trim(),
+          ));
+        }
+      }
       final personaRemoved =
           personaId != null &&
           !loads.failed('/api/personas') &&
@@ -1396,10 +963,11 @@ class _CommandsPageState extends State<CommandsPage> {
         _commands = extractExtMaps(res[0]);
         _allTexts = _readGlobalTexts(res[1]);
         _personas = personas;
+        if (fetchedLocales.isNotEmpty) _availableLocales = fetchedLocales;
         if (personaRemoved) _editingPersonaId = null;
         _personaTexts = personaId == null || personaRemoved
             ? const {}
-            : _readPersonaTexts(res[4], lang);
+            : _readPersonaTexts(res[5], lang);
         _activePersonaId = int.tryParse(
           '${activeMap['globalId'] ?? activeMap['activeId'] ?? activeMap['id']}',
         );
@@ -1426,17 +994,16 @@ class _CommandsPageState extends State<CommandsPage> {
     }
   }
 
-  Future<void> _togglePool(int pid) async {
-    // The whole pool is written back; an unread pool would drop every entry.
+  Future<void> _setPoolWeight(int pid, int weight) async {
     if (_savingPool ||
         refuseUnreadSave(context, _loads, '/api/personas/active')) {
       return;
     }
     final next = Map<int, int>.of(_personaPool);
-    if (next.containsKey(pid)) {
+    if (weight <= 0) {
       next.remove(pid);
     } else {
-      next[pid] = 1;
+      next[pid] = weight.clamp(1, kMaxTemplateWeight);
     }
     setState(() => _savingPool = true);
     try {
@@ -1462,6 +1029,9 @@ class _CommandsPageState extends State<CommandsPage> {
     }
   }
 
+  Future<void> _togglePool(int pid) =>
+      _setPoolWeight(pid, _personaPool.containsKey(pid) ? 0 : 1);
+
   void _openTemplateEditorSubPage(String key, _CommandText baseText) {
     final personaId = _editingPersonaId;
     if (refuseUnreadSave(context, _loads, '/api/i18n/all') ||
@@ -1479,7 +1049,7 @@ class _CommandsPageState extends State<CommandsPage> {
     late final String editorId;
     _drill.push(
       title: context.tr('app_native.ui.replies_commands_help.s090'),
-      builder: (_) => _TemplateKeyEditorSubPage(
+      builder: (_) => TemplateKeyEditorSubPage(
         templateKey: key,
         lang: locale,
         personaId: personaId,
@@ -1583,8 +1153,9 @@ class _CommandsPageState extends State<CommandsPage> {
                     for (final (k, lbl, reply) in replyKeys)
                       StudioGroupedRow(
                         title: lbl,
-                        subtitle:
-                            (_personaTexts[k] ?? _allTexts[k] ?? reply).value,
+                        subtitle: templateDisplaySummary(
+                          (_personaTexts[k] ?? _allTexts[k] ?? reply).value,
+                        ),
                         showChevron: true,
                         onTap: () => _openTemplateEditorSubPage(
                           k,
@@ -1657,6 +1228,125 @@ class _CommandsPageState extends State<CommandsPage> {
                       onChanged: _savingPool ? null : (_) => _togglePool(pid),
                     ),
                   ),
+                  if (inPool)
+                    StudioGroupedRow(
+                      title: context.tr('app_native.cmd_ext.pool_weight'),
+                      value: '${_personaPool[pid] ?? 1}',
+                      showChevron: true,
+                      onTap: _savingPool
+                          ? null
+                          : () async {
+                              await showStudioFormDialog(
+                                c,
+                                title: context
+                                    .tr('app_native.cmd_ext.pool_weight'),
+                                fields: [
+                                  StudioFormFieldSpec(
+                                    key: 'weight',
+                                    label: context
+                                        .tr('app_native.cmd_ext.weight'),
+                                    initialValue: '${_personaPool[pid] ?? 1}',
+                                  ),
+                                ],
+                                validator: (vals) {
+                                  final w =
+                                      int.tryParse(vals['weight']!.trim());
+                                  if (w == null || w < 1 || w > kMaxTemplateWeight) {
+                                    return '1–$kMaxTemplateWeight';
+                                  }
+                                  return null;
+                                },
+                                onSubmit: (vals) => _setPoolWeight(
+                                  pid,
+                                  int.parse(vals['weight']!.trim()),
+                                ),
+                              );
+                            },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              StudioGroupedSection(
+                children: [
+                  if (!builtin)
+                    StudioGroupedRow(
+                      leading: Icon(
+                        LucideIcons.pencil,
+                        size: 18,
+                        color: tokens.foreground.withValues(alpha: 0.82),
+                      ),
+                      title: context.tr('app_native.cmd_ext.edit_persona'),
+                      showChevron: true,
+                      onTap: () async {
+                        await showStudioFormDialog(
+                          c,
+                          title: context.tr('app_native.cmd_ext.edit_persona'),
+                          fields: [
+                            StudioFormFieldSpec(
+                              key: 'name',
+                              label: context.tr(
+                                  'app_native.ui.replies_commands_help.s119'),
+                              initialValue: '${p['name'] ?? ''}',
+                            ),
+                            StudioFormFieldSpec(
+                              key: 'description',
+                              label: context.tr(
+                                  'app_native.ui.replies_commands_help.s122'),
+                              initialValue: '${p['description'] ?? ''}',
+                              maxLines: 3,
+                            ),
+                          ],
+                          validator: (v) => v['name']!.trim().isEmpty
+                              ? context.tr(
+                                  'app_native.ui.replies_commands_help.s125')
+                              : null,
+                          onSubmit: (vals) async {
+                            await context.read<AppState>().api.putJson(
+                              '/api/personas/$pid',
+                              body: {
+                                'name': vals['name']!.trim(),
+                                'description': vals['description']!.trim(),
+                              },
+                            );
+                            await _load();
+                          },
+                        );
+                      },
+                    ),
+                  StudioGroupedRow(
+                    leading: Icon(
+                      LucideIcons.copy,
+                      size: 18,
+                      color: tokens.foreground.withValues(alpha: 0.82),
+                    ),
+                    title: context.tr('app_native.cmd_ext.copy_persona'),
+                    showChevron: true,
+                    onTap: () async {
+                      await showStudioFormDialog(
+                        c,
+                        title: context.tr('app_native.cmd_ext.copy_persona'),
+                        fields: [
+                          StudioFormFieldSpec(
+                            key: 'newName',
+                            label: context
+                                .tr('app_native.cmd_ext.copy_persona_name'),
+                            initialValue: '${p['name'] ?? ''} (Copy)',
+                          ),
+                        ],
+                        validator: (v) => v['newName']!.trim().isEmpty
+                            ? context.tr(
+                                'app_native.ui.replies_commands_help.s125')
+                            : null,
+                        onSubmit: (vals) async {
+                          await context.read<AppState>().api.postJson(
+                            '/api/personas/$pid/copy',
+                            body: {'newName': vals['newName']!.trim()},
+                          );
+                          await _load();
+                        },
+                      );
+                    },
+                  ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -1688,6 +1378,18 @@ class _CommandsPageState extends State<CommandsPage> {
                       ),
                       destructive: true,
                       onTap: () async {
+                        final ok = await showConfirmDialog(
+                          c,
+                          title: context.tr(
+                            'app_native.ui.replies_commands_help.s102',
+                          ),
+                          message: context.tr(
+                            'app_native.cmd_ext.delete_persona_confirm',
+                            {'name': '${p['name'] ?? '#$pid'}'},
+                          ),
+                          destructive: true,
+                        );
+                        if (!ok || !mounted) return;
                         await context.read<AppState>().api.deleteJson(
                           '/api/personas/$pid',
                         );
@@ -1725,6 +1427,36 @@ class _CommandsPageState extends State<CommandsPage> {
                     showChevron: true,
                     onTap: () => _openCreatePersona(compact: compact),
                   ),
+                  StudioGroupedRow(
+                    leading: Icon(LucideIcons.upload, size: 19, color: iconInk),
+                    title: l10n.t('app_native.cmd_ext.import_persona'),
+                    showChevron: true,
+                    onTap: _importPersona,
+                  ),
+                  StudioGroupedRow(
+                    leading: Icon(LucideIcons.shield, size: 19, color: iconInk),
+                    title: l10n.t('app_native.cmd_ext.persona_access'),
+                    showChevron: true,
+                    onTap: () => showPersonaAccessPolicyDialog(context),
+                  ),
+                  if (_activePersonaId != null && _activePersonaId! > 0)
+                    StudioGroupedRow(
+                      leading: Icon(
+                        LucideIcons.rotateCcw,
+                        size: 19,
+                        color: iconInk,
+                      ),
+                      title: l10n
+                          .t('app_native.cmd_ext.activate_default_persona'),
+                      onTap: () async {
+                        const defaultPersonaId = 0;
+                        await context.read<AppState>().api.postJson(
+                          '/api/personas/$defaultPersonaId/activate',
+                          body: const {},
+                        );
+                        await _load();
+                      },
+                    ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -1838,16 +1570,92 @@ class _CommandsPageState extends State<CommandsPage> {
     formId = _drill.stack.last.id;
   }
 
+  Future<void> _importPersona() async {
+    final picked = await pickLocalFile(
+      context,
+      title: context.tr('app_native.cmd_ext.import_persona'),
+      extensions: const ['json'],
+    );
+    if (picked == null || !mounted) return;
+    try {
+      final decoded = jsonDecode(utf8.decode(picked.bytes));
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('JSON root must be an object');
+      }
+      final res = await context.read<AppState>().api.postJson(
+        '/api/personas/import',
+        body: decoded,
+      );
+      if (!mounted) return;
+      final id = res is Map ? '${res['id'] ?? ''}' : '';
+      showExtToast(
+        context,
+        context.tr('app_native.cmd_ext.import_persona_ok', {'id': id}),
+      );
+      await _load();
+    } catch (e) {
+      if (mounted) showExtToast(context, '$e');
+    }
+  }
+
+  Future<void> _importTemplates() async {
+    final picked = await pickLocalFile(
+      context,
+      title: context.tr('app_native.cmd_ext.import_templates'),
+      extensions: const ['json'],
+    );
+    if (picked == null || !mounted) return;
+    try {
+      final decoded = jsonDecode(utf8.decode(picked.bytes));
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('JSON root must be an object');
+      }
+      final res = await context.read<AppState>().api.postJson(
+        '/api/templates/import',
+        body: {'data': decoded},
+      );
+      if (!mounted) return;
+      final count = res is Map ? '${res['imported'] ?? 0}' : '0';
+      showExtToast(
+        context,
+        context.tr('app_native.cmd_ext.import_templates_ok', {'count': count}),
+      );
+      await _load();
+    } catch (e) {
+      if (mounted) showExtToast(context, '$e');
+    }
+  }
+
+  Future<void> _openBatchMarkdownConvert() async {
+    final pid = _editingPersonaId ?? 0;
+    final persona = _personas
+        .where((p) => _personaId(p) == _editingPersonaId)
+        .firstOrNull;
+    final scopeLabel = pid == 0
+        ? context.tr('commands.persona_default')
+        : '${persona?['name'] ?? '#$pid'}';
+    final converted = await showBatchMarkdownConvertDialog(
+      context,
+      personaId: pid,
+      scopeLabel: scopeLabel,
+      lang: _lang,
+    );
+    if (converted && mounted) await _load();
+  }
+
   Future<void> _exportTemplates() async {
     final language = _lang;
     final personaId = _editingPersonaId;
     try {
-      final bytes = await context.read<AppState>().api.getBytes(
+      final raw = await context.read<AppState>().api.getJson(
         personaId == null
             ? '/api/templates/export'
             : '/api/personas/$personaId/export',
       );
       if (!mounted) return;
+      final bytes = Uint8List.fromList(
+        utf8.encode(const JsonEncoder.withIndent('  ').convert(raw)),
+      );
       await saveDownloadedBytes(
         context,
         filename: personaId == null
@@ -1865,17 +1673,28 @@ class _CommandsPageState extends State<CommandsPage> {
   }
 
   void _openLanguagePicker(BuildContext context) {
+    final options = _availableLocales.isNotEmpty
+        ? [
+            for (final loc in _availableLocales)
+              StudioChoiceOption(
+                value: loc.code,
+                label: _languageKeys.containsKey(loc.code)
+                    ? context.tr(_languageKeys[loc.code]!)
+                    : (loc.name.isNotEmpty ? loc.name : loc.code),
+              ),
+          ]
+        : [
+            for (final entry in _languageKeys.entries)
+              StudioChoiceOption(
+                value: entry.key,
+                label: context.tr(entry.value),
+              ),
+          ];
     _drill.push(
       title: context.tr('app_native.ui.replies_commands_help.language_scope'),
       builder: (context) => StudioSettingsChoicePage<String>(
         selectedValue: _lang,
-        options: [
-          for (final entry in _languageKeys.entries)
-            StudioChoiceOption(
-              value: entry.key,
-              label: context.tr(entry.value),
-            ),
-        ],
+        options: options,
         popOnSelect: false,
         onSelected: (language) => _applyScope(language, _editingPersonaId),
       ),
@@ -1961,7 +1780,13 @@ class _CommandsPageState extends State<CommandsPage> {
               title: l10n.t(
                 'app_native.ui.replies_commands_help.language_scope',
               ),
-              value: l10n.t(_languageKeys[_lang]!),
+              value: _languageKeys.containsKey(_lang)
+                  ? l10n.t(_languageKeys[_lang]!)
+                  : (_availableLocales
+                          .where((l) => l.code == _lang)
+                          .firstOrNull
+                          ?.name ??
+                      _lang),
               minHeight: compact
                   ? StudioSettingsPageShell.compactControlHeight
                   : 0,
@@ -2006,6 +1831,43 @@ class _CommandsPageState extends State<CommandsPage> {
                   : null,
               showChevron: true,
               onTap: () => _openPersonaManagement(compact: compact),
+            ),
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.upload, size: 19, color: iconInk),
+              title: l10n.t('app_native.cmd_ext.import_templates'),
+              minHeight: compact
+                  ? StudioSettingsPageShell.compactControlHeight
+                  : 0,
+              padding: compact
+                  ? StudioSettingsPageShell.compactControlPadding
+                  : null,
+              showChevron: true,
+              onTap: _importTemplates,
+            ),
+            StudioGroupedRow(
+              leading:
+                  Icon(LucideIcons.wandSparkles, size: 19, color: iconInk),
+              title: l10n.t('app_native.cmd_ext.convert_batch_md'),
+              minHeight: compact
+                  ? StudioSettingsPageShell.compactControlHeight
+                  : 0,
+              padding: compact
+                  ? StudioSettingsPageShell.compactControlPadding
+                  : null,
+              showChevron: true,
+              onTap: _openBatchMarkdownConvert,
+            ),
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.shield, size: 19, color: iconInk),
+              title: l10n.t('app_native.cmd_ext.persona_access'),
+              minHeight: compact
+                  ? StudioSettingsPageShell.compactControlHeight
+                  : 0,
+              padding: compact
+                  ? StudioSettingsPageShell.compactControlPadding
+                  : null,
+              showChevron: true,
+              onTap: () => showPersonaAccessPolicyDialog(context),
             ),
           ],
         ),
@@ -2056,7 +1918,7 @@ class _CommandsPageState extends State<CommandsPage> {
                     for (final e in textEntries.take(150))
                       StudioGroupedRow(
                         title: e.key,
-                        subtitle: e.value.value,
+                        subtitle: templateDisplaySummary(e.value.value),
                         showChevron: true,
                         onTap: () => _openTemplateEditorSubPage(
                           e.key,
@@ -2114,145 +1976,6 @@ class _CommandsPageState extends State<CommandsPage> {
   }
 }
 
-class _TemplateKeyEditorSubPage extends StatefulWidget {
-  const _TemplateKeyEditorSubPage({
-    required this.templateKey,
-    required this.lang,
-    required this.personaId,
-    required this.format,
-    required this.initialText,
-    required this.canReset,
-    required this.onSaved,
-  });
-
-  final String templateKey;
-  final String lang;
-  final int? personaId;
-  final String format;
-  final String initialText;
-  final bool canReset;
-  final Future<void> Function() onSaved;
-
-  @override
-  State<_TemplateKeyEditorSubPage> createState() =>
-      _TemplateKeyEditorSubPageState();
-}
-
-class _TemplateKeyEditorSubPageState extends State<_TemplateKeyEditorSubPage> {
-  late final TextEditingController _ctrl;
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = TextEditingController(text: widget.initialText);
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save({bool reset = false}) async {
-    if (_saving) return;
-    setState(() => _saving = true);
-    final api = context.read<AppState>().api;
-    final personaId = widget.personaId;
-    final path = personaId == null
-        ? '/api/templates'
-        : '/api/personas/$personaId/entries';
-    final target = {'locale': widget.lang, 'key': widget.templateKey};
-    try {
-      if (reset) {
-        if (personaId == null) {
-          await api.deleteJson(
-            '$path/${Uri.encodeComponent(widget.lang)}/${Uri.encodeComponent(widget.templateKey)}',
-          );
-        } else {
-          await api.deleteJson(path, body: target);
-        }
-      } else {
-        await api.putJson(
-          path,
-          body: {...target, 'value': _ctrl.text, 'format': widget.format},
-        );
-      }
-      if (mounted) await widget.onSaved();
-    } catch (e) {
-      if (mounted) {
-        showExtToast(
-          context,
-          context.tr('app_native.ui.replies_commands_help.s047', {'p0': '$e'}),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.replies_commands_help.s114'),
-          footer: context.tr('app_native.ui.replies_commands_help.s115'),
-          children: [
-            StudioGroupedRow(
-              title: 'Template Key',
-              value: widget.templateKey,
-              valueMono: true,
-            ),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: TextField(
-                controller: _ctrl,
-                minLines: 6,
-                maxLines: 16,
-                style: TextStyle(fontSize: 13.5, color: tokens.foreground),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        V2Button(
-          label: _saving
-              ? context.tr('app_native.ui.replies_commands_help.s058')
-              : context.tr('app_native.ui.replies_commands_help.s116'),
-          icon: LucideIcons.check,
-          fullWidth: true,
-          loading: _saving,
-          onPressed: _saving ? null : _save,
-        ),
-        if (widget.canReset) ...[
-          const SizedBox(height: 14),
-          StudioGroupedSection(
-            children: [
-              StudioGroupedRow(
-                leading: Icon(
-                  LucideIcons.rotateCcw,
-                  size: 18,
-                  color: tokens.destructive,
-                ),
-                title: context.tr(
-                  widget.personaId == null
-                      ? 'app_native.ui.replies_commands_help.s117'
-                      : 'app_native.ui.replies_commands_help.persona_reset',
-                ),
-                destructive: true,
-                onTap: _saving ? null : () => _save(reset: true),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
 // ============================================================================
 // 6. Help Docs Page (/help) — Multi-Level Drill-Down Viewer & Editor
 // ============================================================================
@@ -2269,8 +1992,14 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
   String _tab = 'catalog'; // catalog | files
   final TextEditingController _searchCtrl = TextEditingController();
   List<Map<String, dynamic>> _catalog = const [];
+  List<Map<String, dynamic>> _groups = const [];
   List<Map<String, dynamic>> _files = const [];
+  String _selectedSource = '';
+  int _page = 1;
+  int _total = 0;
+  static const int _pageSize = 80;
   bool _loading = true;
+  int _loadEpoch = 0;
 
   @override
   void initState() {
@@ -2285,20 +2014,31 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({int? page}) async {
     if (!mounted) return;
     final api = context.read<AppState>().api;
+    final epoch = ++_loadEpoch;
+    final targetPage = page ?? _page;
+    final lang = AppLocalizations.of(context).languageCode;
+    final encLang = Uri.encodeQueryComponent(lang.isEmpty ? 'zh-Hans' : lang);
     try {
       final q = _searchCtrl.text.trim();
+      final qParam = q.isNotEmpty ? '&q=${Uri.encodeQueryComponent(q)}' : '';
+      final srcParam = _selectedSource.isNotEmpty
+          ? '&source=${Uri.encodeQueryComponent(_selectedSource)}'
+          : '';
       final res = await Future.wait<dynamic>([
         api
             .getJson(
-              '/api/help?management=1&pageSize=80${q.isNotEmpty ? '&q=${Uri.encodeQueryComponent(q)}' : ''}',
+              '/api/help?management=1&lang=$encLang&page=$targetPage&size=$_pageSize$qParam$srcParam',
             )
             .catchError((_) => const []),
         api.getJson('/api/help/files').catchError((_) => const []),
+        api
+            .getJson('/api/help/groups?management=1&lang=$encLang$qParam')
+            .catchError((_) => const {}),
       ]);
-      if (!mounted) return;
+      if (!mounted || epoch != _loadEpoch) return;
       final fileList = <Map<String, dynamic>>[];
       final rawFiles = res[1];
       if (rawFiles is List) {
@@ -2312,20 +2052,69 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
       } else {
         fileList.addAll(extractExtMaps(rawFiles, ['files']));
       }
+      final rawCatalog = res[0];
+      final parsedCatalog =
+          extractExtMaps(rawCatalog, ['items', 'entries', 'topics']);
+      final total = rawCatalog is Map && rawCatalog['total'] is num
+          ? (rawCatalog['total'] as num).toInt()
+          : parsedCatalog.length;
+      final parsedGroups = extractExtMaps(res[2], ['groups']);
       setState(() {
-        _catalog = extractExtMaps(res[0], ['items', 'entries', 'topics']);
+        _catalog = parsedCatalog;
+        _total = total;
+        _page = targetPage;
+        _groups = parsedGroups;
         _files = fileList;
         _loading = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && epoch == _loadEpoch) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _importHelpFile() async {
+    final picked = await pickLocalFile(
+      context,
+      title: context.tr('app_native.cmd_ext.help_import_file'),
+      extensions: const ['md', 'txt'],
+    );
+    if (picked == null || !mounted) return;
+    var name = picked.name.trim();
+    if (name.toLowerCase().endsWith('.md')) {
+      name = name.substring(0, name.length - 3);
+    }
+    if (name.isEmpty) return;
+    try {
+      await context.read<AppState>().api.postJson('/api/help/file', body: {
+        'name': name,
+        'content': utf8.decode(picked.bytes),
+      });
+      if (!mounted) return;
+      await _load();
+      if (mounted) {
+        showExtToast(
+          context,
+          context.tr('app_native.ui.replies_commands_help.s139'),
+        );
+      }
+    } catch (e) {
+      if (mounted) showExtToast(context, '$e');
     }
   }
 
   void _openCatalogItemDetail(Map<String, dynamic> item) {
     final title =
         '${item['title'] ?? item['topic'] ?? item['key'] ?? context.tr('app_native.ui.replies_commands_help.f01')}';
-    final tKey = item['templateKey']?.toString();
+    final tKey =
+        (item['i18nKey'] ?? item['templateKey'])?.toString().trim();
+    final contentLocale =
+        '${item['contentLocale'] ?? item['locale'] ?? ''}'.trim();
+    final appLang = AppLocalizations.of(context).languageCode;
+    final lang = contentLocale.isNotEmpty
+        ? contentLocale
+        : (appLang.isEmpty ? 'zh-Hans' : appLang);
+    final format = '${item['format'] ?? ''}'.trim();
+    final customized = item['customized'] == true;
     _drill.push(
       title: title,
       builder: (_) => _HelpCatalogDetailSubPage(
@@ -2335,7 +2124,21 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
             : (val) async {
                 await context.read<AppState>().api.putJson(
                   '/api/templates',
-                  body: {'key': tKey, 'value': val},
+                  body: {
+                    'locale': lang,
+                    'key': tKey,
+                    'value': val,
+                    if (format.isNotEmpty) 'format': format,
+                  },
+                );
+                await _load();
+                if (mounted) _drill.pop();
+              },
+        onReset: (tKey == null || tKey.isEmpty || !customized)
+            ? null
+            : () async {
+                await context.read<AppState>().api.deleteJson(
+                  '/api/templates/${Uri.encodeComponent(lang)}/${Uri.encodeComponent(tKey)}',
                 );
                 await _load();
                 if (mounted) _drill.pop();
@@ -2360,6 +2163,16 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
         onDeleted: builtin
             ? null
             : () async {
+                final ok = await showConfirmDialog(
+                  context,
+                  title: context.tr('app_native.ui.replies_commands_help.s142'),
+                  message: context.tr(
+                    'app_native.cmd_ext.help_delete_confirm',
+                    {'name': name},
+                  ),
+                  destructive: true,
+                );
+                if (!ok || !mounted) return;
                 await context.read<AppState>().api.deleteJson(
                       '/api/help/file/${Uri.encodeComponent(name)}',
                     );
@@ -2385,6 +2198,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
   Widget _buildSection(BuildContext context, String categoryId) {
     final l10n = AppLocalizations.of(context);
     final iconInk = AppTokens.of(context).foreground.withValues(alpha: 0.82);
+    final totalPages = (_total / _pageSize).ceil().clamp(1, 999999);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2394,10 +2208,48 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
             search: StudioSearchField(
               controller: _searchCtrl,
               hintText: context.tr('app_native.ui.replies_commands_help.s132'),
-              onSubmitted: (_) => _load(),
-              onClear: _load,
+              onSubmitted: (_) => _load(page: 1),
+              onClear: () => _load(page: 1),
             ),
           ),
+          if (_groups.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(
+                          context.tr('app_native.cmd_ext.help_all_sources')),
+                      selected: _selectedSource.isEmpty,
+                      onSelected: (_) {
+                        if (_selectedSource.isEmpty) return;
+                        setState(() => _selectedSource = '');
+                        _load(page: 1);
+                      },
+                    ),
+                  ),
+                  for (final g in _groups)
+                    if ('${g['source'] ?? ''}'.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          label: Text('${g['source']} (${g['count'] ?? 0})'),
+                          selected: _selectedSource == '${g['source']}',
+                          onSelected: (_) {
+                            final s = '${g['source']}';
+                            setState(() =>
+                                _selectedSource = _selectedSource == s ? '' : s);
+                            _load(page: 1);
+                          },
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
         ],
         if (_loading)
@@ -2408,22 +2260,62 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
                   icon: LucideIcons.circleHelp,
                   title: l10n.t('common.none'),
                 )
-              : StudioGroupedSection(
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final item in _catalog)
-                      StudioGroupedRow(
-                        leading: Icon(
-                          LucideIcons.bookOpen,
-                          size: 16,
-                          color: iconInk,
-                        ),
-                        title:
-                            '${item['title'] ?? item['topic'] ?? item['key'] ?? '—'}',
-                        subtitle:
-                            '${item['group'] ?? ''} · ${item['content'] ?? item['summary'] ?? ''}',
-                        showChevron: true,
-                        onTap: () => _openCatalogItemDetail(item),
+                    StudioGroupedSection(
+                      children: [
+                        for (final item in _catalog)
+                          StudioGroupedRow(
+                            leading: Icon(
+                              LucideIcons.bookOpen,
+                              size: 16,
+                              color: iconInk,
+                            ),
+                            title:
+                                '${item['title'] ?? item['topic'] ?? item['key'] ?? '—'}',
+                            subtitle:
+                                '${item['source'] ?? item['group'] ?? ''} · ${item['content'] ?? item['summary'] ?? ''}',
+                            badge: item['customized'] == true
+                                ? V2Badge(
+                                    label: context.tr('common.edit'),
+                                    variant: V2BadgeVariant.info,
+                                  )
+                                : null,
+                            showChevron: true,
+                            onTap: () => _openCatalogItemDetail(item),
+                          ),
+                      ],
+                    ),
+                    if (_total > _pageSize || _page > 1) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          V2Button(
+                            label: context.tr('app_native.qq_bot.prev_page'),
+                            variant: V2ButtonVariant.secondary,
+                            onPressed:
+                                _page <= 1 ? null : () => _load(page: _page - 1),
+                          ),
+                          const Spacer(),
+                          Text(
+                            context.tr('app_native.cmd_ext.help_page_info', {
+                              'page': '$_page',
+                              'pages': '$totalPages',
+                              'total': '$_total',
+                            }),
+                          ),
+                          const Spacer(),
+                          V2Button(
+                            label: context.tr('app_native.qq_bot.next_page'),
+                            variant: V2ButtonVariant.secondary,
+                            onPressed: _page >= totalPages
+                                ? null
+                                : () => _load(page: _page + 1),
+                          ),
+                        ],
                       ),
+                    ],
                   ],
                 )
         else if (_files.isEmpty)
@@ -2457,6 +2349,12 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
   Widget build(BuildContext context) {
     final actions = [
       StudioSettingsAction(
+        variant: V2ButtonVariant.outline,
+        icon: LucideIcons.upload,
+        label: context.tr('app_native.cmd_ext.help_import_file'),
+        onPressed: _importHelpFile,
+      ),
+      StudioSettingsAction(
         icon: LucideIcons.plus,
         label: context.tr('app_native.ui.replies_commands_help.s129'),
         onPressed: _openCreateFileSubPage,
@@ -2469,7 +2367,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
           id: 'catalog',
           icon: LucideIcons.bookOpen,
           title: context.tr('app_native.ui.replies_commands_help.s130'),
-          value: '${_catalog.length}',
+          value: '${_total > 0 ? _total : _catalog.length}',
           actions: actions,
         ),
         StudioSettingsCategory(
@@ -2493,10 +2391,12 @@ class _HelpCatalogDetailSubPage extends StatefulWidget {
   const _HelpCatalogDetailSubPage({
     required this.item,
     this.onSaved,
+    this.onReset,
   });
 
   final Map<String, dynamic> item;
   final Future<void> Function(String val)? onSaved;
+  final Future<void> Function()? onReset;
 
   @override
   State<_HelpCatalogDetailSubPage> createState() =>
@@ -2525,7 +2425,8 @@ class _HelpCatalogDetailSubPageState extends State<_HelpCatalogDetailSubPage> {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     final editable = widget.onSaved != null;
-    final group = '${widget.item['group'] ?? ''}'.trim();
+    final source = '${widget.item['source'] ?? widget.item['group'] ?? ''}'.trim();
+    final locale = '${widget.item['contentLocale'] ?? widget.item['locale'] ?? ''}'.trim();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2533,12 +2434,21 @@ class _HelpCatalogDetailSubPageState extends State<_HelpCatalogDetailSubPage> {
         StudioGroupedSection(
           title: context.tr('app_native.ui.replies_commands_help.s133'),
           children: [
-            if (group.isNotEmpty)
-              StudioGroupedRow(title: context.tr('app_native.ui.replies_commands_help.s134'), value: group),
-            if ('${widget.item['templateKey'] ?? ''}'.isNotEmpty)
+            if (source.isNotEmpty)
+              StudioGroupedRow(
+                title: context.tr('app_native.ui.replies_commands_help.s134'),
+                value: source,
+              ),
+            if (locale.isNotEmpty)
+              StudioGroupedRow(
+                title: context.tr('app_native.ui.replies_commands_help.language_scope'),
+                value: locale,
+                valueMono: true,
+              ),
+            if ('${widget.item['i18nKey'] ?? widget.item['templateKey'] ?? ''}'.isNotEmpty)
               StudioGroupedRow(
                 title: context.tr('app_native.ui.replies_commands_help.s135'),
-                value: '${widget.item['templateKey']}',
+                value: '${widget.item['i18nKey'] ?? widget.item['templateKey']}',
                 valueMono: true,
               ),
             Padding(
@@ -2578,6 +2488,32 @@ class _HelpCatalogDetailSubPageState extends State<_HelpCatalogDetailSubPage> {
                       if (mounted) setState(() => _saving = false);
                     }
                   },
+          ),
+        ],
+        if (widget.onReset != null) ...[
+          const SizedBox(height: 14),
+          StudioGroupedSection(
+            children: [
+              StudioGroupedRow(
+                leading: Icon(
+                  LucideIcons.rotateCcw,
+                  size: 18,
+                  color: tokens.destructive,
+                ),
+                title: context.tr('app_native.cmd_ext.help_reset_override'),
+                destructive: true,
+                onTap: _saving
+                    ? null
+                    : () async {
+                        setState(() => _saving = true);
+                        try {
+                          await widget.onReset!();
+                        } finally {
+                          if (mounted) setState(() => _saving = false);
+                        }
+                      },
+              ),
+            ],
           ),
         ],
       ],
@@ -2696,12 +2632,32 @@ class _HelpFileEditorSubPageState extends State<_HelpFileEditorSubPage> {
           ],
         ),
         const SizedBox(height: 16),
-        V2Button(
-          label: _saving ? context.tr('app_native.ui.replies_commands_help.s058') : context.tr('app_native.ui.replies_commands_help.s141'),
-          icon: LucideIcons.save,
-          fullWidth: true,
-          loading: _saving,
-          onPressed: _saving ? null : _save,
+        Row(
+          children: [
+            Expanded(
+              child: V2Button(
+                label: context.tr('app_native.cmd_ext.help_export_file'),
+                icon: LucideIcons.download,
+                variant: V2ButtonVariant.secondary,
+                onPressed: () => saveDownloadedBytes(
+                  context,
+                  filename: '${widget.name}.md',
+                  bytes: Uint8List.fromList(utf8.encode(_ctrl.text)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: V2Button(
+                label: _saving
+                    ? context.tr('app_native.ui.replies_commands_help.s058')
+                    : context.tr('app_native.ui.replies_commands_help.s141'),
+                icon: LucideIcons.save,
+                loading: _saving,
+                onPressed: _saving ? null : _save,
+              ),
+            ),
+          ],
         ),
         if (widget.onDeleted != null) ...[
           const SizedBox(height: 14),
@@ -2767,7 +2723,7 @@ class _CreateHelpFileSubPageState extends State<_CreateHelpFileSubPage> {
                   TextField(
                     controller: _nameCtrl,
                     style: const TextStyle(fontFamily: 'monospace'),
-                    decoration: const InputDecoration(hintText: 'my_help.json'),
+                    decoration: const InputDecoration(hintText: 'my_help.md'),
                   ),
                   const SizedBox(height: 12),
                   Text(context.tr('app_native.ui.replies_commands_help.s145'),
