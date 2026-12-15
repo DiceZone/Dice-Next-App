@@ -223,6 +223,18 @@ class _AppUpdateSectionState extends State<AppUpdateSection> {
         final asset = _updater.asset;
         final busy = _updater.busy;
         final (badgeLabel, badgeVariant) = _badge(l10n);
+        final statusBadge = V2Badge(
+          label: badgeLabel,
+          variant: badgeVariant,
+          dot: true,
+        );
+        final staged = _updater.stagedAndroidPackage;
+        final stagedForUpdate = _updater.updateAvailable &&
+            staged != null &&
+            asset != null &&
+            staged.name == asset.name &&
+            (asset.size == 0 || staged.size == asset.size) &&
+            (staged.tag.isEmpty || staged.tag == latest?.tag);
         final manual = kind == AppInstallKind.manual;
         final isAndroidApk = kind == AppInstallKind.androidApk ||
             kind == AppInstallKind.androidWithCore;
@@ -241,11 +253,7 @@ class _AppUpdateSectionState extends State<AppUpdateSection> {
                 StudioGroupedRow(
                   leading: Icon(LucideIcons.appWindow, size: 19, color: iconInk),
                   title: _t(l10n, 'current'),
-                  badge: V2Badge(
-                    label: badgeLabel,
-                    variant: badgeVariant,
-                    dot: true,
-                  ),
+                  badge: isInseparable ? null : statusBadge,
                   value: 'v$appVersion',
                   valueMono: true,
                 ),
@@ -253,6 +261,7 @@ class _AppUpdateSectionState extends State<AppUpdateSection> {
                   StudioGroupedRow(
                     leading: Icon(LucideIcons.cpu, size: 19, color: iconInk),
                     title: _t(l10n, 'bundled_core_version'),
+                    badge: statusBadge,
                     value: _bundledCoreVersionLabel(app, l10n),
                     valueMono: true,
                   ),
@@ -273,20 +282,18 @@ class _AppUpdateSectionState extends State<AppUpdateSection> {
                     value: _updater.lastSource,
                     valueMono: true,
                   ),
-                if (asset != null || _updater.stagedAndroidPackage != null)
+                if (asset != null || staged != null)
                   StudioGroupedRow(
                     leading: Icon(LucideIcons.package, size: 19, color: iconInk),
                     title: l10n.t('about.package'),
-                    badge: _updater.stagedAndroidPackage != null
+                    badge: stagedForUpdate
                         ? V2Badge(
                             label: l10n.t('about.phase_staged'),
                             variant: V2BadgeVariant.success,
                             dot: true,
                           )
                         : null,
-                    value: _middleEllipsis(
-                      _updater.stagedAndroidPackage?.name ?? asset!.name,
-                    ),
+                    value: _middleEllipsis(asset?.name ?? staged!.name),
                     valueMono: true,
                     showChevron: true,
                     onTap: () => _openPackageDetail(context, l10n),

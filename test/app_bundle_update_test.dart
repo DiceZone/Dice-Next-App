@@ -1,14 +1,20 @@
 import 'dart:io';
 
 import 'package:dice_next_app/api/api_models.dart';
+import 'package:dice_next_app/api/cookie_jar.dart';
+import 'package:dice_next_app/api/core_api_client.dart';
 import 'package:dice_next_app/l10n/app_localizations.dart';
+import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
 import 'package:dice_next_app/update/app_update_section.dart';
 import 'package:dice_next_app/update/app_updater.dart';
 import 'package:dice_next_app/update/release_feed.dart';
+import 'package:dice_next_app/widgets/v2_ui.dart';
+import 'package:dice_next_app/ws/ws_client.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Feed extends ReleaseFeed {
@@ -83,6 +89,77 @@ void main() {
     updater.bundledCoreVersion = () => local;
   });
   tearDown(updater.resetForTesting);
+
+  testWidgets(
+    'Android bundle shows status on the core and only labels a matching APK as staged',
+    (tester) async {
+      final jar = PersistentCookieJar();
+      final state = AppState(
+        cookieJar: jar,
+        api: CoreApiClient(baseUrl: 'http://127.0.0.1:18089', cookieJar: jar),
+        ws: CoreWsClient(cookieJar: jar),
+        enableWs: false,
+      );
+      addTearDown(state.dispose);
+      void setLocal(String version) => state.debugSetBundledCore(
+        url: 'http://127.0.0.1:18089',
+        version: VersionInfo(version: version, build: 0, prerelease: false),
+        running: true,
+      );
+      setLocal('3.0.7');
+      updater.debugTarget = android;
+      updater.bundledCoreVersion = () => state.bundledCoreVersion;
+      updater.debugFeed = _Feed('3.0.8', 0);
+      await updater.check();
+      updater.debugStagedAndroidPackage = const StagedAppPackage(
+        name: 'previous.apk',
+        path: 'previous.apk',
+        size: 1024,
+        tag: 'v3.0.7',
+      );
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: state,
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            home: const Scaffold(
+              body: SingleChildScrollView(child: AppUpdateSection()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(AppUpdateSection)),
+      );
+      Finder coreStatus(String key) => find.descendant(
+        of: find.widgetWithText(
+          StudioGroupedRow,
+          l10n.t('app_native.app_update.bundled_core_version'),
+        ),
+        matching: find.text(l10n.t('app_native.app_update.$key')),
+      );
+      final pending = find.text(l10n.t('about.phase_staged'));
+      expect(coreStatus('available'), findsOneWidget);
+      expect(pending, findsNothing);
+      expect(find.text('previous.apk'), findsNothing);
+      final apk = updater.asset!;
+      updater.debugStagedAndroidPackage = StagedAppPackage(
+        name: apk.name,
+        path: apk.name,
+        size: apk.size,
+        tag: 'v3.0.8',
+      );
+      await tester.pumpAndSettle();
+      expect(pending, findsOneWidget);
+      setLocal('3.0.8');
+      await updater.check();
+      await tester.pumpAndSettle();
+      expect(coreStatus('up_to_date'), findsOneWidget);
+      expect(pending, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'download failure opens the package in the external browser and clears on retry',

@@ -205,6 +205,14 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('beta-3.0.0(1005)'), findsOneWidget);
+    expect(find.descendant(
+      of: find.widgetWithText(StudioGroupedRow, l10n.t('app_native.app_update.current')),
+      matching: find.byType(V2Badge),
+    ), findsNothing);
+    expect(find.descendant(
+      of: find.widgetWithText(StudioGroupedRow, l10n.t('app_native.app_update.bundled_core_version')),
+      matching: find.byType(V2Badge),
+    ), findsOneWidget);
 
     // Core Update entry is disabled with the bundled hint.
     expect(
@@ -352,6 +360,10 @@ void main() {
       find.text(l10n.t('app_native.app_update.core_separable_entry_hint')),
       findsOneWidget,
     );
+    expect(find.descendant(
+      of: find.widgetWithText(StudioGroupedRow, l10n.t('app_native.app_update.current')),
+      matching: find.byType(V2Badge),
+    ), findsOneWidget);
   });
 
   testWidgets(
