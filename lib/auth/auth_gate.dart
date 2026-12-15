@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -54,9 +56,23 @@ class _AuthGateState extends State<AuthGate> {
   bool _showSavedCores = false;
   String? _error;
   String? _coreSwitchError;
+  Timer? _waitDeviceTimer;
+
+  void _syncWaitDevicePolling(AppState app) {
+    if (app.authPhase == AuthGatePhase.waitDevice) {
+      _waitDeviceTimer ??= Timer.periodic(const Duration(seconds: 4), (_) {
+        if (!mounted) return;
+        unawaited(app.probeCore());
+      });
+    } else {
+      _waitDeviceTimer?.cancel();
+      _waitDeviceTimer = null;
+    }
+  }
 
   @override
   void dispose() {
+    _waitDeviceTimer?.cancel();
     _passwordController.dispose();
     _newPasswordController.dispose();
     _confirmController.dispose();
@@ -113,7 +129,9 @@ class _AuthGateState extends State<AuthGate> {
       } else if (!res.ok) {
         _error = res.rateLimited
             ? l10n.t('auth.rate_limited')
-            : l10n.t('auth.wrong');
+            : (res.errorMessage != null && res.errorMessage!.trim().isNotEmpty
+                ? res.errorMessage
+                : l10n.t('auth.wrong'));
       } else {
         _passwordController.clear();
       }
@@ -139,8 +157,11 @@ class _AuthGateState extends State<AuthGate> {
       _submitting = true;
       _error = null;
     });
+    final oldPassword = _passwordController.text.isNotEmpty
+        ? _passwordController.text
+        : (app.pendingChangePasswordOldPassword ?? '');
     final res = await app.login(
-      password: _passwordController.text,
+      password: oldPassword,
       trustDevice: _trustDevice,
       newPassword: newPw,
     );
@@ -207,6 +228,7 @@ class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
+    _syncWaitDevicePolling(app);
     if (app.authPhase == AuthGatePhase.authenticated) {
       return widget.child;
     }
@@ -867,6 +889,8 @@ class _AuthGateState extends State<AuthGate> {
           hintText: l10n.t('auth.setup_confirm'),
           onSubmitted: (_) => _handleChangePassword(app, l10n),
         ),
+        const SizedBox(height: 14),
+        _trustDeviceRow(l10n, tokens),
         _errorText(tokens),
         const SizedBox(height: 18),
         V2Button(
@@ -875,6 +899,21 @@ class _AuthGateState extends State<AuthGate> {
           onPressed: _submitting || app.changingCoreConnection
               ? null
               : () => _handleChangePassword(app, l10n),
+        ),
+        const SizedBox(height: 8),
+        V2Button(
+          fullWidth: true,
+          variant: V2ButtonVariant.ghost,
+          label: l10n.t('common.back'),
+          onPressed: _submitting || app.changingCoreConnection
+              ? null
+              : () {
+                  _passwordController.clear();
+                  _newPasswordController.clear();
+                  _confirmController.clear();
+                  setState(() => _error = null);
+                  app.returnToLogin();
+                },
         ),
       ],
     );

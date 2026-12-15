@@ -14,6 +14,7 @@ class StudioSubPage {
     required this.builder,
     this.trailingBuilder,
     this.scrollable = true,
+    this.confirmPop,
   });
 
   final String id;
@@ -21,6 +22,7 @@ class StudioSubPage {
   final WidgetBuilder builder;
   final WidgetBuilder? trailingBuilder;
   final bool scrollable;
+  final Future<bool> Function(BuildContext context)? confirmPop;
 }
 
 /// Controller for pushing & popping multi-level drill-down pages inside
@@ -41,6 +43,7 @@ class StudioDrillController extends ChangeNotifier {
     required WidgetBuilder builder,
     WidgetBuilder? trailingBuilder,
     bool scrollable = true,
+    Future<bool> Function(BuildContext context)? confirmPop,
   }) {
     _forward = true;
     _stack.add(StudioSubPage(
@@ -49,8 +52,27 @@ class StudioDrillController extends ChangeNotifier {
       builder: builder,
       trailingBuilder: trailingBuilder,
       scrollable: scrollable,
+      confirmPop: confirmPop,
     ));
     notifyListeners();
+  }
+
+  Future<bool> maybePop(BuildContext context) async {
+    if (_stack.isEmpty) return false;
+    final guard = _stack.last.confirmPop;
+    if (guard != null) {
+      final allowed = await guard(context);
+      if (!allowed) return false;
+    }
+    return pop();
+  }
+
+  Future<bool> maybeClear(BuildContext context) async {
+    while (_stack.isNotEmpty) {
+      final popped = await maybePop(context);
+      if (!popped) return false;
+    }
+    return true;
   }
 
   bool pop() {
@@ -171,8 +193,9 @@ class _StudioDrillDownScaffoldState extends State<StudioDrillDownScaffold> {
   late final StudioBackRegistration _backReg = StudioBackRegistration(
     canBack: () => mounted && widget.controller.isNotEmpty,
     onBack: () {
-      widget.controller.pop();
-      _shell?.notifyBackStateChanged();
+      widget.controller.maybePop(context).then((popped) {
+        if (popped && mounted) _shell?.notifyBackStateChanged();
+      });
     },
   );
 
@@ -239,7 +262,7 @@ class _StudioDrillDownScaffoldState extends State<StudioDrillDownScaffold> {
             if (topSafe > 0) SizedBox(height: topSafe),
             StudioSubPageBar(
               title: page.title,
-              onBack: () => widget.controller.pop(),
+              onBack: () => widget.controller.maybePop(context),
               trailing: page.trailingBuilder?.call(context),
             ),
             Expanded(
@@ -302,7 +325,7 @@ class _StudioDrillDownScaffoldState extends State<StudioDrillDownScaffold> {
       surfaceColor: canvasBg,
       canSwipeBack: !desktop && stack.isNotEmpty,
       underlyingChild: underlying,
-      onSwipeBack: () => widget.controller.pop(),
+      onSwipeBack: () => widget.controller.maybePop(context),
       child: activeChild,
     );
   }
@@ -373,6 +396,8 @@ class StudioSettingsPageShell extends StatefulWidget {
     this.headerTrailing,
     this.onRefresh,
     this.fullBleedTop = true,
+    this.hideDesktopSidebar = false,
+    this.startInMobileDetail = false,
   });
 
   final String pageTitle;
@@ -385,6 +410,8 @@ class StudioSettingsPageShell extends StatefulWidget {
   final Widget? headerTrailing;
   final RefreshCallback? onRefresh;
   final bool fullBleedTop;
+  final bool hideDesktopSidebar;
+  final bool startInMobileDetail;
 
   @override
   State<StudioSettingsPageShell> createState() =>
@@ -392,19 +419,24 @@ class StudioSettingsPageShell extends StatefulWidget {
 }
 
 class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
-  bool _mobileInDetail = false;
+  final PageStorageBucket _scrollBucket = PageStorageBucket();
+  late bool _mobileInDetail;
   bool _navForward = true;
+  bool? _wasDesktop;
   StudioShellScope? _shell;
 
   late final StudioBackRegistration _backReg = StudioBackRegistration(
     canBack: () =>
-        mounted && (widget.drillController.isNotEmpty || _mobileInDetail),
+        mounted &&
+        (widget.drillController.isNotEmpty ||
+            (_mobileInDetail && !widget.startInMobileDetail)),
     onBack: _handleBack,
   );
 
   @override
   void initState() {
     super.initState();
+    _mobileInDetail = widget.startInMobileDetail;
     widget.drillController.addListener(_onDrillChanged);
   }
 
@@ -414,6 +446,9 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
     if (oldWidget.drillController != widget.drillController) {
       oldWidget.drillController.removeListener(_onDrillChanged);
       widget.drillController.addListener(_onDrillChanged);
+    }
+    if (widget.startInMobileDetail && !oldWidget.startInMobileDetail) {
+      _mobileInDetail = true;
     }
   }
 
@@ -453,14 +488,16 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
     _shell?.notifyBackStateChanged();
   }
 
-  void _handleBack() {
+  Future<void> _handleBack() async {
     if (widget.drillController.isNotEmpty) {
-      _navForward = false;
-      widget.drillController.pop();
-      _shell?.notifyBackStateChanged();
+      final popped = await widget.drillController.maybePop(context);
+      if (popped && mounted) {
+        setState(() => _navForward = false);
+        _shell?.notifyBackStateChanged();
+      }
       return;
     }
-    if (_mobileInDetail) {
+    if (_mobileInDetail && !widget.startInMobileDetail) {
       setState(() {
         _navForward = false;
         _mobileInDetail = false;
@@ -481,6 +518,11 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
     final tokens = AppTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final desktop = MediaQuery.sizeOf(context).width >= 860;
+    if (_wasDesktop == true && !desktop && widget.hideDesktopSidebar) {
+      // Preserve active category & draft when shrinking across the 860dp boundary.
+      _mobileInDetail = true;
+    }
+    _wasDesktop = desktop;
     final canvasBg = desktop
         ? Colors.transparent
         : tokens.canvasGrouped.withValues(alpha: 1);
@@ -505,31 +547,37 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
       grouped[c.group]!.add(c);
     }
 
-    return StudioGroupedStyleScope(
-      groupedSheet: true,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isNarrow =
-              constraints.maxWidth < StudioSettingsPageShell.compactBreakpoint;
-          final stack = widget.drillController.stack;
+    return PageStorage(
+      bucket: _scrollBucket,
+      child: StudioGroupedStyleScope(
+        groupedSheet: true,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isNarrow = !desktop;
+            final stack = widget.drillController.stack;
 
-          Widget buildSectionScroll(Widget child, EdgeInsets padding) {
-            final onRefresh = widget.onRefresh;
-            final scrollView = SingleChildScrollView(
-              primary: onRefresh == null ? null : false,
-              physics: onRefresh == null
-                  ? null
-                  : const AlwaysScrollableScrollPhysics(),
-              padding: padding,
-              child: child,
-            );
-            if (onRefresh == null) return scrollView;
-            return RefreshIndicator(
-              color: tokens.primary,
-              onRefresh: onRefresh,
-              child: scrollView,
-            );
-          }
+            Widget buildSectionScroll(
+              Widget child,
+              EdgeInsets padding, {
+              Key? storageKey,
+            }) {
+              final onRefresh = widget.onRefresh;
+              final scrollView = SingleChildScrollView(
+                key: storageKey,
+                primary: false,
+                physics: onRefresh == null
+                    ? null
+                    : const AlwaysScrollableScrollPhysics(),
+                padding: padding,
+                child: child,
+              );
+              if (onRefresh == null) return scrollView;
+              return RefreshIndicator(
+                color: tokens.primary,
+                onRefresh: onRefresh,
+                child: scrollView,
+              );
+            }
 
           if (isNarrow) {
             final topSafe = widget.fullBleedTop
@@ -582,6 +630,8 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                         ],
                       ),
                       const EdgeInsets.fromLTRB(16, 6, 16, 36),
+                      storageKey:
+                          const PageStorageKey<String>('settings-shell-index'),
                     ),
                   ),
                 ],
@@ -634,6 +684,9 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                               ],
                             ),
                       const EdgeInsets.fromLTRB(16, 6, 16, 36),
+                      storageKey: PageStorageKey<String>(
+                        'settings-shell-cat:${category.id}',
+                      ),
                     ),
                   ),
                 ],
@@ -726,7 +779,13 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
             }
             const padding = EdgeInsets.fromLTRB(28, 18, 28, 36);
             if (sectionRoot) {
-              return buildSectionScroll(content, padding);
+              return buildSectionScroll(
+                content,
+                padding,
+                storageKey: PageStorageKey<String>(
+                  'settings-shell-cat:${activeCat.id}',
+                ),
+              );
             }
             return SingleChildScrollView(
               padding: padding,
@@ -767,9 +826,10 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (!widget.hideDesktopSidebar)
                 // Left neutral category rail
                 Container(
-                  width: 224,
+                  width: constraints.maxWidth < 800 ? 184 : 224,
                   decoration: BoxDecoration(
                     color: sidebarBg,
                     border: Border(
@@ -821,8 +881,11 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                                     selected:
                                         item.id == widget.activeCategoryId,
                                     badgeText: item.value,
-                                    onTap: () {
-                                      widget.drillController.clear();
+                                    onTap: () async {
+                                      if (!await widget.drillController.maybeClear(context)) {
+                                        return;
+                                      }
+                                      if (!mounted) return;
                                       widget.onSelectCategory(item.id);
                                     },
                                   ),
@@ -914,6 +977,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
           );
         },
       ),
+    ),
     );
   }
 }

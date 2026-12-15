@@ -323,6 +323,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
         final hPad = w >= 640 ? 24.0 : 16.0;
 
         const levels = [
+          ('trace', 'TRACE'),
           ('debug', 'DEBUG'),
           ('info', 'INFO'),
           ('success', 'SUCCESS'),
@@ -511,7 +512,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                         child: InkWell(
                           borderRadius: BorderRadius.circular(10),
                           onTap: () =>
-                              showSettingsModal(context, section: 'webui'),
+                              showSettingsModal(context, section: 'basic'),
                           child: Container(
                             height: 34,
                             padding: EdgeInsets.symmetric(

@@ -146,9 +146,15 @@ class PersistentCookieJar {
     if (prefs == null) return;
     final serialized = <String, dynamic>{};
     for (final entry in _store.entries) {
-      serialized[entry.key] = {
-        for (final c in entry.value.entries) c.key: c.value.toJson(),
+      // Session cookies (expiresAt == null, issued when trust_device=false)
+      // stay in memory only and must not be persisted across app restarts.
+      final persistent = <String, dynamic>{
+        for (final c in entry.value.entries)
+          if (c.value.expiresAt != null) c.key: c.value.toJson(),
       };
+      if (persistent.isNotEmpty) {
+        serialized[entry.key] = persistent;
+      }
     }
     await prefs.setString(_storageKey, jsonEncode(serialized));
   }

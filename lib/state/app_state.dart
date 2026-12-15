@@ -1002,14 +1002,17 @@ class AppState extends ChangeNotifier {
         unawaited(_prefs?.setBool(_prefCoreConfigured, true));
       }
       if (status.passwordless) {
+        _pendingChangePasswordOldPassword = null;
         _authPhase = AuthGatePhase.authenticated;
         unawaited(refreshCoreMeta());
         if (enableWs) {
           ws.connect(_coreUrl);
         }
       } else if (status.setupOnDevice) {
+        _pendingChangePasswordOldPassword = null;
         _authPhase = AuthGatePhase.waitDevice;
       } else if (status.needSetup) {
+        _pendingChangePasswordOldPassword = null;
         _authPhase = AuthGatePhase.setup;
       } else if (status.required && !status.authed) {
         final savedPw = activeConnection?.password ?? '';
@@ -1017,17 +1020,22 @@ class AppState extends ChangeNotifier {
           final res = await api.login(password: savedPw, trustDevice: true);
           if (revision != _authProbeRevision) return;
           if (res.mustChangePassword) {
+            _pendingChangePasswordOldPassword = savedPw;
             _authPhase = AuthGatePhase.changePassword;
           } else if (res.ok) {
+            _pendingChangePasswordOldPassword = null;
             await _probeCore(allowAutoLogin: false);
             return;
           } else {
+            _pendingChangePasswordOldPassword = null;
             _authPhase = AuthGatePhase.login;
           }
         } else {
+          _pendingChangePasswordOldPassword = null;
           _authPhase = AuthGatePhase.login;
         }
       } else {
+        _pendingChangePasswordOldPassword = null;
         _authPhase = AuthGatePhase.authenticated;
         unawaited(refreshCoreMeta());
         if (enableWs) {
@@ -1066,6 +1074,31 @@ class AppState extends ChangeNotifier {
     return result;
   }
 
+  String? _pendingChangePasswordOldPassword;
+  String? get pendingChangePasswordOldPassword =>
+      _pendingChangePasswordOldPassword;
+
+  void returnToLogin() {
+    _pendingChangePasswordOldPassword = null;
+    _authPhase = AuthGatePhase.login;
+    notifyListeners();
+  }
+
+  /// Keeps the active connection profile's stored password consistent after
+  /// changing or clearing the panel password.
+  Future<void> syncActiveConnectionPassword(String newPassword) async {
+    final idx = _connections.indexWhere((c) => c.id == _activeConnectionId);
+    if (idx < 0) return;
+    final current = _connections[idx];
+    if (current.password.isEmpty && newPassword.isNotEmpty) return;
+    if (current.password == newPassword) return;
+    final updated = List<CoreConnectionProfile>.from(_connections);
+    updated[idx] = current.copyWith(password: newPassword);
+    _connections = updated;
+    await _persistConnections();
+    notifyListeners();
+  }
+
   Future<LoginResult> login({
     required String password,
     required bool trustDevice,
@@ -1077,21 +1110,27 @@ class AppState extends ChangeNotifier {
       newPassword: newPassword,
     );
     if (result.mustChangePassword) {
+      _pendingChangePasswordOldPassword = password;
       _authPhase = AuthGatePhase.changePassword;
       notifyListeners();
     } else if (result.ok) {
+      _pendingChangePasswordOldPassword = null;
+      if (newPassword != null) {
+        await syncActiveConnectionPassword(newPassword);
+      }
       await probeCore();
     }
     return result;
   }
 
   Future<void> logout() async {
+    _pendingChangePasswordOldPassword = null;
     await ws.disconnect();
     _wsConnected = false;
     try {
       await api.logout();
     } catch (_) {}
-    await probeCore();
+    await _probeCore(allowAutoLogin: false);
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {

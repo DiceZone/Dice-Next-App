@@ -588,8 +588,9 @@ class CoreApiClient {
 
   // ── Dashboard & System (/api/dashboard/*, /api/system/*) ────────────
 
-  Future<DashboardStats> fetchDashboardStats() async {
-    final resp = await _send('GET', '/api/dashboard/stats');
+  Future<DashboardStats> fetchDashboardStats({bool includeLogs = true}) async {
+    final path = includeLogs ? '/api/dashboard/stats' : '/api/dashboard/stats?logs=0';
+    final resp = await _send('GET', path);
     final data = _unwrapEnvelope(resp);
     return DashboardStats.fromJson(
       data is Map<String, dynamic> ? data : const {},

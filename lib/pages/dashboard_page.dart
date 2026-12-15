@@ -102,7 +102,7 @@ class _DashboardPageState extends State<DashboardPage> {
     });
     try {
       final results = await Future.wait<dynamic>([
-        app.api.fetchDashboardStats(),
+        app.api.fetchDashboardStats(includeLogs: false),
         app.api
             .fetchSystemInfo(includeResources: true)
             .then<SystemInfo?>((v) => v)
@@ -156,7 +156,7 @@ class _DashboardPageState extends State<DashboardPage> {
     _statsTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
       if (!mounted) return;
       try {
-        final stats = await app.api.fetchDashboardStats();
+        final stats = await app.api.fetchDashboardStats(includeLogs: false);
         if (!mounted) return;
         app.markCoreReachable();
         setState(() => _stats = stats);

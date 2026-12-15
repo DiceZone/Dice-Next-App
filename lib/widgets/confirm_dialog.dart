@@ -4,13 +4,13 @@ import '../l10n/app_localizations.dart';
 import '../theme/app_tokens.dart';
 import 'v2_ui.dart';
 
-/// Asks before an action that cannot be undone. The confirm button uses the
-/// destructive style so it reads as dangerous. Returns true only on confirm.
-Future<bool> showDestructiveConfirm(
+Future<bool> showConfirmDialog(
   BuildContext context, {
   required String title,
   required String message,
-  required String confirmLabel,
+  String? confirmLabel,
+  String? cancelLabel,
+  bool destructive = false,
 }) async {
   final tokens = AppTokens.of(context);
   final l10n = AppLocalizations.of(context);
@@ -55,14 +55,16 @@ Future<bool> showDestructiveConfirm(
                   V2Button(
                     variant: V2ButtonVariant.ghost,
                     size: V2ButtonSize.md,
-                    label: l10n.t('common.cancel'),
+                    label: cancelLabel ?? l10n.t('app_native.quit_app.cancel'),
                     onPressed: () => Navigator.of(ctx).pop(false),
                   ),
                   const SizedBox(width: 8),
                   V2Button(
-                    variant: V2ButtonVariant.destructive,
+                    variant: destructive
+                        ? V2ButtonVariant.destructive
+                        : V2ButtonVariant.primary,
                     size: V2ButtonSize.md,
-                    label: confirmLabel,
+                    label: confirmLabel ?? l10n.t('common.confirm'),
                     onPressed: () => Navigator.of(ctx).pop(true),
                   ),
                 ],
@@ -75,3 +77,19 @@ Future<bool> showDestructiveConfirm(
   );
   return res == true;
 }
+
+/// Asks before an action that cannot be undone. The confirm button uses the
+/// destructive style so it reads as dangerous. Returns true only on confirm.
+Future<bool> showDestructiveConfirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+}) =>
+    showConfirmDialog(
+      context,
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+      destructive: true,
+    );

@@ -34,8 +34,8 @@ class AuthStatus {
       setupOnDevice: setupOnDevice,
       passwordless: w.passwordless ?? false,
       role: w.role ?? 'none',
-      // The core asks for a first password exactly when none is set.
-      hasPassword: !needSetup && !setupOnDevice,
+      // Prefer the core's explicit has_password flag; fall back for older cores.
+      hasPassword: w.hasPassword ?? (!needSetup && !setupOnDevice),
       identityLabel: w.identity?.label,
     );
   }
@@ -260,6 +260,7 @@ class RecentLogEntry {
     required this.message,
     this.module,
     this.details,
+    this.msgId,
   });
 
   final String id;
@@ -268,6 +269,7 @@ class RecentLogEntry {
   final String? module;
   final String message;
   final Map<String, dynamic>? details;
+  final String? msgId;
 
   String get normalizedLevel {
     final lower = level.toLowerCase();
@@ -282,6 +284,8 @@ class RecentLogEntry {
   }
 
   String? get messageId {
+    final top = msgId?.trim();
+    if (top != null && top.isNotEmpty) return top;
     final d = details;
     if (d == null) return null;
     final raw = d['msg_id'] ?? d['message_id'] ?? d['msgId'];
@@ -291,6 +295,7 @@ class RecentLogEntry {
 
   factory RecentLogEntry.fromJson(Map<String, dynamic> json) {
     final rawDetails = json['details'];
+    final topMsgId = (json['msg_id'] ?? json['msgId'])?.toString().trim();
     return RecentLogEntry(
       id: json['id']?.toString() ?? '',
       timestamp: json['timestamp'] as String? ?? '',
@@ -300,6 +305,7 @@ class RecentLogEntry {
       details: rawDetails is Map<String, dynamic> && rawDetails.isNotEmpty
           ? rawDetails
           : null,
+      msgId: topMsgId != null && topMsgId.isNotEmpty ? topMsgId : null,
     );
   }
 }

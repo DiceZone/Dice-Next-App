@@ -593,9 +593,13 @@ class _SettingsPageState extends State<SettingsPage> {
       if (!mounted) return;
       setState(() {
         _serverConfig = updated;
-        _restartRequired = updated.restartRequired || true;
+        _restartRequired = updated.restartRequired;
       });
-      _toast(l10n.t('settings.restart_required'));
+      _toast(
+        updated.restartRequired
+            ? l10n.t('settings.restart_required')
+            : l10n.t('common.save_success'),
+      );
     } catch (e) {
       _toast('${l10n.t('common.operation_fail')}: $e');
     } finally {
@@ -721,6 +725,7 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() => _savingPassword = true);
     try {
       final enabled = await app.api.updatePanelPassword(pw);
+      await app.syncActiveConnectionPassword(pw);
       if (!mounted) return;
       _panelPasswordController.clear();
       if (_serverConfig != null) {
@@ -1899,13 +1904,16 @@ class _SettingsPageState extends State<SettingsPage> {
             maxLength: 64,
           ),
         ],
-        validator: (v) => CoreDiscovery.isValidCoreUrl(v['url'] ?? '')
-            ? null
-            : l10n.t('core.url_invalid'),
+        validator: (v) {
+          final normalized = CoreDiscovery.normalizeUserCoreUrl(v['url'] ?? '');
+          return CoreDiscovery.isValidCoreUrl(normalized)
+              ? null
+              : l10n.t('core.url_invalid');
+        },
         onSave: (v) async {
           await app.addConnection(
             name: v['name'] ?? '',
-            url: v['url']!,
+            url: CoreDiscovery.normalizeUserCoreUrl(v['url'] ?? ''),
             password: v['password'] ?? '',
             activate: false,
           );
@@ -1945,14 +1953,17 @@ class _SettingsPageState extends State<SettingsPage> {
             maxLength: 64,
           ),
         ],
-        validator: (v) => CoreDiscovery.isValidCoreUrl(v['url'] ?? '')
-            ? null
-            : l10n.t('core.url_invalid'),
+        validator: (v) {
+          final normalized = CoreDiscovery.normalizeUserCoreUrl(v['url'] ?? '');
+          return CoreDiscovery.isValidCoreUrl(normalized)
+              ? null
+              : l10n.t('core.url_invalid');
+        },
         onSave: (v) async {
           await app.updateConnection(
             profile.id,
             name: v['name'] ?? '',
-            url: v['url']!,
+            url: CoreDiscovery.normalizeUserCoreUrl(v['url'] ?? ''),
             password: v['password'] ?? '',
           );
           if (profile.id == app.activeConnectionId) {
