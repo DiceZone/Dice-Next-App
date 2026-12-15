@@ -21,197 +21,14 @@ import '../theme/dice_logo.dart';
 import '../widgets/brand_icons.dart';
 import '../widgets/v2_ui.dart';
 import '../widgets/windows_caption_bar.dart';
+import 'app_nav_catalog.dart';
 import 'app_router.dart';
 
-class _NavItem {
-  const _NavItem({
-    required this.path,
-    required this.labelKey,
-    this.shortKey,
-    required this.icon,
-    this.keywords = const [],
-  });
+typedef _NavItem = AppNavItem;
 
-  final String path;
-  final String labelKey;
-  final String? shortKey;
-  final IconData icon;
-  final List<String> keywords;
-}
-
-class _NavGroup {
-  const _NavGroup({
-    required this.id,
-    required this.labelKey,
-    required this.icon,
-    required this.children,
-  });
-
-  final String id;
-  final String labelKey;
-  final IconData icon;
-  final List<_NavItem> children;
-}
-
-/// 4 primary destinations pinned in the mobile floating bottom bar AND at the
-/// top of the desktop AppFlowy left rail.
-const List<_NavItem> _primaryNavItems = [
-  _NavItem(
-    path: '/',
-    labelKey: 'nav.dashboard',
-    shortKey: 'app.tab_overview',
-    icon: LucideIcons.layoutGrid,
-    keywords: ['dashboard', 'overview', 'stats', '概览', '状态'],
-  ),
-  _NavItem(
-    path: '/chat',
-    labelKey: 'app.chat_title',
-    shortKey: 'app.tab_chat',
-    icon: LucideIcons.messageCircle,
-    keywords: ['chat', 'playground', 'dice', 'roll', '聊天', '指令测试', '群聊', '私聊'],
-  ),
-  _NavItem(
-    path: '/runtime-logs',
-    labelKey: 'app.runtime_logs',
-    shortKey: 'app.tab_logs',
-    icon: LucideIcons.terminal,
-    keywords: ['logs', 'console', 'runtime', '日志', '程序日志', '控制台'],
-  ),
-  _NavItem(
-    path: '/extensions',
-    labelKey: 'nav.ext_mgmt',
-    shortKey: 'app.tab_extensions',
-    icon: LucideIcons.boxes,
-    keywords: ['extensions', 'plugins', 'rules', 'decks', '扩展', '插件', '规则', '牌堆'],
-  ),
-];
-
-/// Secondary structured destinations accessible from the desktop left rail AND
-/// the mobile right-swipe left drawer (pushing clean native sub-pages!).
-const List<_NavItem> _secondaryDirectItems = [
-  _NavItem(
-    path: '/adapters',
-    labelKey: 'nav.adapters',
-    icon: LucideIcons.plugZap,
-    keywords: ['adapters', 'qq', 'onebot', 'discord', 'kook', '平台连接', '适配器'],
-  ),
-  _NavItem(
-    path: '/statistics',
-    labelKey: 'nav.statistics',
-    icon: LucideIcons.barChart3,
-    keywords: ['statistics', 'charts', '统计', '数据统计'],
-  ),
-];
-
-const List<_NavItem> _directToolItems = [
-  _NavItem(
-    path: '/replies',
-    labelKey: 'nav.replies',
-    icon: LucideIcons.messageSquareText,
-    keywords: ['replies', 'custom', '高级回复', '自定义回复'],
-  ),
-  _NavItem(
-    path: '/commands',
-    labelKey: 'nav.commands',
-    icon: LucideIcons.bookText,
-    keywords: ['commands', 'personas', '指令列表', '文案'],
-  ),
-  _NavItem(
-    path: '/help',
-    labelKey: 'nav.help',
-    icon: LucideIcons.circleHelp,
-    keywords: ['help', 'docs', '帮助文档'],
-  ),
-  _NavItem(
-    path: '/ai',
-    labelKey: 'nav.ai',
-    icon: LucideIcons.sparkles,
-    keywords: ['ai', 'npc', 'knowledge', '人工智能', '知识库'],
-  ),
-];
-
-const List<_NavGroup> _secondaryGroups = [
-  _NavGroup(
-    id: 'data',
-    labelKey: 'nav.data_mgmt',
-    icon: LucideIcons.database,
-    children: [
-      _NavItem(
-        path: '/groups',
-        labelKey: 'nav.groups',
-        icon: LucideIcons.users,
-        keywords: ['groups', '群组', '群组管理'],
-      ),
-      _NavItem(
-        path: '/players',
-        labelKey: 'nav.players',
-        icon: LucideIcons.userCog,
-        keywords: ['players', 'friends', '玩家', '玩家管理'],
-      ),
-      _NavItem(
-        path: '/logs',
-        labelKey: 'nav.logs',
-        icon: LucideIcons.scrollText,
-        keywords: ['game logs', 'sessions', '跑团记录'],
-      ),
-      _NavItem(
-        path: '/files',
-        labelKey: 'image_resources.title',
-        icon: LucideIcons.folderOpen,
-        keywords: ['files', 'images', '文件管理', '图片资源', '官机图床', '文件'],
-      ),
-      _NavItem(
-        path: '/permissions',
-        labelKey: 'nav.banlist',
-        icon: LucideIcons.shieldBan,
-        keywords: ['banlist', 'permissions', 'whitelist', '权限设置', '黑名单'],
-      ),
-    ],
-  ),
-];
-
-const List<_NavItem> _systemNavItems = [
-  _NavItem(
-    path: '/settings',
-    labelKey: 'nav.system',
-    icon: LucideIcons.settings,
-    keywords: [
-      'settings',
-      'webui',
-      'password',
-      'scope',
-      'about',
-      'update',
-      '设置',
-      '基础设置',
-      '系统设置',
-      '外部',
-      '关于项目',
-      '检查更新',
-    ],
-  ),
-];
-
-const List<_NavItem> _extensionSubRoutes = [
-  _NavItem(
-    path: '/modules',
-    labelKey: 'nav.modules',
-    icon: LucideIcons.puzzle,
-    keywords: ['modules', 'plugins', 'js', 'lua', '插件'],
-  ),
-  _NavItem(
-    path: '/rules',
-    labelKey: 'nav.rules',
-    icon: LucideIcons.scroll,
-    keywords: ['rules', 'coc', 'dnd', '规则'],
-  ),
-  _NavItem(
-    path: '/decks',
-    labelKey: 'nav.decks',
-    icon: LucideIcons.layers,
-    keywords: ['decks', '牌堆'],
-  ),
-];
+const List<AppNavItem> _primaryNavItems = appPrimaryNavItems;
+List<AppNavItem> get _extensionSubRoutes => appExtensionsGroup.children;
+List<AppNavItem> get _allSearchableItems => appAllSearchableItems;
 
 /// Android / iOS, including tablets that otherwise use the wide desktop rail.
 ///
@@ -228,27 +45,6 @@ bool isTouchShell(BuildContext context) {
   }
   return Theme.of(context).platform == TargetPlatform.iOS;
 }
-
-List<_NavItem> get _allSearchableItems => [
-      ..._primaryNavItems,
-      ..._secondaryDirectItems,
-      // Keep the palette and saved shortcut colors in their original order.
-      ..._extensionSubRoutes,
-      ..._directToolItems,
-      for (final g in _secondaryGroups) ...g.children,
-      ..._systemNavItems,
-      const _NavItem(
-        path: '/settings?section=performance',
-        labelKey: 'performance.title',
-        icon: LucideIcons.activity,
-        keywords: [
-          'memory', 'ram', 'swap', 'rss', 'cpu', 'disk', 'io', 'i/o', 'network', 'load average',
-          '内存', '交换空间', '硬盘', '磁盘', '读写', '网络流量', '平均负载',
-          '交換空間', '記憶體', '硬碟', '網路流量', '平均負載',
-          'メモリ', 'ディスク', 'ネットワーク', '平均負荷',
-        ],
-      ),
-    ];
 
 bool _isPrimaryPath(String path) =>
     path == '/' ||
@@ -270,6 +66,14 @@ String _effectivePrimaryTab(String path) {
 
 class _OpenPaletteIntent extends Intent {
   const _OpenPaletteIntent();
+}
+
+class _HistoryBackIntent extends Intent {
+  const _HistoryBackIntent();
+}
+
+class _HistoryForwardIntent extends Intent {
+  const _HistoryForwardIntent();
 }
 
 /// Registration entry allowing pages with local in-page drill-down layers
@@ -438,6 +242,15 @@ class _AppShellState extends State<AppShell> {
   void didUpdateWidget(covariant AppShell oldWidget) {
     super.didUpdateWidget(oldWidget);
     final location = widget.currentLocation;
+    if (oldWidget.currentLocation != location) {
+      final ownerGroup = navGroupIdForLocation(location, widget.currentPath);
+      if (ownerGroup != null &&
+          widget.currentPath != '/extensions' &&
+          widget.currentPath != '/data' &&
+          !_expandedGroups.value.contains(ownerGroup)) {
+        _expandedGroups.value = {..._expandedGroups.value, ownerGroup};
+      }
+    }
     if (oldWidget.currentLocation == location ||
         _locations[_locationIndex] == location) {
       return;
@@ -581,10 +394,12 @@ class _AppShellState extends State<AppShell> {
       return;
     }
     if (!_isPrimaryPath(widget.currentPath)) {
+      final isDataChild = appDataGroup.children
+          .any((e) => e.path == widget.currentPath);
       final fallback =
           _extensionSubRoutes.any((e) => e.path == widget.currentPath)
               ? '/extensions'
-              : '/';
+              : (isDataChild ? '/data' : '/');
       context.go(fallback);
     }
   }
@@ -629,7 +444,7 @@ class _AppShellState extends State<AppShell> {
       return;
     }
     if (isDesktop) {
-      if (widget.currentPath != path) {
+      if (widget.currentLocation != path) {
         context.go(path);
       }
     } else if (path == '/') {
@@ -689,10 +504,14 @@ class _AppShellState extends State<AppShell> {
       ],
       cancelLabel: l10n.t('common.cancel'),
       confirmLabel: l10n.t('core.connect_btn'),
-      validator: (v) => CoreDiscovery.isValidCoreUrl(v['url'] ?? '')
-          ? null
-          : l10n.t('core.url_invalid'),
-      onSubmit: (v) => app.setCoreUrl(v['url']!),
+      validator: (v) {
+        final normalized = CoreDiscovery.normalizeUserCoreUrl(v['url'] ?? '');
+        return CoreDiscovery.isValidCoreUrl(normalized)
+            ? null
+            : l10n.t('core.url_invalid');
+      },
+      onSubmit: (v) =>
+          app.setCoreUrl(CoreDiscovery.normalizeUserCoreUrl(v['url'] ?? '')),
     );
   }
 
@@ -707,11 +526,16 @@ class _AppShellState extends State<AppShell> {
     final isPrimary = _isPrimaryPath(widget.currentPath);
     final isExtSub =
         _extensionSubRoutes.any((e) => e.path == widget.currentPath);
-    final inlineBackTarget =
-        (!isDesktop && !isPrimary) ? (isExtSub ? '/extensions' : '/') : null;
+    final isDataSub =
+        appDataGroup.children.any((e) => e.path == widget.currentPath);
+    final inlineBackTarget = (!isDesktop && !isPrimary)
+        ? (isExtSub ? '/extensions' : (isDataSub ? '/data' : '/'))
+        : null;
     final inlineBackLabel = inlineBackTarget == '/extensions'
         ? l10n.t('nav.ext_mgmt')
-        : (inlineBackTarget != null ? l10n.t('nav.dashboard') : null);
+        : (inlineBackTarget == '/data'
+            ? l10n.t('nav.data_mgmt')
+            : (inlineBackTarget != null ? l10n.t('nav.dashboard') : null));
 
     final hasBack = !isDesktop && _hasActiveBack(context);
     final hasLocalBack = !isDesktop && _hasLocalBack;
@@ -801,6 +625,7 @@ class _AppShellState extends State<AppShell> {
               isMac: _isMac,
               isDrawer: true,
               currentPath: widget.currentPath,
+              currentLocation: widget.currentLocation,
               collapsed: false,
               expandedGroups: _expandedGroups,
               onToggleGroup: _toggleGroup,
@@ -857,12 +682,34 @@ class _AppShellState extends State<AppShell> {
               meta: _isMac,
               control: !_isMac,
             ): const _OpenPaletteIntent(),
+            SingleActivator(
+              _isMac ? LogicalKeyboardKey.bracketLeft : LogicalKeyboardKey.arrowLeft,
+              meta: _isMac,
+              alt: !_isMac,
+            ): const _HistoryBackIntent(),
+            SingleActivator(
+              _isMac ? LogicalKeyboardKey.bracketRight : LogicalKeyboardKey.arrowRight,
+              meta: _isMac,
+              alt: !_isMac,
+            ): const _HistoryForwardIntent(),
           },
           child: Actions(
             actions: <Type, Action<Intent>>{
               _OpenPaletteIntent: CallbackAction<_OpenPaletteIntent>(
                 onInvoke: (_) {
                   _showCommandPalette(context);
+                  return null;
+                },
+              ),
+              _HistoryBackIntent: CallbackAction<_HistoryBackIntent>(
+                onInvoke: (_) {
+                  if (isDesktop) _stepThroughHistory(-1);
+                  return null;
+                },
+              ),
+              _HistoryForwardIntent: CallbackAction<_HistoryForwardIntent>(
+                onInvoke: (_) {
+                  if (isDesktop) _stepThroughHistory(1);
                   return null;
                 },
               ),
@@ -927,8 +774,13 @@ class _AppShellState extends State<AppShell> {
                       isDrawer: false,
                       workspaceInCaption: DesktopShell.supported,
                       currentPath: widget.currentPath,
+                      currentLocation: widget.currentLocation,
                       collapsed: showCollapsed,
                       expandedGroups: _expandedGroups,
+                      canGoBack: _locationIndex > 0,
+                      canGoForward: _locationIndex + 1 < _locations.length,
+                      onGoBack: () => _stepThroughHistory(-1),
+                      onGoForward: () => _stepThroughHistory(1),
                       onToggleGroup: _toggleGroup,
                       onToggleCollapse: () =>
                           setState(() => _collapsed = !_collapsed),
@@ -1045,8 +897,13 @@ class _LeftNavRail extends StatelessWidget {
     required this.isDrawer,
     this.workspaceInCaption = false,
     required this.currentPath,
+    required this.currentLocation,
     required this.collapsed,
     required this.expandedGroups,
+    this.canGoBack = false,
+    this.canGoForward = false,
+    this.onGoBack,
+    this.onGoForward,
     required this.onToggleGroup,
     required this.onToggleCollapse,
     required this.onSelect,
@@ -1060,8 +917,13 @@ class _LeftNavRail extends StatelessWidget {
   final bool isDrawer;
   final bool workspaceInCaption;
   final String currentPath;
+  final String currentLocation;
   final bool collapsed;
   final ValueListenable<Set<String>> expandedGroups;
+  final bool canGoBack;
+  final bool canGoForward;
+  final VoidCallback? onGoBack;
+  final VoidCallback? onGoForward;
   final ValueChanged<String> onToggleGroup;
   final VoidCallback onToggleCollapse;
   final ValueChanged<String> onSelect;
@@ -1145,9 +1007,38 @@ class _LeftNavRail extends StatelessWidget {
           child: ListView(
             padding: EdgeInsets.symmetric(horizontal: isDrawer ? 12 : 10),
             children: [
-              // 4 Primary Tabs (shown on desktop rail; on mobile drawer we jump directly to secondary + system too!)
-              if (!isDrawer) ...[
-                for (final item in _primaryNavItems)
+              if (isDrawer) ...[
+                // Narrow-screen Drawer: flat modules ONLY (no expanded sub-trees).
+                for (final item in appDrawerModuleItems)
+                  _RailNavRow(
+                    item: item,
+                    selected: item.path == currentPath ||
+                        (item.path == '/data' &&
+                            navGroupContainsLocation(
+                              appDataGroup,
+                              currentLocation,
+                              currentPath,
+                            )) ||
+                        (item.path == '/replies' &&
+                            navGroupContainsLocation(
+                              appRepliesGroup,
+                              currentLocation,
+                              currentPath,
+                            )) ||
+                        (item.path == '/ai' &&
+                            navGroupContainsLocation(
+                              appAiGroup,
+                              currentLocation,
+                              currentPath,
+                            )),
+                    collapsed: false,
+                    isDark: isDark,
+                    large: true,
+                    onTap: () => onSelect(item.path),
+                  ),
+              ] else ...[
+                // Wide-screen Rail: primary direct items + collapsible Extensions group
+                for (final item in appDesktopPrimaryDirectItems)
                   _RailNavRow(
                     item: item,
                     selected: _effectivePrimaryTab(currentPath) == item.path ||
@@ -1156,55 +1047,64 @@ class _LeftNavRail extends StatelessWidget {
                     isDark: isDark,
                     onTap: () => onSelect(item.path),
                   ),
+                ..._buildWideGroup(
+                  context,
+                  appExtensionsGroup,
+                  expanded: expanded,
+                  isDark: isDark,
+                  l10n: l10n,
+                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
                   child: Divider(height: 1, color: tokens.hairline),
                 ),
-              ],
 
-              // Direct destinations shared by the rail and the mobile drawer.
-              for (final item in const [..._secondaryDirectItems, ..._directToolItems])
-                _RailNavRow(
-                  item: item,
-                  selected: currentPath == item.path,
-                  collapsed: collapsed,
+                // Direct secondary items (Adapters, Statistics)
+                for (final item in appSecondaryDirectItems)
+                  _RailNavRow(
+                    item: item,
+                    selected: currentPath == item.path,
+                    collapsed: collapsed,
+                    isDark: isDark,
+                    onTap: () => onSelect(item.path),
+                  ),
+
+                // Collapsible Replies & QQ Official group
+                ..._buildWideGroup(
+                  context,
+                  appRepliesGroup,
+                  expanded: expanded,
                   isDark: isDark,
-                  large: isDrawer,
-                  onTap: () => onSelect(item.path),
+                  l10n: l10n,
                 ),
 
-              // Collapsible Data Management group (群组/玩家/跑团记录/图片资源/权限设置)
-              for (final group in _secondaryGroups) ...[
-                if (!collapsed) ...[
-                  _RailGroupHeader(
-                    icon: group.icon,
-                    label: l10n.t(group.labelKey),
-                    expanded: expanded.contains(group.id),
-                    hasActiveChild:
-                        group.children.any((c) => c.path == currentPath),
-                    large: isDrawer,
-                    onTap: () => onToggleGroup(group.id),
+                // Top-level Commands & Help
+                for (final item in appTopLevelToolItems)
+                  _RailNavRow(
+                    item: item,
+                    selected: currentPath == item.path,
+                    collapsed: collapsed,
+                    isDark: isDark,
+                    onTap: () => onSelect(item.path),
                   ),
-                  if (expanded.contains(group.id))
-                    for (final child in group.children)
-                      _RailNavRow(
-                        item: child,
-                        selected: currentPath == child.path,
-                        collapsed: false,
-                        indent: true,
-                        isDark: isDark,
-                        large: isDrawer,
-                        onTap: () => onSelect(child.path),
-                      ),
-                ] else
-                  for (final child in group.children)
-                    _RailNavRow(
-                      item: child,
-                      selected: currentPath == child.path,
-                      collapsed: true,
-                      isDark: isDark,
-                      onTap: () => onSelect(child.path),
-                    ),
+
+                // Collapsible AI & Knowledge group
+                ..._buildWideGroup(
+                  context,
+                  appAiGroup,
+                  expanded: expanded,
+                  isDark: isDark,
+                  l10n: l10n,
+                ),
+
+                // Collapsible Data Management group
+                ..._buildWideGroup(
+                  context,
+                  appDataGroup,
+                  expanded: expanded,
+                  isDark: isDark,
+                  l10n: l10n,
+                ),
               ],
 
               if (!collapsed) ...[
@@ -1215,7 +1115,7 @@ class _LeftNavRail extends StatelessWidget {
                 ),
 
                 // System Settings (opens AppFlowy modal on desktop / drill-down on mobile)
-                for (final item in _systemNavItems)
+                for (final item in appSystemNavItems)
                   _RailNavRow(
                     item: item,
                     selected: currentPath == item.path,
@@ -1303,6 +1203,22 @@ class _LeftNavRail extends StatelessWidget {
                     ),
                     _RailLanguageMenu(app: app),
                     _ThemeSvgButton(app: app),
+                    if (!isDrawer && !workspaceInCaption && (canGoBack || canGoForward)) ...[
+                      _RailIconButton(
+                        key: const ValueKey('desktop-nav-back'),
+                        icon: LucideIcons.arrowLeft,
+                        size: 14,
+                        tooltip: l10n.t('app_native.nav_ext.nav_back'),
+                        onPressed: canGoBack ? (onGoBack ?? () {}) : () {},
+                      ),
+                      _RailIconButton(
+                        key: const ValueKey('desktop-nav-forward'),
+                        icon: LucideIcons.arrowRight,
+                        size: 14,
+                        tooltip: l10n.t('app_native.nav_ext.nav_forward'),
+                        onPressed: canGoForward ? (onGoForward ?? () {}) : () {},
+                      ),
+                    ],
                     if (!isDrawer)
                       _RailIconButton(
                         icon: LucideIcons.panelLeftClose,
@@ -1316,6 +1232,152 @@ class _LeftNavRail extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  List<Widget> _buildWideGroup(
+    BuildContext context,
+    AppNavGroup group, {
+    required Set<String> expanded,
+    required bool isDark,
+    required AppLocalizations l10n,
+  }) {
+    final hasActive =
+        navGroupContainsLocation(group, currentLocation, currentPath);
+    if (collapsed) {
+      return [
+        _RailCollapsedGroupButton(
+          group: group,
+          selected: hasActive,
+          currentLocation: currentLocation,
+          currentPath: currentPath,
+          onSelect: onSelect,
+        ),
+      ];
+    }
+    final isExpanded = expanded.contains(group.id);
+    return [
+      _RailGroupHeader(
+        icon: group.icon,
+        label: l10n.t(group.labelKey),
+        expanded: isExpanded,
+        hasActiveChild: hasActive,
+        large: false,
+        onTap: () => onToggleGroup(group.id),
+      ),
+      if (isExpanded)
+        for (final child in group.children)
+          _RailNavRow(
+            item: child,
+            selected: matchesNavLocation(
+              child.path,
+              currentLocation,
+              currentPath,
+            ),
+            collapsed: false,
+            indent: true,
+            isDark: isDark,
+            large: false,
+            onTap: () => onSelect(child.path),
+          ),
+    ];
+  }
+}
+
+class _RailCollapsedGroupButton extends StatefulWidget {
+  const _RailCollapsedGroupButton({
+    required this.group,
+    required this.selected,
+    required this.currentLocation,
+    required this.currentPath,
+    required this.onSelect,
+  });
+
+  final AppNavGroup group;
+  final bool selected;
+  final String currentLocation;
+  final String currentPath;
+  final ValueChanged<String> onSelect;
+
+  @override
+  State<_RailCollapsedGroupButton> createState() =>
+      _RailCollapsedGroupButtonState();
+}
+
+class _RailCollapsedGroupButtonState extends State<_RailCollapsedGroupButton> {
+  bool _hovered = false;
+
+  Future<void> _openGroupMenu(BuildContext anchorCtx) async {
+    final l10n = AppLocalizations.of(anchorCtx);
+    final chosen = await showStudioPopoverMenu<String>(
+      context: anchorCtx,
+      minWidth: 210,
+      entries: [
+        StudioPopoverHeader<String>(
+          title: l10n.t(widget.group.labelKey),
+        ),
+        const StudioPopoverDivider<String>(),
+        for (final child in widget.group.children)
+          StudioPopoverItem<String>(
+            value: child.path,
+            icon: child.icon,
+            label: l10n.t(child.labelKey),
+            selected: matchesNavLocation(
+              child.path,
+              widget.currentLocation,
+              widget.currentPath,
+            ),
+          ),
+      ],
+    );
+    if (chosen != null) {
+      widget.onSelect(chosen);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final l10n = AppLocalizations.of(context);
+    final label = l10n.t(widget.group.labelKey);
+    final bg = widget.selected
+        ? tokens.railActive
+        : (_hovered ? tokens.railHover : tokens.railHover.withValues(alpha: 0));
+    return Builder(
+      builder: (btnCtx) => Tooltip(
+        message: label,
+        waitDuration: const Duration(milliseconds: 250),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2.5),
+          child: Center(
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              onEnter: (_) => setState(() => _hovered = true),
+              onExit: (_) => setState(() => _hovered = false),
+              child: GestureDetector(
+                key: ValueKey('collapsed-group-${widget.group.id}'),
+                onTap: () => _openGroupMenu(btnCtx),
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(tokens.r(10)),
+                  ),
+                  child: Icon(
+                    widget.group.icon,
+                    size: 17.5,
+                    color: widget.selected
+                        ? tokens.primary
+                        : tokens.mutedForeground,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1908,6 +1970,7 @@ class _CompatStrip extends StatelessWidget {
 
 class _RailIconButton extends StatefulWidget {
   const _RailIconButton({
+    super.key,
     required this.icon,
     required this.tooltip,
     required this.onPressed,
@@ -2486,6 +2549,8 @@ class _PaletteRow extends StatelessWidget {
             Expanded(
               child: Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w500,
@@ -2493,15 +2558,25 @@ class _PaletteRow extends StatelessWidget {
                 ),
               ),
             ),
-            if (trailing != null)
-              Text(
-                trailing!,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontFamily: 'monospace',
-                  color: tokens.mutedForeground,
+            if (trailing != null) ...[
+              const SizedBox(width: 8),
+              Flexible(
+                flex: 0,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 112),
+                  child: Text(
+                    trailing!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontFamily: 'monospace',
+                      color: tokens.mutedForeground,
+                    ),
+                  ),
                 ),
               ),
+            ],
           ],
         ),
       ),

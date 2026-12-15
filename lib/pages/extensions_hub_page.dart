@@ -1,11 +1,12 @@
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
+import '../layout/app_nav_catalog.dart';
 import '../layout/app_shell.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
+import '../widgets/studio_drilldown.dart';
 import '../widgets/v2_ui.dart';
 import 'extensions/modules_rules_decks_pages.dart' show extractExtMaps;
 
@@ -16,7 +17,7 @@ export 'extensions/replies_commands_help_pages.dart'
     show RepliesPage, CommandsPage, HelpDocsPage;
 
 // ============================================================================
-// Extensions Hub (/extensions)
+// Extensions Hub (/extensions) — Settings-style grouped list (no big cards!)
 // ============================================================================
 
 class ExtensionsHubPage extends StatefulWidget {
@@ -35,6 +36,8 @@ class _ExtensionsHubPageState extends State<ExtensionsHubPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadCounts());
   }
 
+  /// Loads only the 3 extension item counts (JS/Lua plugins, rules, decks) —
+  /// intentionally NEVER requests replies/commands/help/ai here.
   Future<void> _loadCounts() async {
     if (!mounted) return;
     final api = context.read<AppState>().api;
@@ -57,298 +60,161 @@ class _ExtensionsHubPageState extends State<ExtensionsHubPage> {
         _counts['/decks'] = deckCount;
       });
     } catch (_) {
-      // ignore transient network errors
+      // Ignore transient network errors; list stays usable without counts.
     }
+  }
+
+  String _subtitleFor(AppLocalizations l10n, String path) {
+    final key = switch (path) {
+      '/modules' => 'modules.subtitle',
+      '/rules' => 'rules.desc',
+      '/decks' => 'decks.subtitle',
+      _ => '',
+    };
+    if (key.isEmpty) return '';
+    final v = l10n.t(key);
+    return v == key || v.endsWith('.subtitle') ? '' : v;
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final tokens = AppTokens.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isDesktop = MediaQuery.sizeOf(context).width >= 860;
+    final iconInk = tokens.foreground.withValues(alpha: 0.82);
 
-    final items = <({
-      String path,
-      IconData icon,
-      Color tint,
-      Color cardBg,
-      String title,
-      String desc,
-    })>[
-      (
-        path: '/modules',
-        icon: LucideIcons.puzzle,
-        tint: const Color(0xFF5B57E5),
-        cardBg: isDark ? const Color(0xFF23243B) : const Color(0xFFEBEBFF),
-        title: l10n.t('nav.modules'),
-        desc: l10n.t('modules.subtitle'),
-      ),
-      (
-        path: '/rules',
-        icon: LucideIcons.scroll,
-        tint: const Color(0xFF0284C7),
-        cardBg: isDark ? const Color(0xFF1E2B3B) : const Color(0xFFE5F1FE),
-        title: l10n.t('nav.rules'),
-        desc: l10n.t('rules.desc'),
-      ),
-      (
-        path: '/decks',
-        icon: LucideIcons.layers,
-        tint: const Color(0xFFD97706),
-        cardBg: isDark ? const Color(0xFF332D1D) : const Color(0xFFFEF5DE),
-        title: l10n.t('nav.decks'),
-        desc: l10n.t('decks.subtitle'),
-      ),
-    ];
+    return StudioGroupedStyleScope(
+      groupedSheet: true,
+      child: ColoredBox(
+        color: isDesktop ? Colors.transparent : tokens.canvasGrouped,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            final hPad = w >= 640 ? 28.0 : 16.0;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final w = constraints.maxWidth;
-        final hPad = w >= 640 ? 28.0 : 16.0;
-        final cols = w >= 1020 ? 3 : (w >= 640 ? 2 : 1);
-
-        return RefreshIndicator(
-          color: tokens.primary,
-          onRefresh: _loadCounts,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                V2PageHeader(title: l10n.t('nav.ext_mgmt')),
-                const SizedBox(height: 18),
-                if (cols == 1)
-                  Column(
-                    children: [
-                      for (var i = 0; i < items.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 10),
-                        _ExtensionDopamineCard(
-                          icon: items[i].icon,
-                          tint: items[i].tint,
-                          cardBg: items[i].cardBg,
-                          title: items[i].title,
-                          desc: items[i].desc.endsWith('.subtitle')
-                              ? ''
-                              : items[i].desc,
-                          count: _counts[items[i].path],
-                          compactRow: true,
-                          onTap: () => StudioShellScope.navigate(
-                            context,
-                            items[i].path,
-                          ),
+            return RefreshIndicator(
+              color: tokens.primary,
+              onRefresh: _loadCounts,
+              child: SingleChildScrollView(
+                key: const PageStorageKey<String>('extensions-hub-list'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(hPad, 20, hPad, 32),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        V2PageHeader(title: l10n.t('nav.ext_mgmt')),
+                        const SizedBox(height: 16),
+                        StudioGroupedSection(
+                          children: [
+                            for (final item in appExtensionsGroup.children)
+                              StudioGroupedRow(
+                                leading: Icon(
+                                  item.icon,
+                                  size: 19,
+                                  color: iconInk,
+                                ),
+                                title: l10n.t(item.labelKey),
+                                subtitle: _subtitleFor(l10n, item.path).isEmpty
+                                    ? null
+                                    : _subtitleFor(l10n, item.path),
+                                value: _counts[item.path] != null
+                                    ? '${_counts[item.path]}'
+                                    : null,
+                                valueMono: _counts[item.path] != null,
+                                showChevron: true,
+                                onTap: () => StudioShellScope.navigate(
+                                  context,
+                                  item.path,
+                                ),
+                              ),
+                          ],
                         ),
                       ],
-                    ],
-                  )
-                else
-                  Wrap(
-                    spacing: 14,
-                    runSpacing: 14,
-                    children: [
-                      for (final item in items)
-                        SizedBox(
-                          width: (w - hPad * 2 - 14 * (cols - 1)) / cols,
-                          height: 140,
-                          child: _ExtensionDopamineCard(
-                            icon: item.icon,
-                            tint: item.tint,
-                            cardBg: item.cardBg,
-                            title: item.title,
-                            desc: item.desc.endsWith('.subtitle')
-                                ? item.path
-                                : item.desc,
-                            count: _counts[item.path],
-                            compactRow: false,
-                            onTap: () =>
-                                StudioShellScope.navigate(context, item.path),
-                          ),
-                        ),
-                    ],
+                    ),
                   ),
-              ],
-            ),
-          ),
-        );
-      },
+                ),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }
 
-class _ExtensionDopamineCard extends StatefulWidget {
-  const _ExtensionDopamineCard({
-    required this.icon,
-    required this.tint,
-    required this.cardBg,
-    required this.title,
-    required this.desc,
-    required this.count,
-    required this.compactRow,
-    required this.onTap,
-  });
+// ============================================================================
+// Data Management Hub (/data) — Narrow-screen Settings-style grouped list
+// ============================================================================
 
-  final IconData icon;
-  final Color tint;
-  final Color cardBg;
-  final String title;
-  final String desc;
-  final int? count;
-  final bool compactRow;
-  final VoidCallback onTap;
-
-  @override
-  State<_ExtensionDopamineCard> createState() => _ExtensionDopamineCardState();
-}
-
-class _ExtensionDopamineCardState extends State<_ExtensionDopamineCard> {
-  bool _hovered = false;
+class DataHubPage extends StatelessWidget {
+  const DataHubPage({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final tokens = AppTokens.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final hoverBg = Color.lerp(
-      widget.cardBg,
-      widget.tint,
-      isDark ? 0.14 : 0.08,
-    )!;
-    final iconBoxBg = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.white.withValues(alpha: 0.72);
+    final isDesktop = MediaQuery.sizeOf(context).width >= 860;
+    final iconInk = tokens.foreground.withValues(alpha: 0.82);
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          padding: EdgeInsets.all(widget.compactRow ? 14 : 18),
-          decoration: BoxDecoration(
-            color: _hovered ? hoverBg : widget.cardBg,
-            borderRadius: BorderRadius.circular(tokens.r(14)),
-          ),
-          child: widget.compactRow
-              ? Row(
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: iconBoxBg,
-                        borderRadius: BorderRadius.circular(tokens.r(10)),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(widget.icon, size: 18, color: widget.tint),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            widget.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w600,
-                              color: tokens.foreground,
-                            ),
-                          ),
-                          if (widget.desc.isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              widget.desc,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: tokens.mutedForeground,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (widget.count != null) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        '${widget.count}',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: widget.tint,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                    const SizedBox(width: 6),
-                    Icon(
-                      LucideIcons.chevronRight,
-                      size: 15,
-                      color: tokens.mutedForeground,
-                    ),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+    return StudioGroupedStyleScope(
+      groupedSheet: true,
+      child: ColoredBox(
+        color: isDesktop ? Colors.transparent : tokens.canvasGrouped,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!isDesktop)
+              StudioSubPageBar(
+                title: l10n.t('nav.data_mgmt'),
+                onBack: () => StudioShellScope.maybeOf(context)?.goBack(),
+              ),
+            Expanded(
+              child: SingleChildScrollView(
+                key: const PageStorageKey<String>('data-hub-list'),
+                padding: EdgeInsets.fromLTRB(
+                  isDesktop ? 28 : 16,
+                  isDesktop ? 22 : 12,
+                  isDesktop ? 28 : 16,
+                  32,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: iconBoxBg,
-                            borderRadius: BorderRadius.circular(tokens.r(9)),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(widget.icon, size: 17, color: widget.tint),
+                        if (isDesktop) ...[
+                          V2PageHeader(title: l10n.t('nav.data_mgmt')),
+                          const SizedBox(height: 16),
+                        ],
+                        StudioGroupedSection(
+                          children: [
+                            for (final item in appDataGroup.children)
+                              StudioGroupedRow(
+                                leading: Icon(
+                                  item.icon,
+                                  size: 19,
+                                  color: iconInk,
+                                ),
+                                title: l10n.t(item.labelKey),
+                                showChevron: true,
+                                onTap: () => StudioShellScope.navigate(
+                                  context,
+                                  item.path,
+                                ),
+                              ),
+                          ],
                         ),
-                        const Spacer(),
-                        if (widget.count != null)
-                          Text(
-                            '${widget.count}',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: widget.tint,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      widget.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.foreground,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Expanded(
-                      child: Text(
-                        widget.desc,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.4,
-                          color: tokens.mutedForeground,
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
+              ),
+            ),
+          ],
         ),
       ),
     );

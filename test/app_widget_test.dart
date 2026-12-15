@@ -1213,6 +1213,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('高级回复').first);
       await tester.pumpAndSettle();
+      await tester.tap(find.text('自定义回复').first);
+      await tester.pumpAndSettle();
       expect(find.byType(RepliesPage), findsOneWidget);
       await tester.tap(find.text('聊天').first);
       await tester.pumpAndSettle();
@@ -2748,7 +2750,9 @@ void main() {
 
     await tester.tap(find.text('扩展管理').first);
     await tester.pumpAndSettle();
-    expect(find.byType(ExtensionsHubPage), findsOneWidget);
+    await tester.tap(find.text('插件').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(ModulesPage), findsOneWidget);
     expect(settings, findsNothing);
     expect(
       tester.state(find.byType(SettingsPage, skipOffstage: false)),
@@ -2766,7 +2770,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(settings, findsNothing);
-    expect(find.byType(ExtensionsHubPage), findsOneWidget);
+    expect(find.byType(ModulesPage), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.linux}));
 
@@ -2792,20 +2796,40 @@ void main() {
     // Roadmap must not appear in the native app sidebar
     expect(find.text('开发计划'), findsNothing);
 
-    // Visit every sidebar page (Data Management starts collapsed by default)
+    // Visit every sidebar page (groups start collapsed by default on wide layout)
     expect(find.text('群组管理'), findsNothing);
+    final sidebarScrollable = find.byType(Scrollable).first;
+    Future<Finder> revealSidebarLabel(String label) async {
+      final raw = find.descendant(
+        of: sidebarScrollable,
+        matching: find.text(label),
+      );
+      if (raw.evaluate().isEmpty) {
+        tester.state<ScrollableState>(sidebarScrollable).position.jumpTo(0);
+        await tester.pumpAndSettle();
+      }
+      await tester.scrollUntilVisible(raw, 80, scrollable: sidebarScrollable);
+      await tester.pumpAndSettle();
+      return raw.first;
+    }
+    Future<void> tapSidebarLabel(String label) async {
+      final target = await revealSidebarLabel(label);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
     for (final label in [
       '聊天',
       '程序日志',
       '扩展管理',
+      '插件',
+      '规则',
+      '牌堆',
       '平台连接',
       '数据统计',
     ]) {
-      await tester.tap(find.text(label).first);
-      await tester.pumpAndSettle();
+      await tapSidebarLabel(label);
     }
-    await tester.tap(find.text('数据管理').first);
-    await tester.pumpAndSettle();
+    await tapSidebarLabel('数据管理');
     for (final label in [
       '群组管理',
       '玩家管理',
@@ -2813,8 +2837,7 @@ void main() {
       '文件管理',
       '权限设置',
     ]) {
-      await tester.tap(find.text(label).first);
-      await tester.pumpAndSettle();
+      await tapSidebarLabel(label);
     }
 
     // Open AppFlowy System Settings modal -> visit every category + split Updates/About
@@ -2955,21 +2978,32 @@ void main() {
     expect(find.text('切换核心地址'), findsNothing);
 
     const hubItems = ['插件', '规则', '牌堆'];
+    const groupLeafs = {
+      '高级回复': '自定义回复',
+      '人工智能': '模型与路由',
+    };
     for (final extLabel in [...hubItems, '高级回复', '指令列表', '帮助文档', '人工智能']) {
-      if (hubItems.contains(extLabel)) {
-        await tester.tap(find.text('扩展管理').first);
-        await tester.pumpAndSettle();
+      if (hubItems.contains(extLabel) && find.text(extLabel).evaluate().isEmpty) {
+        await tapSidebarLabel('扩展管理');
       }
-      await tester.ensureVisible(find.text(extLabel).first);
-      await tester.tap(find.text(extLabel).first);
-      await tester.pumpAndSettle();
+      final leaf = groupLeafs[extLabel];
+      if (leaf != null) {
+        if (find.text(leaf).evaluate().isEmpty) {
+          await tapSidebarLabel(extLabel);
+        }
+        await tapSidebarLabel(leaf);
+      } else {
+        await tapSidebarLabel(extLabel);
+      }
       expect(find.byType(StudioSettingsPageShell), findsOneWidget);
+      final extHeader = await revealSidebarLabel('扩展管理');
       expect(
-        tester.widget<Text>(find.text('扩展管理').first).style?.fontWeight,
+        tester.widget<Text>(extHeader).style?.fontWeight,
         hubItems.contains(extLabel) ? FontWeight.w600 : FontWeight.w500,
       );
       if (!hubItems.contains(extLabel)) {
-        expect(tester.widget<Text>(find.text(extLabel).first).style?.fontWeight,
+        final activeLabel = await revealSidebarLabel(extLabel);
+        expect(tester.widget<Text>(activeLabel).style?.fontWeight,
             FontWeight.w600);
       }
       if (extLabel == '插件') {
@@ -3018,8 +3052,7 @@ void main() {
     }
 
     // Chat: open top-right Room Settings (`...`) AND top-left Bot Switcher modal
-    await tester.tap(find.text('聊天').first);
-    await tester.pumpAndSettle();
+    await tapSidebarLabel('聊天');
       await _openGroupPlayground(tester);
     await tester.tap(find.byIcon(LucideIcons.ellipsis).first);
     await tester.pumpAndSettle();
@@ -3224,7 +3257,7 @@ void main() {
     expect(find.text('每日使用趋势'), findsOneWidget);
 
     final logs = find.text('核心实时运行输出与诊断信息');
-    final extensions = find.byType(ExtensionsHubPage);
+    final adapters = find.byType(AdaptersPage);
 
     Future<void> expectSmoothSwitch(String label, Finder from, Finder to) async {
       await tester.tap(find.text(label).first);
@@ -3247,8 +3280,8 @@ void main() {
     }
 
     await expectSmoothSwitch('程序日志', find.text('每日使用趋势'), logs);
-    await expectSmoothSwitch('扩展管理', logs, extensions);
-    await expectSmoothSwitch('程序日志', extensions, logs);
+    await expectSmoothSwitch('平台连接', logs, adapters);
+    await expectSmoothSwitch('程序日志', adapters, logs);
     state.dispose();
   });
 
@@ -3782,16 +3815,16 @@ void main() {
     expect(find.byIcon(LucideIcons.chevronLeft), findsOneWidget);
 
     // Measure distance from `<` chevron to `群组管理` title before pop
-    final chevronBefore = tester.getTopLeft(find.byIcon(LucideIcons.chevronLeft));
+    final chevronBefore = tester.getTopLeft(find.byIcon(LucideIcons.chevronLeft).last);
     final titleBefore = tester.getTopLeft(find.text('群组管理').last);
     final gapBefore = titleBefore.dx - chevronBefore.dx;
 
     // Tap `<` back and sample mid-animation to verify `<` NEVER disappears and title NEVER shifts left!
-    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).last);
     for (final ms in const [40, 80, 120]) {
       await tester.pump(Duration(milliseconds: ms));
-      expect(find.byIcon(LucideIcons.chevronLeft), findsOneWidget);
-      final cPos = tester.getTopLeft(find.byIcon(LucideIcons.chevronLeft));
+      expect(find.byIcon(LucideIcons.chevronLeft), findsAtLeastNWidgets(1));
+      final cPos = tester.getTopLeft(find.byIcon(LucideIcons.chevronLeft).last);
       final tPos = tester.getTopLeft(find.text('群组管理').last);
       expect((tPos.dx - cPos.dx - gapBefore).abs(), lessThan(0.5));
     }
@@ -4499,21 +4532,8 @@ void main() {
     final drawer = find.byType(Drawer);
     final dataGroup = find.descendant(of: drawer, matching: find.text('数据管理'));
     final groups = find.descendant(of: drawer, matching: find.text('群组管理'));
-    final groupRow = find.ancestor(of: dataGroup, matching: find.byType(GestureDetector)).first;
-    final collapseGroup = find.descendant(of: groupRow, matching: find.byIcon(LucideIcons.chevronDown));
-    final expandGroup = find.descendant(of: groupRow, matching: find.byIcon(LucideIcons.chevronRight));
-    expect(groups, findsNothing);
-    await tester.tap(expandGroup);
-    await tester.pumpAndSettle();
-    expect(groups, findsOneWidget);
-    await tester.tap(collapseGroup);
-    await tester.pumpAndSettle();
-    expect(groups, findsNothing);
-    await tester.tap(dataGroup);
-    await tester.pumpAndSettle();
-    expect(groups, findsOneWidget);
-    await tester.tap(dataGroup);
-    await tester.pumpAndSettle();
+    // Narrow Drawer lists modules only (no inline sub-tree expansion inside Drawer)
+    expect(dataGroup, findsOneWidget);
     expect(groups, findsNothing);
 
     // 3. Closing Drawer only requires a short leftward drag/flick (~90px), NOT all the way to left edge
@@ -4526,9 +4546,15 @@ void main() {
     expect(groups, findsNothing);
     await tester.tap(dataGroup);
     await tester.pumpAndSettle();
-    expect(groups, findsOneWidget);
-    await tester.flingFrom(const Offset(260, 400), const Offset(-90, 0), 500);
+    expect(find.byType(DataHubPage), findsOneWidget);
+    expect(find.text('群组管理'), findsOneWidget);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    // Popping a drawer-launched page re-opens Drawer cleanly; close it to reach tabs.
+    if (find.byType(Drawer).evaluate().isNotEmpty) {
+      await tester.flingFrom(const Offset(260, 400), const Offset(-90, 0), 500);
+      await tester.pumpAndSettle();
+    }
 
     // 4. Switching all 4 primary bottom tabs NEVER hides or blanks the bottom bar mid-transition
     double effectiveOpacity(Finder finder) {
@@ -4637,17 +4663,16 @@ void main() {
     await tester.dragFrom(const Offset(80, 320), const Offset(230, 0));
     await tester.pumpAndSettle();
     await _tapDrawerItem(tester, '人工智能');
-    expect(find.text('启用 AI 引擎'), findsOneWidget);
-    expect(find.text('模型提供商'), findsOneWidget);
-    expect(find.text('场景模型路由'), findsOneWidget);
+    expect(find.text('模型与路由'), findsOneWidget);
+    expect(find.text('对话设置'), findsOneWidget);
 
     // Push level-1 category inside AI Settings, then system back pops ONLY back to AI index
-    await tester.tap(find.text('模型提供商').first);
+    await tester.tap(find.text('模型与路由').first);
     await tester.pumpAndSettle();
-    expect(find.text('添加模型提供商'), findsOneWidget);
+    expect(find.text('添加提供商'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('启用 AI 引擎'), findsOneWidget);
+    expect(find.text('对话设置'), findsOneWidget);
     // System back reveals the drawer above the original Extensions tab.
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -4659,7 +4684,7 @@ void main() {
     expect(find.text('触发匹配测试器'), findsOneWidget);
     await tester.tap(find.text('触发匹配测试器').first);
     await tester.pumpAndSettle();
-    expect(find.text('测试引擎选择'), findsOneWidget);
+    expect(find.text('因果规则'), findsWidgets);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
@@ -4703,7 +4728,7 @@ void main() {
       ('插件', 'Lua 模组', ['上传 Lua', '重载']),
       ('规则', '规则整合包', ['导入整合包']),
       ('指令列表', '指令表', ['导出文案']),
-      ('帮助文档', '帮助文档文件', ['新建帮助文件']),
+      ('帮助文档', '帮助文档文件', ['导入 .md 文件', '新建帮助文件']),
     ]) {
       if (page == '指令列表' || page == '帮助文档') {
         if (find.byType(Drawer).evaluate().isEmpty) {
@@ -4751,13 +4776,20 @@ void main() {
         expect(find.text(_personaReply), findsOneWidget);
         await tester.tap(find.text(_sampleReplyKey));
         await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextField), '修改后的人设回复');
-        await tester.tap(find.text('保存文案模板'));
+        await tester.enterText(
+          find.byKey(const ValueKey('template-variant-text-0')),
+          '修改后的人设回复',
+        );
+        final saveTpl = find.text('保存文案模板');
+        await tester.ensureVisible(saveTpl);
+        await tester.tap(saveTpl);
         await tester.pumpAndSettle();
         expect(find.text('修改后的人设回复'), findsOneWidget);
         await tester.tap(find.text(_sampleReplyKey));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('恢复继承文案'));
+        final resetTpl = find.text('恢复继承文案');
+        await tester.ensureVisible(resetTpl);
+        await tester.tap(resetTpl);
         await tester.pumpAndSettle();
         expect(find.text(_baseReply), findsOneWidget);
         await tester.binding.handlePopRoute();

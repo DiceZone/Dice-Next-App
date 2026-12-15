@@ -554,6 +554,7 @@ Page<void> _studioPage(
   GoRouterState state,
   Widget child, {
   bool isSubPage = false,
+  LocalKey? pageKey,
 }) {
   final isMobile = MediaQuery.sizeOf(context).width < 860;
   final isPushed = AppRouteTransitionDirection.consumePush();
@@ -561,7 +562,7 @@ Page<void> _studioPage(
   final path = state.uri.path;
 
   return _StudioPage(
-    key: state.pageKey,
+    key: pageKey ?? state.pageKey,
     child: child,
     path: path,
     useOpaqueSlide: useOpaqueSlide,
@@ -571,6 +572,8 @@ Page<void> _studioPage(
       '/about',
       '/ai',
       '/replies',
+      '/qq-official',
+      '/data',
       '/modules',
       '/rules',
       '/decks',
@@ -823,12 +826,44 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
               GoRoute(
                 path: '/replies',
                 parentNavigatorKey: appShellNavKey,
-                pageBuilder: (context, state) => _studioPage(
-                  context,
-                  state,
-                  const RepliesPage(),
-                  isSubPage: true,
-                ),
+                pageBuilder: (context, state) {
+                  final isDesktop = MediaQuery.sizeOf(context).width >= 860;
+                  final sec = state.uri.queryParameters['section'];
+                  return _studioPage(
+                    context,
+                    state,
+                    RepliesPage(
+                      initialCategory: sec,
+                      hideInnerSidebar: isDesktop,
+                      startInMobileDetail: !isDesktop && sec != null,
+                    ),
+                    isSubPage: true,
+                    pageKey: isDesktop
+                        ? const ValueKey('route:/replies')
+                        : state.pageKey,
+                  );
+                },
+              ),
+              GoRoute(
+                path: '/qq-official',
+                parentNavigatorKey: appShellNavKey,
+                pageBuilder: (context, state) {
+                  final isDesktop = MediaQuery.sizeOf(context).width >= 860;
+                  return _studioPage(
+                    context,
+                    state,
+                    RepliesPage(
+                      initialCategory:
+                          state.uri.queryParameters['section'] ?? 'qq_menu',
+                      hideInnerSidebar: isDesktop,
+                      startInMobileDetail: !isDesktop,
+                    ),
+                    isSubPage: true,
+                    pageKey: isDesktop
+                        ? const ValueKey('route:/replies')
+                        : state.pageKey,
+                  );
+                },
               ),
               GoRoute(
                 path: '/commands',
@@ -853,10 +888,31 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
               GoRoute(
                 path: '/ai',
                 parentNavigatorKey: appShellNavKey,
+                pageBuilder: (context, state) {
+                  final isDesktop = MediaQuery.sizeOf(context).width >= 860;
+                  final sec = state.uri.queryParameters['section'];
+                  return _studioPage(
+                    context,
+                    state,
+                    AiPage(
+                      initialCategory: sec,
+                      hideInnerSidebar: isDesktop,
+                      startInMobileDetail: !isDesktop && sec != null,
+                    ),
+                    isSubPage: true,
+                    pageKey: isDesktop
+                        ? const ValueKey('route:/ai')
+                        : state.pageKey,
+                  );
+                },
+              ),
+              GoRoute(
+                path: '/data',
+                parentNavigatorKey: appShellNavKey,
                 pageBuilder: (context, state) => _studioPage(
                   context,
                   state,
-                  const AiPage(),
+                  const DataHubPage(),
                   isSubPage: true,
                 ),
               ),
