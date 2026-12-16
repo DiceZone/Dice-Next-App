@@ -17,6 +17,7 @@ import 'package:dice_next_app/api/core_api_client.dart';
 import 'package:dice_next_app/auth/auth_gate.dart';
 import 'package:dice_next_app/l10n/app_localizations.dart';
 import 'package:dice_next_app/layout/app_shell.dart';
+import 'package:dice_next_app/main.dart' show DiceNextApp;
 import 'package:dice_next_app/platform/bundled_core_host.dart';
 import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
@@ -104,6 +105,121 @@ void main() {
     expect(state.startingBundledCore, isFalse);
     expect(phases, isNot(contains(AuthGatePhase.unreachable)));
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a live WebView on the stale port cannot win bundled startup', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    var ready = false;
+    final probes = <int>[];
+    BundledCoreHost.instance.debugStatusReader = () async => BundledCoreStatus(
+      bundled: true,
+      running: ready,
+      panelUrl: ready ? 'http://127.0.0.1:18089' : 'http://127.0.0.1:18088',
+    );
+    final state = startupState(MockClient((request) async {
+      probes.add(request.url.port);
+      return _ok({'required': true, 'authed': false});
+    }));
+    final init = state.initialize();
+    await tester.pump();
+    expect(probes, isEmpty);
+    ready = true;
+    await tester.pump(const Duration(milliseconds: 350));
+    await init;
+    expect(probes, [18089]);
+    expect(state.isConnectedToBundledCore, isTrue);
+    expect(state.activeConnection?.url, state.bundledCoreUrl);
+    expect(state.api.baseUrl, 'http://127.0.0.1:18089');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('dicenext_core_url'), state.bundledCoreUrl);
+    expect(prefs.getString('dicenext_core_connections'), contains('18089'));
+  });
+
+  testWidgets('Android resume follows a moved bundled core without duplicating saved entries', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    var port = 18088;
+    BundledCoreHost.instance.debugStatusReader = () async => BundledCoreStatus(
+      bundled: true, running: true, panelUrl: 'http://127.0.0.1:$port',
+    );
+    final probes = <int>[];
+    final state = startupState(MockClient((request) async {
+      probes.add(request.url.port);
+      return _ok({'required': true, 'authed': false});
+    }));
+    await state.initialize();
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    port = 18089;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(state.api.baseUrl, 'http://127.0.0.1:18089');
+    await state.refreshBundledCoreStatus();
+    expect(probes, [18088, 18089]);
+    expect(state.activeConnection?.url, state.bundledCoreUrl);
+    expect(state.connections.where((c) => c.url == state.bundledCoreUrl), hasLength(1));
+    expect(state.authPhase, AuthGatePhase.login);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('late local discovery adds a switchable entry without stealing a remote session', () async {
+    SharedPreferences.setMockInitialValues({'dicenext_core_url': 'https://remote.example'});
+    String? local;
+    BundledCoreHost.instance.debugStatusReader = () async => BundledCoreStatus(
+      bundled: true, running: local != null, panelUrl: local,
+    );
+    final state = startupState(MockClient((request) async {
+      expect(request.url.host, 'remote.example');
+      return _ok({'required': true, 'authed': false});
+    }));
+    await state.initialize();
+    local = 'http://127.0.0.1:18089';
+    await state.refreshBundledCoreStatus();
+    expect(state.connections.map((c) => c.url), unorderedEquals([local, 'https://remote.example']));
+    expect(state.activeConnection?.url, 'https://remote.example');
+    expect(state.api.baseUrl, 'https://remote.example');
+  });
+
+  test('restart waits for a fresh address even if the old port responds', () async {
+    SharedPreferences.setMockInitialValues({});
+    var restarting = false;
+    var reads = 0;
+    final probes = <int>[];
+    BundledCoreHost.instance
+      ..debugRestarter = () async {
+        restarting = true;
+        return true;
+      }
+      ..debugStatusReader = () async {
+        if (restarting && reads++ == 0) {
+          return const BundledCoreStatus(bundled: true, running: false);
+        }
+        return BundledCoreStatus(
+          bundled: true,
+          running: true,
+          panelUrl: restarting ? 'http://127.0.0.1:18089' : 'http://127.0.0.1:18088',
+        );
+      };
+    final state = startupState(MockClient((request) async {
+      probes.add(request.url.port);
+      if (request.url.path == '/api/system/status') {
+        return _ok({'version': '3.1.0', 'buildNumber': 0});
+      }
+      return _ok({'required': true, 'authed': false});
+    }));
+    await state.initialize(autoProbe: false);
+    final result = await state.restartBundledCore(
+      pollInterval: const Duration(milliseconds: 5),
+      timeout: const Duration(seconds: 1),
+    );
+    expect(result.ok, isTrue);
+    expect(probes, [18089, 18089]);
+    expect(state.activeConnection?.url, 'http://127.0.0.1:18089');
+    expect(state.api.baseUrl, state.bundledCoreUrl);
   });
 
   testWidgets('missing panel address times out and stops polling instead of using the default port', (tester) async {

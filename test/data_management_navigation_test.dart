@@ -51,12 +51,25 @@ Widget _wrapPage(AppState state, Widget child) {
 }
 
 MockClient _dataMockClient({
+  List<Map<String, dynamic>>? onlineHistory,
   bool Function()? failWhitelistOnly,
   bool whitelistOnlyValue = true,
   List<String>? deletedBanIds,
 }) {
   return MockClient((req) async {
     final p = req.url.path;
+    if (p == '/api/statistics/overview') {
+      return _ok({
+        'summary': {'total_commands': 42, 'total_rolls': 21},
+        'daily_usage': [
+          {'date': '2026-12-16', 'commands': 42, 'rolls': 21},
+        ],
+        'online_history': onlineHistory ?? [],
+      });
+    }
+    if (p == '/api/system/timezone') {
+      return _ok({'offset_minutes': null, 'effective_offset_minutes': 480});
+    }
     if (p == '/api/auth/status') {
       return _ok({
         'required': false,
@@ -322,6 +335,53 @@ Future<AppState> _bootState(MockClient client) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('StatisticsPage renders core UTC samples on the server day at both widths', (tester) async {
+    await tester.runAsync(AppLocalizations.preloadAll);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final state = await _bootState(_dataMockClient(onlineHistory: [
+      {'sampled_at': '2026-12-15T16:00:00Z', 'online_count': 1, 'total_count': 2},
+    ]));
+    addTearDown(state.dispose);
+
+    for (final width in [1280.0, 390.0]) {
+      tester.view.physicalSize = Size(width, 860);
+      await tester.pumpWidget(_wrapPage(state, const StatisticsPage()));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('2026-12-16'), findsWidgets);
+      expect(find.textContaining('00:00 · '), findsOneWidget);
+      expect(find.textContaining('(1/2)'), findsOneWidget);
+    }
+  });
+
+  testWidgets('StatisticsPage skips invalid dates and keeps dense history visible', (tester) async {
+    await tester.runAsync(AppLocalizations.preloadAll);
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final start = DateTime.utc(2026, 12, 15, 16);
+    final state = await _bootState(_dataMockClient(onlineHistory: [
+      for (var i = 0; i < 288; i++)
+        {
+          'sampled_at': start.add(Duration(minutes: 5 * i)).toIso8601String(),
+          'online_count': 2,
+          'total_count': 3,
+        },
+      {'sampled_at': 'bad timestamp'},
+      {'sampled_at': '999999999999999999'},
+      {'sampled_at': null},
+    ]));
+    addTearDown(state.dispose);
+    await tester.pumpWidget(_wrapPage(state, const StatisticsPage()));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('23:55 · '), findsOneWidget);
+    expect(find.textContaining('(2/3)'), findsOneWidget);
+  });
 
   group('Batch 4: Data Management 5 Entries & Responsive Layouts', () {
     testWidgets('Narrow DataHubPage directly enters Friends, Cross-group Sessions, Official Materials, and Blacklist', (tester) async {

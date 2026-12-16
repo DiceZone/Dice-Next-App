@@ -367,11 +367,7 @@ class AppState extends ChangeNotifier {
       final url = _localPanelUrl(snap);
       // A saved remote profile should never wait for or switch to a local service.
       final local = _isLocalProfile(activeProf) || activeProf.url == url;
-      if (local) {
-        _adoptStartupUrl(url);
-      } else {
-        _bundledCoreUrl = url;
-      }
+      if (url != null) _rememberBundledCore(url, activate: local);
       _startingBundledCore = autoProbe && _hasBundledCore && local;
     }
     await _persistConnections();
@@ -392,34 +388,33 @@ class AppState extends ChangeNotifier {
 
   bool _isLocalProfile(CoreConnectionProfile? profile) =>
       profile != null &&
-      const {'default', 'android-local', 'desktop-local'}.contains(profile.id) &&
+      (const {'default', 'android-local', 'desktop-local'}.contains(profile.id) ||
+          profile.id.startsWith('bundled-local-')) &&
       _loopbackHosts.contains(Uri.tryParse(profile.url)?.host);
 
   String? _localPanelUrl(BundledCoreStatus? snap) {
-    final raw = (snap?.bundled == true ? snap?.panelUrl : null) ??
-        CoreDiscovery.unixBundledCoreUrl;
+    // The previous run's .panel-url may now belong to a live WebView.
+    // Android's running flag checks the PID of this App's own core service.
+    if (snap != null && (!snap.bundled || !snap.running)) return null;
+    final raw = snap?.panelUrl ?? CoreDiscovery.unixBundledCoreUrl;
     if (raw == null || !CoreDiscovery.isValidCoreUrl(raw)) return null;
     if (!_loopbackHosts.contains(Uri.parse(raw).host)) return null;
     return CoreApiClient.normalizeBaseUrl(raw);
   }
 
-  void _adoptStartupUrl(String? url) {
-    if (url == null) return;
-    _adoptLocalCore(
-      url,
-      id: AndroidBridge.isAndroid ? 'android-local' : 'desktop-local',
-      name: appTr(AndroidBridge.isAndroid
-          ? 'app_native.ui.app_state.s001'
-          : 'app_native.desktop.local_core'),
-      running: _bundledCoreRunning ?? true,
-    );
-  }
-
-  // A .panel-url left by the previous run can precede the listener, or even
-  // refer to the wrong port. Only a successful auth status means we're ready.
+  // Only probe the listener reported by the running service, even on retry.
   Future<AuthStatus> _waitForBundledCore(int revision) async {
     while (revision == _authProbeRevision && _startingBundledCore) {
-      if (isConnectedToBundledCore) {
+      final snap = await BundledCoreHost.instance.status();
+      if (revision != _authProbeRevision || !_startingBundledCore) break;
+      if (snap?.bundled == true) _bundledCoreRunning = snap!.running;
+      final url = _localPanelUrl(snap);
+      if (url != null) {
+        if (url != _coreUrl || url != _bundledCoreUrl) {
+          _rememberBundledCore(url, activate: true);
+          await _persistConnections();
+          if (revision != _authProbeRevision || !_startingBundledCore) break;
+        }
         try {
           final result = await api.fetchAuthStatus(
             timeout: const Duration(seconds: 2),
@@ -435,16 +430,6 @@ class AppState extends ChangeNotifier {
         }
       }
       await Future<void>.delayed(const Duration(milliseconds: 300));
-      if (revision != _authProbeRevision || !_startingBundledCore) break;
-      final snap = await BundledCoreHost.instance.status();
-      if (revision != _authProbeRevision || !_startingBundledCore) break;
-      if (snap?.bundled == true) _bundledCoreRunning = snap!.running;
-      final url = _localPanelUrl(snap);
-      if (url != null && url != _bundledCoreUrl) {
-        _adoptStartupUrl(url);
-        api.setBaseUrl(_coreUrl);
-        await _persistConnections();
-      }
     }
     throw const CoreUnreachableException('Startup cancelled');
   }
@@ -511,6 +496,7 @@ class AppState extends ChangeNotifier {
     List<CoreConnectionProfile> profiles, {
     CoreConnectionProfile? activate,
     bool reconnect = false,
+    bool followBundled = false,
   }) async {
     if (_changingCoreConnection) {
       throw CoreUnreachableException(appTr('header.connecting'));
@@ -522,7 +508,7 @@ class AppState extends ChangeNotifier {
       final shouldVerify = activate != null &&
           (addressChanged || _authPhase == AuthGatePhase.unreachable);
       AuthStatus? verifiedStatus;
-      if (shouldVerify) {
+      if (shouldVerify && !followBundled) {
         try {
           verifiedStatus = await api.probeCoreAddress(activate.url);
         } catch (_) {
@@ -554,7 +540,9 @@ class AppState extends ChangeNotifier {
       }
       notifyListeners();
       await _persistConnections();
-      if (reconnect) await _probeCore(verifiedStatus: verifiedStatus);
+      if (reconnect) {
+        await _probeCore(verifiedStatus: verifiedStatus, startup: followBundled);
+      }
     } finally {
       _changingCoreConnection = false;
       notifyListeners();
@@ -637,26 +625,49 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  /// Makes the core started with the App the active connection.
-  void _adoptLocalCore(
-    String? discovered, {
-    required String id,
-    required String name,
-    bool running = true,
-  }) {
-    if (discovered == null || !CoreDiscovery.isValidCoreUrl(discovered)) return;
-    final norm = CoreApiClient.normalizeBaseUrl(discovered);
-    _hasBundledCore = true;
-    _bundledCoreUrl = norm;
-    _bundledCoreRunning = running;
-    _coreUrl = norm;
-    final existing = _connections.where((c) => c.url == norm).toList();
-    if (existing.isNotEmpty) {
-      _activeConnectionId = existing.first.id;
-    } else {
-      final localProf = CoreConnectionProfile(id: id, name: name, url: norm);
-      _connections = [localProf, ..._connections.where((c) => c.id != id)];
-      _activeConnectionId = localProf.id;
+  // Keep the bundled core in the switcher even while managing a remote core.
+  // An existing, user-created connection must not be rewritten on a port change.
+  ({CoreConnectionProfile local, List<CoreConnectionProfile> profiles})
+      _bundledProfiles(String url) {
+    final id = AndroidBridge.isAndroid ? 'android-local' : 'desktop-local';
+    final managed = _connections
+        .where((c) => c.id != 'default' && _isLocalProfile(c))
+        .firstOrNull;
+    final existing = _connections.where((c) => c.url == url).firstOrNull;
+    if (existing != null && (managed == null || managed == existing)) {
+      return (local: existing, profiles: _connections);
+    }
+    final local = existing ??
+        managed?.copyWith(url: url) ??
+        CoreConnectionProfile(
+          // A user may have edited an old auto-created entry into a remote one.
+          id: _connections.any((c) => c.id == id)
+              ? 'bundled-local-${DateTime.now().microsecondsSinceEpoch}'
+              : id,
+          name: appTr(AndroidBridge.isAndroid
+              ? 'app_native.ui.app_state.s001'
+              : 'app_native.desktop.local_core'),
+          url: url,
+        );
+    return (
+      local: local,
+      profiles: [
+        local,
+        for (final c in _connections)
+          if (c != managed && c != existing) c,
+      ],
+    );
+  }
+
+  void _rememberBundledCore(String url, {required bool activate}) {
+    final next = _bundledProfiles(url);
+    if (_bundledCoreUrl != url) _bundledCoreVersion = null;
+    _bundledCoreUrl = url;
+    _connections = next.profiles;
+    if (activate) {
+      _activeConnectionId = next.local.id;
+      _coreUrl = url;
+      api.setBaseUrl(url);
     }
   }
 
@@ -684,13 +695,24 @@ class AppState extends ChangeNotifier {
             _bundledCoreRunning = snap.running;
             changed = true;
           }
-          if (snap.panelUrl != null &&
-              CoreDiscovery.isValidCoreUrl(snap.panelUrl!)) {
-            final norm = CoreApiClient.normalizeBaseUrl(snap.panelUrl!);
-            if (_bundledCoreUrl != norm) {
-              _bundledCoreUrl = norm;
-              changed = true;
-            }
+          final url = _localPanelUrl(snap);
+          if (url != null &&
+              !_startingBundledCore &&
+              !_restartingCore &&
+              !_changingCoreConnection &&
+              (url != _bundledCoreUrl ||
+                  !_connections.any((c) => c.url == url))) {
+            final follow = _isLocalProfile(activeConnection) && _coreUrl != url;
+            final next = _bundledProfiles(url);
+            if (_bundledCoreUrl != url) _bundledCoreVersion = null;
+            _bundledCoreUrl = url;
+            await _applyConnections(
+              next.profiles,
+              activate: follow ? next.local : null,
+              reconnect: follow,
+              followBundled: follow,
+            );
+            changed = true;
           }
         }
         if (changed) notifyListeners();
@@ -717,9 +739,10 @@ class AppState extends ChangeNotifier {
       await refreshBundledCoreStatus(probeVersion: false);
     }
     final target = _bundledCoreUrl;
-    if (target == null) return;
+    if (target == null || _bundledCoreRunning == false) return;
     try {
       final ver = await api.fetchSystemStatusAt(target);
+      if (target != _bundledCoreUrl) return;
       _bundledCoreVersion = ver;
       _bundledCoreRunning = true;
       notifyListeners();
@@ -736,7 +759,7 @@ class AppState extends ChangeNotifier {
   }) async {
     if (_restartingCore) return (ok: false, error: null);
     final wasConnectedToBundled = isConnectedToBundledCore ||
-        (_bundledCoreUrl == null && hasBundledCore);
+        (_bundledCoreUrl == null && hasBundledCore && _isLocalProfile(activeConnection));
     _restartingCore = true;
     _restartingTargetUrl = _bundledCoreUrl;
     _coreDisconnected = false;
@@ -762,7 +785,7 @@ class AppState extends ChangeNotifier {
     }
 
     final deadline = DateTime.now().add(timeout);
-    String? discoveredUrl = _bundledCoreUrl;
+    String? discoveredUrl;
     VersionInfo? readyVersion;
 
     while (DateTime.now().isBefore(deadline)) {
@@ -770,14 +793,10 @@ class AppState extends ChangeNotifier {
       if (snap != null) {
         _hasBundledCore = snap.bundled;
         _bundledCoreRunning = snap.running;
-        if (snap.panelUrl != null &&
-            CoreDiscovery.isValidCoreUrl(snap.panelUrl!)) {
-          discoveredUrl = CoreApiClient.normalizeBaseUrl(snap.panelUrl!);
-          _bundledCoreUrl = discoveredUrl;
-          _restartingTargetUrl = discoveredUrl;
-        }
       }
+      discoveredUrl = _localPanelUrl(snap);
       if (discoveredUrl != null) {
+        _restartingTargetUrl = discoveredUrl;
         try {
           readyVersion = await api.fetchSystemStatusAt(discoveredUrl);
           break;
@@ -787,13 +806,11 @@ class AppState extends ChangeNotifier {
     }
 
     if (readyVersion != null && discoveredUrl != null) {
-      final oldBundled = _bundledCoreUrl;
-      _bundledCoreUrl = discoveredUrl;
+      _rememberBundledCore(discoveredUrl, activate: wasConnectedToBundled);
       _bundledCoreVersion = readyVersion;
       _bundledCoreRunning = true;
+      await _persistConnections();
       if (wasConnectedToBundled) {
-        _updateBundledProfileUrl(oldBundled, discoveredUrl);
-        await _persistConnections();
         await _probeCore(allowAutoLogin: true);
       }
       _restartingCore = false;
@@ -804,45 +821,14 @@ class AppState extends ChangeNotifier {
 
     await refreshBundledCoreStatus();
     if (wasConnectedToBundled) {
-      await _probeCore(allowAutoLogin: true);
+      // The old port may now serve a different process.
+      _authPhase = AuthGatePhase.unreachable;
+      _coreDisconnected = true;
     }
     _restartingCore = false;
     _restartingTargetUrl = null;
     notifyListeners();
     return (ok: false, error: appTr('core.restart_timeout'));
-  }
-
-  void _updateBundledProfileUrl(String? oldUrl, String newUrl) {
-    final normNew = CoreApiClient.normalizeBaseUrl(newUrl);
-    _coreUrl = normNew;
-    api.setBaseUrl(normNew);
-    final updated = <CoreConnectionProfile>[];
-    var matched = false;
-    for (final c in _connections) {
-      if (c.id == _activeConnectionId ||
-          c.id == 'android-local' ||
-          c.id == 'desktop-local' ||
-          (oldUrl != null && c.url == oldUrl)) {
-        final next = c.copyWith(url: normNew);
-        updated.add(next);
-        if (!matched) {
-          _activeConnectionId = next.id;
-          matched = true;
-        }
-      } else {
-        updated.add(c);
-      }
-    }
-    if (!matched) {
-      final id = AndroidBridge.isAndroid ? 'android-local' : 'desktop-local';
-      final name = AndroidBridge.isAndroid
-          ? appTr('app_native.ui.app_state.s001')
-          : appTr('app_native.desktop.local_core');
-      final localProf = CoreConnectionProfile(id: id, name: name, url: normNew);
-      updated.insert(0, localProf);
-      _activeConnectionId = localProf.id;
-    }
-    _connections = updated;
   }
 
   /// Gracefully restarts the currently connected core (local bundled via
@@ -967,8 +953,7 @@ class AppState extends ChangeNotifier {
     allowAutoLogin: allowAutoLogin,
     startup: _authPhase == AuthGatePhase.unreachable &&
         hasBundledCore &&
-        (isConnectedToBundledCore ||
-            (_bundledCoreUrl == null && _isLocalProfile(activeConnection))),
+        (isConnectedToBundledCore || _isLocalProfile(activeConnection)),
   );
 
   Future<void> _probeCore({

@@ -215,11 +215,22 @@ class DiceNextApp extends StatefulWidget {
 
 class _DiceNextAppState extends State<DiceNextApp> {
   late final GoRouter _router;
+  AppLifecycleListener? _lifecycle;
 
   @override
   void initState() {
     super.initState();
     _router = buildAppRouter();
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      _lifecycle = AppLifecycleListener(onResume: () {
+        // The isolated service may have restarted on a new port in the background.
+        final app = widget.appState;
+        if (app.initialized && app.hasBundledCore &&
+            !app.startingBundledCore && !app.restartingCore) {
+          unawaited(app.refreshBundledCoreStatus());
+        }
+      });
+    }
     AndroidBridge.setOpenRouteHandler((route) {
       if (!mounted) return;
       _router.push(route);
@@ -228,6 +239,7 @@ class _DiceNextAppState extends State<DiceNextApp> {
 
   @override
   void dispose() {
+    _lifecycle?.dispose();
     AndroidBridge.setOpenRouteHandler(null);
     _router.dispose();
     super.dispose();

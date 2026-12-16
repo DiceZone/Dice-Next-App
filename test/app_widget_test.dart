@@ -4884,9 +4884,17 @@ void main() {
 
     final rail = find.byKey(const ValueKey('touch-status-gap'));
     final workspace = find.byKey(const ValueKey('touch-workspace-surface'));
-    expect(tester.widget<Padding>(rail).padding, const EdgeInsets.only(top: 48));
+    expect(tester.widget<Padding>(rail).padding, const EdgeInsets.only(top: 48, bottom: 24));
     expect(tester.getTopLeft(rail).dy, 0);
-    expect(tester.getTopLeft(workspace).dy, 0);
+    expect(tester.getTopLeft(workspace).dy, 56);
+    expect(tester.getBottomRight(workspace).dy, 800 - 24 - 8);
+    final clip = tester.widget<ClipRRect>(
+      find.ancestor(of: workspace, matching: find.byType(ClipRRect)).first,
+    );
+    final corners = clip.borderRadius.resolve(TextDirection.ltr);
+    expect(corners.topLeft.x, greaterThan(0));
+    expect(corners.topLeft, corners.bottomLeft);
+    expect(corners.topRight, corners.bottomRight);
     expect(tester.getTopLeft(find.byType(BrandWordmark).first).dy, greaterThanOrEqualTo(48));
 
     await tester.tap(find.text('系统设置').first);
@@ -4900,6 +4908,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('开机自启动'), findsOneWidget);
     expect(find.text('运行概览'), findsWidgets);
+
+    // Switching routes and rotating to a shorter screen must keep the
+    // rounded top edge below the status bar, without double padding.
+    tester.view.physicalSize = const Size(960, 480);
+    tester.view.padding = tester.view.viewPadding =
+        const FakeViewPadding(top: 24, left: 32, right: 16, bottom: 12);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(workspace).dy, 32);
+    expect(tester.getBottomRight(workspace), const Offset(936, 460));
+    expect(tester.widget<Padding>(rail).padding,
+        const EdgeInsets.only(top: 24, left: 32, bottom: 12));
+    expect(tester.takeException(), isNull);
 
     state.dispose();
   });

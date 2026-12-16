@@ -560,18 +560,21 @@ class _AppShellState extends State<AppShell> {
         ? tokens.rail.withValues(alpha: 0.70)
         : tokens.rail;
 
-    final touchTopInset = isDesktop && isTouchShell(context)
-        ? MediaQuery.viewPaddingOf(context).top
-        : 0.0;
+    final touchInsets = isDesktop && isTouchShell(context)
+        ? MediaQuery.viewPaddingOf(context)
+        : EdgeInsets.zero;
     Widget workspace = isDesktop
         ? _buildDesktopWorkspace(
-            app, tokens, l10n, railBackground, hasWallpaper, touchTopInset,
+            app, tokens, l10n, railBackground, hasWallpaper, touchInsets,
           )
         : _buildMobileShell(app, l10n);
-    if (touchTopInset > 0) {
+    if (touchInsets != EdgeInsets.zero) {
       workspace = MediaQuery.removePadding(
         context: context,
+        removeLeft: true,
         removeTop: true,
+        removeRight: true,
+        removeBottom: true,
         child: workspace,
       );
     }
@@ -753,18 +756,18 @@ class _AppShellState extends State<AppShell> {
     AppLocalizations l10n,
     Color railBackground,
     bool hasWallpaper,
-    double touchTopInset,
+    EdgeInsets touchInsets,
   ) {
-    final edgeToEdgeTop = touchTopInset > 0;
-    final radius = Radius.circular(tokens.r(12));
-    final workspaceRadius = BorderRadius.vertical(
-      top: edgeToEdgeTop ? Radius.zero : radius,
-      bottom: radius,
+    // Paint the status bar and cutout margins as part of the rail. The
+    // rounded workspace starts below them, just like the desktop canvas.
+    final hasInsets = touchInsets != EdgeInsets.zero;
+    final workspaceRadius = BorderRadius.circular(tokens.r(12));
+    final workspaceInsets = _workspaceInsets.copyWith(
+      top: _workspaceTopInset + touchInsets.top,
+      right: _workspaceInsets.right + touchInsets.right,
+      bottom: _workspaceInsets.bottom + touchInsets.bottom,
     );
-    final workspaceInsets = edgeToEdgeTop
-        ? _workspaceInsets.copyWith(top: 0)
-        : _workspaceInsets;
-    final workspaceBackground = edgeToEdgeTop && widget.currentPath == '/settings'
+    final workspaceBackground = hasInsets && widget.currentPath == '/settings'
         ? StudioGroupedStyleScope.canvasColor(context)
         : hasWallpaper
             ? tokens.background.withValues(alpha: _wallpaperCanvasAlpha)
@@ -775,13 +778,13 @@ class _AppShellState extends State<AppShell> {
         AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeOutCubic,
-          width: _collapsed ? 66 : 240,
+          width: (_collapsed ? 66 : 240) + touchInsets.left,
           child: ClipRect(
             child: ColoredBox(
               color: railBackground,
               child: Padding(
-                key: edgeToEdgeTop ? const ValueKey('touch-status-gap') : null,
-                padding: EdgeInsets.only(top: touchTopInset),
+                key: hasInsets ? const ValueKey('touch-status-gap') : null,
+                padding: touchInsets.copyWith(right: 0),
                 child: LayoutBuilder(
                   builder: (ctx, railBox) {
                     final showCollapsed = _collapsed || railBox.maxWidth < 176;
@@ -821,19 +824,18 @@ class _AppShellState extends State<AppShell> {
               child: ClipRRect(
                 borderRadius: workspaceRadius,
                 child: DecoratedBox(
-                  key: edgeToEdgeTop
+                  key: hasInsets
                       ? const ValueKey('touch-workspace-surface')
                       : null,
                   decoration: BoxDecoration(
                     color: workspaceBackground,
+                    borderRadius: workspaceRadius,
                     border: Border.all(
                       color: tokens.hairline.withValues(alpha: 0.68),
                     ),
                   ),
                   child: Column(
                     children: [
-                      if (edgeToEdgeTop)
-                        SizedBox(height: touchTopInset + _workspaceTopInset),
                       if (app.restartingCore || app.coreDisconnected)
                         _DisconnectedStrip(app: app, l10n: l10n),
                       if (app.compat != CompatNotice.none)

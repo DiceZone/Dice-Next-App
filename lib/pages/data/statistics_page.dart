@@ -36,6 +36,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   List<BotAdapter> _adapters = const [];
   Map<String, dynamic> _data = const {};
+  Map<String, List<Map<String, dynamic>>> _slotsByDay = const {};
   bool _loading = true;
   bool _loadFailed = false;
 
@@ -76,7 +77,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   String get _tzLabel {
     final m = _tzOffsetMinutes;
-    if (m == null) return context.tr('app_native.ui.statistics.s002');
+    if (m == null) return 'UTC';
     final sign = m >= 0 ? '+' : '-';
     final absM = m.abs();
     final h = absM ~/ 60;
@@ -130,12 +131,18 @@ class _StatisticsPageState extends State<StatisticsPage> {
           : const <String, dynamic>{};
       final adapters = res[1] as List<BotAdapter>;
       final tz = res[2] is Map ? res[2] as Map : const {};
-      final tzRaw = tz['offset_minutes'] ?? tz['effective_offset_minutes'];
+      final tzRaw = tz['effective_offset_minutes'] ?? tz['offset_minutes'];
+      final offset = tzRaw is num && tzRaw.isFinite ? tzRaw.toInt() : null;
+      final slotsByDay = _groupOnlineHistory(
+        extractDataMaps(data['online_history'] ?? data['availability_history']),
+        offset ?? 0,
+      );
 
       setState(() {
         _data = data;
         _adapters = adapters;
-        _tzOffsetMinutes = tzRaw is num ? tzRaw.toInt() : null;
+        _tzOffsetMinutes = offset;
+        _slotsByDay = slotsByDay;
         _hoveredDailyIdx = null;
         _hoveredHourIdx = null;
         _selectedAvailSlotIdx = null;
@@ -221,9 +228,6 @@ class _StatisticsPageState extends State<StatisticsPage> {
     final daily = extractDataMaps(_data['daily_usage']);
     final hourly = _normalizeHourly(
       extractDataMaps(_data['usage_by_hour'] ?? _data['by_hour']),
-    );
-    final availHistory = extractDataMaps(
-      _data['online_history'] ?? _data['availability_history'],
     );
     final availDaily = extractDataMaps(_data['availability_daily']);
     final scopeComp = extractDataMaps(
@@ -360,7 +364,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       // 4. Row 3: Availability History (Full-width interactive Day Strip + Slot Detail)
                       _buildAvailabilityHistoryCard(
                         tokens,
-                        availHistory,
+                        _slotsByDay,
                         availDaily,
                       ),
                       const SizedBox(height: 16),
@@ -1029,56 +1033,76 @@ class _StatisticsPageState extends State<StatisticsPage> {
     return 'offline';
   }
 
-  String _dayOfSlot(Map<String, dynamic> slot) {
-    final d = '${slot['date'] ?? slot['day'] ?? ''}'.trim();
-    if (d.length >= 10) return d.substring(0, 10);
-    final ts = '${slot['time'] ?? slot['timestamp'] ?? slot['bucket'] ?? ''}'
-        .trim();
-    if (ts.length >= 10 && ts[4] == '-' && ts[7] == '-') {
-      return ts.substring(0, 10);
-    }
-    final epoch = (slot['sampled_at'] as num?)?.toInt() ??
-        (slot['ts'] as num?)?.toInt() ??
-        (slot['timestamp'] is num ? (slot['timestamp'] as num).toInt() : null);
+  // The core sends UTC ISO strings. Older sources also use Unix seconds
+  // or milliseconds. Never let an invalid sample take down the dashboard.
+  static final _zoneSuffix = RegExp(r'(?:[zZ]|[+-]\d{2}:?\d{2})$');
+
+  DateTime? _sampleTime(Object? raw) {
+    final text = raw is String ? raw.trim() : '';
+    final epoch = raw is num ? raw : int.tryParse(text);
     if (epoch != null) {
-      final dt = DateTime.fromMillisecondsSinceEpoch(
-        epoch > 1000000000000 ? epoch : epoch * 1000,
-      ).toLocal();
-      return _fmtYmd(dt);
+      if (!epoch.isFinite || epoch.abs() > 8640000000000000) return null;
+      final millis = epoch.abs() < 100000000000 ? epoch * 1000 : epoch;
+      return DateTime.fromMillisecondsSinceEpoch(millis.toInt(), isUtc: true);
     }
-    return _fmtYmd(DateTime.now());
+    if (text.length < 16) return null;
+    return DateTime.tryParse(_zoneSuffix.hasMatch(text) ? text : '${text}Z');
   }
 
-  String _timeOfSlot(Map<String, dynamic> slot) {
-    final lbl = '${slot['label'] ?? ''}'.trim();
-    if (lbl.isNotEmpty) return lbl;
-    final ts = '${slot['time'] ?? slot['timestamp'] ?? slot['bucket'] ?? ''}'
-        .trim();
-    if (ts.contains('T') && ts.length >= 16) return ts.substring(11, 16);
-    if (ts.contains(' ') && ts.length >= 16) return ts.substring(11, 16);
-    final epoch = (slot['sampled_at'] as num?)?.toInt() ??
-        (slot['ts'] as num?)?.toInt() ??
-        (slot['timestamp'] is num ? (slot['timestamp'] as num).toInt() : null);
-    if (epoch != null) {
-      final dt = DateTime.fromMillisecondsSinceEpoch(
-        epoch > 1000000000000 ? epoch : epoch * 1000,
-      ).toLocal();
-      return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+  Map<String, List<Map<String, dynamic>>> _groupOnlineHistory(
+    List<Map<String, dynamic>> history,
+    int offsetMinutes,
+  ) {
+    final days = <String, List<Map<String, dynamic>>>{};
+    final offset = Duration(minutes: offsetMinutes);
+    for (final slot in history) {
+      final raw = slot['sampled_at'] ?? slot['ts'] ?? slot['timestamp'] ??
+          slot['time'] ?? slot['bucket'];
+      final utc = _sampleTime(raw);
+      String day;
+      String time;
+      if (utc != null) {
+        final millis = utc.millisecondsSinceEpoch + offset.inMilliseconds;
+        if (millis.abs() > 8640000000000000) continue;
+        final dt = utc.add(offset);
+        day = _fmtYmd(dt);
+        time = '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+      } else {
+        // Some older responses provide a calendar date and a label only.
+        final date = '${slot['date'] ?? slot['day'] ?? ''}'.trim();
+        if (date.length < 10 || DateTime.tryParse(date.substring(0, 10)) == null) {
+          continue;
+        }
+        day = date.substring(0, 10);
+        time = '${slot['time'] ?? ''}';
+      }
+      final label = '${slot['label'] ?? ''}'.trim();
+      (days[day] ??= []).add({
+        ...slot,
+        'label': label.isNotEmpty ? label : time,
+        'online': slot['online_count'] ?? slot['online'],
+        'total': slot['total_count'] ?? slot['total'],
+      });
     }
-    return ts;
+    return days;
+  }
+
+  Widget _historyStrip({required double gap, required List<Widget> children}) {
+    return LayoutBuilder(builder: (_, box) {
+      // Keep room for the samples themselves, even with 288 slots or 365 days.
+      final width = box.maxWidth / children.length;
+      return Row(
+        spacing: width < 3 ? 0 : math.min(gap, width / 3),
+        children: children,
+      );
+    });
   }
 
   Widget _buildAvailabilityHistoryCard(
     AppTokens tokens,
-    List<Map<String, dynamic>> history,
+    Map<String, List<Map<String, dynamic>>> slotsByDay,
     List<Map<String, dynamic>> dailyRaw,
   ) {
-    // Group slots by YYYY-MM-DD
-    final slotsByDay = <String, List<Map<String, dynamic>>>{};
-    for (final s in history) {
-      slotsByDay.putIfAbsent(_dayOfSlot(s), () => []).add(s);
-    }
-
     // Build day overview list (prefer availability_daily, else aggregate from history)
     final daySummaries = <Map<String, dynamic>>[];
     if (dailyRaw.isNotEmpty) {
@@ -1120,9 +1144,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
         ? _selectedAvailDay!
         : (dayKeys.isNotEmpty ? dayKeys.last : '');
     final activeDayIdx = dayKeys.indexOf(activeDay);
-    final activeSlots = activeDay.isNotEmpty
-        ? (slotsByDay[activeDay] ?? history)
-        : history;
+    final activeSlots = slotsByDay[activeDay] ?? const <Map<String, dynamic>>[];
     final inspectedSlot = (_selectedAvailSlotIdx != null &&
             _selectedAvailSlotIdx! >= 0 &&
             _selectedAvailSlotIdx! < activeSlots.length)
@@ -1182,7 +1204,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
           ),
           const SizedBox(height: 14),
 
-          if (daySummaries.isEmpty && history.isEmpty)
+          if (daySummaries.isEmpty)
             Container(
               height: 82,
               alignment: Alignment.center,
@@ -1203,10 +1225,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
             if (daySummaries.isNotEmpty) ...[
               SizedBox(
                 height: 30,
-                child: Row(
+                child: _historyStrip(
+                  gap: 3,
                   children: [
                     for (var i = 0; i < daySummaries.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 3),
                       Expanded(
                         child: Builder(
                           builder: (_) {
@@ -1392,7 +1414,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                               const SizedBox(width: 6),
                               Flexible(
                                 child: Text(
-                                  '${_timeOfSlot(inspectedSlot)} · ${_availabilityStateLabel(_deriveStatus(inspectedSlot))}'
+                                  '${inspectedSlot['label']} · ${_availabilityStateLabel(_deriveStatus(inspectedSlot))}'
                                   '${inspectedSlot['total'] != null ? ' (${inspectedSlot['online'] ?? 0}/${inspectedSlot['total']})' : ''}',
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -1420,13 +1442,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
                               ),
                             ),
                           )
-                        : Row(
+                        : _historyStrip(
+                            gap: activeSlots.length > 60 ? 1 : 2,
                             children: [
                               for (var i = 0; i < activeSlots.length; i++) ...[
-                                if (i > 0)
-                                  SizedBox(
-                                    width: activeSlots.length > 60 ? 1 : 2,
-                                  ),
                                 Expanded(
                                   child: MouseRegion(
                                     onEnter: (_) => setState(
