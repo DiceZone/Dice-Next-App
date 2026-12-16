@@ -24,6 +24,7 @@ import '../utils/performance_format.dart';
 import '../utils/performance_report.dart';
 import '../widgets/v2_ui.dart';
 import 'hardware_view.dart';
+import 'storage_view.dart';
 
 export '../utils/performance_format.dart' show formatPerformanceValue;
 
@@ -44,6 +45,7 @@ class _PerformanceViewState extends State<PerformanceView> {
   bool _loading = false;
   bool _failed = false;
   bool _saving = false;
+  int _storageRefresh = 0;
   SystemInfo? _hardware;
   static const _minutes = 60;
 
@@ -383,6 +385,12 @@ class _PerformanceViewState extends State<PerformanceView> {
           },
         ),
         const SizedBox(height: 16),
+        StorageView(
+          key: ValueKey((widget.api.baseUrl, _storageRefresh)),
+          api: widget.api,
+          compact: true,
+        ),
+        const SizedBox(height: 16),
         StudioGroupedSection(
           footer: label('subtitle'),
           children: [
@@ -395,7 +403,10 @@ class _PerformanceViewState extends State<PerformanceView> {
               title: context.tr('common.refresh'),
               titleColor: colors.primary,
               showChevron: true,
-              onTap: _fetch,
+              onTap: () {
+                setState(() => _storageRefresh++);
+                unawaited(_fetch());
+              },
             ),
             if (nav != null)
               StudioGroupedRow(

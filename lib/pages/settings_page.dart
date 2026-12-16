@@ -27,6 +27,7 @@ import 'about_page.dart';
 import 'bot_basic_settings_view.dart';
 import 'client_error_logs_view.dart';
 import 'performance_view.dart';
+import 'storage_view.dart';
 import 'personalization_settings_view.dart';
 import 'system_sub_settings_views.dart';
 
@@ -43,6 +44,7 @@ enum _SysSection {
   connection,
   android,
   performance,
+  storage,
   errorLogs,
   updates,
   about,
@@ -440,6 +442,7 @@ class _SettingsPageState extends State<SettingsPage> {
         'connection' => _SysSection.connection,
         'android' => _SysSection.android,
         'performance' => _SysSection.performance,
+        'storage' => _SysSection.storage,
         'error-logs' => _SysSection.errorLogs,
         'updates' => _SysSection.updates,
         'about' => _SysSection.about,
@@ -788,6 +791,7 @@ class _SettingsPageState extends State<SettingsPage> {
         _SysSection.connection => l10n.t('settings.core_section'),
         _SysSection.android => l10n.t('settings.android_keepalive_section'),
         _SysSection.performance => l10n.t('performance.title'),
+        _SysSection.storage => l10n.t('app_native.storage.title'),
         _SysSection.errorLogs => l10n.t('app_native.error_logs.title'),
         _SysSection.updates => l10n.t('about.update_section'),
         _SysSection.about => l10n.t('nav.about'),
@@ -841,6 +845,7 @@ class _SettingsPageState extends State<SettingsPage> {
     ];
     final metaCategories = <(_SysSection, IconData, String)>[
       (_SysSection.performance, LucideIcons.activity, _sectionTitle(_SysSection.performance, l10n)),
+      (_SysSection.storage, LucideIcons.hardDrive, _sectionTitle(_SysSection.storage, l10n)),
       (
         _SysSection.errorLogs,
         LucideIcons.fileWarning,
@@ -899,6 +904,7 @@ class _SettingsPageState extends State<SettingsPage> {
               api: app.api,
               bundled: app.isConnectedToBundledCore,
             ),
+          _SysSection.storage => StorageView(key: ValueKey(app.coreUrl), api: app.api),
           _SysSection.errorLogs => ClientErrorLogsView(logs: ClientErrorLogs.instance),
           _SysSection.updates => const UpdateSettingsView(),
           _SysSection.about => const SizedBox.shrink(),

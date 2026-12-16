@@ -3,6 +3,59 @@
 // then run the generator (see tool/api_contract/generate.dart).
 // ignore_for_file: type=lint, unused_element
 
+/// Response fields of `StorageUsage`. A field is null when the core
+/// leaves it out or sends a value of another type.
+class StorageUsageWire {
+  StorageUsageWire.fromJson(Map<String, dynamic> json)
+      : coreBytes = _int(json['core_bytes']),
+        dataBytes = _int(json['data_bytes']),
+        categories = _list(json['categories'], (e) => _model(e, StorageCategoryWire.fromJson)),
+        scanId = _string(json['scan_id']),
+        incomplete = _bool(json['incomplete']),
+        removed = _int(json['removed']),
+        releasedBytes = _int(json['released_bytes']),
+        failed = _int(json['failed']),
+        stale = _bool(json['stale']);
+
+  /// `core_bytes`
+  final int? coreBytes;
+  /// `data_bytes`
+  final int? dataBytes;
+  /// `categories`
+  final List<StorageCategoryWire>? categories;
+  /// `scan_id`
+  final String? scanId;
+  /// `incomplete`
+  final bool? incomplete;
+  /// `removed`
+  final int? removed;
+  /// `released_bytes`
+  final int? releasedBytes;
+  /// `failed`
+  final int? failed;
+  /// `stale`
+  final bool? stale;
+}
+
+/// Response fields of `StorageCategory`. A field is null when the core
+/// leaves it out or sends a value of another type.
+class StorageCategoryWire {
+  StorageCategoryWire.fromJson(Map<String, dynamic> json)
+      : id = _string(json['id']),
+        bytes = _int(json['bytes']),
+        count = _int(json['count']),
+        cleanable = _bool(json['cleanable']);
+
+  /// `id`
+  final String? id;
+  /// `bytes`
+  final int? bytes;
+  /// `count`
+  final int? count;
+  /// `cleanable`
+  final bool? cleanable;
+}
+
 /// Response fields of `QQGroupAdmin`. A field is null when the core
 /// leaves it out or sends a value of another type.
 class QQGroupAdminWire {

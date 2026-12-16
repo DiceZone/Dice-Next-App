@@ -255,7 +255,7 @@ void main() {
   });
 
   group('Phase 3: Wide Screen (>=860dp) — Desktop groups, category navigation, collapsed popover & resize', () {
-    testWidgets('1280x900 wide layout: expands all 4 groups, opens AI Knowledge with NO duplicate inner rail, and collapsed icon opens group menu', (tester) async {
+    testWidgets('1280x900 wide layout: one open group, AI Knowledge without a duplicate rail and collapsed menus', (tester) async {
       await tester.runAsync(AppLocalizations.preloadAll);
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -285,6 +285,13 @@ void main() {
       expect(find.text('润色与翻译'), findsOneWidget);
 
       // Only the two parents live in the sidebar, including its collapsed mode.
+      await tester.tap(find.text('高级回复').first);
+      await tester.pumpAndSettle();
+      expect(find.text('记忆管理'), findsNothing);
+      expect(find.text('卡片与按钮'), findsOneWidget);
+      await tester.tap(find.text('高级回复').first);
+      await tester.pumpAndSettle();
+      expect(find.text('卡片与按钮'), findsNothing);
       await tester.tap(find.text('高级回复').first);
       await tester.pumpAndSettle();
       expect(find.text('自定义回复'), findsOneWidget);

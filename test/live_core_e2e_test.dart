@@ -76,6 +76,16 @@ void main() {
 
       final ver = await api2.fetchSystemStatus();
       expect(ver.version, isNotEmpty);
+      if ((ver.apiLevel ?? 0) >= 5) {
+        final storage = await api2.scanStorage();
+        expect(storage, isNotNull);
+        expect(storage!.scanId, isNotEmpty);
+        expect(storage.categories, isNotEmpty);
+        expect(
+          storage.categories!.fold<int>(0, (sum, item) => sum + item.bytes!),
+          storage.dataBytes,
+        );
+      }
       if ((ver.apiLevel ?? 0) >= 3) {
         final overview = await api2.fetchSystemInfo(includeResources: true);
         expect(overview.performance?.procRssMb, greaterThan(0));

@@ -115,7 +115,8 @@ void main() {
     final api = CoreApiClient(
       baseUrl: 'https://remote.test',
       cookieJar: PersistentCookieJar(),
-      httpClient: MockClient((_) async {
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/api/system/storage') return http.Response('', 404);
         count++;
         final timestamp = 95 + count * 5;
         final restart = count == 4;
@@ -183,10 +184,18 @@ void main() {
     'narrow screen keeps the full hour, local readings and remote retries separate',
     (tester) async {
       final requests = <Uri>[];
+      final storageRequests = <Uri>[];
       final api = CoreApiClient(
         baseUrl: 'https://remote.test',
         cookieJar: PersistentCookieJar(),
         httpClient: MockClient((request) async {
+          if (request.url.path == '/api/system/storage') {
+            storageRequests.add(request.url);
+            return http.Response(jsonEncode({
+              'code': 0,
+              'data': {'scan_id': 'test', 'core_bytes': 2048, 'data_bytes': 4096, 'categories': []},
+            }), 200);
+          }
           requests.add(request.url);
           if (requests.length == 2) return http.Response('offline', 503);
           return http.Response(
@@ -228,6 +237,10 @@ void main() {
         'since': '0',
       });
       expect(find.text('本机 App'), findsOneWidget);
+      expect(find.text('核心程序'), findsOneWidget);
+      expect(find.text('数据文件'), findsOneWidget);
+      expect(find.text('2.0 KB'), findsOneWidget);
+      expect(find.text('4.0 KB'), findsOneWidget);
       expect(find.text('核心常驻内存'), findsOneWidget);
       expect(find.text('核心交换空间'), findsOneWidget);
       expect(find.text('硬盘占用'), findsOneWidget);
@@ -294,6 +307,8 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(performanceInterval);
       expect(requests.length, 4);
+      // Initial load, explicit refresh, then the new host. Timer ticks never rescan.
+      expect(storageRequests.map((u) => u.host), ['remote.test', 'remote.test', 'another.test']);
     },
   );
 }

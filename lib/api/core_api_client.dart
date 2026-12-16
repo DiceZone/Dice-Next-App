@@ -625,6 +625,30 @@ class CoreApiClient {
     );
   }
 
+  Future<StorageUsageWire?> scanStorage() async {
+    final response = await _send('GET', '/api/system/storage',
+        timeout: const Duration(minutes: 1), notifyMissing: false);
+    if (response.statusCode == 404) return null;
+    return _storageResult(response);
+  }
+
+  Future<StorageUsageWire> cleanStorage(String scanId, List<String> categories) async {
+    final response = await _send('POST', '/api/system/storage',
+        body: {'scan_id': scanId, 'categories': categories},
+        timeout: const Duration(minutes: 2));
+    return _storageResult(response);
+  }
+
+  StorageUsageWire _storageResult(http.Response response) {
+    final data = _unwrapEnvelope(response);
+    if (data is! Map<String, dynamic>) throw const FormatException('Invalid storage report');
+    final usage = StorageUsageWire.fromJson(data);
+    if (usage.scanId == null || usage.categories == null || usage.dataBytes == null) {
+      throw const FormatException('Incomplete storage report');
+    }
+    return usage;
+  }
+
   Future<LogModeConfig> fetchLogMode() async {
     final resp = await _send('GET', '/api/system/log-mode');
     final data = _unwrapEnvelope(resp);

@@ -229,7 +229,7 @@ class _AppShellState extends State<AppShell> {
   final ValueNotifier<bool> _mobileDrawerOpen = ValueNotifier<bool>(false);
   final ValueNotifier<int> _backRevision = ValueNotifier<int>(0);
   bool _collapsed = false;
-  final _expandedGroups = ValueNotifier<Set<String>>(const <String>{});
+  final _expandedGroup = ValueNotifier<String?>(null);
   final List<String> _locations = [];
   int _locationIndex = 0;
 
@@ -253,8 +253,8 @@ class _AppShellState extends State<AppShell> {
       if (ownerGroup != null &&
           widget.currentPath != '/extensions' &&
           widget.currentPath != '/data' &&
-          !_expandedGroups.value.contains(ownerGroup)) {
-        _expandedGroups.value = {..._expandedGroups.value, ownerGroup};
+          ownerGroup != _expandedGroup.value) {
+        _expandedGroup.value = ownerGroup;
       }
     }
     if (oldWidget.currentLocation == location ||
@@ -294,14 +294,12 @@ class _AppShellState extends State<AppShell> {
   void dispose() {
     _mobileDrawerOpen.dispose();
     _backRevision.dispose();
-    _expandedGroups.dispose();
+    _expandedGroup.dispose();
     super.dispose();
   }
 
   void _toggleGroup(String id) {
-    final expanded = {..._expandedGroups.value};
-    if (!expanded.remove(id)) expanded.add(id);
-    _expandedGroups.value = expanded;
+    _expandedGroup.value = _expandedGroup.value == id ? null : id;
   }
 
   bool get _isMac => !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
@@ -435,7 +433,9 @@ class _AppShellState extends State<AppShell> {
   void _navigate(BuildContext context, String path) {
     final fromDrawer = _mobileDrawerOpen.value;
     final isDesktop = MediaQuery.sizeOf(context).width >= 860;
-    if (path == '/settings' || path == '/settings?section=performance') {
+    if (path == '/settings' ||
+        path == '/settings?section=performance' ||
+        path == '/settings?section=storage') {
       if (isDesktop) {
         showSettingsModal(context, section: Uri.parse(path).queryParameters['section']);
       } else {
@@ -646,7 +646,7 @@ class _AppShellState extends State<AppShell> {
               currentPath: widget.currentPath,
               currentLocation: widget.currentLocation,
               collapsed: false,
-              expandedGroups: _expandedGroups,
+              expandedGroup: _expandedGroup,
               onToggleGroup: _toggleGroup,
               onToggleCollapse: () {},
               onSelect: (path) => _navigate(context, path),
@@ -796,7 +796,7 @@ class _AppShellState extends State<AppShell> {
                       currentPath: widget.currentPath,
                       currentLocation: widget.currentLocation,
                       collapsed: showCollapsed,
-                      expandedGroups: _expandedGroups,
+                      expandedGroup: _expandedGroup,
                       onToggleGroup: _toggleGroup,
                       onToggleCollapse: () =>
                           setState(() => _collapsed = !_collapsed),
@@ -914,7 +914,7 @@ class _LeftNavRail extends StatelessWidget {
     required this.currentPath,
     required this.currentLocation,
     required this.collapsed,
-    required this.expandedGroups,
+    required this.expandedGroup,
     required this.onToggleGroup,
     required this.onToggleCollapse,
     required this.onSelect,
@@ -930,7 +930,7 @@ class _LeftNavRail extends StatelessWidget {
   final String currentPath;
   final String currentLocation;
   final bool collapsed;
-  final ValueListenable<Set<String>> expandedGroups;
+  final ValueListenable<String?> expandedGroup;
   final ValueChanged<String> onToggleGroup;
   final VoidCallback onToggleCollapse;
   final ValueChanged<String> onSelect;
@@ -939,12 +939,12 @@ class _LeftNavRail extends StatelessWidget {
   final VoidCallback onOpenBrowser;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<Set<String>>(
-    valueListenable: expandedGroups,
+  Widget build(BuildContext context) => ValueListenableBuilder<String?>(
+    valueListenable: expandedGroup,
     builder: (context, expanded, _) => _buildRail(context, expanded),
   );
 
-  Widget _buildRail(BuildContext context, Set<String> expanded) {
+  Widget _buildRail(BuildContext context, String? expanded) {
     final tokens = AppTokens.of(context);
     final l10n = AppLocalizations.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1229,7 +1229,7 @@ class _LeftNavRail extends StatelessWidget {
   List<Widget> _buildWideGroup(
     BuildContext context,
     AppNavGroup group, {
-    required Set<String> expanded,
+    required String? expanded,
     required bool isDark,
     required AppLocalizations l10n,
   }) {
@@ -1246,7 +1246,7 @@ class _LeftNavRail extends StatelessWidget {
         ),
       ];
     }
-    final isExpanded = expanded.contains(group.id);
+    final isExpanded = expanded == group.id;
     return [
       _RailGroupHeader(
         icon: group.icon,

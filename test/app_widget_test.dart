@@ -2341,6 +2341,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('beta-3.0.0(992)'), findsWidgets);
 
+    // The additional storage section can put About below the fold.
+    await tester.drag(find.text('Software Updates').first, const Offset(0, -150));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('About').first);
     await tester.pumpAndSettle();
     expect(find.text('Drogon (C++20)'), findsOneWidget);

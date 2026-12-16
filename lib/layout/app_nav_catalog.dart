@@ -533,6 +533,12 @@ List<AppNavItem> get appAllSearchableItems => [
             icon: leaf.icon,
             keywords: [entry.key.substring(1), leaf.id],
           ),
+      const AppNavItem(
+        path: '/settings?section=storage',
+        labelKey: 'app_native.storage.title',
+        icon: LucideIcons.hardDrive,
+        keywords: ['storage', 'cleanup', 'disk', '存储管理', '清理', '垃圾', '儲存空間', '清理快取', 'ストレージ', 'クリーンアップ'],
+      ),
     ];
 
 /// Returns true when [itemPath] matches the active [currentLocation] / [currentPath].
