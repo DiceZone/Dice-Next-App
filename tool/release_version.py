@@ -15,7 +15,7 @@ def next_version(tags):
 
     major, minor, patch = max(versions)
     if patch >= 9:
-        return f"{major}.{minor + 1}.1"
+        return f"{major}.{minor + 1}.0"
     return f"{major}.{minor}.{patch + 1}"
 
 
