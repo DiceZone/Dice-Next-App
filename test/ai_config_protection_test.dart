@@ -17,6 +17,7 @@ import 'package:dice_next_app/pages/extensions/ai_config_codec.dart';
 import 'package:dice_next_app/pages/extensions/ai_page.dart';
 import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
+import 'package:dice_next_app/widgets/v2_ui.dart';
 import 'package:dice_next_app/ws/ws_client.dart';
 
 /// Deep RFC 7396 merge patch matching core `dice::ai::mergeSettings`.
@@ -371,6 +372,7 @@ class _FakeAiCore {
   Map<String, dynamic> kbSettings;
   List<Map<String, dynamic>> kbEntries;
   bool failAiGet;
+  bool failAiPut = false;
   Map<String, dynamic>? testResult;
 
   final List<Map<String, dynamic>> aiPutBodies = [];
@@ -465,6 +467,7 @@ class _FakeAiCore {
         if (p == '/api/system/ai' && req.method == 'PUT') {
           final body = jsonDecode(req.body) as Map<String, dynamic>;
           aiPutBodies.add(_deepCopyMap(body));
+          if (failAiPut) return _fail('write failed');
           aiCfg = _normalizeAi(_rfc7396Merge(aiCfg, body));
           return _ok(aiCfg);
         }
@@ -572,8 +575,8 @@ class _FakeAiCore {
       });
 }
 
-Future<AppState> _pumpAiPage(WidgetTester tester, _FakeAiCore core) async {
-  tester.view.physicalSize = const Size(1280, 900);
+Future<AppState> _pumpAiPage(WidgetTester tester, _FakeAiCore core, {Size size = const Size(1280, 900)}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -614,7 +617,136 @@ Future<AppState> _pumpAiPage(WidgetTester tester, _FakeAiCore core) async {
   return state;
 }
 
+Future<void> _tapVisible(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Finder _prompt(String id) => find.byKey(ValueKey('ai-prompt-$id'));
+
+String _promptText(WidgetTester tester, String id) =>
+    tester.widget<TextField>(_prompt(id)).controller!.text;
+
+Future<void> _selectSection(WidgetTester tester, String id) =>
+    _tapVisible(tester, find.byKey(ValueKey('settings-category-$id')));
+
 void main() {
+  testWidgets('Inherited prompts are editable, switches never send drafts and failed writes roll back', (tester) async {
+    final core = _FakeAiCore();
+    core.aiCfg['chat']['prompt'] = '';
+    core.aiCfg['vision']['prompt'] = '';
+    core.aiCfg['memory']['short']['summary_prompt'] = '';
+    core.aiCfg['memory']['long']['extract_prompt'] = '';
+    await _pumpAiPage(tester, core);
+    await _tapVisible(tester, find.text('对话设置').first);
+    expect(_promptText(tester, 'chat'), core.aiCfg['defaults']['chat']);
+    expect(_prompt('vision'), findsNothing);
+    expect(core.aiPutBodies, isEmpty);
+    expect(find.text('保存编辑内容'), findsNothing);
+    await tester.enterText(_prompt('chat'), '待保存的自定义内容');
+    await tester.pumpAndSettle();
+    final toggle = find.byType(V2Switch).first;
+    core.failAiPut = true;
+    await _tapVisible(tester, toggle);
+    expect(core.aiPutBodies.single, {'chat': {'enabled': false}});
+    expect(tester.widget<V2Switch>(toggle).value, isTrue);
+    expect(_promptText(tester, 'chat'), '待保存的自定义内容');
+    core.failAiPut = false;
+    await _tapVisible(tester, toggle);
+    expect(tester.widget<V2Switch>(toggle).value, isFalse);
+    expect(core.aiCfg['chat']['prompt'], '');
+    expect(_promptText(tester, 'chat'), '待保存的自定义内容');
+    await _selectSection(tester, 'vision');
+    expect(_promptText(tester, 'vision'), core.aiCfg['defaults']['vision']);
+    await _selectSection(tester, 'memory_settings');
+    for (final id in ['summary', 'extract']) {
+      expect(_promptText(tester, id), core.aiCfg['defaults'][id]);
+    }
+    await _tapVisible(tester, find.byType(V2Switch).last);
+    await _selectSection(tester, 'chat');
+    expect(_promptText(tester, 'chat'), '待保存的自定义内容');
+    expect(core.aiPutBodies.last, {'memory': {'long': {'enabled': false}}});
+    await _tapVisible(tester, find.text('保存编辑内容'));
+    expect(core.aiPutBodies.last, {'chat': {'prompt': '待保存的自定义内容'}});
+    expect(core.aiCfg['chat']['enabled'], isFalse);
+    expect(core.aiCfg['memory']['long']['enabled'], isFalse);
+    await _tapVisible(tester, find.byKey(const ValueKey('ai-reset-chat')));
+    expect(_promptText(tester, 'chat'), '默认对话提示词');
+    expect(core.aiCfg['chat']['prompt'], '待保存的自定义内容');
+    await _tapVisible(tester, find.text('保存编辑内容'));
+    expect(core.aiPutBodies.last, {'chat': {'prompt': ''}});
+    expect(_promptText(tester, 'chat'), '默认对话提示词');
+  });
+
+  testWidgets('Compact chat editor displays custom prompts and stages a restore before save', (tester) async {
+    final core = _FakeAiCore();
+    await _pumpAiPage(tester, core, size: const Size(320, 568));
+    await _tapVisible(tester, find.text('对话设置').first);
+    expect(_promptText(tester, 'chat'), core.aiCfg['chat']['prompt']);
+    await _tapVisible(tester, find.byKey(const ValueKey('ai-reset-chat')));
+    expect(_promptText(tester, 'chat'), core.aiCfg['defaults']['chat']);
+    expect(core.aiPutBodies, isEmpty);
+    expect(find.text('保存编辑内容'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Polish mode switches the inherited prompt only and preserves translation edits', (tester) async {
+    final core = _FakeAiCore();
+    core.aiCfg['polish']['prompt'] = '';
+    core.aiCfg['translate']['prompt'] = '';
+    await _pumpAiPage(tester, core);
+    await _selectSection(tester, 'polish');
+    expect(_promptText(tester, 'polish'), '默认 RP 润色提示词');
+    await _selectSection(tester, 'translate');
+    expect(_promptText(tester, 'translate'), '默认翻译提示词 {lang}');
+    await tester.enterText(_prompt('translate'), '译为 {lang}');
+    await tester.pumpAndSettle();
+    await _selectSection(tester, 'polish');
+    await _tapVisible(tester, find.text('仅润色措辞（保留数字/结果）'));
+    expect(core.aiPutBodies.single, {'polish': {'mode': 'text'}});
+    expect(_promptText(tester, 'polish'), '默认文本润色提示词');
+    expect(_prompt('translate'), findsNothing);
+    await tester.enterText(_prompt('polish'), '保留数值');
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('按情境增加 rp 描述'));
+    expect(_promptText(tester, 'polish'), '保留数值');
+    await _selectSection(tester, 'translate');
+    expect(_promptText(tester, 'translate'), '译为 {lang}');
+    await _tapVisible(tester, find.byType(V2Switch).last);
+    expect(core.aiPutBodies.last, {'translate': {'cov': {'plugin': true}}});
+    await _tapVisible(tester, find.text('保存编辑内容'));
+    expect(core.aiPutBodies.last, {'translate': {'prompt': '译为 {lang}'}});
+    await _selectSection(tester, 'polish');
+    expect(_promptText(tester, 'polish'), '保留数值');
+    await _tapVisible(tester, find.text('保存编辑内容'));
+    expect(core.aiPutBodies.last, {'polish': {'prompt': '保留数值'}});
+  });
+
+  testWidgets('Global parameter sliders commit once on release without saving max_tokens', (tester) async {
+    final core = _FakeAiCore();
+    await _pumpAiPage(tester, core);
+    await _selectSection(tester, 'params');
+    final tokens = find.byWidgetPredicate((w) => w is TextField && w.controller?.text == '1536');
+    await tester.enterText(tokens, '2026');
+    await tester.pumpAndSettle();
+    final slider = find.byType(Slider).first;
+    await tester.ensureVisible(slider);
+    await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(tester.getCenter(slider));
+    await gesture.moveBy(const Offset(90, 0));
+    await tester.pump();
+    expect(core.aiPutBodies, isEmpty);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect((core.aiPutBodies.single['params'] as Map).keys, ['temperature']);
+    expect(core.aiCfg['params']['max_tokens'], 1536);
+    await _tapVisible(tester, find.text('保存编辑内容'));
+    expect(core.aiPutBodies.last, {'params': {'max_tokens': 2026}});
+  });
+
+
   testWidgets(
     'Usage routing exposes exact 11 core keys, preserves non-unit weights [3, 7], and sends minimal patch',
     (tester) async {
@@ -719,7 +851,7 @@ void main() {
       final core = _FakeAiCore();
       await _pumpAiPage(tester, core);
 
-      await tester.tap(find.text('知识库').first);
+      await _selectSection(tester, 'knowledge');
       await tester.pumpAndSettle();
 
       // Status row must NOT render raw boolean `"true"`
@@ -751,7 +883,7 @@ void main() {
       expect(core.kbEntries.first['enabled'], isFalse);
 
       // Open KB settings and save a single change -> must send `top_k` / `min_score`, never `topK` / `threshold`
-      final kbSettingsRow = find.text('检索参数设置').first;
+      final kbSettingsRow = find.byKey(const ValueKey('settings-category-retrieval'));
       await tester.ensureVisible(kbSettingsRow);
       await tester.tap(kbSettingsRow);
       await tester.pumpAndSettle();
@@ -761,12 +893,16 @@ void main() {
       expect(topKField, findsOneWidget);
       await tester.enterText(topKField, '6');
       await tester.pumpAndSettle();
+      await _tapVisible(tester, find.byType(V2Switch).at(1));
+      expect(core.kbSettingsPutBodies.single, {'sources': {'help': false}});
+      expect(core.kbSettings['top_k'], 4);
+      expect(core.kbSettings['sources']['custom'], isTrue);
       final saveKbBtn = find.textContaining('保存').last;
       await tester.ensureVisible(saveKbBtn);
       await tester.tap(saveKbBtn);
       await tester.pumpAndSettle();
 
-      expect(core.kbSettingsPutBodies, isNotEmpty);
+      expect(core.kbSettingsPutBodies.last, {'top_k': 6});
       expect(core.kbSettingsPutBodies.last.containsKey('topK'), isFalse);
       expect(core.kbSettingsPutBodies.last.containsKey('threshold'), isFalse);
       expect(core.kbSettings['top_k'], 6);
@@ -781,14 +917,7 @@ void main() {
       final core = _FakeAiCore();
       await _pumpAiPage(tester, core);
 
-      if (find.text('模型列表').evaluate().isNotEmpty) {
-        await tester.tap(find.text('模型列表').first);
-        await tester.pumpAndSettle();
-      } else if (find.text('模型与路由').evaluate().isNotEmpty) {
-        await tester.tap(find.text('模型与路由').first);
-        await tester.pumpAndSettle();
-      }
-
+      await _selectSection(tester, 'models');
       await tester.tap(find.text('测试').first);
       await tester.pumpAndSettle();
 
@@ -805,11 +934,7 @@ void main() {
       await _pumpAiPage(tester, core);
 
       // Toggling master switch when read failed MUST NOT PUT /api/system/ai!
-      final switches = find.byType(Switch);
-      if (switches.evaluate().isNotEmpty) {
-        await tester.tap(switches.first);
-        await tester.pumpAndSettle();
-      }
+      await _tapVisible(tester, find.byType(V2Switch).first);
       expect(core.aiPutBodies, isEmpty);
     },
   );
@@ -900,11 +1025,10 @@ void main() {
       final core = _FakeAiCore();
       await _pumpAiPage(tester, core);
 
-      await tester.tap(find.text('记忆管理').first);
-      await tester.pumpAndSettle();
+      await _selectSection(tester, 'summary');
 
       // Switch to `alias` tab and verify `?kind=alias` is requested
-      await tester.tap(find.text('群内称呼与黑话').first);
+      await _selectSection(tester, 'alias');
       await tester.pumpAndSettle();
       expect(
         core.memoryGetUris.any((u) => u.queryParameters['kind'] == 'alias'),
@@ -941,6 +1065,69 @@ void main() {
         ),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'NPC section shows side-by-side list + editor on wide screens and replaces editor cleanly when switching NPCs',
+    (tester) async {
+      final core = _FakeAiCore();
+      core.aiCfg['npc'] = {
+        'enabled': true,
+        'list': [
+          {
+            'id': 'npc_1',
+            'name': '酒馆老板',
+            'enabled': true,
+            'triggers': ['老板'],
+            'persona': '热情健谈',
+          },
+          {
+            'id': 'npc_2',
+            'name': '图书管理员',
+            'enabled': true,
+            'triggers': ['馆长'],
+            'persona': '冷静严谨',
+          },
+        ],
+      };
+      await _pumpAiPage(tester, core);
+      await _selectSection(tester, 'npc');
+
+      // Tap first NPC -> wide screen renders list + editor side-by-side
+      await tester.tap(find.text('酒馆老板').first);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('settings-editor-list')), findsOneWidget);
+      expect(find.text('图书管理员'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is TextField && w.controller?.text == '热情健谈',
+        ),
+        findsOneWidget,
+      );
+
+      // Tap second NPC directly from the left list -> replaces right editor cleanly without stacking
+      await tester.tap(find.text('图书管理员').first);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('settings-editor-list')), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is TextField && w.controller?.text == '冷静严谨',
+        ),
+        findsOneWidget,
+      );
+
+      // Shrink to narrow phone -> keeps editor open cleanly with zero overflow
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('settings-editor-list')), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is TextField && w.controller?.text == '冷静严谨',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     },
   );
 }

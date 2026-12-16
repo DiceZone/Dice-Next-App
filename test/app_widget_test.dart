@@ -991,7 +991,8 @@ void main() {
     await tester.pumpWidget(_wrapWithApp(state, const Scaffold(body: GameLogsPage())));
     await tester.pumpAndSettle();
 
-    expect(find.text('跑团记录 (25)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-category-logs')), findsOneWidget);
+    expect(find.text('25'), findsWidgets);
     expect(find.text('调查员群 · 987654'), findsOneWidget);
     expect(find.text('已暂停'), findsOneWidget);
     expect(find.text('1.5 KB · 其中图片 512 B'), findsOneWidget);
@@ -1018,7 +1019,9 @@ void main() {
 
     tester.view.physicalSize = const Size(390, 820);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('跨群会话 (1)'));
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-category-sessions')));
     await tester.pumpAndSettle();
     expect(find.text('团号 TABLE-A'), findsOneWidget);
     expect(find.text('调查员群 (987654)'), findsOneWidget);
@@ -1408,8 +1411,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final tabs = find.byType(StudioSegmentedControl<String>);
+    expect(find.byType(StudioSegmentedControl<String>), findsNothing);
     final official = find.text('官机图床');
+    expect(official, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('settings-category-images')));
+    await tester.pumpAndSettle();
     final search = find.byType(StudioSearchField);
     final sort = tester.getRect(find.byType(V2Select<String>));
     final sortDirection = tester.getRect(find.byIcon(LucideIcons.arrowUpNarrowWide));
@@ -1417,10 +1423,6 @@ void main() {
     final upload = find.byIcon(LucideIcons.upload).first;
     final createFolder = find.byIcon(LucideIcons.folderPlus).first;
     final searchBottom = tester.getBottomLeft(search).dy;
-    expect(
-      tester.getBottomRight(official).dx,
-      lessThan(tester.getBottomRight(tabs).dx),
-    );
     expect(sort.top, greaterThan(searchBottom));
     expect(sortDirection.center.dy, sort.center.dy);
     expect(gridToggle.center.dy, sort.center.dy);
@@ -1429,9 +1431,12 @@ void main() {
     expect(tester.getTopLeft(upload).dy, greaterThan(searchBottom));
     expect(tester.getTopLeft(createFolder).dy, greaterThan(searchBottom));
 
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+    await tester.pumpAndSettle();
     await tester.tap(official);
     await tester.pumpAndSettle();
-    expect(tester.widget<StudioSegmentedControl<String>>(tabs).value, 'official');
+    expect(search, findsNothing);
+    expect(official, findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -2877,7 +2882,10 @@ void main() {
     expect(find.byType(UpdateSettingsView), findsNothing);
 
     // Verify 基础设置 is pure global system config (NO 配置作用域, NO Master/Prefixes!) with selectable city timezone
-    await tester.tap(find.text('基础设置').first);
+    await tester.tap(find.descendant(
+      of: find.byType(Dialog),
+      matching: find.text('基础设置'),
+    ).first);
     await tester.pumpAndSettle();
     expect(find.text('开机自启动'), findsOneWidget);
     expect(find.text('配置作用域'), findsNothing);
@@ -4667,7 +4675,7 @@ void main() {
     expect(find.text('对话设置'), findsOneWidget);
 
     // Push level-1 category inside AI Settings, then system back pops ONLY back to AI index
-    await tester.tap(find.text('模型与路由').first);
+    await tester.tap(find.text('服务提供商').first);
     await tester.pumpAndSettle();
     expect(find.text('添加提供商'), findsOneWidget);
     await tester.binding.handlePopRoute();

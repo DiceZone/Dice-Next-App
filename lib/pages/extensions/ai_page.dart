@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 
 import '../../api/core_api_client.dart';
 import '../../l10n/app_localizations.dart';
+import '../../layout/app_nav_catalog.dart';
+import '../../layout/app_shell.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/load_tracker.dart';
@@ -22,26 +24,16 @@ import 'modules_rules_decks_pages.dart';
 // 7. AI & Knowledge Base Page (/ai) — Lossless Patching & 7 Unified Categories
 // ============================================================================
 
-const List<String> kAiCategoryIds = [
-  'models',
-  'chat',
-  'npc',
-  'tools',
-  'memory',
-  'knowledge',
-  'polish_translate',
-];
-
 class AiPage extends StatefulWidget {
   const AiPage({
     super.key,
     this.initialCategory,
-    this.hideInnerSidebar = false,
+    this.initialPart,
     this.startInMobileDetail = false,
   });
 
   final String? initialCategory;
-  final bool hideInnerSidebar;
+  final String? initialPart;
   final bool startInMobileDetail;
 
   @override
@@ -51,7 +43,13 @@ class AiPage extends StatefulWidget {
 class _AiPageState extends State<AiPage> {
   final StudioDrillController _drill = StudioDrillController();
   final ValueNotifier<int> _rev = ValueNotifier<int>(0);
-  late String _activeCat;
+  late AiDestination _active;
+  final _drafts = <String, AiSectionDraft>{};
+  final _kbDirty = ValueNotifier<bool>(false);
+  int _memoryRequest = 0;
+
+  AiSectionDraft _draft(String id) =>
+      _drafts.putIfAbsent(id, AiSectionDraft.new);
 
   Map<String, dynamic> _aiCfg = {};
   Map<String, dynamic> _kbStatus = {};
@@ -79,20 +77,36 @@ class _AiPageState extends State<AiPage> {
   @override
   void initState() {
     super.initState();
-    _activeCat = _normalizeCategory(widget.initialCategory);
+    _active = aiDestination(widget.initialCategory, widget.initialPart);
+    if (_active.parent == 'memory') _memKind = _active.id;
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
   @override
   void didUpdateWidget(covariant AiPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialCategory != oldWidget.initialCategory &&
-        widget.initialCategory != null) {
-      final next = _normalizeCategory(widget.initialCategory);
-      if (next != _activeCat) {
-        _drill.clear();
-        setState(() => _activeCat = next);
-      }
+    if (widget.initialCategory != oldWidget.initialCategory ||
+        widget.initialPart != oldWidget.initialPart) {
+      _activate(aiDestination(widget.initialCategory, widget.initialPart));
+    }
+  }
+
+  void _activate(AiDestination next) {
+    if (next == _active) return;
+    if (_drill.isNotEmpty) _drill.clear();
+    _active = next;
+    if (next.parent == 'memory') {
+      _reloadMemories(kind: next.id);
+    }
+  }
+
+  void _select(String id) {
+    final next = aiDestinations.firstWhere((d) => d.id == id);
+    final shell = StudioShellScope.maybeOf(context);
+    if (shell != null && !shell.isMobileShell) {
+      shell.pushRoute(aiLocation(next));
+    } else {
+      setState(() => _activate(next));
     }
   }
 
@@ -102,6 +116,8 @@ class _AiPageState extends State<AiPage> {
     final currentUrl = context.read<AppState>().api.baseUrl;
     if (_loadedCoreUrl != null && _loadedCoreUrl != currentUrl) {
       _drill.clear();
+      _drafts.clear();
+      _loading = true;
       _modelTestOutcomes.clear();
       _load();
     }
@@ -112,18 +128,8 @@ class _AiPageState extends State<AiPage> {
     _drill.dispose();
     _rev.dispose();
     _memSearchCtrl.dispose();
+    _kbDirty.dispose();
     super.dispose();
-  }
-
-  String _normalizeCategory(String? raw) {
-    if (raw == null || raw.isEmpty) return 'models';
-    if (kAiCategoryIds.contains(raw)) return raw;
-    if (raw == 'providers' || raw == 'routing' || raw == 'params') {
-      return 'models';
-    }
-    if (raw == 'features') return 'chat';
-    if (raw == 'polish' || raw == 'translate') return 'polish_translate';
-    return 'models';
   }
 
   List<Map<String, dynamic>> _mapList(dynamic raw) => raw is List
@@ -165,6 +171,7 @@ class _AiPageState extends State<AiPage> {
     final api = context.read<AppState>().api;
     final coreUrl = api.baseUrl;
     final epoch = ++_loadEpoch;
+    final memoryRequest = ++_memoryRequest;
     _loadedCoreUrl = coreUrl;
     _loads.reset();
     try {
@@ -186,7 +193,10 @@ class _AiPageState extends State<AiPage> {
         _kbStatus = res[1] is Map ? aiDeepCopyMap(res[1] as Map) : {};
         _kbSettings = res[2] is Map ? aiDeepCopyMap(res[2] as Map) : {};
         _kbEntries = extractExtMaps(res[3]);
-        _memories = res[4] as List<Map<String, dynamic>>;
+        if (memoryRequest == _memoryRequest) {
+          _memories = res[4] as List<Map<String, dynamic>>;
+          _memLoading = false;
+        }
         _loading = false;
       });
       _rev.value++;
@@ -221,13 +231,14 @@ class _AiPageState extends State<AiPage> {
     final api = context.read<AppState>().api;
     final coreUrl = api.baseUrl;
     final epoch = _loadEpoch;
+    final request = ++_memoryRequest;
     setState(() {
       _memKind = nextKind;
       _memScopeFilter = nextScope;
       _memLoading = true;
     });
     final items = await _fetchMemoriesRaw(api, nextKind, nextScope);
-    if (!mounted || epoch != _loadEpoch) return;
+    if (!mounted || epoch != _loadEpoch || request != _memoryRequest) return;
     if (context.read<AppState>().api.baseUrl != coreUrl) return;
     setState(() {
       _memories = items;
@@ -468,7 +479,9 @@ class _AiPageState extends State<AiPage> {
         : _models
             .where((m) => '${m['provider_id']}' == '${existing['id']}')
             .length;
-    _drill.push(
+    _drill.replaceRoot(
+      context,
+      tag: 'provider:${existing?['id'] ?? 'new'}',
       title: existing == null
           ? context.tr('ai.add_provider')
           : context.tr('ai.edit_provider'),
@@ -523,7 +536,9 @@ class _AiPageState extends State<AiPage> {
     }
     final dirty = ValueNotifier<bool>(false);
     final baseline = existing == null ? null : aiDeepCopyMap(existing);
-    _drill.push(
+    _drill.replaceRoot(
+      context,
+      tag: 'model:${existing?['id'] ?? 'new'}',
       title: existing == null
           ? context.tr('ai.add_model')
           : context.tr('ai.edit_model'),
@@ -589,7 +604,9 @@ class _AiPageState extends State<AiPage> {
     final currentSlot = _usages[usageKey] is Map
         ? aiDeepCopyMap(_usages[usageKey] as Map)
         : const <String, dynamic>{'strategy': 'balance', 'models': []};
-    _drill.push(
+    _drill.replaceRoot(
+      context,
+      tag: 'usage:$usageKey',
       title: context.tr(def.labelKey),
       confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
       builder: (_) => AiUsageEditorSubPage(
@@ -615,7 +632,9 @@ class _AiPageState extends State<AiPage> {
     final chatModels = _models
         .where((m) => m['kind'] != 'embedding' && m['enabled'] != false)
         .toList();
-    _drill.push(
+    _drill.replaceRoot(
+      context,
+      tag: 'npc:${existing?['id'] ?? 'new'}',
       title: existing == null
           ? context.tr('ai.npc_add')
           : '${existing['name'] ?? context.tr('ai.npc')}',
@@ -662,7 +681,9 @@ class _AiPageState extends State<AiPage> {
   void _openMemoryEditor(Map<String, dynamic> item) {
     final dirty = ValueNotifier<bool>(false);
     final api = context.read<AppState>().api;
-    _drill.push(
+    _drill.replaceRoot(
+      context,
+      tag: 'mem:${item['id'] ?? item['key'] ?? ''}',
       title: context.tr('ai.memory_content'),
       confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
       builder: (_) => AiMemoryEditorSubPage(
@@ -681,7 +702,9 @@ class _AiPageState extends State<AiPage> {
   void _openKbEntryEditor({Map<String, dynamic>? existing}) {
     final dirty = ValueNotifier<bool>(false);
     final baseline = existing == null ? null : aiDeepCopyMap(existing);
-    _drill.push(
+    _drill.replaceRoot(
+      context,
+      tag: 'kb:${existing?['id'] ?? 'new'}',
       title: existing == null
           ? context.tr('knowledge.add')
           : context.tr('knowledge.edit'),
@@ -726,52 +749,36 @@ class _AiPageState extends State<AiPage> {
     );
   }
 
-  void _openKbSettingsEditor() {
-    final dirty = ValueNotifier<bool>(false);
-    _drill.push(
-      title: context.tr('app_native.ui.ai.s035'),
-      confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
-      builder: (_) => AiKbSettingsSubPage(
+  Widget _kbSettingsEditor() => AiKbSettingsSubPage(
+        key: ValueKey(_loadedCoreUrl),
+        draft: _draft('retrieval'),
         initial: aiDeepCopyMap(_kbSettings),
         hasEmbedModel: _hasEmbedModel,
-        dirty: dirty,
+        dirty: _kbDirty,
         onSave: (diff) async {
           if (refuseUnreadSave(context, _loads, '/api/knowledge/settings')) {
-            return false;
+            return null;
           }
+          final api = context.read<AppState>().api;
+          final coreUrl = api.baseUrl;
           try {
-            final saved = await context
-                .read<AppState>()
-                .api
-                .putJson('/api/knowledge/settings', body: diff);
-            if (!mounted) return false;
-            setState(() {
-              _kbSettings = saved is Map
-                  ? aiDeepCopyMap(saved)
-                  : {..._kbSettings, ...diff};
-            });
+            final saved = await api.putJson('/api/knowledge/settings', body: diff);
+            if (!mounted || context.read<AppState>().api.baseUrl != coreUrl ||
+                saved is! Map) {
+              return null;
+            }
+            setState(() => _kbSettings = aiDeepCopyMap(saved));
             _rev.value++;
-            _drill.pop();
-            return true;
+            return _kbSettings;
           } catch (e) {
             if (mounted) {
               showExtToast(
                   context, context.tr('app_native.ui.ai.s036', {'p0': '$e'}));
             }
-            return false;
+            return null;
           }
         },
-      ),
-    );
-  }
-
-  void _openKbSearchTester() {
-    final api = context.read<AppState>().api;
-    _drill.push(
-      title: context.tr('knowledge.test_title'),
-      builder: (_) => AiKbSearchSubPage(api: api, settings: _kbSettings),
-    );
-  }
+      );
 
   // ── Shared UI Builders ────────────────────────────────────────────────────
 
@@ -862,6 +869,9 @@ class _AiPageState extends State<AiPage> {
     if (_loading) return const StudioDelayedSpinner();
 
     switch (catId) {
+      case 'providers':
+      case 'routing':
+      case 'params':
       case 'models':
         final providers = _providers;
         final models = _models;
@@ -876,6 +886,7 @@ class _AiPageState extends State<AiPage> {
           children: [
             _buildEngineMasterCard(tokens),
             const SizedBox(height: 16),
+            if (catId == 'providers')
             StudioGroupedSection(
               title: context
                   .tr('app_native.ui.ai.s042', {'p0': '${providers.length}'}),
@@ -909,7 +920,7 @@ class _AiPageState extends State<AiPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            if (catId == 'models')
             StudioGroupedSection(
               title: context
                   .tr('app_native.ui.ai.s046', {'p0': '${models.length}'}),
@@ -954,7 +965,7 @@ class _AiPageState extends State<AiPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            if (catId == 'routing')
             StudioGroupedSection(
               title: context.tr('ai.tab_usages'),
               footer: context.tr('ai.usages_desc'),
@@ -975,8 +986,10 @@ class _AiPageState extends State<AiPage> {
                   ),
               ],
             ),
-            const SizedBox(height: 16),
+            if (catId == 'params')
             AiGlobalParamsSection(
+              key: ValueKey(_loadedCoreUrl),
+              draft: _draft('params'),
               params: _params,
               saving: _saving,
               onSave: (diff) => _patchAi({'params': diff}),
@@ -984,12 +997,18 @@ class _AiPageState extends State<AiPage> {
           ],
         );
 
+      case 'vision':
+      case 'speech':
+      case 'memory_settings':
       case 'chat':
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildMasterOffBanner(tokens),
             AiChatSettingsSection(
+              key: ValueKey((_loadedCoreUrl, catId)),
+              section: catId,
+              draft: _draft(catId),
               chat: _chat,
               vision: _vision,
               speech: _speech,
@@ -998,10 +1017,7 @@ class _AiPageState extends State<AiPage> {
               saving: _saving,
               onPatchAi: _patchAi,
               onOpenUsage: _openUsageEditor,
-              onOpenMemoryKind: (kind) {
-                setState(() => _activeCat = 'memory');
-                _reloadMemories(kind: kind);
-              },
+              onOpenMemoryKind: _select,
             ),
           ],
         );
@@ -1050,9 +1066,17 @@ class _AiPageState extends State<AiPage> {
                 else
                   for (final n in npcs)
                     StudioGroupedRow(
-                      leading: Icon(LucideIcons.venetianMask,
-                          size: 18, color: iconInk),
+                      leading: Icon(
+                        LucideIcons.venetianMask,
+                        size: 18,
+                        color: _drill.topTag == 'npc:${n['id']}'
+                            ? tokens.primary
+                            : iconInk,
+                      ),
                       title: '${n['name'] ?? n['id']}',
+                      titleColor: _drill.topTag == 'npc:${n['id']}'
+                          ? tokens.primary
+                          : null,
                       subtitle: [
                         if (n['group']?.toString().isNotEmpty == true)
                           '${n['group']}'
@@ -1079,12 +1103,15 @@ class _AiPageState extends State<AiPage> {
           ],
         );
 
+      case 'whitelist':
       case 'tools':
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildMasterOffBanner(tokens),
             AiToolsWhitelistSection(
+              key: ValueKey((_loadedCoreUrl, catId)),
+              section: catId,
               tools: _tools,
               whitelist: _whitelist,
               saving: _saving,
@@ -1130,7 +1157,9 @@ class _AiPageState extends State<AiPage> {
           ],
         );
 
-      case 'memory':
+      case 'summary':
+      case 'fact':
+      case 'alias':
         final q = _memSearchCtrl.text.trim().toLowerCase();
         final scopes = <String>{
           for (final m in _memories)
@@ -1150,26 +1179,6 @@ class _AiPageState extends State<AiPage> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (k, labelKey) in const [
-                  ('summary', 'ai.mem_stored'),
-                  ('fact', 'ai.mlong_stored'),
-                  ('alias', 'ai.group_terms'),
-                ])
-                  V2Button(
-                    size: V2ButtonSize.sm,
-                    variant: _memKind == k
-                        ? V2ButtonVariant.primary
-                        : V2ButtonVariant.outline,
-                    label: context.tr(labelKey),
-                    onPressed: () => _reloadMemories(kind: k),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
             if (scopes.isNotEmpty) ...[
               Wrap(
                 spacing: 6,
@@ -1265,12 +1274,16 @@ class _AiPageState extends State<AiPage> {
           ],
         );
 
-      case 'polish_translate':
+      case 'polish':
+      case 'translate':
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildMasterOffBanner(tokens),
             AiPolishTranslateSection(
+              key: ValueKey((_loadedCoreUrl, catId)),
+              section: catId,
+              draft: _draft(catId),
               polish: _polish,
               translate: _translate,
               defaults: _defaults,
@@ -1281,6 +1294,13 @@ class _AiPageState extends State<AiPage> {
           ],
         );
 
+      case 'retrieval':
+        return _kbSettingsEditor();
+      case 'search':
+        return AiKbSearchSubPage(
+          api: context.read<AppState>().api,
+          settings: _kbSettings,
+        );
       case 'knowledge':
       default:
         final embedLabel = _kbStatus['aiEnabled'] == true
@@ -1307,24 +1327,6 @@ class _AiPageState extends State<AiPage> {
                   leading: Icon(LucideIcons.radar, size: 18, color: iconInk),
                   title: context.tr('app_native.ui.ai.s063'),
                   value: embedLabel,
-                ),
-                StudioGroupedRow(
-                  leading: Icon(LucideIcons.slidersHorizontal,
-                      size: 18, color: iconInk),
-                  title: context.tr('app_native.ui.ai.s035'),
-                  value: context.tr('app_native.ui.ai.s066', {
-                    'p0': '${_kbSettings['top_k'] ?? 3}',
-                    'p1': '${_kbSettings['min_score'] ?? 0.45}',
-                  }),
-                  showChevron: true,
-                  onTap: _openKbSettingsEditor,
-                ),
-                StudioGroupedRow(
-                  leading: Icon(LucideIcons.search, size: 18, color: iconInk),
-                  title: context.tr('knowledge.test_title'),
-                  subtitle: context.tr('app_native.ui.ai.s068'),
-                  showChevron: true,
-                  onTap: _openKbSearchTester,
                 ),
                 StudioGroupedRow(
                   leading:
@@ -1411,83 +1413,46 @@ class _AiPageState extends State<AiPage> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final tokens = AppTokens.of(context);
-    final models = _models;
-    final npcs = _npcList;
-
+    final shell = StudioShellScope.maybeOf(context);
+    final split = shell != null && !shell.isMobileShell;
+    final names = {
+      for (final item in appAiGroup.children)
+        Uri.parse(item.path).queryParameters['section']!: context.tr(item.labelKey),
+    };
     final categories = [
-      StudioSettingsCategory(
-        id: 'models',
-        group: context.tr('app_native.ui.ai.s072'),
-        icon: LucideIcons.cpu,
-        title: context.tr('app_native.ai_cfg.cat_models_routing'),
-        value: context.tr('app_native.ui.ai.s074', {'p0': '${models.length}'}),
-      ),
-      StudioSettingsCategory(
-        id: 'chat',
-        group: context.tr('app_native.ui.ai.s078'),
-        icon: LucideIcons.messageSquare,
-        title: context.tr('app_native.ai_cfg.cat_chat'),
-        value: _chat['enabled'] == true
-            ? context.tr('common.enabled')
-            : context.tr('app_native.ui.ai.s084'),
-      ),
-      StudioSettingsCategory(
-        id: 'npc',
-        group: context.tr('app_native.ui.ai.s078'),
-        icon: LucideIcons.venetianMask,
-        title: context.tr('app_native.ai_cfg.cat_npc'),
-        value: context.tr('app_native.ui.ai.s074', {'p0': '${npcs.length}'}),
-      ),
-      StudioSettingsCategory(
-        id: 'tools',
-        group: context.tr('app_native.ui.ai.s078'),
-        icon: LucideIcons.wrench,
-        title: context.tr('app_native.ai_cfg.cat_tools'),
-        value: _tools['enabled'] == true
-            ? context.tr('common.enabled')
-            : context.tr('app_native.ui.ai.s084'),
-      ),
-      StudioSettingsCategory(
-        id: 'memory',
-        group: context.tr('app_native.ui.ai.s080'),
-        icon: LucideIcons.brain,
-        title: context.tr('app_native.ai_cfg.cat_memory'),
-        value: context.tr('app_native.ui.ai.s082', {'p0': '${_memories.length}'}),
-      ),
-      StudioSettingsCategory(
-        id: 'knowledge',
-        group: context.tr('app_native.ui.ai.s080'),
-        icon: LucideIcons.bookOpen,
-        title: context.tr('app_native.ai_cfg.cat_knowledge'),
-        value: context.tr('app_native.ui.ai.s082', {'p0': '${_kbEntries.length}'}),
-      ),
-      StudioSettingsCategory(
-        id: 'polish_translate',
-        group: context.tr('app_native.ui.ai.s078'),
-        icon: LucideIcons.languages,
-        title: context.tr('app_native.ai_cfg.cat_polish_translate'),
-        value: (_polish['enabled'] == true || _translate['enabled'] == true)
-            ? context.tr('common.enabled')
-            : context.tr('app_native.ui.ai.s084'),
-      ),
+      for (final item in aiDestinations)
+        if (!split || item.parent == _active.parent)
+          StudioSettingsCategory(
+            id: item.id,
+            group: split ? '' : switch (item.parent) {
+              'chat' || 'npc' => context.tr('app_native.ui.ai.s078'),
+              _ => names[item.parent]!,
+            },
+            icon: item.icon,
+            title: context.tr('app_native.sections.${item.id}'),
+            value: switch (item.id) {
+              'providers' => '${_providers.length}',
+              'models' => '${_models.length}',
+              'npc' => '${_npcList.length}',
+              'knowledge' => '${_kbEntries.length}',
+              _ => null,
+            },
+          ),
     ];
 
     return ListenableBuilder(
       listenable: _rev,
       builder: (context, _) {
         return StudioSettingsPageShell(
-          pageTitle: l10n.t('nav.ai'),
+          pageTitle: split ? names[_active.parent]! : context.tr('nav.ai'),
           categories: categories,
-          activeCategoryId: _activeCat,
-          onSelectCategory: (id) {
-            setState(() => _activeCat = id);
-            if (id == 'memory') _reloadMemories();
-          },
+          activeCategoryId: _active.id,
+          onSelectCategory: _select,
           drillController: _drill,
           mobileIndexTopBuilder: (_) => _buildEngineMasterCard(tokens),
-          hideDesktopSidebar: widget.hideInnerSidebar,
+          hideDesktopSidebar: split && categories.length == 1,
+          showListWithEditor: const {'models','providers','npc','knowledge','summary','fact','alias','routing'}.contains(_active.id),
           startInMobileDetail: widget.startInMobileDetail,
           headerTrailing: V2Badge(
             label: _aiCfg['enabled'] == true

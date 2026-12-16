@@ -1603,6 +1603,8 @@ class PlayerDetailView extends StatefulWidget {
     this.showOpenChatButton = false,
     this.compactMenu = false,
     this.section,
+    this.initialTab = 'overview',
+    this.onTabChanged,
     this.onOpenSection,
     this.onOpenChat,
     this.onDeleted,
@@ -1625,6 +1627,8 @@ class PlayerDetailView extends StatefulWidget {
   /// Optional dedicated sub-page section (`cards` | `settings` | `lua`) used
   /// together with [compactMenu] to render a pushed sub-page directly.
   final String? section;
+  final String initialTab;
+  final ValueChanged<String>? onTabChanged;
   final ValueChanged<String>? onOpenSection;
   final VoidCallback? onOpenChat;
   final VoidCallback? onDeleted;
@@ -1636,7 +1640,7 @@ class PlayerDetailView extends StatefulWidget {
 }
 
 class _PlayerDetailViewState extends State<PlayerDetailView> {
-  String _tab = 'overview'; // overview | cards | settings | lua
+  late String _tab = widget.initialTab; // overview | cards | settings | lua
   Map<String, dynamic> _detail = const {};
   bool _loading = true;
   bool _saving = false;
@@ -2217,7 +2221,10 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                 label: context.tr('app_native.ui.shared_detail.s088', {'p0': '${luaVars.length + luaCards.length}'}),
               ),
             ],
-            onChanged: (v) => setState(() => _tab = v),
+            onChanged: (v) {
+              setState(() => _tab = v);
+              widget.onTabChanged?.call(v);
+            },
           ),
           const SizedBox(height: 14),
         ],

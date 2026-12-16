@@ -15,6 +15,7 @@ import 'package:dice_next_app/layout/app_shell.dart';
 import 'package:dice_next_app/main.dart';
 import 'package:dice_next_app/pages/extensions_hub_page.dart';
 import 'package:dice_next_app/state/app_state.dart';
+import 'package:dice_next_app/widgets/studio_drilldown.dart';
 import 'package:dice_next_app/widgets/v2_ui.dart';
 import 'package:dice_next_app/ws/ws_client.dart';
 
@@ -158,6 +159,15 @@ void main() {
         matchesNavLocation('/replies?section=qq_menu', '/qq-official', '/qq-official'),
         isTrue,
       );
+      expect(appRepliesGroup.children, hasLength(2));
+      for (final section in ['replies', 'causal', 'counters', 'poke', 'broadcast', 'tester',
+          'qq_menu', 'qq_panel', 'qq_card', 'qq_materials']) {
+        final matches = appRepliesGroup.children.where((item) => matchesNavLocation(
+          item.path, '/replies?section=$section', '/replies',
+        ));
+        expect(matches.single.path, section.startsWith('qq_')
+            ? '/replies?section=qq_menu' : '/replies?section=replies');
+      }
       expect(navGroupIdForLocation('/ai?section=memory', '/ai'), 'ai');
       expect(navGroupIdForLocation('/replies?section=causal', '/replies'), 'replies');
       expect(navGroupIdForLocation('/modules', '/modules'), 'extensions');
@@ -207,6 +217,13 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(Drawer), findsOneWidget);
+
+      await tester.tap(find.descendant(of: drawer, matching: find.text('高级回复')));
+      await tester.pumpAndSettle();
+      expect(find.text('因果规则'), findsOneWidget);
+      expect(find.text('全局菜单'), findsOneWidget);
+      expect(find.text('消息与图文卡片'), findsOneWidget);
+      expect(find.text('回复规则'), findsNothing);
     });
 
     testWidgets('320x568 compact narrow + 130% text scale + dark mode renders with zero overflow', (tester) async {
@@ -237,7 +254,7 @@ void main() {
     });
   });
 
-  group('Phase 3: Wide Screen (>=860dp) — 4 Collapsible Groups, Zero Inner Duplicate Rail, Collapsed Popover & Resize Preservation', () {
+  group('Phase 3: Wide Screen (>=860dp) — Desktop groups, category navigation, collapsed popover & resize', () {
     testWidgets('1280x900 wide layout: expands all 4 groups, opens AI Knowledge with NO duplicate inner rail, and collapsed icon opens group menu', (tester) async {
       await tester.runAsync(AppLocalizations.preloadAll);
       tester.view.physicalSize = const Size(1280, 900);
@@ -257,21 +274,82 @@ void main() {
       await tester.tap(find.text('知识库').first);
       await tester.pumpAndSettle();
 
+      expect(find.text('知识条目'), findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('settings-category-retrieval')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('desk-cat:retrieval')), findsOneWidget);
+
       // ZERO duplicate inner category column (each AI child title appears ONLY ONCE in the main sidebar!)
       expect(find.text('NPC 角色'), findsOneWidget);
       expect(find.text('记忆管理'), findsOneWidget);
       expect(find.text('润色与翻译'), findsOneWidget);
 
-      // Expand 高级回复 -> click 因果规则 (ZERO duplicate inner rail)
+      // Only the two parents live in the sidebar, including its collapsed mode.
       await tester.tap(find.text('高级回复').first);
       await tester.pumpAndSettle();
-      expect(find.text('因果规则'), findsOneWidget);
-      await tester.tap(find.text('因果规则').first);
+      expect(find.text('自定义回复'), findsOneWidget);
+      expect(find.text('卡片与按钮'), findsOneWidget);
+      expect(find.text('因果规则'), findsNothing);
+      expect(find.text('全局菜单'), findsNothing);
+      await tester.tap(find.text('自定义回复'));
       await tester.pumpAndSettle();
-      expect(find.text('QQ 官方菜单'), findsOneWidget);
+      StudioSettingsPageShell page() => tester.widget<StudioSettingsPageShell>(
+        find.byType(StudioSettingsPageShell),
+      );
+      expect(page().hideDesktopSidebar, isFalse);
+      expect(page().pageTitle, '自定义回复');
+      expect(page().categories.map((c) => c.id), [
+        'replies', 'causal', 'counters', 'poke', 'broadcast', 'tester',
+      ]);
+      expect(find.byType(StudioSegmentedControl<String>), findsNothing);
+      expect(find.byKey(const ValueKey('desktop-nav-back')), findsNothing);
+      expect(find.byKey(const ValueKey('desktop-nav-forward')), findsNothing);
+      expect(find.text('因果规则'), findsOneWidget);
+      expect(tester.getCenter(find.text('因果规则')).dy,
+          lessThan(tester.getCenter(find.text('匹配测试')).dy));
+      await tester.tap(find.text('因果规则'));
+      await tester.pumpAndSettle();
+      expect(page().activeCategoryId, 'causal');
+      expect(find.text('新建规则'), findsWidgets);
+      expect(find.text('匹配测试'), findsOneWidget);
+      expect(find.text('全局菜单'), findsNothing);
+      await tester.tap(find.text('卡片与按钮'));
+      await tester.pumpAndSettle();
+      expect(find.text('因果规则'), findsNothing);
+      expect(page().hideDesktopSidebar, isFalse);
+      expect(page().pageTitle, '卡片与按钮');
+      expect(page().categories.map((c) => c.id), ['qq_menu', 'qq_panel', 'qq_card', 'qq_materials']);
+      expect(find.byType(StudioSegmentedControl<String>), findsNothing);
+      await tester.tap(find.text('消息与图文卡片').first);
+      await tester.pumpAndSettle();
+      expect(page().activeCategoryId, 'qq_card');
+      expect(find.text('指令面板'), findsWidgets);
+      expect(find.text('消息与图文卡片'), findsNWidgets(2));
+
+      // Resizing across the desktop breakpoint keeps the selected QQ detail.
+      tester.view.physicalSize = const Size(860, 820);
+      await tester.pumpAndSettle();
+      expect(page().activeCategoryId, 'qq_card');
+      expect(find.text('指令面板'), findsOneWidget);
+      tester.view.physicalSize = const Size(859, 820);
+      await tester.pumpAndSettle();
+      expect(page().activeCategoryId, 'qq_card');
+      expect(find.text('指令面板'), findsNothing);
+      expect(find.text('消息与图文卡片'), findsOneWidget);
+      tester.view.physicalSize = const Size(1280, 900);
+      await tester.pumpAndSettle();
+      expect(page().activeCategoryId, 'qq_card');
 
       // Collapse sidebar -> collapsed group icon opens popover menu with all children
       await tester.tap(find.byIcon(LucideIcons.panelLeftClose));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('collapsed-group-replies')));
+      await tester.pumpAndSettle();
+      expect(find.text('自定义回复'), findsOneWidget);
+      // The QQ page title is also visible behind the popover.
+      expect(find.text('卡片与按钮'), findsNWidgets(2));
+      expect(find.text('因果规则'), findsNothing);
+      await tester.tap(find.text('自定义回复'));
       await tester.pumpAndSettle();
       final aiCollapsedIcon = find.byKey(const ValueKey('collapsed-group-ai'));
       expect(aiCollapsedIcon, findsOneWidget);
@@ -292,8 +370,7 @@ void main() {
       tester.view.physicalSize = const Size(859, 820);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('collapsed-group-ai')), findsNothing);
-      // Still showing 知识库 detail bar, not bounced to the grouped index!
-      expect(find.text('知识库'), findsOneWidget);
+      expect(find.text('知识条目'), findsWidgets);
     });
   });
 }

@@ -135,6 +135,7 @@ class StudioShellScope extends InheritedWidget {
     required this.registerBackHandler,
     required this.unregisterBackHandler,
     required this.notifyBackStateChanged,
+    this.leaveGuards,
     this.isMobileShell = false,
     this.canGoBack = false,
     this.hasLocalBack = false,
@@ -157,6 +158,9 @@ class StudioShellScope extends InheritedWidget {
   final void Function(StudioBackRegistration registration) registerBackHandler;
   final void Function(StudioBackRegistration registration) unregisterBackHandler;
   final VoidCallback notifyBackStateChanged;
+
+  // Desktop rail and history replace a route without invoking its back handler.
+  final Set<Future<bool> Function()>? leaveGuards;
   final bool isMobileShell;
   final bool canGoBack;
   final bool hasLocalBack;
@@ -231,6 +235,8 @@ class _AppShellState extends State<AppShell> {
 
   // Local in-page back handlers (Settings N-level, Chat room/settings, Adapter detail, etc.)
   final List<StudioBackRegistration> _localBackHandlers = [];
+  final _leaveGuards = <Future<bool> Function()>{};
+  bool _checkingLeave = false;
 
   @override
   void initState() {
@@ -266,8 +272,22 @@ class _AppShellState extends State<AppShell> {
         _locations[_locationIndex] != widget.currentLocation) {
       return;
     }
-    _locationIndex = next;
-    context.go(_locations[next]);
+    _replaceLocation(_locations[next], historyIndex: next);
+  }
+
+  Future<void> _replaceLocation(String location, {int? historyIndex}) async {
+    if (_checkingLeave || location == widget.currentLocation) return;
+    final from = widget.currentLocation;
+    _checkingLeave = true;
+    try {
+      for (final check in _leaveGuards.toList().reversed) {
+        if (!await check() || !mounted || widget.currentLocation != from) return;
+      }
+      if (historyIndex != null) _locationIndex = historyIndex;
+      context.go(location);
+    } finally {
+      _checkingLeave = false;
+    }
   }
 
   @override
@@ -358,9 +378,7 @@ class _AppShellState extends State<AppShell> {
   }) {
     final isDesktop = MediaQuery.sizeOf(context).width >= 860;
     if (isDesktop) {
-      if (widget.currentLocation != location) {
-        context.go(location);
-      }
+      _replaceLocation(location);
       return;
     }
     final target = _mobilePushLocation(location);
@@ -444,9 +462,7 @@ class _AppShellState extends State<AppShell> {
       return;
     }
     if (isDesktop) {
-      if (widget.currentLocation != path) {
-        context.go(path);
-      }
+      _replaceLocation(path);
     } else if (path == '/') {
       _mobileDrawerOpen.value = false;
       if (widget.currentPath != '/' || _canRoutePop(context)) {
@@ -659,6 +675,7 @@ class _AppShellState extends State<AppShell> {
       selectBottomTab: (path) => _selectBottomTab(context, path),
       goBack: () => _handleBack(context),
       onInteractiveRoutePopped: _onInteractiveRoutePopped,
+      leaveGuards: _leaveGuards,
       registerBackHandler: _registerBackHandler,
       unregisterBackHandler: _unregisterBackHandler,
       notifyBackStateChanged: _scheduleBackStateRefresh,
@@ -777,10 +794,6 @@ class _AppShellState extends State<AppShell> {
                       currentLocation: widget.currentLocation,
                       collapsed: showCollapsed,
                       expandedGroups: _expandedGroups,
-                      canGoBack: _locationIndex > 0,
-                      canGoForward: _locationIndex + 1 < _locations.length,
-                      onGoBack: () => _stepThroughHistory(-1),
-                      onGoForward: () => _stepThroughHistory(1),
                       onToggleGroup: _toggleGroup,
                       onToggleCollapse: () =>
                           setState(() => _collapsed = !_collapsed),
@@ -900,10 +913,6 @@ class _LeftNavRail extends StatelessWidget {
     required this.currentLocation,
     required this.collapsed,
     required this.expandedGroups,
-    this.canGoBack = false,
-    this.canGoForward = false,
-    this.onGoBack,
-    this.onGoForward,
     required this.onToggleGroup,
     required this.onToggleCollapse,
     required this.onSelect,
@@ -920,10 +929,6 @@ class _LeftNavRail extends StatelessWidget {
   final String currentLocation;
   final bool collapsed;
   final ValueListenable<Set<String>> expandedGroups;
-  final bool canGoBack;
-  final bool canGoForward;
-  final VoidCallback? onGoBack;
-  final VoidCallback? onGoForward;
   final ValueChanged<String> onToggleGroup;
   final VoidCallback onToggleCollapse;
   final ValueChanged<String> onSelect;
@@ -1203,22 +1208,6 @@ class _LeftNavRail extends StatelessWidget {
                     ),
                     _RailLanguageMenu(app: app),
                     _ThemeSvgButton(app: app),
-                    if (!isDrawer && !workspaceInCaption && (canGoBack || canGoForward)) ...[
-                      _RailIconButton(
-                        key: const ValueKey('desktop-nav-back'),
-                        icon: LucideIcons.arrowLeft,
-                        size: 14,
-                        tooltip: l10n.t('app_native.nav_ext.nav_back'),
-                        onPressed: canGoBack ? (onGoBack ?? () {}) : () {},
-                      ),
-                      _RailIconButton(
-                        key: const ValueKey('desktop-nav-forward'),
-                        icon: LucideIcons.arrowRight,
-                        size: 14,
-                        tooltip: l10n.t('app_native.nav_ext.nav_forward'),
-                        onPressed: canGoForward ? (onGoForward ?? () {}) : () {},
-                      ),
-                    ],
                     if (!isDrawer)
                       _RailIconButton(
                         icon: LucideIcons.panelLeftClose,
@@ -1970,7 +1959,6 @@ class _CompatStrip extends StatelessWidget {
 
 class _RailIconButton extends StatefulWidget {
   const _RailIconButton({
-    super.key,
     required this.icon,
     required this.tooltip,
     required this.onPressed,
@@ -2605,7 +2593,7 @@ class StudioMobileRouteChrome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    if (width >= 860) {
+    if (width >= 860 && !isFullBleedTop) {
       return StudioRouteChromeScope(showInlineBack: false, child: child);
     }
 
@@ -2620,15 +2608,17 @@ class StudioMobileRouteChrome extends StatelessWidget {
     final routeShowBack = !isPrimaryTabRoot;
 
     if (isFullBleedTop) {
+      // Preserve the page element and its draft stores when changing layout.
+      final mobile = width < 860;
       return StudioRouteChromeScope(
-        showInlineBack: routeShowBack,
+        showInlineBack: mobile && routeShowBack,
         child: ColoredBox(
-          color: StudioGroupedStyleScope.canvasColor(context),
+          color: mobile ? StudioGroupedStyleScope.canvasColor(context) : Colors.transparent,
           child: Padding(
-            padding: EdgeInsets.only(bottom: keyboardInset),
+            padding: EdgeInsets.only(bottom: mobile ? keyboardInset : 0),
             child: MediaQuery.removeViewInsets(
               context: context,
-              removeBottom: true,
+              removeBottom: mobile,
               child: child,
             ),
           ),

@@ -953,15 +953,18 @@ class _AdaptersPageState extends State<AdaptersPage> {
             ),
           ],
         ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(18),
-          child: _buildFormFields(
-            l10n,
-            tokens,
-            isEdit: editing != null,
-            editing: editing,
-            onUpdate: () => setState(() {}),
-            onSubmit: () => _submitForm(existing: editing),
+        child: StudioGroupedStyleScope(
+          groupedSheet: true,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(18),
+            child: _buildFormFields(
+              l10n,
+              tokens,
+              isEdit: editing != null,
+              editing: editing,
+              onUpdate: () => setState(() {}),
+              onSubmit: () => _submitForm(existing: editing),
+            ),
           ),
         ),
       );
@@ -1234,40 +1237,61 @@ class _AdaptersPageState extends State<AdaptersPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _FieldLabel(context.tr('app_native.ui.adapters.s011', {'p0': l10n.t('adapters.name')})),
-        TextField(
-          controller: _nameCtrl,
-          decoration: InputDecoration(
-            hintText: context.tr('app_native.ui.adapters.s012'),
-          ),
-        ),
-        const SizedBox(height: 14),
-        _FieldLabel(l10n.t('adapters.type')),
-        IgnorePointer(
-          ignoring: isEdit,
-          child: Opacity(
-            opacity: isEdit ? 0.6 : 1.0,
-            child: V2Select<String>(
-              value: _formType,
-              options: [
-                for (final (code, label) in _adapterTypes)
-                  V2SelectOption(
-                    value: code,
-                    label: label,
-                    leading: PlatformBadgeIcon(platform: code),
+        StudioGroupedSection(
+          title: l10n.t('adapters.title'),
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _FieldLabel(context.tr('app_native.ui.adapters.s011', {'p0': l10n.t('adapters.name')})),
+                  TextField(
+                    controller: _nameCtrl,
+                    decoration: InputDecoration(
+                      hintText: context.tr('app_native.ui.adapters.s012'),
+                    ),
                   ),
-              ],
-              onChanged: (v) {
-                _formType = v;
-                _formError = null;
-                if (v == 'milky') _formMode = 'forward_ws';
-                onUpdate();
-              },
+                  const SizedBox(height: 14),
+                  _FieldLabel(l10n.t('adapters.type')),
+                  IgnorePointer(
+                    ignoring: isEdit,
+                    child: Opacity(
+                      opacity: isEdit ? 0.6 : 1.0,
+                      child: V2Select<String>(
+                        value: _formType,
+                        options: [
+                          for (final (code, label) in _adapterTypes)
+                            V2SelectOption(
+                              value: code,
+                              label: label,
+                              leading: PlatformBadgeIcon(platform: code),
+                            ),
+                        ],
+                        onChanged: (v) {
+                          _formType = v;
+                          _formError = null;
+                          if (v == 'milky') _formMode = 'forward_ws';
+                          onUpdate();
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ),
         const SizedBox(height: 14),
 
+        StudioGroupedSection(
+          title: _platformLabel(_formType),
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
         // ── OneBot v11 ────────────────────────────────────────────────────
         if (isOneBot) ...[
           _FieldLabel(l10n.t('adapters.mode')),
@@ -1586,41 +1610,59 @@ class _AdaptersPageState extends State<AdaptersPage> {
             },
           ),
         ],
-
-        // ── 骰子之心 API Key（内置登录必填，其余平台可选） ──────────────
-        const SizedBox(height: 14),
-        _FieldLabel(
-          isOpenOpq && !isEdit
-              ? context.tr('app_native.ui.adapters.s040')
-              : context.tr('app_native.ui.adapters.s041'),
+                ],
+              ),
+            ),
+          ],
         ),
-        SecretTextField(
-          controller: _heartKeyCtrl,
-          asciiOnly: true,
-          hintText: (editing?.heartApiKeyConfigured == true)
-              ? context.tr('app_native.ui.adapters.s042', {'p0': editing?.heartApiKeyTail ?? '****'})
-              : 'bdc_...',
-        ),
-        if (isEdit && editing?.heartApiKeyConfigured == true && !isOpenOpq) ...[
-          const SizedBox(height: 8),
-          _SwitchFormRow(
-            label: context.tr('app_native.ui.adapters.s043'),
-            value: _clearHeartApiKey,
-            onChanged: (v) {
-              _clearHeartApiKey = v;
-              onUpdate();
-            },
-          ),
-        ],
 
+        // ── 骰子之心 API Key（内置登录必填，其余平台可选） & 启用开关 ────
         const SizedBox(height: 14),
-        _SwitchFormRow(
-          label: l10n.t('adapters.enabled'),
-          value: _formEnabled,
-          onChanged: (v) {
-            _formEnabled = v;
-            onUpdate();
-          },
+        StudioGroupedSection(
+          title: context.tr('adapters.advanced_options'),
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _FieldLabel(
+                    isOpenOpq && !isEdit
+                        ? context.tr('app_native.ui.adapters.s040')
+                        : context.tr('app_native.ui.adapters.s041'),
+                  ),
+                  SecretTextField(
+                    controller: _heartKeyCtrl,
+                    asciiOnly: true,
+                    hintText: (editing?.heartApiKeyConfigured == true)
+                        ? context.tr('app_native.ui.adapters.s042', {'p0': editing?.heartApiKeyTail ?? '****'})
+                        : 'bdc_...',
+                  ),
+                  if (isEdit && editing?.heartApiKeyConfigured == true && !isOpenOpq) ...[
+                    const SizedBox(height: 8),
+                    _SwitchFormRow(
+                      label: context.tr('app_native.ui.adapters.s043'),
+                      value: _clearHeartApiKey,
+                      onChanged: (v) {
+                        _clearHeartApiKey = v;
+                        onUpdate();
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            StudioGroupedRow(
+              title: l10n.t('adapters.enabled'),
+              trailing: V2Switch(
+                value: _formEnabled,
+                onChanged: (v) {
+                  _formEnabled = v;
+                  onUpdate();
+                },
+              ),
+            ),
+          ],
         ),
         if (_formError != null) ...[
           const SizedBox(height: 10),

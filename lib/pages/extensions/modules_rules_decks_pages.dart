@@ -8,6 +8,7 @@ import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/local_file_io.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/studio_drilldown.dart';
 import '../../widgets/v2_ui.dart';
 
@@ -324,7 +325,9 @@ class _ModulesPageState extends State<ModulesPage> {
     final title =
         initialItem['name']?.toString() ?? initialItem['filename']?.toString() ?? context.tr('app_native.ui.modules_rules_decks.s021');
 
-    _drill.push(
+    _drill.replaceRoot(
+      context,
+      tag: 'mod:${isJs ? 'js' : 'lua'}:$itemKey',
       title: title,
       builder: (ctx) => ListenableBuilder(
         listenable: _rev,
@@ -564,16 +567,21 @@ class _ModulesPageState extends State<ModulesPage> {
                 if (version.isNotEmpty) 'v$version',
                 if (author.isNotEmpty) author,
               ].join(' · ');
+              final itemKey =
+                  '${item['filename'] ?? item['file'] ?? item['name'] ?? ''}';
+              final selected =
+                  _drill.topTag == 'mod:${isJs ? 'js' : 'lua'}:$itemKey';
               return StudioGroupedRow(
                 leading: Icon(
                   isJs ? LucideIcons.fileCode2 : LucideIcons.sparkles,
                   size: 19,
-                  color: iconInk,
+                  color: selected ? AppTokens.of(context).primary : iconInk,
                 ),
                 title:
                     item['name']?.toString() ??
                     item['filename']?.toString() ??
                     '—',
+                titleColor: selected ? AppTokens.of(context).primary : null,
                 subtitle: subtitle.isEmpty ? null : subtitle,
                 subtitleMaxLines: 1,
                 badge: item['builtin'] == true
@@ -616,6 +624,7 @@ class _ModulesPageState extends State<ModulesPage> {
     ];
 
     return StudioSettingsPageShell(
+      contentWidth: 960,
       pageTitle: context.tr('nav.modules'),
       categories: [
         StudioSettingsCategory(
@@ -756,7 +765,9 @@ class _RulesPageState extends State<RulesPage> {
     final fileKey = '${initialPack['file'] ?? initialPack['name'] ?? ''}';
     final title = '${initialPack['name'] ?? initialPack['file'] ?? context.tr('app_native.ui.modules_rules_decks.f04')}';
 
-    _drill.push(
+    _drill.replaceRoot(
+      context,
+      tag: 'pack:$fileKey',
       title: title,
       builder: (_) => ListenableBuilder(
         listenable: _rev,
@@ -856,6 +867,13 @@ class _RulesPageState extends State<RulesPage> {
                       title: context.tr('app_native.ui.modules_rules_decks.s057'),
                       destructive: true,
                       onTap: () async {
+                        final ok = await showDestructiveConfirm(
+                          c,
+                          title: context.tr('app_native.ui.modules_rules_decks.s057'),
+                          message: '${p['name'] ?? file}',
+                          confirmLabel: context.tr('common.delete'),
+                        );
+                        if (!ok || !mounted) return;
                         await context
                             .read<AppState>()
                             .api
@@ -911,7 +929,9 @@ class _RulesPageState extends State<RulesPage> {
 
   void _openBundleDetail(Map<String, dynamic> initialBundle) {
     final folder = '${initialBundle['folder'] ?? initialBundle['id'] ?? ''}';
-    _drill.push(
+    _drill.replaceRoot(
+      context,
+      tag: 'bundle:$folder',
       title: '${initialBundle['name'] ?? folder}',
       builder: (_) => ListenableBuilder(
         listenable: _rev,
@@ -977,6 +997,13 @@ class _RulesPageState extends State<RulesPage> {
                     title: context.tr('app_native.ui.modules_rules_decks.s062'),
                     destructive: true,
                     onTap: () async {
+                      final ok = await showDestructiveConfirm(
+                        c,
+                        title: context.tr('app_native.ui.modules_rules_decks.s062'),
+                        message: '${b['name'] ?? bFolder}',
+                        confirmLabel: context.tr('common.delete'),
+                      );
+                      if (!ok || !mounted) return;
                       await context.read<AppState>().api.postJson(
                         '/api/rulepacks/delete',
                         body: {'folder': bFolder},
@@ -1110,8 +1137,22 @@ class _RulesPageState extends State<RulesPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isDesktop = MediaQuery.sizeOf(context).width >= 860;
     return StudioSettingsPageShell(
+      contentWidth: 960,
       pageTitle: context.tr('nav.rules'),
+      headerTrailing: isDesktop
+          ? Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: V2Button(
+                variant: V2ButtonVariant.outline,
+                size: V2ButtonSize.icon,
+                icon: LucideIcons.refreshCw,
+                tooltip: context.tr('common.refresh'),
+                onPressed: _load,
+              ),
+            )
+          : null,
       categories: [
         StudioSettingsCategory(
           id: 'packs',
@@ -1339,7 +1380,9 @@ class _DecksPageState extends State<DecksPage> {
   }
 
   void _openCreateDeckSubPage() {
-    _drill.push(
+    _drill.replaceRoot(
+      context,
+      tag: 'deck:new',
       title: context.tr('app_native.ui.modules_rules_decks.s077'),
       builder: (_) => _NewDeckSubPage(
         onCreated: () async {
@@ -1360,7 +1403,9 @@ class _DecksPageState extends State<DecksPage> {
     final source = deck['source']?.toString() ?? '';
     final readonly = deck['readonly'] == true;
 
-    _drill.push(
+    _drill.replaceRoot(
+      context,
+      tag: 'deck:$filename',
       title: title,
       builder: (_) => _DeckDetailSubPage(
         deck: deck,
@@ -1409,6 +1454,13 @@ class _DecksPageState extends State<DecksPage> {
         onDelete: readonly
             ? null
             : () async {
+                final ok = await showDestructiveConfirm(
+                  context,
+                  title: context.tr('app_native.ui.modules_rules_decks.s114'),
+                  message: title,
+                  confirmLabel: context.tr('common.delete'),
+                );
+                if (!ok || !mounted) return;
                 final fn = deck['filename']?.toString();
                 final id = deck['id']?.toString();
                 if (fn != null && fn.isNotEmpty) {
@@ -1520,6 +1572,7 @@ class _DecksPageState extends State<DecksPage> {
       ),
     ];
     return StudioSettingsPageShell(
+      contentWidth: 960,
       pageTitle: context.tr('nav.decks'),
       categories: [
         StudioSettingsCategory(
@@ -1760,7 +1813,14 @@ class _JsStorageSubPageState extends State<_JsStorageSubPage> {
               title: context.tr('app_native.ui.modules_rules_decks.s096'),
               destructive: true,
               onTap: () async {
-                await context.read<AppState>().api.postJson(
+                final ok = await showDestructiveConfirm(
+                  context,
+                  title: context.tr('app_native.ui.modules_rules_decks.s096'),
+                  message: widget.file,
+                  confirmLabel: context.tr('common.delete'),
+                );
+                if (!ok || !mounted) return;
+                await this.context.read<AppState>().api.postJson(
                   '/api/plugins/js/storage/clear',
                   body: {'file': widget.file, 'filename': widget.file},
                 );

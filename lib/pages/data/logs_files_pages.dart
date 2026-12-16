@@ -1,4 +1,3 @@
-import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -12,7 +11,9 @@ import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/local_file_io.dart';
 import '../../widgets/v2_ui.dart';
+import 'data_section_page.dart';
 import 'groups_players_pages.dart';
+import 'qq_material_library.dart';
 import 'shared_detail_views.dart';
 
 // ============================================================================
@@ -26,16 +27,19 @@ class _FileClipboard {
   final List<String> paths;
 }
 
-class FilesPage extends StatefulWidget {
-  const FilesPage({super.key});
+class FilesPage extends DataSectionPage {
+  const FilesPage({super.key, super.initialPart}) : super('/files');
 
   @override
   State<FilesPage> createState() => _FilesPageState();
 }
 
-class _FilesPageState extends State<FilesPage> {
+class _FilesPageState extends DataSectionState<FilesPage> {
   final TextEditingController _searchCtrl = TextEditingController();
-  String _tab = 'images'; // images | official
+  String get _tab => selectedPart;
+
+  @override
+  String? countFor(String part) => part == 'images' ? '$_total' : null;
 
   // Real File Browser State (100% aligned with WebUI lib/image-resources.ts)
   String _directory = '';
@@ -58,10 +62,7 @@ class _FilesPageState extends State<FilesPage> {
   // QQ Official Host Materials (`官机图床`)
   List<BotAdapter> _qqAdapters = const [];
   String _selectedQqAdapterId = '';
-  List<Map<String, dynamic>> _qqMaterials = const [];
-  int? _qqTotal;
-  List<String> _qqCursors = const [''];
-  String _qqNextCursor = '';
+  int _qqRevision = 0;
 
   @override
   void initState() {
@@ -176,12 +177,11 @@ class _FilesPageState extends State<FilesPage> {
         _recoveryWarnings = warns;
         _selectedPaths.clear();
         _qqAdapters = adapters;
+        _qqRevision++;
         _selectedQqAdapterId = nextQqId;
         _loading = false;
       });
-      if (_tab == 'official' && nextQqId.isNotEmpty) {
-        await _loadQqMaterials(nextQqId);
-      }
+
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
@@ -650,72 +650,6 @@ class _FilesPageState extends State<FilesPage> {
     }
   }
 
-  // ── QQ Official Host Materials (`官机图床`) ────────────────────────────
-
-  Future<void> _loadQqMaterials(
-    String adapterId, {
-    List<String> cursors = const [''],
-  }) async {
-    if (adapterId.isEmpty) return;
-    setState(() => _busy = true);
-    try {
-      final raw = await context.read<AppState>().api.postJson(
-        '/api/adapters/${Uri.encodeComponent(adapterId)}/qq-official-actions',
-        body: {
-          'action': 'qq_material_list',
-          'params': {'cursor': cursors.last},
-        },
-      );
-      if (!mounted) return;
-      final inner = (raw is Map && raw['platform_data'] is Map)
-          ? raw['platform_data'] as Map
-          : (raw is Map ? raw : const {});
-      setState(() {
-        _qqMaterials = extractDataMaps(inner, ['images', 'items', 'materials']);
-        _qqTotal = (inner['total'] as num?)?.toInt();
-        _qqNextCursor = '${inner['next_cursor'] ?? ''}';
-        _qqCursors = cursors;
-        _busy = false;
-      });
-    } catch (e) {
-      if (mounted) {
-        setState(() => _busy = false);
-        showDataToast(context, context.tr('app_native.ui.logs_files.s074', {'p0': '$e'}));
-      }
-    }
-  }
-
-  Future<void> _uploadQqMaterial() async {
-    if (_selectedQqAdapterId.isEmpty) return;
-    final picked = await pickLocalFile(
-      context,
-      title: context.tr('app_native.ui.logs_files.s075'),
-      extensions: const ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'],
-    );
-    if (picked == null || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      await context.read<AppState>().api.postJson(
-        '/api/adapters/${Uri.encodeComponent(_selectedQqAdapterId)}/qq-official-actions',
-        body: {
-          'action': 'qq_material_upload',
-          'params': {
-            'fileName': picked.name,
-            'base64': base64Encode(picked.bytes),
-            'source': 'manual',
-          },
-        },
-        timeout: const Duration(seconds: 120),
-      );
-      await _loadQqMaterials(_selectedQqAdapterId, cursors: _qqCursors);
-      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s034', {'p0': picked.name}));
-    } catch (e) {
-      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s004', {'p0': '$e'}));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   Widget _buildBreadcrumbs(AppTokens tokens) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final segments = _directory.isEmpty
@@ -932,17 +866,7 @@ class _FilesPageState extends State<FilesPage> {
   }
 
   List<Widget> _fileActions(BuildContext context) {
-    if (_tab == 'official') {
-      return [
-        if (_qqAdapters.isNotEmpty)
-          V2Button(
-            size: V2ButtonSize.md,
-            icon: LucideIcons.upload,
-            label: context.tr('app_native.ui.logs_files.s089'),
-            onPressed: _busy ? null : _uploadQqMaterial,
-          ),
-      ];
-    }
+    if (_tab == 'official') return const [];
     return [
       if (!_trash) ...[
         V2Button(
@@ -1017,33 +941,13 @@ class _FilesPageState extends State<FilesPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
+  Widget buildSection(BuildContext context) {
     final tokens = AppTokens.of(context);
     final allSelectablePaths =
         _items.map(_selectionKey).where((p) => p.isNotEmpty).toList();
     final allSelected = allSelectablePaths.isNotEmpty &&
         allSelectablePaths.every(_selectedPaths.contains);
     final fileActions = _fileActions(context);
-    final tabs = StudioSegmentedControl<String>(
-      value: _tab,
-      options: [
-        V2SelectOption(
-          value: 'images',
-          label: l10n.t('image_resources.images'),
-        ),
-        V2SelectOption(
-          value: 'official',
-          label: l10n.t('image_resources.official_host'),
-        ),
-      ],
-      onChanged: (v) {
-        setState(() => _tab = v);
-        if (v == 'official' && _selectedQqAdapterId.isNotEmpty) {
-          _loadQqMaterials(_selectedQqAdapterId);
-        }
-      },
-    );
     final imageViewControls = Row(
       children: [
         Expanded(
@@ -1108,7 +1012,8 @@ class _FilesPageState extends State<FilesPage> {
       builder: (context, constraints) {
         final w = constraints.maxWidth;
         final stackActions =
-            w < 640 || MediaQuery.orientationOf(context) == Orientation.portrait;
+            w < 640 || MediaQuery.sizeOf(context).width < 860 ||
+            MediaQuery.orientationOf(context) == Orientation.portrait;
         final hPad = w < 640 ? 16.0 : 28.0;
         final gridCols = w >= 980 ? 5 : (w >= 720 ? 4 : (w >= 480 ? 3 : 2));
 
@@ -1124,12 +1029,11 @@ class _FilesPageState extends State<FilesPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (MediaQuery.sizeOf(context).width >= 860) ...[
                     V2PageHeader(
-                      title: l10n.t('image_resources.title'),
-                      badge: V2Badge(
-                        label: _tab == 'images'
-                            ? '$_total'
-                            : '${_qqTotal ?? _qqMaterials.length}',
+                      title: sectionTitle,
+                      badge: _tab != 'images' ? null : V2Badge(
+                        label: '$_total',
                         variant: V2BadgeVariant.neutral,
                       ),
                       actions: stackActions || fileActions.isEmpty
@@ -1141,16 +1045,9 @@ class _FilesPageState extends State<FilesPage> {
                             ),
                     ),
                     const SizedBox(height: 16),
-                    if (stackActions) ...[
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: tabs,
-                      ),
-                      if (_tab == 'images' || _qqAdapters.isNotEmpty)
-                        const SizedBox(height: 10),
                     ],
+                    if (_tab == 'images' || _qqAdapters.isNotEmpty)
                     StudioFilterToolbar(
-                      tabs: stackActions ? null : tabs,
                       search: _tab == 'images'
                           ? StudioSearchField(
                               controller: _searchCtrl,
@@ -1179,7 +1076,6 @@ class _FilesPageState extends State<FilesPage> {
                                     ],
                                     onChanged: (id) {
                                       setState(() => _selectedQqAdapterId = id);
-                                      _loadQqMaterials(id);
                                     },
                                   ),
                                 ]
@@ -1435,155 +1331,11 @@ class _FilesPageState extends State<FilesPage> {
                           description:
                               context.tr('app_native.ui.logs_files.s106'),
                         )
-                      else if (_qqMaterials.isEmpty)
-                        V2EmptyState(
-                          icon: LucideIcons.image,
-                          title: context.tr('app_native.ui.logs_files.s107'),
-                          description: context.tr('app_native.ui.logs_files.s108'),
-                        )
-                      else ...[
-                        StudioGroupedSection(
-                          title:
-                              context.tr('app_native.ui.logs_files.s109', {'p0': '${_qqTotal ?? _qqMaterials.length}'}),
-                          children: [
-                            for (final m in _qqMaterials)
-                              StudioGroupedRow(
-                                leading: Container(
-                                  width: 34,
-                                  height: 34,
-                                  decoration: BoxDecoration(
-                                    color: tokens.info.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(9),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Icon(
-                                    LucideIcons.image,
-                                    size: 16,
-                                    color: tokens.info,
-                                  ),
-                                ),
-                                title:
-                                    '${m['file_name'] ?? m['name'] ?? m['image_id'] ?? context.tr('app_native.ui.logs_files.f03')}',
-                                subtitle: [
-                                  m['source'] == 'manual'
-                                      ? context.tr('app_native.ui.logs_files.s111')
-                                      : (m['source'] == 'cache'
-                                          ? context.tr('app_native.ui.logs_files.s112')
-                                          : context.tr('app_native.ui.logs_files.s113')),
-                                  '${m['image_id'] ?? ''}',
-                                ].join(' · '),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (m['source'] != 'manual')
-                                      V2Button(
-                                        variant: V2ButtonVariant.ghost,
-                                        size: V2ButtonSize.icon,
-                                        icon: LucideIcons.pin,
-                                        tooltip: context.tr('app_native.ui.logs_files.s114'),
-                                        onPressed: () async {
-                                          await context
-                                              .read<AppState>()
-                                              .api
-                                              .postJson(
-                                            '/api/adapters/${Uri.encodeComponent(_selectedQqAdapterId)}/qq-official-actions',
-                                            body: {
-                                              'action': 'qq_material_pin',
-                                              'params': {
-                                                'imageId': m['image_id'],
-                                                'url': m['url'],
-                                                'source': 'manual',
-                                              },
-                                            },
-                                          );
-                                          await _loadQqMaterials(
-                                            _selectedQqAdapterId,
-                                            cursors: _qqCursors,
-                                          );
-                                        },
-                                      ),
-                                    V2Button(
-                                      variant: V2ButtonVariant.ghost,
-                                      size: V2ButtonSize.icon,
-                                      icon: LucideIcons.copy,
-                                      tooltip: context.tr('app_native.ui.logs_files.s115'),
-                                      onPressed: () {
-                                        final url = '${m['url'] ?? ''}';
-                                        Clipboard.setData(
-                                          ClipboardData(
-                                            text: '![image]($url)',
-                                          ),
-                                        );
-                                        showDataToast(context, context.tr('app_native.ui.logs_files.s116'));
-                                      },
-                                    ),
-                                    V2Button(
-                                      variant: V2ButtonVariant.ghost,
-                                      size: V2ButtonSize.icon,
-                                      destructiveText: true,
-                                      icon: LucideIcons.trash2,
-                                      tooltip: context.tr('common.delete'),
-                                      onPressed: () async {
-                                        await context
-                                            .read<AppState>()
-                                            .api
-                                            .postJson(
-                                          '/api/adapters/${Uri.encodeComponent(_selectedQqAdapterId)}/qq-official-actions',
-                                          body: {
-                                            'action': 'qq_material_delete',
-                                            'params': {
-                                              'imageId': m['image_id'],
-                                            },
-                                          },
-                                        );
-                                        await _loadQqMaterials(
-                                          _selectedQqAdapterId,
-                                        );
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
+                      else
+                        QqMaterialLibrary(
+                          key: ValueKey((_selectedQqAdapterId, _qqRevision)),
+                          adapterId: _selectedQqAdapterId,
                         ),
-                        if (_qqCursors.length > 1 || _qqNextCursor.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              V2Button(
-                                variant: V2ButtonVariant.outline,
-                                size: V2ButtonSize.sm,
-                                label: context.tr('app_native.ui.logs_files.s027'),
-                                onPressed: !_busy && _qqCursors.length > 1
-                                    ? () => _loadQqMaterials(
-                                          _selectedQqAdapterId,
-                                          cursors: _qqCursors.sublist(
-                                            0,
-                                            _qqCursors.length - 1,
-                                          ),
-                                        )
-                                    : null,
-                              ),
-                              const SizedBox(width: 8),
-                              V2Button(
-                                variant: V2ButtonVariant.outline,
-                                size: V2ButtonSize.sm,
-                                label: context.tr('app_native.ui.logs_files.s029'),
-                                onPressed: !_busy && _qqNextCursor.isNotEmpty
-                                    ? () => _loadQqMaterials(
-                                          _selectedQqAdapterId,
-                                          cursors: [
-                                            ..._qqCursors,
-                                            _qqNextCursor,
-                                          ],
-                                        )
-                                    : null,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
                     ] else if (_items.isEmpty)
                       V2EmptyState(
                         icon: _trash

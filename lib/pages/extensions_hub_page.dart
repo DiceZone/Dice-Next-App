@@ -190,24 +190,33 @@ class DataHubPage extends StatelessWidget {
                           V2PageHeader(title: l10n.t('nav.data_mgmt')),
                           const SizedBox(height: 16),
                         ],
-                        StudioGroupedSection(
-                          children: [
-                            for (final item in appDataGroup.children)
-                              StudioGroupedRow(
-                                leading: Icon(
-                                  item.icon,
-                                  size: 19,
-                                  color: iconInk,
+                        for (final item in appDataGroup.children) ...[
+                          StudioGroupedSection(
+                            title: dataDestinations.containsKey(item.path)
+                                ? l10n.t(item.labelKey)
+                                : null,
+                            children: [
+                              if (dataDestinations[item.path] case final parts?)
+                                for (final part in parts)
+                                  StudioGroupedRow(
+                                    leading: Icon(part.icon, size: 19, color: iconInk),
+                                    title: l10n.t(part.labelKey),
+                                    showChevron: true,
+                                    onTap: () => StudioShellScope.navigate(
+                                      context, '${item.path}?part=${part.id}',
+                                    ),
+                                  )
+                              else
+                                StudioGroupedRow(
+                                  leading: Icon(item.icon, size: 19, color: iconInk),
+                                  title: l10n.t(item.labelKey),
+                                  showChevron: true,
+                                  onTap: () => StudioShellScope.navigate(context, item.path),
                                 ),
-                                title: l10n.t(item.labelKey),
-                                showChevron: true,
-                                onTap: () => StudioShellScope.navigate(
-                                  context,
-                                  item.path,
-                                ),
-                              ),
-                          ],
-                        ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                        ],
                       ],
                     ),
                   ),

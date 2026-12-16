@@ -8,6 +8,7 @@ import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/confirm_dialog.dart';
+import '../../widgets/studio_drilldown.dart';
 import '../../widgets/v2_ui.dart';
 import 'modules_rules_decks_pages.dart';
 
@@ -195,11 +196,13 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
   late String _format;
   bool _saving = false;
   bool _convertingMd = false;
-  bool _previewing = false;
+  // The preview may be in its own route. Keep the async result in the
+  // editor so reopening it or changing width does not lose the response.
+  final _preview = ValueNotifier<AsyncSnapshot<String>>(
+    const AsyncSnapshot.nothing(),
+  );
   String _previewPlatform = 'qq_group';
   String _previewStyle = 'visual';
-  String? _previewText;
-  String? _previewError;
 
   @override
   void initState() {
@@ -232,6 +235,7 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
   @override
   void dispose() {
     _disposeControllers();
+    _preview.dispose();
     super.dispose();
   }
 
@@ -285,12 +289,10 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
   }
 
   Future<void> _runPreview() async {
+    if (!mounted || _preview.value.connectionState == ConnectionState.waiting) return;
     _syncFromControllers();
     if (!validTemplateWeights(_variants)) return;
-    setState(() {
-      _previewing = true;
-      _previewError = null;
-    });
+    _preview.value = const AsyncSnapshot.waiting();
     try {
       final raw = await context.read<AppState>().api.postJson(
         '/api/templates/preview',
@@ -316,16 +318,10 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
       } else {
         rendered = '$raw';
       }
-      setState(() {
-        _previewText = rendered;
-        _previewing = false;
-      });
+      _preview.value = AsyncSnapshot.withData(ConnectionState.done, rendered);
     } catch (e) {
       if (mounted) {
-        setState(() {
-          _previewError = '$e';
-          _previewing = false;
-        });
+        _preview.value = AsyncSnapshot.withError(ConnectionState.done, e);
       }
     }
   }
@@ -384,65 +380,9 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
     final probs = templateVariantProbabilities(_variants);
     final weightsOk = validTemplateWeights(_variants);
 
-    return Column(
+    final editorColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.replies_commands_help.s114'),
-          footer: context.tr('app_native.ui.replies_commands_help.s115'),
-          children: [
-            StudioGroupedRow(
-              title: 'Template Key',
-              value: widget.templateKey,
-              valueMono: true,
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      key: const ValueKey('template-format-selector'),
-                      initialValue: _format,
-                      decoration: InputDecoration(
-                        labelText: context.tr('app_native.cmd_ext.format_label'),
-                        isDense: true,
-                        border: const OutlineInputBorder(),
-                      ),
-                      items: [
-                        DropdownMenuItem(
-                          value: 'plain',
-                          child: Text(
-                              context.tr('app_native.cmd_ext.format_plain')),
-                        ),
-                        DropdownMenuItem(
-                          value: 'markdown',
-                          child: Text(context
-                              .tr('app_native.cmd_ext.format_markdown')),
-                        ),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setState(() => _format = v);
-                      },
-                    ),
-                  ),
-                  if (_format == 'plain') ...[
-                    const SizedBox(width: 8),
-                    V2Button(
-                      key: const ValueKey('template-convert-single-md-btn'),
-                      label: context.tr('app_native.cmd_ext.convert_single_md'),
-                      icon: LucideIcons.wandSparkles,
-                      variant: V2ButtonVariant.secondary,
-                      loading: _convertingMd,
-                      onPressed: _convertingMd ? null : _convertToMarkdown,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
         StudioGroupedSection(
           title: context.tr('app_native.cmd_ext.weighted_variants'),
           children: [
@@ -534,112 +474,6 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
             ),
           ],
         ),
-        const SizedBox(height: 14),
-        StudioGroupedSection(
-          title: context.tr('app_native.cmd_ext.preview_title'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      SizedBox(
-                        width: 184,
-                        child: DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          initialValue: _previewPlatform,
-                          decoration: InputDecoration(
-                            labelText: context
-                                .tr('app_native.cmd_ext.preview_platform'),
-                            isDense: true,
-                            border: const OutlineInputBorder(),
-                          ),
-                          items: const [
-                            DropdownMenuItem(
-                                value: 'qq_group', child: Text('QQ Group')),
-                            DropdownMenuItem(
-                                value: 'discord', child: Text('Discord')),
-                            DropdownMenuItem(
-                                value: 'plain', child: Text('Plain')),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) setState(() => _previewPlatform = v);
-                          },
-                        ),
-                      ),
-                      SizedBox(
-                        width: 184,
-                        child: DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          initialValue: _previewStyle,
-                          decoration: InputDecoration(
-                            labelText:
-                                context.tr('app_native.cmd_ext.preview_style'),
-                            isDense: true,
-                            border: const OutlineInputBorder(),
-                          ),
-                          items: const [
-                            DropdownMenuItem(
-                                value: 'visual', child: Text('Visual')),
-                            DropdownMenuItem(
-                                value: 'standard', child: Text('Standard')),
-                            DropdownMenuItem(
-                                value: 'traditional',
-                                child: Text('Traditional')),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) setState(() => _previewStyle = v);
-                          },
-                        ),
-                      ),
-                      V2Button(
-                        key: const ValueKey('template-preview-btn'),
-                        label: context.tr('app_native.cmd_ext.preview_run'),
-                        icon: LucideIcons.eye,
-                        variant: V2ButtonVariant.secondary,
-                        loading: _previewing,
-                        onPressed:
-                            _previewing || !weightsOk ? null : _runPreview,
-                      ),
-                    ],
-                  ),
-                  if (_previewError != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      _previewError!,
-                      style:
-                          TextStyle(fontSize: 12, color: tokens.destructive),
-                    ),
-                  ],
-                  if (_previewText != null) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: tokens.card,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: tokens.border),
-                      ),
-                      child: SelectableText(
-                        _previewText!,
-                        style: TextStyle(
-                          fontSize: 13,
-                          height: 1.45,
-                          color: tokens.foreground,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
         const SizedBox(height: 16),
         V2Button(
           key: const ValueKey('template-save-btn'),
@@ -672,6 +506,193 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
             ],
           ),
         ],
+      ],
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StudioGroupedSection(
+          title: context.tr('app_native.ui.replies_commands_help.s114'),
+          footer: context.tr('app_native.ui.replies_commands_help.s115'),
+          children: [
+            StudioGroupedRow(
+              title: 'Template Key',
+              value: widget.templateKey,
+              valueMono: true,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 220,
+                    child: DropdownButtonFormField<String>(
+                      key: const ValueKey('template-format-selector'),
+                      isExpanded: true,
+                      initialValue: _format,
+                      decoration: InputDecoration(
+                        labelText: context.tr('app_native.cmd_ext.format_label'),
+                        isDense: true,
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'plain',
+                          child: Text(
+                              context.tr('app_native.cmd_ext.format_plain')),
+                        ),
+                        DropdownMenuItem(
+                          value: 'markdown',
+                          child: Text(context
+                              .tr('app_native.cmd_ext.format_markdown')),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _format = v);
+                      },
+                    ),
+                  ),
+                  if (_format == 'plain')
+                    V2Button(
+                      key: const ValueKey('template-convert-single-md-btn'),
+                      label: context.tr('app_native.cmd_ext.convert_single_md'),
+                      icon: LucideIcons.wandSparkles,
+                      variant: V2ButtonVariant.secondary,
+                      loading: _convertingMd,
+                      onPressed: _convertingMd ? null : _convertToMarkdown,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        StudioEditorPreview(
+          minWidth: 680,
+          editor: editorColumn,
+          separatePreviewOnCompact: true,
+          previewTitle: context.tr('app_native.ui.game_logs.preview'),
+          preview: ValueListenableBuilder<AsyncSnapshot<String>>(
+            valueListenable: _preview,
+            builder: (context, result, _) =>
+                _buildPreview(context, weightsOk, result),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPreview(
+    BuildContext context,
+    bool weightsOk,
+    AsyncSnapshot<String> result,
+  ) {
+    final tokens = AppTokens.of(context);
+    final running = result.connectionState == ConnectionState.waiting;
+    return StudioGroupedSection(
+      title: context.tr('app_native.cmd_ext.preview_title'),
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 184,
+                    child: DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: _previewPlatform,
+                      decoration: InputDecoration(
+                        labelText: context
+                            .tr('app_native.cmd_ext.preview_platform'),
+                        isDense: true,
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                            value: 'qq_group', child: Text('QQ Group')),
+                        DropdownMenuItem(
+                            value: 'discord', child: Text('Discord')),
+                        DropdownMenuItem(value: 'plain', child: Text('Plain')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _previewPlatform = v);
+                      },
+                    ),
+                  ),
+                  SizedBox(
+                    width: 184,
+                    child: DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: _previewStyle,
+                      decoration: InputDecoration(
+                        labelText:
+                            context.tr('app_native.cmd_ext.preview_style'),
+                        isDense: true,
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                            value: 'visual', child: Text('Visual')),
+                        DropdownMenuItem(
+                            value: 'standard', child: Text('Standard')),
+                        DropdownMenuItem(
+                            value: 'traditional', child: Text('Traditional')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _previewStyle = v);
+                      },
+                    ),
+                  ),
+                  V2Button(
+                    key: const ValueKey('template-preview-btn'),
+                    label: context.tr('app_native.cmd_ext.preview_run'),
+                    icon: LucideIcons.eye,
+                    variant: V2ButtonVariant.secondary,
+                    loading: running,
+                    onPressed:
+                        running || !weightsOk ? null : _runPreview,
+                  ),
+                ],
+              ),
+              if (result.hasError) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '${result.error}',
+                  style: TextStyle(fontSize: 12, color: tokens.destructive),
+                ),
+              ],
+              if (result.hasData) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: tokens.card,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: tokens.border),
+                  ),
+                  child: SelectableText(
+                    result.requireData,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.45,
+                      color: tokens.foreground,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }

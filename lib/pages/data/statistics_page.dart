@@ -1251,8 +1251,11 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 ),
               ),
               const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
                     dayKeys.isNotEmpty ? dayKeys.first : '',
@@ -1299,8 +1302,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
                     alignment: WrapAlignment.spaceBetween,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           V2Button(
                             variant: V2ButtonVariant.ghost,
@@ -1317,7 +1322,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                           if (dayKeys.length > 1)
                             V2Select<String>(
                               value: activeDay,
-                              width: 132,
+                              width: 118,
                               height: 30,
                               fontSize: 12,
                               tonal: true,
@@ -1385,13 +1390,16 @@ class _StatisticsPageState extends State<StatisticsPage> {
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              Text(
-                                '${_timeOfSlot(inspectedSlot)} · ${_availabilityStateLabel(_deriveStatus(inspectedSlot))}'
-                                '${inspectedSlot['total'] != null ? ' (${inspectedSlot['online'] ?? 0}/${inspectedSlot['total']})' : ''}',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontFamily: 'monospace',
-                                  color: tokens.foreground,
+                              Flexible(
+                                child: Text(
+                                  '${_timeOfSlot(inspectedSlot)} · ${_availabilityStateLabel(_deriveStatus(inspectedSlot))}'
+                                  '${inspectedSlot['total'] != null ? ' (${inspectedSlot['online'] ?? 0}/${inspectedSlot['total']})' : ''}',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontFamily: 'monospace',
+                                    color: tokens.foreground,
+                                  ),
                                 ),
                               ),
                             ],

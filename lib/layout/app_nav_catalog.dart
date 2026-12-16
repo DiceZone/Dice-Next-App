@@ -155,6 +155,16 @@ const AppNavGroup appExtensionsGroup = AppNavGroup(
   ],
 );
 
+const _customReplies = AppNavItem(
+  path: '/replies?section=replies',
+  labelKey: 'nav.custom_replies',
+  icon: LucideIcons.messageSquareText,
+  keywords: ['replies', 'custom', '自定义回复', '关键词'],
+);
+
+bool isQqReplySection(String section) =>
+    const {'qq_menu', 'qq_panel', 'qq_card', 'qq_materials'}.contains(section);
+
 /// Module group 2: Advanced Replies & QQ Official (`高级回复`)
 const AppNavGroup appRepliesGroup = AppNavGroup(
   id: 'replies',
@@ -163,62 +173,67 @@ const AppNavGroup appRepliesGroup = AppNavGroup(
   icon: LucideIcons.messageSquareText,
   defaultChildPath: '/replies?section=replies',
   children: [
-    AppNavItem(
-      path: '/replies?section=replies',
-      labelKey: 'nav.custom_replies',
-      icon: LucideIcons.messageSquareText,
-      keywords: ['replies', 'custom', '自定义回复', '关键词'],
-    ),
-    AppNavItem(
-      path: '/replies?section=causal',
-      labelKey: 'replies.tab_causal',
-      icon: LucideIcons.gitBranch,
-      keywords: ['causal', '因果规则', '条件动作'],
-    ),
-    AppNavItem(
-      path: '/replies?section=counters',
-      labelKey: 'app_native.ui.replies_commands_help.s033',
-      icon: LucideIcons.hash,
-      keywords: ['counters', '计数器'],
-    ),
+    _customReplies,
     AppNavItem(
       path: '/replies?section=qq_menu',
-      labelKey: 'app_native.nav_ext.qq_menu',
-      icon: LucideIcons.menu,
-      keywords: ['qq', 'official', 'menu', '官机菜单', 'QQ官方菜单'],
-    ),
-    AppNavItem(
-      path: '/replies?section=qq_panel',
-      labelKey: 'app_native.nav_ext.qq_panel',
+      labelKey: 'app_native.sections.cards',
       icon: LucideIcons.layoutPanelTop,
-      keywords: ['qq', 'official', 'panel', '指令面板', '按钮面板'],
-    ),
-    AppNavItem(
-      path: '/replies?section=qq_card',
-      labelKey: 'app_native.nav_ext.qq_card',
-      icon: LucideIcons.fileImage,
-      keywords: ['qq', 'official', 'card', 'markdown', '消息卡片', '图文'],
-    ),
-    AppNavItem(
-      path: '/replies?section=poke',
-      labelKey: 'commands.text_labels.poke',
-      icon: LucideIcons.hand,
-      keywords: ['poke', '戳一戳'],
-    ),
-    AppNavItem(
-      path: '/replies?section=broadcast',
-      labelKey: 'app_native.ui.replies_commands_help.s037',
-      icon: LucideIcons.megaphone,
-      keywords: ['broadcast', '广播', '触发式广播'],
-    ),
-    AppNavItem(
-      path: '/replies?section=tester',
-      labelKey: 'app_native.ui.replies_commands_help.s041',
-      icon: LucideIcons.flaskConical,
-      keywords: ['test', 'match', '匹配测试', '触发匹配测试器'],
     ),
   ],
 );
+
+// Keep each section addressable from search and existing dashboard shortcuts.
+const _replyDestinations = [
+  _customReplies,
+  AppNavItem(
+    path: '/replies?section=causal',
+    labelKey: 'replies.tab_causal',
+    icon: LucideIcons.gitBranch,
+    keywords: ['causal', '因果规则', '条件动作'],
+  ),
+  AppNavItem(
+    path: '/replies?section=counters',
+    labelKey: 'app_native.ui.replies_commands_help.s033',
+    icon: LucideIcons.hash,
+    keywords: ['counters', '计数器'],
+  ),
+  AppNavItem(
+    path: '/replies?section=qq_menu',
+    labelKey: 'app_native.nav_ext.qq_menu',
+    icon: LucideIcons.menu,
+    keywords: ['qq', 'official', 'menu', '官机菜单', 'QQ官方菜单', 'QQ 官方机器人'],
+  ),
+  AppNavItem(
+    path: '/replies?section=qq_panel',
+    labelKey: 'app_native.nav_ext.qq_panel',
+    icon: LucideIcons.layoutPanelTop,
+    keywords: ['qq', 'official', 'panel', '指令面板', '按钮面板'],
+  ),
+  AppNavItem(
+    path: '/replies?section=qq_card',
+    labelKey: 'app_native.nav_ext.qq_card',
+    icon: LucideIcons.fileImage,
+    keywords: ['qq', 'official', 'card', 'markdown', '消息卡片', '图文'],
+  ),
+  AppNavItem(
+    path: '/replies?section=poke',
+    labelKey: 'commands.text_labels.poke',
+    icon: LucideIcons.hand,
+    keywords: ['poke', '戳一戳'],
+  ),
+  AppNavItem(
+    path: '/replies?section=broadcast',
+    labelKey: 'app_native.ui.replies_commands_help.s037',
+    icon: LucideIcons.megaphone,
+    keywords: ['broadcast', '广播', '触发式广播'],
+  ),
+  AppNavItem(
+    path: '/replies?section=tester',
+    labelKey: 'app_native.ui.replies_commands_help.s041',
+    icon: LucideIcons.flaskConical,
+    keywords: ['test', 'match', '匹配测试', '触发匹配测试器'],
+  ),
+];
 
 /// Module group 3: AI & Knowledge (`人工智能`)
 const AppNavGroup appAiGroup = AppNavGroup(
@@ -273,6 +288,46 @@ const AppNavGroup appAiGroup = AppNavGroup(
   ],
 );
 
+// Each leaf keeps its parent in the URL, so the desktop rail highlights
+// the same destination for search results and saved dashboard shortcuts.
+typedef AiDestination = ({String parent, String id, IconData icon});
+
+const aiDestinations = <AiDestination>[
+  (parent: 'models', id: 'providers', icon: LucideIcons.server),
+  (parent: 'models', id: 'models', icon: LucideIcons.cpu),
+  (parent: 'models', id: 'routing', icon: LucideIcons.route),
+  (parent: 'models', id: 'params', icon: LucideIcons.slidersHorizontal),
+  (parent: 'chat', id: 'chat', icon: LucideIcons.messageSquare),
+  (parent: 'chat', id: 'vision', icon: LucideIcons.image),
+  (parent: 'chat', id: 'speech', icon: LucideIcons.mic),
+  (parent: 'chat', id: 'memory_settings', icon: LucideIcons.brain),
+  (parent: 'npc', id: 'npc', icon: LucideIcons.venetianMask),
+  (parent: 'tools', id: 'tools', icon: LucideIcons.wrench),
+  (parent: 'tools', id: 'whitelist', icon: LucideIcons.shieldCheck),
+  (parent: 'memory', id: 'summary', icon: LucideIcons.notebook),
+  (parent: 'memory', id: 'fact', icon: LucideIcons.brain),
+  (parent: 'memory', id: 'alias', icon: LucideIcons.tags),
+  (parent: 'knowledge', id: 'knowledge', icon: LucideIcons.bookOpen),
+  (parent: 'knowledge', id: 'retrieval', icon: LucideIcons.slidersHorizontal),
+  (parent: 'knowledge', id: 'search', icon: LucideIcons.search),
+  (parent: 'polish_translate', id: 'polish', icon: LucideIcons.wand2),
+  (parent: 'polish_translate', id: 'translate', icon: LucideIcons.languages),
+];
+
+AiDestination aiDestination(String? section, [String? part]) {
+  if (section == 'features') section = 'chat';
+  for (final leaf in aiDestinations) {
+    if (leaf.parent == section && leaf.id == part) return leaf;
+  }
+  for (final leaf in aiDestinations) {
+    if (leaf.parent == section || leaf.id == section) return leaf;
+  }
+  return aiDestinations.first;
+}
+
+String aiLocation(AiDestination leaf) =>
+    '/ai?section=${leaf.parent}&part=${leaf.id}';
+
 /// Module group 4: Data Management (`数据管理`)
 const AppNavGroup appDataGroup = AppNavGroup(
   id: 'data',
@@ -312,6 +367,32 @@ const AppNavGroup appDataGroup = AppNavGroup(
     ),
   ],
 );
+
+/// Shared by the grouped mobile hub, desktop category rail and shortcuts.
+typedef DataDestination = ({String id, String labelKey, IconData icon});
+
+const dataDestinations = <String, List<DataDestination>>{
+  '/players': [
+    (id: 'players', labelKey: 'app_native.sections.players', icon: LucideIcons.users),
+    (id: 'friends', labelKey: 'app_native.sections.friends', icon: LucideIcons.contact),
+  ],
+  '/logs': [
+    (id: 'logs', labelKey: 'app_native.sections.logs', icon: LucideIcons.scrollText),
+    (id: 'sessions', labelKey: 'app_native.sections.sessions', icon: LucideIcons.messagesSquare),
+  ],
+  '/files': [
+    (id: 'images', labelKey: 'image_resources.images', icon: LucideIcons.images),
+    (id: 'official', labelKey: 'image_resources.official_host', icon: LucideIcons.cloud),
+  ],
+  '/permissions': [
+    (id: 'base', labelKey: 'app_native.sections.base', icon: LucideIcons.settings),
+    (id: 'all', labelKey: 'app_native.sections.all', icon: LucideIcons.list),
+    (id: 'black', labelKey: 'banlist.black', icon: LucideIcons.shieldBan),
+    (id: 'white', labelKey: 'banlist.white', icon: LucideIcons.shieldCheck),
+    (id: 'bots', labelKey: 'banlist.tab_dicebots', icon: LucideIcons.bot),
+    (id: 'trusted', labelKey: 'app_native.sections.trusted', icon: LucideIcons.userCheck),
+  ],
+};
 
 const List<AppNavGroup> appAllModuleGroups = [
   appExtensionsGroup,
@@ -422,7 +503,7 @@ List<AppNavItem> get appAllSearchableItems => [
         ],
       ),
       // Granular deep links appended AFTER legacy items to preserve shortcut color indices:
-      ...appRepliesGroup.children,
+      ..._replyDestinations,
       ...appAiGroup.children,
       const AppNavItem(
         path: '/data',
@@ -430,6 +511,28 @@ List<AppNavItem> get appAllSearchableItems => [
         icon: LucideIcons.database,
         keywords: ['data', '数据管理', '群组', '玩家', '文件'],
       ),
+      const AppNavItem(
+        path: '/replies?section=qq_materials',
+        labelKey: 'app_native.sections.materials',
+        icon: LucideIcons.images,
+        keywords: ['qq', '图片素材', '官机图床'],
+      ),
+      for (final leaf in aiDestinations)
+        if (leaf.id != 'npc' && leaf.id != 'chat')
+          AppNavItem(
+            path: aiLocation(leaf),
+            labelKey: 'app_native.sections.${leaf.id}',
+            icon: leaf.icon,
+            keywords: ['ai', leaf.parent, leaf.id],
+          ),
+      for (final entry in dataDestinations.entries)
+        for (final leaf in entry.value)
+          AppNavItem(
+            path: '${entry.key}?part=${leaf.id}',
+            labelKey: leaf.labelKey,
+            icon: leaf.icon,
+            keywords: [entry.key.substring(1), leaf.id],
+          ),
     ];
 
 /// Returns true when [itemPath] matches the active [currentLocation] / [currentPath].
@@ -443,23 +546,29 @@ bool matchesNavLocation(
   final curUri = Uri.tryParse(currentLocation);
   if (itemUri == null || curUri == null) return currentPath == itemPath;
 
-  if (itemUri.path != curUri.path) {
-    // `/qq-official` maps to `/replies?section=qq_menu`.
-    if (curUri.path == '/qq-official' && itemPath == '/replies?section=qq_menu') {
-      return true;
-    }
-    return false;
-  }
   final itemSec = itemUri.queryParameters['section'];
+  if (itemUri.path == '/replies' &&
+      (itemSec == 'replies' || itemSec == 'qq_menu') &&
+      (curUri.path == '/replies' || curUri.path == '/qq-official')) {
+    final section = curUri.queryParameters['section'] ??
+        (curUri.path == '/qq-official' ? 'qq_menu' : 'replies');
+    return isQqReplySection(section) == (itemSec == 'qq_menu');
+  }
+  if (itemUri.path != curUri.path) return false;
+  if (dataDestinations.containsKey(itemUri.path)) {
+    final part = itemUri.queryParameters['part'];
+    return part == null || part == curUri.queryParameters['part'];
+  }
   if (itemSec == null) {
     return curUri.queryParameters['section'] == null;
   }
   final curSec = curUri.queryParameters['section'];
-  if (curSec != null) return curSec == itemSec;
-  // Plain `/ai` defaults to `models`; plain `/replies` defaults to `replies`.
-  if (itemUri.path == '/ai' && itemSec == 'models') return true;
-  if (itemUri.path == '/replies' && itemSec == 'replies') return true;
-  return false;
+  if (itemUri.path == '/ai') {
+    final active = aiDestination(curSec, curUri.queryParameters['part']);
+    final part = itemUri.queryParameters['part'];
+    return itemSec == active.parent && (part == null || active.id == part);
+  }
+  return curSec == itemSec;
 }
 
 /// Returns true when [group] owns [currentLocation] / [currentPath].

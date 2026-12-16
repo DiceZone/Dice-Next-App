@@ -8,14 +8,20 @@ import 'v2_ui.dart';
 
 /// A pushed page in a multi-level drill-down stack.
 class StudioSubPage {
-  const StudioSubPage({
+  StudioSubPage({
     required this.id,
     required this.title,
     required this.builder,
     this.trailingBuilder,
     this.scrollable = true,
     this.confirmPop,
+    this.tag,
   });
+
+  // Each stack entry owns its editor across desktop and mobile shells.
+  final _editorKey = GlobalKey();
+  Widget buildEditor(BuildContext context) =>
+      KeyedSubtree(key: _editorKey, child: builder(context));
 
   final String id;
   final String title;
@@ -23,6 +29,7 @@ class StudioSubPage {
   final WidgetBuilder? trailingBuilder;
   final bool scrollable;
   final Future<bool> Function(BuildContext context)? confirmPop;
+  final String? tag;
 }
 
 /// Controller for pushing & popping multi-level drill-down pages inside
@@ -37,6 +44,7 @@ class StudioDrillController extends ChangeNotifier {
   bool get isNotEmpty => _stack.isNotEmpty;
   bool get forward => _forward;
   int get depth => _stack.length;
+  String? get topTag => _stack.isEmpty ? null : _stack.last.tag;
 
   void push({
     required String title,
@@ -44,6 +52,7 @@ class StudioDrillController extends ChangeNotifier {
     WidgetBuilder? trailingBuilder,
     bool scrollable = true,
     Future<bool> Function(BuildContext context)? confirmPop,
+    String? tag,
   }) {
     _forward = true;
     _stack.add(StudioSubPage(
@@ -53,8 +62,38 @@ class StudioDrillController extends ChangeNotifier {
       trailingBuilder: trailingBuilder,
       scrollable: scrollable,
       confirmPop: confirmPop,
+      tag: tag,
     ));
     notifyListeners();
+  }
+
+  /// Replaces any open top-level editor after honoring dirty-state confirmation,
+  /// avoiding duplicate stacked editors when switching items in side-by-side mode.
+  Future<bool> replaceRoot(
+    BuildContext context, {
+    required String title,
+    required WidgetBuilder builder,
+    WidgetBuilder? trailingBuilder,
+    bool scrollable = true,
+    Future<bool> Function(BuildContext context)? confirmPop,
+    String? tag,
+  }) async {
+    if (_stack.isNotEmpty) {
+      if (tag != null && _stack.length == 1 && _stack.last.tag == tag) {
+        return true;
+      }
+      final ok = await maybeClear(context);
+      if (!ok) return false;
+    }
+    push(
+      title: title,
+      builder: builder,
+      trailingBuilder: trailingBuilder,
+      scrollable: scrollable,
+      confirmPop: confirmPop,
+      tag: tag,
+    );
+    return true;
   }
 
   Future<bool> maybePop(BuildContext context) async {
@@ -371,10 +410,10 @@ class StudioSettingsCategory {
 /// Authentic QQ-NT / Settings-style two-pane (Desktop) & multi-level grouped
 /// sheet (Mobile) shell for settings-heavy modules like `/ai` and `/replies`.
 ///
-/// - Desktop (`width >= 760`): a neutral left sidebar with grouped
-///   categories + right centered (`maxWidth: 680`) grouped-sheet pane with
+/// - Desktop (`width >= 860`): a neutral left sidebar with grouped
+///   categories + right centered (`maxWidth: 660`) grouped-sheet pane with
 ///   full N-level push stack (`StudioDrillController`).
-/// - Mobile (`width < 760`): clean QQ-NT grouped menu index (optional top
+/// - Mobile (`width < 860`): clean QQ-NT grouped menu index (optional top
 ///   header section + categorized rows with `>`) -> pushes level-1 section ->
 ///   level-2..N sub-pages with `<` back bar, 1:1 finger swipe-back, and
 ///   automatic Android system back (`PopScope`)!
@@ -397,6 +436,11 @@ class StudioSettingsPageShell extends StatefulWidget {
     this.onRefresh,
     this.fullBleedTop = true,
     this.hideDesktopSidebar = false,
+    this.showListWithEditor = false,
+    this.contentWidth = 660,
+    this.bodyOwnsScroll = false,
+    this.detailOpen = false,
+    this.onIndexBack,
     this.startInMobileDetail = false,
   });
 
@@ -411,6 +455,14 @@ class StudioSettingsPageShell extends StatefulWidget {
   final RefreshCallback? onRefresh;
   final bool fullBleedTop;
   final bool hideDesktopSidebar;
+  /// Swap the category column for the current list while editing on wide screens.
+  final bool showListWithEditor;
+  final double contentWidth;
+  /// Data workspaces already own a toolbar, scrolling and refresh behavior.
+  final bool bodyOwnsScroll;
+  /// A workspace with its own detail header processes back before its index.
+  final bool detailOpen;
+  final VoidCallback? onIndexBack;
   final bool startInMobileDetail;
 
   @override
@@ -429,7 +481,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
     canBack: () =>
         mounted &&
         (widget.drillController.isNotEmpty ||
-            (_mobileInDetail && !widget.startInMobileDetail)),
+            (_mobileInDetail && !widget.detailOpen && !widget.startInMobileDetail)),
     onBack: _handleBack,
   );
 
@@ -452,20 +504,31 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
     }
   }
 
+  Future<bool> _confirmLeave() async {
+    if (!mounted || widget.drillController.isEmpty ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return true;
+    }
+    return widget.drillController.maybeClear(context);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final next = StudioShellScope.maybeOf(context);
     if (next != _shell) {
+      _shell?.leaveGuards?.remove(_confirmLeave);
       _shell?.unregisterBackHandler(_backReg);
       _shell = next;
       _shell?.registerBackHandler(_backReg);
+      _shell?.leaveGuards?.add(_confirmLeave);
     }
   }
 
   @override
   void dispose() {
     widget.drillController.removeListener(_onDrillChanged);
+    _shell?.leaveGuards?.remove(_confirmLeave);
     _shell?.unregisterBackHandler(_backReg);
     super.dispose();
   }
@@ -518,10 +581,11 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
     final tokens = AppTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final desktop = MediaQuery.sizeOf(context).width >= 860;
-    if (_wasDesktop == true && !desktop && widget.hideDesktopSidebar) {
+    if (_wasDesktop == true && !desktop) {
       // Preserve active category & draft when shrinking across the 860dp boundary.
       _mobileInDetail = true;
     }
+    if (desktop) _mobileInDetail = false;
     _wasDesktop = desktop;
     final canvasBg = desktop
         ? Colors.transparent
@@ -529,10 +593,13 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
     final sidebarBg = tokens.rail;
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
 
-    Widget actionButton(StudioSettingsAction action) => V2Button(
+    Widget actionButton(StudioSettingsAction action, {bool compact = false}) =>
+        V2Button(
           variant: action.variant,
+          size: compact ? V2ButtonSize.icon : V2ButtonSize.md,
           icon: action.icon,
-          label: action.label,
+          label: compact ? null : action.label,
+          tooltip: compact ? action.label : null,
           onPressed: action.onPressed,
         );
 
@@ -594,7 +661,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                   if (topSafe > 0) SizedBox(height: topSafe),
                   StudioSubPageBar(
                     title: widget.pageTitle,
-                    onBack: () => _shell?.goBack(),
+                    onBack: widget.onIndexBack ?? () => _shell?.goBack(),
                     trailing: widget.headerTrailing,
                   ),
                   Expanded(
@@ -613,6 +680,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                               children: [
                                 for (final item in grouped[groupOrder[gi]]!)
                                   StudioGroupedRow(
+                                    key: ValueKey('settings-category-${item.id}'),
                                     leading: Icon(
                                       item.icon,
                                       size: 19,
@@ -644,12 +712,12 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (topSafe > 0) SizedBox(height: topSafe),
-                  StudioSubPageBar(
+                  if (!widget.detailOpen) StudioSubPageBar(
                     title: category.title,
                     onBack: _handleBack,
                   ),
                   Expanded(
-                    child: buildSectionScroll(
+                    child: widget.bodyOwnsScroll ? section : buildSectionScroll(
                       category.actions.isEmpty
                           ? section
                           : Column(
@@ -707,9 +775,9 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                     child: sub.scrollable
                         ? SingleChildScrollView(
                             padding: const EdgeInsets.fromLTRB(16, 6, 16, 36),
-                            child: sub.builder(context),
+                            child: sub.buildEditor(context),
                           )
-                        : sub.builder(context),
+                        : sub.buildEditor(context),
                   ),
                 ],
               );
@@ -747,7 +815,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
               child: StudioDirectionalSwitcher(
                 forward: _navForward,
                 surfaceColor: canvasBg,
-                canSwipeBack: _mobileInDetail || stack.isNotEmpty,
+                canSwipeBack: !widget.detailOpen && (_mobileInDetail || stack.isNotEmpty),
                 underlyingChild: underlying,
                 onSwipeBack: _handleBack,
                 child: activeChild,
@@ -757,6 +825,8 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
 
           // Desktop Two-Pane Settings Layout (100% consistent with SettingsPage!)
           final activeCat = _activeCategory;
+          final beside = widget.showListWithEditor && stack.isNotEmpty &&
+              constraints.maxWidth >= 860;
           final currentTitle =
               stack.isNotEmpty ? stack.last.title : activeCat.title;
           final currentTrailing = stack.isNotEmpty
@@ -768,16 +838,19 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
             bool scrollable = true,
             bool sectionRoot = false,
           }) {
-            final content = Center(
+            if (sectionRoot && widget.bodyOwnsScroll) return body;
+            final content = Align(
+              alignment: Alignment.topCenter,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
+                constraints: BoxConstraints(maxWidth: widget.contentWidth),
                 child: body,
               ),
             );
             if (!scrollable) {
               return content;
             }
-            const padding = EdgeInsets.fromLTRB(28, 18, 28, 36);
+            final inset = constraints.maxWidth < 760 ? 16.0 : 24.0;
+            final padding = EdgeInsets.fromLTRB(inset, 18, inset, 32);
             if (sectionRoot) {
               return buildSectionScroll(
                 content,
@@ -804,32 +877,32 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
               : KeyedSubtree(
                   key: ValueKey('desk-sub:${stack.last.id}'),
                   child: buildDesktopPane(
-                    stack.last.builder(context),
+                    stack.last.buildEditor(context),
                     scrollable: stack.last.scrollable,
                   ),
                 );
-
-          final Widget? rightUnderlying = stack.isEmpty
-              ? null
-              : (stack.length >= 2
-                  ? buildDesktopPane(
-                      stack[stack.length - 2].builder(context),
-                      scrollable: stack[stack.length - 2].scrollable,
-                    )
-                  : buildDesktopPane(
-                      widget.sectionBuilder(context, activeCat.id),
-                      sectionRoot: true,
-                    ));
 
           return ColoredBox(
             color: canvasBg,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!widget.hideDesktopSidebar)
+                if (beside)
+                  Container(
+                    key: const ValueKey('settings-editor-list'),
+                    width: (constraints.maxWidth * .38).clamp(320.0, 440.0),
+                    decoration: BoxDecoration(
+                      border: Border(right: BorderSide(color: tokens.hairline)),
+                    ),
+                    child: buildDesktopPane(
+                      widget.sectionBuilder(context, activeCat.id),
+                      sectionRoot: true,
+                    ),
+                  )
+                else if (!widget.hideDesktopSidebar)
                 // Left neutral category rail
                 Container(
-                  width: constraints.maxWidth < 800 ? 184 : 224,
+                  width: constraints.maxWidth < 760 ? 184 : 214,
                   decoration: BoxDecoration(
                     color: sidebarBg,
                     border: Border(
@@ -857,7 +930,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                       ),
                       Expanded(
                         child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(10, 0, 10, 20),
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -876,6 +949,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                                   ),
                                 for (final item in grouped[group]!)
                                   _DesktopCategoryItem(
+                                    key: ValueKey('settings-category-${item.id}'),
                                     icon: item.icon,
                                     label: item.title,
                                     selected:
@@ -902,70 +976,77 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Container(
-                        height: 54,
-                        padding: EdgeInsets.fromLTRB(
-                          stack.isNotEmpty ? 12 : 24,
-                          0,
-                          16,
-                          0,
-                        ),
-                        decoration: BoxDecoration(
-                          color: canvasBg,
-                          border: Border(
-                            bottom: BorderSide(
-                              color: isDark
-                                  ? const Color(0xFF22252F)
-                                  : const Color(0xFFE6E8EC),
-                              width: 0.5,
+                      if (!widget.bodyOwnsScroll || stack.isNotEmpty)
+                      LayoutBuilder(
+                        builder: (headerCtx, headerBox) {
+                          final compactActions = headerBox.maxWidth < 540 &&
+                              activeCat.actions.length >= 2;
+                          return Container(
+                            height: 54,
+                            padding: EdgeInsets.fromLTRB(
+                              stack.isNotEmpty ? 12 : 24,
+                              0,
+                              16,
+                              0,
                             ),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            if (stack.isNotEmpty) ...[
-                              InkWell(
-                                borderRadius: BorderRadius.circular(8),
-                                onTap: _handleBack,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(6),
-                                  child: Icon(
-                                    LucideIcons.chevronLeft,
-                                    size: 19,
-                                    color: tokens.foreground,
+                            decoration: BoxDecoration(
+                              color: canvasBg,
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: isDark
+                                      ? const Color(0xFF22252F)
+                                      : const Color(0xFFE6E8EC),
+                                  width: 0.5,
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                if (stack.isNotEmpty) ...[
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: _handleBack,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(6),
+                                      child: Icon(
+                                        LucideIcons.chevronLeft,
+                                        size: 19,
+                                        color: tokens.foreground,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
+                                Expanded(
+                                  child: Text(
+                                    currentTitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: tokens.foreground,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                            ],
-                            Expanded(
-                              child: Text(
-                                currentTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 15.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: tokens.foreground,
-                                ),
-                              ),
-                            ),
-                            if (stack.isEmpty)
-                              for (final action in activeCat.actions) ...[
-                                const SizedBox(width: 8),
-                                actionButton(action),
+                                if (stack.isEmpty)
+                                  for (final action in activeCat.actions) ...[
+                                    const SizedBox(width: 8),
+                                    actionButton(
+                                      action,
+                                      compact: compactActions,
+                                    ),
+                                  ],
+                                ?currentTrailing,
                               ],
-                            ?currentTrailing,
-                          ],
-                        ),
+                            ),
+                          );
+                        },
                       ),
                       Expanded(
                         child: StudioDirectionalSwitcher(
                           forward: _navForward,
                           surfaceColor: canvasBg,
-                          canSwipeBack: !desktop && stack.isNotEmpty,
-                          underlyingChild: rightUnderlying,
-                          onSwipeBack: _handleBack,
                           child: rightChild,
                         ),
                       ),
@@ -984,6 +1065,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
 
 class _DesktopCategoryItem extends StatefulWidget {
   const _DesktopCategoryItem({
+    super.key,
     required this.icon,
     required this.label,
     required this.selected,
@@ -1049,20 +1131,152 @@ class _DesktopCategoryItemState extends State<_DesktopCategoryItem> {
                   ),
                 ),
               ),
-              if (widget.badgeText != null && widget.badgeText!.isNotEmpty)
-                Text(
-                  widget.badgeText!,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: widget.selected
-                        ? tokens.primary
-                        : tokens.mutedForeground,
+              if (widget.badgeText != null && widget.badgeText!.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 78),
+                  child: Text(
+                    widget.badgeText!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: widget.selected
+                          ? tokens.primary
+                          : tokens.mutedForeground,
+                    ),
                   ),
                 ),
+              ],
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Grow editors into the available workspace: side-by-side edit & live preview
+/// on wide screens, and either stacked result or a dedicated mobile preview view
+/// (keeping the editor mounted so drafts are never lost!) on compact screens.
+class StudioEditorPreview extends StatelessWidget {
+  const StudioEditorPreview({
+    super.key,
+    required this.editor,
+    required this.preview,
+    this.compactPreview,
+    this.minWidth = 700,
+    this.separatePreviewOnCompact = false,
+    this.previewTitle = 'Preview',
+  });
+
+  final Widget editor;
+  final Widget preview;
+  final Widget? compactPreview;
+  final double minWidth;
+  final bool separatePreviewOnCompact;
+  final String previewTitle;
+
+  void _openPreviewSheet(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final canvasBg = tokens.canvasGrouped.withValues(alpha: 1);
+    final topSafe = MediaQuery.paddingOf(context).top;
+    showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: previewTitle,
+      barrierColor: Colors.black.withValues(alpha: 0.4),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (dialogCtx, _, _) {
+        return Material(
+          color: canvasBg,
+          child: StudioGroupedStyleScope(
+            groupedSheet: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (topSafe > 0) SizedBox(height: topSafe),
+                StudioSubPageBar(
+                  title: previewTitle,
+                  onBack: () => Navigator.of(dialogCtx).pop(),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
+                    child: preview,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (_, anim, _, child) {
+        final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(1.0, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth < minWidth) {
+          if (separatePreviewOnCompact) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                editor,
+                const SizedBox(height: 14),
+                StudioGroupedSection(
+                  children: [
+                    StudioGroupedRow(
+                      key: const ValueKey('editor-open-preview'),
+                      leading: Icon(
+                        LucideIcons.eye,
+                        size: 18,
+                        color: tokens.primary,
+                      ),
+                      title: previewTitle,
+                      titleColor: tokens.primary,
+                      showChevron: true,
+                      onTap: () => _openPreviewSheet(context),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          }
+          final inlinePreview = compactPreview;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              editor,
+              if (inlinePreview != null) ...[
+                const SizedBox(height: 16),
+                inlinePreview,
+              ],
+            ],
+          );
+        }
+        return Row(
+          key: const ValueKey('editor-preview-split'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(flex: 6, child: editor),
+            const SizedBox(width: 20),
+            Expanded(flex: 5, child: preview),
+          ],
+        );
+      },
     );
   }
 }

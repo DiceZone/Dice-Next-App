@@ -14,6 +14,7 @@ import '../../theme/app_tokens.dart';
 import '../../utils/local_file_io.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/v2_ui.dart';
+import 'data_section_page.dart';
 import 'groups_players_pages.dart';
 import 'shared_detail_views.dart';
 
@@ -135,21 +136,25 @@ class _LogRecord {
   }
 }
 
-class GameLogsPage extends StatefulWidget {
-  const GameLogsPage({super.key});
+class GameLogsPage extends DataSectionPage {
+  const GameLogsPage({super.key, super.initialPart}) : super('/logs');
 
   @override
   State<GameLogsPage> createState() => _GameLogsPageState();
 }
 
-class _GameLogsPageState extends State<GameLogsPage> {
+class _GameLogsPageState extends DataSectionState<GameLogsPage> {
   static const _pageSize = 20;
   final _searchCtrl = TextEditingController();
   final _lists = {
     for (final tab in _LogTab.values) tab: _LogList(tab.defaultSort),
   };
   final _actions = <(_LogTab, String), _LogAction>{};
-  _LogTab _tab = _LogTab.logs;
+  _LogTab get _tab => _LogTab.values.byName(selectedPart);
+
+  @override
+  String countFor(String part) => '${_lists[_LogTab.values.byName(part)]!.total}';
+
   String _query = '';
   Timer? _searchTimer;
 
@@ -279,19 +284,10 @@ class _GameLogsPageState extends State<GameLogsPage> {
     );
   }
 
-  Future<void> _chooseDownload(BuildContext anchor, _LogRecord record) async {
-    final format = await showStudioPopoverMenu<_ExportFormat>(
-      context: anchor,
-      entries: [
-        for (final format in _ExportFormat.values)
-          StudioPopoverItem(
-            value: format,
-            label: format.label,
-            icon: LucideIcons.download,
-          ),
-      ],
-    );
-    if (!mounted || format == null) return;
+  Future<void> _downloadWithFormat(
+    _LogRecord record,
+    _ExportFormat format,
+  ) async {
     final l10n = AppLocalizations.of(context);
     await _runAction(
       record,
@@ -313,6 +309,74 @@ class _GameLogsPageState extends State<GameLogsPage> {
         );
       },
     );
+  }
+
+  Future<void> _chooseDownload(BuildContext anchor, _LogRecord record) async {
+    final format = await showStudioPopoverMenu<_ExportFormat>(
+      context: anchor,
+      entries: [
+        for (final format in _ExportFormat.values)
+          StudioPopoverItem(
+            value: format,
+            label: format.label,
+            icon: LucideIcons.download,
+          ),
+      ],
+    );
+    if (!mounted || format == null) return;
+    await _downloadWithFormat(record, format);
+  }
+
+  Future<void> _openNarrowMoreMenu(
+    BuildContext anchor,
+    _LogRecord record,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final action = _actions[record.key];
+    final canAct = action == null && record.id.isNotEmpty;
+    final canExport = canAct && record.canExport;
+    final choice = await showStudioPopoverMenu<String>(
+      context: anchor,
+      alignRight: true,
+      minWidth: 184,
+      entries: [
+        if (canExport) ...[
+          for (final format in _ExportFormat.values)
+            StudioPopoverItem(
+              value: 'download_${format.name}',
+              label: '${l10n.t('common.download')} ${format.label}',
+              icon: LucideIcons.download,
+            ),
+          StudioPopoverItem(
+            value: 'upload',
+            label: l10n.t('common.upload'),
+            icon: LucideIcons.cloudUpload,
+          ),
+        ],
+        if (canAct) ...[
+          if (canExport) const StudioPopoverDivider(),
+          StudioPopoverItem(
+            value: 'delete',
+            label: l10n.t('common.delete'),
+            icon: LucideIcons.trash2,
+            destructive: true,
+          ),
+        ],
+      ],
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case 'download_txt':
+        await _downloadWithFormat(record, _ExportFormat.txt);
+      case 'download_csv':
+        await _downloadWithFormat(record, _ExportFormat.csv);
+      case 'download_html':
+        await _downloadWithFormat(record, _ExportFormat.html);
+      case 'upload':
+        await _upload(record);
+      case 'delete':
+        await _delete(record);
+    }
   }
 
   Future<void> _upload(_LogRecord record) async {
@@ -420,11 +484,8 @@ class _GameLogsPageState extends State<GameLogsPage> {
     );
   }
 
-  Widget _recordCard(_LogRecord record, AppLocalizations l10n) {
-    final action = _actions[record.key];
-    final canAct = action == null && record.id.isNotEmpty;
-    final canExport = canAct && record.canExport;
-    final status = record.isSession
+  (String, V2BadgeVariant) _statusFor(_LogRecord record) {
+    return record.isSession
         ? (
             record.active ? 'logs.session_active' : 'logs.session_ended',
             record.active ? V2BadgeVariant.success : V2BadgeVariant.neutral,
@@ -439,11 +500,344 @@ class _GameLogsPageState extends State<GameLogsPage> {
             ),
             _ => ('—', V2BadgeVariant.neutral),
           };
+  }
+
+  String _storageLabel(_LogRecord record, AppLocalizations l10n) {
     final imageBytes = record.number('imageBytes') ?? 0;
     final storage =
         record.number('storageBytes') ??
         record.number('storageSize') ??
         record.number('size');
+    return [
+      if (storage != null) formatByteSize(storage),
+      if (imageBytes > 0)
+        l10n.t('logs.storage_images', {'size': formatByteSize(imageBytes)}),
+    ].join(' · ');
+  }
+
+  Widget _buildWideTable(
+    List<_LogRecord> rows,
+    AppLocalizations l10n,
+    AppTokens tokens,
+  ) {
+    final isSessions = _tab == _LogTab.sessions;
+    final headerStyle = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: tokens.mutedForeground,
+    );
+    return Container(
+      key: ValueKey('logs-wide-table-${_tab.name}'),
+      decoration: BoxDecoration(
+        color: StudioGroupedStyleScope.cardColor(context),
+        borderRadius: BorderRadius.circular(tokens.r(14)),
+        border: Border.all(color: tokens.hairline),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            color: tokens.surface.withValues(alpha: 0.65),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: Text(
+                    l10n.t(isSessions ? 'logs.session_name' : 'logs.col_name'),
+                    style: headerStyle,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 3,
+                  child: Text(
+                    l10n.t(
+                      isSessions ? 'logs.joined_groups' : 'logs.col_group',
+                    ),
+                    style: headerStyle,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 84,
+                  child: Text(
+                    l10n.t(
+                      isSessions ? 'logs.session_status' : 'logs.col_status',
+                    ),
+                    style: headerStyle,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 3,
+                  child: Text(
+                    l10n.t(
+                      isSessions ? 'logs.log_stats' : 'logs.col_storage',
+                    ),
+                    style: headerStyle,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 140,
+                  child: Text(
+                    l10n.t(isSessions ? 'logs.col_created' : 'logs.col_last'),
+                    style: headerStyle,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: isSessions ? 220 : 196,
+                  child: Text(
+                    l10n.t('common.actions'),
+                    style: headerStyle,
+                    textAlign: TextAlign.end,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: tokens.hairline),
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) Divider(height: 1, color: tokens.hairline),
+            _buildWideTableRow(rows[i], l10n, tokens, isSessions: isSessions),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWideTableRow(
+    _LogRecord record,
+    AppLocalizations l10n,
+    AppTokens tokens, {
+    required bool isSessions,
+  }) {
+    final action = _actions[record.key];
+    final canAct = action == null && record.id.isNotEmpty;
+    final canExport = canAct && record.canExport;
+    final status = _statusFor(record);
+    final identifier = isSessions
+        ? '${l10n.t('logs.session_code')} ${record.id}'
+        : '#${record.id}';
+    final groupCol = isSessions
+        ? record
+            .groupNames(l10n)
+            .entries
+            .map((g) => '${g.value} (${g.key})')
+            .join(' · ')
+        : [
+            record.text('groupName'),
+            record.text('groupId'),
+          ].where((v) => v.isNotEmpty).toSet().join(' · ');
+    final subMeta = isSessions
+        ? [
+            if (record.joined('gms').isNotEmpty) 'GM ${record.joined('gms')}',
+            if (record.joined('players').isNotEmpty) record.joined('players'),
+          ].join(' · ')
+        : [
+            record.text('gameName'),
+            record.text('gameCode'),
+            record.text('gmId'),
+          ].where((v) => v.isNotEmpty).join(' · ');
+    final statsPrimary = isSessions
+        ? l10n.t('logs.log_stats_value', {
+            'total': '${record.number('logCount') ?? 0}',
+            'active': '${record.number('activeLogs') ?? 0}',
+            'paused': '${record.number('pausedLogs') ?? 0}',
+            'ended': '${record.number('endedLogs') ?? 0}',
+          })
+        : '${record.number('count') ?? record.number('messageCount') ?? '—'}';
+    final storageText = isSessions ? '' : _storageLabel(record, l10n);
+    final timePrimary =
+        isSessions ? record.text('createdAt') : record.text('lastAt');
+    final timeSecondary = isSessions ? '' : record.text('createdAt');
+
+    return InkWell(
+      key: ValueKey(record.key),
+      onTap: canExport ? () => _preview(record) : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    record.name(l10n),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: tokens.foreground,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subMeta.isEmpty ? identifier : '$identifier · $subMeta',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontFamily: 'monospace',
+                      color: tokens.mutedForeground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 3,
+              child: Text(
+                groupCol.isEmpty ? '—' : groupCol,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, color: tokens.foreground),
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 84,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: V2Badge(
+                  label: l10n.t(status.$1),
+                  variant: status.$2,
+                  dot: true,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    statsPrimary,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.5, color: tokens.foreground),
+                  ),
+                  if (storageText.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      storageText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: tokens.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 140,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    timePrimary.isEmpty ? '—' : timePrimary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: tokens.foreground),
+                  ),
+                  if (timeSecondary.isNotEmpty &&
+                      timeSecondary != timePrimary) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      timeSecondary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: tokens.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: isSessions ? 220 : 196,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  V2Button(
+                    variant: V2ButtonVariant.ghost,
+                    size: V2ButtonSize.icon,
+                    icon: LucideIcons.eye,
+                    tooltip: l10n.t('app_native.ui.game_logs.preview'),
+                    onPressed: canExport ? () => _preview(record) : null,
+                  ),
+                  Builder(
+                    builder: (anchor) => V2Button(
+                      variant: V2ButtonVariant.outline,
+                      size: V2ButtonSize.sm,
+                      icon: LucideIcons.download,
+                      trailingIcon: LucideIcons.chevronDown,
+                      label: l10n.t('common.download'),
+                      loading: action == _LogAction.download,
+                      onPressed: canExport
+                          ? () => _chooseDownload(anchor, record)
+                          : null,
+                    ),
+                  ),
+                  V2Button(
+                    variant: V2ButtonVariant.ghost,
+                    size: V2ButtonSize.icon,
+                    icon: LucideIcons.cloudUpload,
+                    tooltip: l10n.t('app_native.ui.logs_files.s026'),
+                    loading: action == _LogAction.upload,
+                    onPressed: canExport ? () => _upload(record) : null,
+                  ),
+                  if (isSessions && record.active)
+                    V2Button(
+                      variant: V2ButtonVariant.ghost,
+                      size: V2ButtonSize.icon,
+                      icon: LucideIcons.circleStop,
+                      tooltip: l10n.t('logs.end_session'),
+                      loading: action == _LogAction.end,
+                      onPressed: canAct ? () => _end(record) : null,
+                    ),
+                  V2Button(
+                    variant: V2ButtonVariant.ghost,
+                    size: V2ButtonSize.icon,
+                    icon: LucideIcons.trash2,
+                    tooltip: l10n.t('common.delete'),
+                    destructiveText: true,
+                    loading: action == _LogAction.delete,
+                    onPressed: canAct ? () => _delete(record) : null,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _recordCard(_LogRecord record, AppLocalizations l10n) {
+    final action = _actions[record.key];
+    final canAct = action == null && record.id.isNotEmpty;
+    final canExport = canAct && record.canExport;
+    final status = _statusFor(record);
+    final storageText = _storageLabel(record, l10n);
     final facts = record.isSession
         ? [
             ('logs.col_created', record.text('createdAt')),
@@ -479,16 +873,7 @@ class _GameLogsPageState extends State<GameLogsPage> {
               'logs.col_count',
               '${record.number('count') ?? record.number('messageCount') ?? '—'}',
             ),
-            (
-              'logs.col_storage',
-              [
-              if (storage != null) formatByteSize(storage),
-                if (imageBytes > 0)
-                  l10n.t('logs.storage_images', {
-                    'size': formatByteSize(imageBytes),
-                  }),
-              ].join(' · '),
-            ),
+            ('logs.col_storage', storageText),
             (
               'logs.col_game',
               [
@@ -497,7 +882,6 @@ class _GameLogsPageState extends State<GameLogsPage> {
               ].where((value) => value.isNotEmpty).join(' · '),
             ),
             ('logs.col_creator', record.text('gmId')),
-            ('logs.col_created', record.text('createdAt')),
             ('logs.col_last', record.text('lastAt')),
           ];
     return _LogRecordCard(
@@ -507,7 +891,7 @@ class _GameLogsPageState extends State<GameLogsPage> {
           ? '${l10n.t('logs.session_code')} ${record.id}'
           : '#${record.id}',
       status: V2Badge(label: l10n.t(status.$1), variant: status.$2, dot: true),
-      facts: facts,
+      facts: facts.where((f) => f.$2.isNotEmpty).toList(),
       onPreview: canExport ? () => _preview(record) : null,
       actions: [
         V2Button(
@@ -516,26 +900,6 @@ class _GameLogsPageState extends State<GameLogsPage> {
           icon: LucideIcons.eye,
           label: l10n.t('app_native.ui.game_logs.preview'),
           onPressed: canExport ? () => _preview(record) : null,
-        ),
-        Builder(
-          builder: (anchor) => V2Button(
-            variant: V2ButtonVariant.outline,
-            size: V2ButtonSize.sm,
-            icon: LucideIcons.download,
-            trailingIcon: LucideIcons.chevronDown,
-            label: l10n.t('common.download'),
-            loading: action == _LogAction.download,
-            onPressed: canExport ? () => _chooseDownload(anchor, record) : null,
-          ),
-        ),
-        V2Button(
-          variant: V2ButtonVariant.outline,
-          size: V2ButtonSize.sm,
-          icon: LucideIcons.cloudUpload,
-          label: l10n.t('common.upload'),
-          tooltip: l10n.t('app_native.ui.logs_files.s026'),
-          loading: action == _LogAction.upload,
-          onPressed: canExport ? () => _upload(record) : null,
         ),
         if (record.isSession && record.active)
           V2Button(
@@ -546,21 +910,26 @@ class _GameLogsPageState extends State<GameLogsPage> {
             loading: action == _LogAction.end,
             onPressed: canAct ? () => _end(record) : null,
           ),
-        V2Button(
-          variant: V2ButtonVariant.ghost,
-          size: V2ButtonSize.sm,
-          icon: LucideIcons.trash2,
-          label: l10n.t('common.delete'),
-          destructiveText: true,
-          loading: action == _LogAction.delete,
-          onPressed: canAct ? () => _delete(record) : null,
+        Builder(
+          builder: (anchor) => V2Button(
+            key: ValueKey('log-more-${record.id}'),
+            variant: V2ButtonVariant.outline,
+            size: V2ButtonSize.sm,
+            icon: LucideIcons.ellipsis,
+            label: l10n.t('common.more_actions'),
+            loading: action == _LogAction.download ||
+                action == _LogAction.upload ||
+                action == _LogAction.delete,
+            onPressed:
+                canAct ? () => _openNarrowMoreMenu(anchor, record) : null,
+          ),
         ),
       ],
     );
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildSection(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final tokens = AppTokens.of(context);
     final list = _lists[_tab]!;
@@ -579,8 +948,10 @@ class _GameLogsPageState extends State<GameLogsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (MediaQuery.sizeOf(context).width >= 860)
                     V2PageHeader(
-                      title: l10n.t('nav.logs'),
+                      title: sectionTitle,
+                      badge: V2Badge(label: '${list.total}', variant: V2BadgeVariant.neutral),
                       description: l10n.t('logs.subtitle'),
                       actions: Align(
                         alignment: Alignment.centerLeft,
@@ -591,25 +962,18 @@ class _GameLogsPageState extends State<GameLogsPage> {
                           onPressed: () => _reload(),
                         ),
                       ),
-                    ),
+                    )
+                    else
+                      StudioGroupedSection(children: [
+                        StudioGroupedRow(
+                          leading: Icon(LucideIcons.refreshCw, size: 19, color: tokens.primary),
+                          title: l10n.t('common.refresh'),
+                          value: '${list.total}',
+                          onTap: _reload,
+                        ),
+                      ]),
                     const SizedBox(height: 16),
                     StudioFilterToolbar(
-                      tabs: StudioSegmentedControl<_LogTab>(
-                        value: _tab,
-                        options: [
-                          for (final tab in _LogTab.values)
-                            V2SelectOption(
-                              value: tab,
-                              label: l10n.t(
-                                tab == _LogTab.logs
-                                    ? 'app_native.ui.logs_files.s012'
-                                    : 'app_native.ui.logs_files.s013',
-                                {'p0': '${_lists[tab]!.total}'},
-                              ),
-                            ),
-                        ],
-                        onChanged: (tab) => setState(() => _tab = tab),
-                      ),
                       search: StudioSearchField(
                         controller: _searchCtrl,
                         hintText: l10n.t(_tab.searchHint),
@@ -684,6 +1048,8 @@ class _GameLogsPageState extends State<GameLogsPage> {
                             ? l10n.t('logs.no_logs_hint')
                             : null,
                       )
+                    else if (constraints.maxWidth >= 760)
+                      _buildWideTable(list.items, l10n, tokens)
                     else
                       for (final row in list.items)
                         Padding(

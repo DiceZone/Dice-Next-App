@@ -8,6 +8,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/brand_icons.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/v2_ui.dart';
+import 'data_section_page.dart';
 import 'groups_players_pages.dart';
 
 export 'statistics_page.dart';
@@ -16,20 +17,39 @@ export 'statistics_page.dart';
 // 5. Permissions / Banlist & Trusted Users (/permissions) — Full V2 Parity
 // ============================================================================
 
-class PermissionsPage extends StatefulWidget {
-  const PermissionsPage({super.key});
+class PermissionsPage extends DataSectionPage {
+  const PermissionsPage({super.key, super.initialPart}) : super('/permissions');
 
   @override
   State<PermissionsPage> createState() => _PermissionsPageState();
 }
 
-class _PermissionsPageState extends State<PermissionsPage> {
+class _PermissionsPageState extends DataSectionState<PermissionsPage> {
   final TextEditingController _searchCtrl = TextEditingController();
   List<Map<String, dynamic>> _entries = const [];
   List<Map<String, dynamic>> _trustedPlayers = const [];
   List<Map<String, dynamic>> _masters = const [];
   bool _whitelistOnly = false;
-  int _listFilter = -1; // -1 all, 0 blacklist, 1 whitelist, 2 bot, 3 trusted/masters
+  int get _listFilter => switch (selectedPart) {
+    'black' => 0,
+    'white' => 1,
+    'bots' => 2,
+    'trusted' => 3,
+    _ => -1,
+  };
+
+  @override
+  String? countFor(String part) => switch (part) {
+    'all' => '${_entries.length}',
+    'black' => '${_entries.where((e) => e['listType'] == 0).length}',
+    'white' => '${_entries.where((e) => e['listType'] == 1).length}',
+    'bots' => '${_entries.where((e) => e['listType'] == 2).length}',
+    'trusted' => '${_masters.length + _trustedPlayers.length}',
+    _ => null,
+  };
+
+  bool _whitelistReady = false;
+  bool _updatingWhitelist = false;
   bool _loading = true;
 
   @override
@@ -69,7 +89,8 @@ class _PermissionsPageState extends State<PermissionsPage> {
 
       setState(() {
         _entries = extractDataMaps(res[0], ['entries']);
-        _whitelistOnly = wl['enabled'] == true;
+        _whitelistReady = wl['enabled'] is bool;
+        if (_whitelistReady) _whitelistOnly = wl['enabled'] == true;
         _trustedPlayers = players.where((p) {
           final lv = ((p['trustLevel'] ?? p['trust']) as num?)?.toInt() ?? 0;
           return lv > 0;
@@ -83,6 +104,8 @@ class _PermissionsPageState extends State<PermissionsPage> {
   }
 
   Future<void> _setWhitelistOnly(bool v) async {
+    if (_updatingWhitelist || !_whitelistReady) return;
+    setState(() => _updatingWhitelist = true);
     try {
       await context
           .read<AppState>()
@@ -91,6 +114,8 @@ class _PermissionsPageState extends State<PermissionsPage> {
       if (mounted) setState(() => _whitelistOnly = v);
     } catch (e) {
       if (mounted) showDataToast(context, context.tr('app_native.ui.permissions_stats.s001', {'p0': '$e'}));
+    } finally {
+      if (mounted) setState(() => _updatingWhitelist = false);
     }
   }
 
@@ -98,7 +123,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
     final l10n = AppLocalizations.of(context);
     final res = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (_) => _AddBanlistEntryDialog(l10n: l10n),
+      builder: (_) => _AddBanlistEntryDialog(l10n: l10n, initialType: _listFilter < 0 ? 0 : _listFilter),
     );
     if (res == null || !mounted) return;
     try {
@@ -172,7 +197,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildSection(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final tokens = AppTokens.of(context);
     final q = _searchCtrl.text.trim().toLowerCase();
@@ -187,6 +212,21 @@ class _PermissionsPageState extends State<PermissionsPage> {
           .contains(q);
     }).toList();
 
+    final filteredMasters = q.isEmpty
+        ? _masters
+        : _masters.where((m) {
+            return '${m['nickname'] ?? ''} ${m['id'] ?? ''} ${m['platform'] ?? ''}'
+                .toLowerCase()
+                .contains(q);
+          }).toList();
+    final filteredTrusted = q.isEmpty
+        ? _trustedPlayers
+        : _trustedPlayers.where((p) {
+            return '${p['nickname'] ?? ''} ${p['userId'] ?? ''} ${p['platform'] ?? ''}'
+                .toLowerCase()
+                .contains(q);
+          }).toList();
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final hPad = constraints.maxWidth >= 640 ? 28.0 : 16.0;
@@ -198,65 +238,63 @@ class _PermissionsPageState extends State<PermissionsPage> {
             padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 32),
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1040),
+                constraints: BoxConstraints(maxWidth: selectedPart == 'base' ? 660 : 1040),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    V2PageHeader(
-                      title: l10n.t('nav.banlist'),
-                      actions: Wrap(
-                        spacing: 8,
-                        children: [
-                          if (_listFilter == 3)
-                            V2Button(
-                              size: V2ButtonSize.md,
-                              icon: LucideIcons.userPlus,
-                              label: context.tr('app_native.ui.permissions_stats.s010'),
-                              onPressed: _addTrustedUserDialog,
-                            )
-                          else
-                            V2Button(
-                              size: V2ButtonSize.md,
-                              icon: LucideIcons.plus,
-                              label: l10n.t('common.add'),
-                              onPressed: _addEntryDialog,
+                    if (MediaQuery.sizeOf(context).width >= 860) ...[
+                      V2PageHeader(title: sectionTitle),
+                      const SizedBox(height: 16),
+                    ],
+                    if (selectedPart == 'base')
+                      StudioGroupedSection(children: [
+                        if (_loading)
+                          const Padding(
+                            padding: EdgeInsets.all(20),
+                            child: Center(
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    StudioGroupedSection(
-                      children: [
+                          )
+                        else if (!_whitelistReady)
+                          StudioGroupedRow(
+                            key: const ValueKey('whitelist-only-retry'),
+                            leading: Icon(
+                              LucideIcons.circleAlert,
+                              size: 19,
+                              color: tokens.warning,
+                            ),
+                            title: context.tr('banlist.whitelist_only'),
+                            subtitle: context.tr('common.load_fail'),
+                            trailing: V2Button(
+                              variant: V2ButtonVariant.outline,
+                              size: V2ButtonSize.sm,
+                              icon: LucideIcons.refreshCw,
+                              label: context.tr('common.retry'),
+                              onPressed: _load,
+                            ),
+                            onTap: _load,
+                          )
+                        else
+                          StudioGroupedRow(
+                            title: context.tr('banlist.whitelist_only'),
+                            subtitle: context.tr('app_native.ui.permissions_stats.s011'),
+                            trailing: V2Switch(
+                              value: _whitelistOnly,
+                              onChanged: _updatingWhitelist ? null : _setWhitelistOnly,
+                            ),
+                          ),
+                      ])
+                    else ...[
+                      StudioGroupedSection(children: [
                         StudioGroupedRow(
-                          title: context.tr('banlist.whitelist_only'),
-                          subtitle: context.tr('app_native.ui.permissions_stats.s011'),
-                          trailing: V2Switch(
-                            value: _whitelistOnly,
-                            onChanged: _setWhitelistOnly,
-                          ),
+                          leading: Icon(_listFilter == 3 ? LucideIcons.userPlus : LucideIcons.plus, size: 19, color: tokens.primary),
+                          title: _listFilter == 3 ? context.tr('app_native.ui.permissions_stats.s010') : l10n.t('common.add'),
+                          titleColor: tokens.primary,
+                          onTap: _listFilter == 3 ? _addTrustedUserDialog : _addEntryDialog,
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
+                      ]),
+                      const SizedBox(height: 16),
                     StudioFilterToolbar(
-                      tabs: StudioSegmentedControl<int>(
-                        value: _listFilter,
-                        options: [
-                          V2SelectOption(
-                            value: -1,
-                            label: context.tr('app_native.ui.permissions_stats.s012', {'p0': '${_entries.length}'}),
-                          ),
-                          V2SelectOption(value: 0, label: context.tr('banlist.black')),
-                          V2SelectOption(value: 1, label: context.tr('banlist.white')),
-                          V2SelectOption(value: 2, label: context.tr('banlist.tab_dicebots')),
-                          V2SelectOption(
-                            value: 3,
-                            label:
-                                context.tr('app_native.ui.permissions_stats.s013', {'p0': '${_masters.length + _trustedPlayers.length}'}),
-                          ),
-                        ],
-                        onChanged: (v) => setState(() => _listFilter = v),
-                      ),
                       search: StudioSearchField(
                         controller: _searchCtrl,
                         hintText: context.tr('app_native.ui.permissions_stats.s014'),
@@ -276,12 +314,12 @@ class _PermissionsPageState extends State<PermissionsPage> {
                   )
                 else if (_listFilter == 3) ...[
                   StudioGroupedSection(
-                    title: context.tr('app_native.ui.permissions_stats.s015', {'p0': '${_masters.length}'}),
+                    title: context.tr('app_native.ui.permissions_stats.s015', {'p0': '${filteredMasters.length}'}),
                     children: [
-                      if (_masters.isEmpty)
+                      if (filteredMasters.isEmpty)
                         StudioGroupedRow(title: l10n.t('common.none'))
                       else
-                        for (final m in _masters)
+                        for (final m in filteredMasters)
                           StudioGroupedRow(
                             leading: PlatformSvgIcon(
                               platform: m['platform']?.toString(),
@@ -349,12 +387,12 @@ class _PermissionsPageState extends State<PermissionsPage> {
                   ),
                   const SizedBox(height: 14),
                   StudioGroupedSection(
-                    title: context.tr('app_native.ui.permissions_stats.s016', {'p0': '${_trustedPlayers.length}'}),
+                    title: context.tr('app_native.ui.permissions_stats.s016', {'p0': '${filteredTrusted.length}'}),
                     children: [
-                      if (_trustedPlayers.isEmpty)
+                      if (filteredTrusted.isEmpty)
                         StudioGroupedRow(title: l10n.t('common.none'))
                       else
-                        for (final p in _trustedPlayers)
+                        for (final p in filteredTrusted)
                           StudioGroupedRow(
                             leading: PlatformSvgIcon(
                               platform: p['platform']?.toString(),
@@ -373,6 +411,13 @@ class _PermissionsPageState extends State<PermissionsPage> {
                               icon: LucideIcons.trash2,
                               tooltip: context.tr('app_native.ui.permissions_stats.s018'),
                               onPressed: () async {
+                                final ok = await showDestructiveConfirm(
+                                  context,
+                                  title: context.tr('app_native.ui.permissions_stats.s018'),
+                                  message: '${p['nickname'] ?? p['userId'] ?? ''}',
+                                  confirmLabel: l10n.t('common.delete'),
+                                );
+                                if (!ok || !context.mounted) return;
                                 final plat = Uri.encodeComponent(
                                   '${p['platform'] ?? 'onebot_v11'}',
                                 );
@@ -441,6 +486,15 @@ class _PermissionsPageState extends State<PermissionsPage> {
                             destructiveText: true,
                             icon: LucideIcons.trash2,
                             onPressed: () async {
+                              final ok = await showDestructiveConfirm(
+                                context,
+                                title: l10n.t('common.delete'),
+                                message: '${e['targetName'] ?? ''}'.isNotEmpty
+                                    ? '${e['targetName']} (${e['targetId']})'
+                                    : '${e['targetId'] ?? ''}',
+                                confirmLabel: l10n.t('common.delete'),
+                              );
+                              if (!ok || !context.mounted) return;
                               await context
                                   .read<AppState>()
                                   .api
@@ -451,7 +505,8 @@ class _PermissionsPageState extends State<PermissionsPage> {
                         ),
                     ],
                   ),
-                  ],
+                    ],
+              ],
                 ),
               ),
             ),
@@ -463,7 +518,9 @@ class _PermissionsPageState extends State<PermissionsPage> {
 }
 
 class _AddBanlistEntryDialog extends StatefulWidget {
-  const _AddBanlistEntryDialog({required this.l10n});
+  const _AddBanlistEntryDialog({required this.l10n, required this.initialType});
+
+  final int initialType;
 
   final AppLocalizations l10n;
 
@@ -475,7 +532,7 @@ class _AddBanlistEntryDialogState extends State<_AddBanlistEntryDialog> {
   final _idCtrl = TextEditingController();
   final _reasonCtrl = TextEditingController();
   int _targetType = 0;
-  int _listType = 0;
+  late int _listType = widget.initialType;
 
   @override
   void dispose() {

@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../layout/app_nav_catalog.dart';
+import '../../layout/app_shell.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/load_tracker.dart';
@@ -31,12 +33,10 @@ class RepliesPage extends StatefulWidget {
   const RepliesPage({
     super.key,
     this.initialCategory,
-    this.hideInnerSidebar = false,
     this.startInMobileDetail = false,
   });
 
   final String? initialCategory;
-  final bool hideInnerSidebar;
   final bool startInMobileDetail;
 
   @override
@@ -74,11 +74,10 @@ class _RepliesPageState extends State<RepliesPage> {
   @override
   void didUpdateWidget(covariant RepliesPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialCategory != oldWidget.initialCategory &&
-        widget.initialCategory != null &&
-        widget.initialCategory != _activeCat) {
+    final next = widget.initialCategory ?? 'replies';
+    if (widget.initialCategory != oldWidget.initialCategory && next != _activeCat) {
       _drill.clear();
-      setState(() => _activeCat = widget.initialCategory!);
+      _activeCat = next;
     }
   }
 
@@ -167,7 +166,9 @@ class _RepliesPageState extends State<RepliesPage> {
   void _openCustomReplyEditor({Map<String, dynamic>? existing}) {
     final dirty = ValueNotifier<bool>(false);
     final baseline = existing == null ? null : aiDeepCopyMap(existing);
-    _drill.push(
+    _drill.replaceRoot(
+      context,
+      tag: 'reply:${existing?['id'] ?? 'new'}',
       title: existing == null
           ? context.tr('replies.add_title')
           : context.tr('replies.edit_title'),
@@ -219,7 +220,9 @@ class _RepliesPageState extends State<RepliesPage> {
     final dirty = ValueNotifier<bool>(false);
     final baseline = existing == null ? null : aiDeepCopyMap(existing);
     final api = context.read<AppState>().api;
-    _drill.push(
+    _drill.replaceRoot(
+      context,
+      tag: 'causal:${existing?['id'] ?? 'new'}',
       title: existing == null
           ? context.tr('causal.ed.new_title')
           : context.tr('causal.ed.edit_title'),
@@ -269,7 +272,9 @@ class _RepliesPageState extends State<RepliesPage> {
   // Counters are created by causal rules; the core only edits or resets them.
   void _openCounterEditor(Map<String, dynamic> existing) {
     final key = Uri.encodeComponent('${existing['key'] ?? ''}');
-    _drill.push(
+    _drill.replaceRoot(
+      context,
+      tag: 'counter:${existing['key'] ?? ''}',
       title: context.tr('app_native.ui.replies_commands_help.s005'),
       builder: (_) => _CounterEditorSubPage(
         existing: existing,
@@ -343,8 +348,11 @@ class _RepliesPageState extends State<RepliesPage> {
                                 'global'
                             ? ' · ${r['channelScope']}:${r['channelTarget']}'
                             : '';
+                        final selected =
+                            _drill.topTag == 'reply:${r['id']}';
                         return StudioGroupedRow(
                           title: '$firstCond$extraCond',
+                          titleColor: selected ? tokens.primary : null,
                           subtitle: '$preview$scopeTag',
                           trailing: V2Switch(
                             value: r['enabled'] != false,
@@ -393,6 +401,9 @@ class _RepliesPageState extends State<RepliesPage> {
                   for (final r in _causalRules)
                     StudioGroupedRow(
                       title: '${r['name'] ?? '#${r['id']}'}',
+                      titleColor: _drill.topTag == 'causal:${r['id']}'
+                          ? tokens.primary
+                          : null,
                       subtitle: context.tr(
                         'app_native.ui.replies_commands_help.s014',
                         {
@@ -482,25 +493,34 @@ class _RepliesPageState extends State<RepliesPage> {
 
       case 'poke':
         return PokeReplySection(
+          key: ValueKey(_loadedCoreUrl),
           pokeEnabled: _pokeEnabled,
           pokeReplyObject: _pokeReplyObj,
-          onSave: (enabled, pokeObj) async {
+          onPatch: (values) async {
             if (refuseUnreadSave(context, _loads, '/api/system/events')) {
               return false;
             }
+            final api = context.read<AppState>().api;
+            final url = api.baseUrl;
             try {
-              await context
-                  .read<AppState>()
-                  .api
-                  .putJson('/api/system/events', body: {
+              final saved = await api.putJson('/api/system/events', body: {
                 'scope': 'global',
-                'values': {
-                  'poke_enabled': enabled,
-                  'poke_reply': pokeObj,
-                },
+                'values': values,
               });
-              await _load();
-              if (context.mounted) {
+              if (!mounted || !context.mounted ||
+                  context.read<AppState>().api.baseUrl != url) {
+                return false;
+              }
+              final result = saved is Map ? saved : values;
+              setState(() {
+                if (result.containsKey('poke_enabled')) {
+                  _pokeEnabled = result['poke_enabled'] != false;
+                }
+                if (result.containsKey('poke_reply')) {
+                  _pokeReplyObj = parsePokeReplyObject(result['poke_reply']);
+                }
+              });
+              if (values.containsKey('poke_reply')) {
                 showExtToast(
                   context,
                   context.tr('app_native.ui.replies_commands_help.s023'),
@@ -559,6 +579,7 @@ class _RepliesPageState extends State<RepliesPage> {
       case 'qq_menu':
       case 'qq_panel':
       case 'qq_card':
+      case 'qq_materials':
         return QqOfficialWorkspaceView(
           section: catId,
           adapters: _adapters,
@@ -573,22 +594,35 @@ class _RepliesPageState extends State<RepliesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
+    final shell = StudioShellScope.maybeOf(context);
+    final split = shell != null && !shell.isMobileShell;
+    final qq = isQqReplySection(_activeCat);
+    final pageTitle = !split
+        ? context.tr('nav.replies')
+        : context.tr(qq ? 'app_native.sections.cards' : 'nav.custom_replies');
+    // On desktop the main rail already selects the parent. Only show its
+    // children in the same category list used by Help Docs.
+    String group(String key) => split ? '' : context.tr(key);
+    String title(String full, String short) => context.tr(split ? short : full);
+
     final pokeResults = parseReplyResults(_pokeReplyObj);
     final pokeSet = pokeResults.any((r) => r.text.isNotEmpty) ||
         '${_pokeReplyObj['command'] ?? ''}'.isNotEmpty;
     final categories = [
       StudioSettingsCategory(
         id: 'replies',
-        group: context.tr('app_native.ui.replies_commands_help.s031'),
+        group: group('app_native.ui.replies_commands_help.s031'),
         icon: LucideIcons.messageSquareText,
-        title: context.tr('nav.custom_replies'),
+        title: title(
+          'nav.custom_replies',
+          'app_native.nav_ext.reply_rules',
+        ),
         value: context.tr('app_native.ui.replies_commands_help.s032',
             {'p0': '${_replies.length}'}),
       ),
       StudioSettingsCategory(
         id: 'causal',
-        group: context.tr('app_native.ui.replies_commands_help.s031'),
+        group: group('app_native.ui.replies_commands_help.s031'),
         icon: LucideIcons.gitBranch,
         title: context.tr('replies.tab_causal'),
         value: context.tr('app_native.ui.replies_commands_help.s032',
@@ -596,33 +630,42 @@ class _RepliesPageState extends State<RepliesPage> {
       ),
       StudioSettingsCategory(
         id: 'counters',
-        group: context.tr('app_native.ui.replies_commands_help.s031'),
+        group: group('app_native.ui.replies_commands_help.s031'),
         icon: LucideIcons.hash,
-        title: context.tr('app_native.ui.replies_commands_help.s033'),
+        title: title(
+          'app_native.ui.replies_commands_help.s033',
+          'app_native.nav_ext.counters',
+        ),
         value: context.tr('app_native.ui.replies_commands_help.s034',
             {'p0': '${_counters.length}'}),
       ),
       StudioSettingsCategory(
         id: 'qq_menu',
-        group: context.tr('app_native.ui.adapters.s001'),
+        group: group('app_native.sections.cards'),
         icon: LucideIcons.menu,
         title: context.tr('app_native.nav_ext.qq_menu'),
       ),
       StudioSettingsCategory(
         id: 'qq_panel',
-        group: context.tr('app_native.ui.adapters.s001'),
+        group: group('app_native.sections.cards'),
         icon: LucideIcons.layoutPanelTop,
         title: context.tr('app_native.nav_ext.qq_panel'),
       ),
       StudioSettingsCategory(
         id: 'qq_card',
-        group: context.tr('app_native.ui.adapters.s001'),
+        group: group('app_native.sections.cards'),
         icon: LucideIcons.fileImage,
         title: context.tr('app_native.nav_ext.qq_card'),
       ),
       StudioSettingsCategory(
+        id: 'qq_materials',
+        group: group('app_native.sections.cards'),
+        icon: LucideIcons.images,
+        title: context.tr('app_native.sections.materials'),
+      ),
+      StudioSettingsCategory(
         id: 'poke',
-        group: context.tr('app_native.ui.replies_commands_help.s035'),
+        group: group('app_native.ui.replies_commands_help.s035'),
         icon: LucideIcons.hand,
         title: context.tr('commands.text_labels.poke'),
         value: pokeSet
@@ -631,18 +674,24 @@ class _RepliesPageState extends State<RepliesPage> {
       ),
       StudioSettingsCategory(
         id: 'broadcast',
-        group: context.tr('app_native.ui.replies_commands_help.s035'),
+        group: group('app_native.ui.replies_commands_help.s035'),
         icon: LucideIcons.megaphone,
-        title: context.tr('app_native.ui.replies_commands_help.s037'),
+        title: title(
+          'app_native.ui.replies_commands_help.s037',
+          'app_native.nav_ext.broadcast',
+        ),
         value: _broadcastActive
             ? context.tr('app_native.ui.replies_commands_help.s038')
             : context.tr('app_native.ui.replies_commands_help.s039'),
       ),
       StudioSettingsCategory(
         id: 'tester',
-        group: context.tr('app_native.ui.replies_commands_help.s040'),
+        group: group('app_native.ui.replies_commands_help.s040'),
         icon: LucideIcons.play,
-        title: context.tr('app_native.ui.replies_commands_help.s041'),
+        title: title(
+          'app_native.ui.replies_commands_help.s041',
+          'app_native.nav_ext.tester',
+        ),
       ),
     ];
 
@@ -650,13 +699,22 @@ class _RepliesPageState extends State<RepliesPage> {
       listenable: _rev,
       builder: (context, _) {
         return StudioSettingsPageShell(
-          pageTitle: l10n.t('nav.replies'),
-          categories: categories,
+          pageTitle: pageTitle,
+          categories: split
+              ? categories.where((c) => isQqReplySection(c.id) == qq).toList()
+              : categories,
           activeCategoryId: _activeCat,
-          onSelectCategory: (id) => setState(() => _activeCat = id),
+          onSelectCategory: (id) {
+            if (split) {
+              shell.pushRoute('/replies?section=$id');
+            } else {
+              setState(() => _activeCat = id);
+            }
+          },
           drillController: _drill,
-          hideDesktopSidebar: widget.hideInnerSidebar,
           startInMobileDetail: widget.startInMobileDetail,
+          contentWidth: qq || _activeCat == 'tester' ? 1180 : 660,
+          showListWithEditor: !qq,
           sectionBuilder: _buildSection,
         );
       },
@@ -1032,7 +1090,11 @@ class _CommandsPageState extends State<CommandsPage> {
   Future<void> _togglePool(int pid) =>
       _setPoolWeight(pid, _personaPool.containsKey(pid) ? 0 : 1);
 
-  void _openTemplateEditorSubPage(String key, _CommandText baseText) {
+  void _openTemplateEditorSubPage(
+    String key,
+    _CommandText baseText, {
+    bool replace = false,
+  }) {
     final personaId = _editingPersonaId;
     if (refuseUnreadSave(context, _loads, '/api/i18n/all') ||
         (personaId != null &&
@@ -1046,23 +1108,42 @@ class _CommandsPageState extends State<CommandsPage> {
     final override = _personaTexts[key];
     final current = override ?? baseText;
     final locale = override?.locale ?? _lang;
-    late final String editorId;
-    _drill.push(
-      title: context.tr('app_native.ui.replies_commands_help.s090'),
-      builder: (_) => TemplateKeyEditorSubPage(
-        templateKey: key,
-        lang: locale,
-        personaId: personaId,
-        format: current.format,
-        initialText: current.value,
-        canReset: personaId == null ? baseText.overridden : override != null,
-        onSaved: () async {
-          await _load();
-          if (mounted && _drill.stack.lastOrNull?.id == editorId) _drill.pop();
-        },
-      ),
+    String? editorId;
+    Widget buildEditor(BuildContext _) => TemplateKeyEditorSubPage(
+      templateKey: key,
+      lang: locale,
+      personaId: personaId,
+      format: current.format,
+      initialText: current.value,
+      canReset: personaId == null ? baseText.overridden : override != null,
+      onSaved: () async {
+        await _load();
+        if (mounted &&
+            editorId != null &&
+            _drill.stack.lastOrNull?.id == editorId) {
+          _drill.pop();
+        }
+      },
     );
-    editorId = _drill.stack.last.id;
+    if (replace) {
+      _drill
+          .replaceRoot(
+            context,
+            tag: 'tpl:$key',
+            title: context.tr('app_native.ui.replies_commands_help.s090'),
+            builder: buildEditor,
+          )
+          .then((ok) {
+            if (ok && _drill.isNotEmpty) editorId = _drill.stack.last.id;
+          });
+    } else {
+      _drill.push(
+        tag: 'tpl:$key',
+        title: context.tr('app_native.ui.replies_commands_help.s090'),
+        builder: buildEditor,
+      );
+      editorId = _drill.stack.last.id;
+    }
   }
 
   void _openCommandDetail(Map<String, dynamic> cmd) {
@@ -1087,7 +1168,9 @@ class _CommandsPageState extends State<CommandsPage> {
       }
     }
 
-    _drill.push(
+    _drill.replaceRoot(
+      context,
+      tag: 'cmd:$cmdText',
       title: cmdText,
       builder: (_) => ListenableBuilder(
         listenable: _rev,
@@ -1923,6 +2006,7 @@ class _CommandsPageState extends State<CommandsPage> {
                         onTap: () => _openTemplateEditorSubPage(
                           e.key,
                           _allTexts[e.key] ?? _baseText(const {}),
+                          replace: true,
                         ),
                       ),
                   ],
@@ -1960,6 +2044,7 @@ class _CommandsPageState extends State<CommandsPage> {
     return LayoutBuilder(
       builder: (context, constraints) => StudioSettingsPageShell(
         pageTitle: context.tr('nav.commands'),
+        contentWidth: 1080,
         categories: categories,
         activeCategoryId: _tab,
         onSelectCategory: (id) => setState(() => _tab = id),
@@ -2115,9 +2200,14 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
         : (appLang.isEmpty ? 'zh-Hans' : appLang);
     final format = '${item['format'] ?? ''}'.trim();
     final customized = item['customized'] == true;
-    _drill.push(
+    final dirty = ValueNotifier<bool>(false);
+    _drill.replaceRoot(
+      context,
+      confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
+      tag: 'help-cat:${item['key'] ?? title}',
       title: title,
       builder: (_) => _HelpCatalogDetailSubPage(
+        dirty: dirty,
         item: item,
         onSaved: tKey == null || tKey.isEmpty
             ? null
@@ -2152,9 +2242,14 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
         fileMap['name']?.toString() ?? fileMap['file']?.toString() ?? '';
     if (name.isEmpty) return;
     final builtin = fileMap['builtin'] == true;
-    _drill.push(
+    final dirty = ValueNotifier<bool>(false);
+    _drill.replaceRoot(
+      context,
+      confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
+      tag: 'help-file:$name',
       title: name,
       builder: (_) => _HelpFileEditorSubPage(
+        dirty: dirty,
         name: name,
         builtin: builtin,
         onSaved: () async {
@@ -2184,9 +2279,14 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
   }
 
   void _openCreateFileSubPage() {
-    _drill.push(
+    final dirty = ValueNotifier<bool>(false);
+    _drill.replaceRoot(
+      context,
+      confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
+      tag: 'help-file:new',
       title: context.tr('app_native.ui.replies_commands_help.s128'),
       builder: (_) => _CreateHelpFileSubPage(
+        dirty: dirty,
         onCreated: () async {
           await _load();
           if (mounted) _drill.pop();
@@ -2289,7 +2389,11 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
                     ),
                     if (_total > _pageSize || _page > 1) ...[
                       const SizedBox(height: 12),
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           V2Button(
                             label: context.tr('app_native.qq_bot.prev_page'),
@@ -2297,7 +2401,6 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
                             onPressed:
                                 _page <= 1 ? null : () => _load(page: _page - 1),
                           ),
-                          const Spacer(),
                           Text(
                             context.tr('app_native.cmd_ext.help_page_info', {
                               'page': '$_page',
@@ -2305,7 +2408,6 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
                               'total': '$_total',
                             }),
                           ),
-                          const Spacer(),
                           V2Button(
                             label: context.tr('app_native.qq_bot.next_page'),
                             variant: V2ButtonVariant.secondary,
@@ -2362,6 +2464,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
     ];
     return StudioSettingsPageShell(
       pageTitle: context.tr('nav.help'),
+      contentWidth: 1120,
       categories: [
         StudioSettingsCategory(
           id: 'catalog',
@@ -2388,7 +2491,10 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
 }
 
 class _HelpCatalogDetailSubPage extends StatefulWidget {
+  final ValueNotifier<bool> dirty;
+
   const _HelpCatalogDetailSubPage({
+    required this.dirty,
     required this.item,
     this.onSaved,
     this.onReset,
@@ -2405,6 +2511,7 @@ class _HelpCatalogDetailSubPage extends StatefulWidget {
 
 class _HelpCatalogDetailSubPageState extends State<_HelpCatalogDetailSubPage> {
   late final TextEditingController _ctrl;
+  late final String _original;
   bool _saving = false;
 
   @override
@@ -2413,6 +2520,7 @@ class _HelpCatalogDetailSubPageState extends State<_HelpCatalogDetailSubPage> {
     _ctrl = TextEditingController(
       text: '${widget.item['content'] ?? widget.item['summary'] ?? ''}',
     );
+    _original = _ctrl.text;
   }
 
   @override
@@ -2428,7 +2536,7 @@ class _HelpCatalogDetailSubPageState extends State<_HelpCatalogDetailSubPage> {
     final source = '${widget.item['source'] ?? widget.item['group'] ?? ''}'.trim();
     final locale = '${widget.item['contentLocale'] ?? widget.item['locale'] ?? ''}'.trim();
 
-    return Column(
+    final editorBody = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
@@ -2459,6 +2567,10 @@ class _HelpCatalogDetailSubPageState extends State<_HelpCatalogDetailSubPage> {
                       minLines: 8,
                       maxLines: 18,
                       style: TextStyle(fontSize: 13.5, color: tokens.foreground),
+                      onChanged: (value) {
+                        widget.dirty.value = value != _original;
+                        setState(() {});
+                      },
                     )
                   : SelectableText(
                       _ctrl.text.isEmpty ? context.tr('app_native.ui.replies_commands_help.s136') : _ctrl.text,
@@ -2518,11 +2630,24 @@ class _HelpCatalogDetailSubPageState extends State<_HelpCatalogDetailSubPage> {
         ],
       ],
     );
+
+    if (!editable) return editorBody;
+
+    return StudioEditorPreview(
+      minWidth: 640,
+      separatePreviewOnCompact: true,
+      previewTitle: context.tr('app_native.ui.game_logs.preview'),
+      editor: editorBody,
+      preview: _HelpFormattedPreview(text: _ctrl.text),
+    );
   }
 }
 
 class _HelpFileEditorSubPage extends StatefulWidget {
+  final ValueNotifier<bool> dirty;
+
   const _HelpFileEditorSubPage({
+    required this.dirty,
     required this.name,
     required this.builtin,
     required this.onSaved,
@@ -2540,6 +2665,7 @@ class _HelpFileEditorSubPage extends StatefulWidget {
 
 class _HelpFileEditorSubPageState extends State<_HelpFileEditorSubPage> {
   final TextEditingController _ctrl = TextEditingController();
+  String _savedText = '';
   bool _loading = true;
   final LoadTracker _loads = LoadTracker();
   bool _saving = false;
@@ -2565,6 +2691,8 @@ class _HelpFileEditorSubPageState extends State<_HelpFileEditorSubPage> {
       _ctrl.text = raw is Map<String, dynamic>
           ? (raw['content']?.toString() ?? '')
           : raw.toString();
+      _savedText = _ctrl.text;
+      widget.dirty.value = false;
       setState(() => _loading = false);
     } catch (e) {
       _loads.failAll();
@@ -2579,12 +2707,16 @@ class _HelpFileEditorSubPageState extends State<_HelpFileEditorSubPage> {
     // Saving an editor that never received the file would replace it with
     // whatever was typed into the empty box.
     if (refuseUnreadSave(context, _loads, '/api/help/file')) return;
+    final text = _ctrl.text;
     setState(() => _saving = true);
     try {
       await context.read<AppState>().api.postJson('/api/help/file', body: {
         'name': widget.name,
-        'content': _ctrl.text,
+        'content': text,
       });
+      if (!mounted) return;
+      _savedText = text;
+      widget.dirty.value = _ctrl.text != text;
       await widget.onSaved();
       if (mounted) showExtToast(context, context.tr('app_native.ui.replies_commands_help.s139'));
     } catch (e) {
@@ -2599,7 +2731,7 @@ class _HelpFileEditorSubPageState extends State<_HelpFileEditorSubPage> {
     final tokens = AppTokens.of(context);
     if (_loading) return const StudioDelayedSpinner();
 
-    return Column(
+    final editorColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_loads.hasFailures)
@@ -2621,6 +2753,11 @@ class _HelpFileEditorSubPageState extends State<_HelpFileEditorSubPage> {
                 controller: _ctrl,
                 minLines: 14,
                 maxLines: 28,
+                readOnly: _loads.hasFailures,
+                onChanged: (value) {
+                  widget.dirty.value = value != _savedText;
+                  setState(() {});
+                },
                 style: TextStyle(
                   fontSize: 12.5,
                   fontFamily: 'monospace',
@@ -2678,11 +2815,113 @@ class _HelpFileEditorSubPageState extends State<_HelpFileEditorSubPage> {
         ],
       ],
     );
+
+    return StudioEditorPreview(
+      minWidth: 640,
+      separatePreviewOnCompact: true,
+      previewTitle: context.tr('app_native.ui.game_logs.preview'),
+      editor: editorColumn,
+      preview: _HelpFormattedPreview(text: _ctrl.text),
+    );
+  }
+}
+
+class _HelpFormattedPreview extends StatelessWidget {
+  const _HelpFormattedPreview({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final trimmed = text.trim();
+    final lines = trimmed.isEmpty ? const <String>[] : text.split('\n');
+    return StudioGroupedSection(
+      title: context.tr('app_native.ui.game_logs.preview'),
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: trimmed.isEmpty
+              ? Text(
+                  context.tr('app_native.ui.replies_commands_help.s136'),
+                  style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final rawLine in lines) _buildLine(rawLine, tokens),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLine(String rawLine, AppTokens tokens) {
+    final line = rawLine.trimRight();
+    if (line.isEmpty) return const SizedBox(height: 8);
+    if (line.startsWith('### ')) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 4),
+        child: SelectableText(
+          line.substring(4),
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: tokens.foreground,
+          ),
+        ),
+      );
+    }
+    if (line.startsWith('## ')) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 10, bottom: 4),
+        child: SelectableText(
+          line.substring(3),
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: tokens.foreground,
+          ),
+        ),
+      );
+    }
+    if (line.startsWith('# ')) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 10, bottom: 6),
+        child: SelectableText(
+          line.substring(2),
+          style: TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            color: tokens.foreground,
+          ),
+        ),
+      );
+    }
+    if (line.startsWith('- ') || line.startsWith('* ')) {
+      return Padding(
+        padding: const EdgeInsets.only(left: 8, bottom: 3),
+        child: SelectableText(
+          '• ${line.substring(2)}',
+          style: TextStyle(fontSize: 13, height: 1.5, color: tokens.foreground),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: SelectableText(
+        line,
+        style: TextStyle(fontSize: 13, height: 1.5, color: tokens.foreground),
+      ),
+    );
   }
 }
 
 class _CreateHelpFileSubPage extends StatefulWidget {
-  const _CreateHelpFileSubPage({required this.onCreated});
+  final ValueNotifier<bool> dirty;
+
+  const _CreateHelpFileSubPage({required this.dirty, required this.onCreated});
 
   final Future<void> Function() onCreated;
 
@@ -2694,6 +2933,10 @@ class _CreateHelpFileSubPageState extends State<_CreateHelpFileSubPage> {
   final TextEditingController _nameCtrl = TextEditingController();
   final TextEditingController _contentCtrl = TextEditingController();
   bool _saving = false;
+
+  void _markEdited(String _) {
+    widget.dirty.value = _nameCtrl.text.isNotEmpty || _contentCtrl.text.isNotEmpty;
+  }
 
   @override
   void dispose() {
@@ -2722,6 +2965,7 @@ class _CreateHelpFileSubPageState extends State<_CreateHelpFileSubPage> {
                   const SizedBox(height: 6),
                   TextField(
                     controller: _nameCtrl,
+                    onChanged: _markEdited,
                     style: const TextStyle(fontFamily: 'monospace'),
                     decoration: const InputDecoration(hintText: 'my_help.md'),
                   ),
@@ -2732,6 +2976,7 @@ class _CreateHelpFileSubPageState extends State<_CreateHelpFileSubPage> {
                   const SizedBox(height: 6),
                   TextField(
                     controller: _contentCtrl,
+                    onChanged: _markEdited,
                     minLines: 8,
                     maxLines: 18,
                     style: const TextStyle(fontFamily: 'monospace', fontSize: 12.5),

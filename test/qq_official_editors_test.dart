@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dice_next_app/api/cookie_jar.dart';
 import 'package:dice_next_app/api/core_api_client.dart';
 import 'package:dice_next_app/ws/ws_client.dart';
+import 'package:dice_next_app/widgets/v2_ui.dart';
 import 'package:dice_next_app/l10n/app_localizations.dart';
 import 'package:dice_next_app/pages/extensions/qq_official_editors.dart';
 import 'package:dice_next_app/state/app_state.dart';
@@ -352,6 +353,67 @@ void main() {
       },
     );
 
+    testWidgets('Menu requires a successful read per account, even after reopening', (tester) async {
+      await tester.runAsync(AppLocalizations.preloadAll);
+      SharedPreferences.setMockInitialValues({});
+      final jar = PersistentCookieJar();
+      final reads = <String>[];
+      final writes = <String>[];
+      var failA = true;
+      final api = CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: MockClient((request) async {
+          final account = request.url.pathSegments[2];
+          final data = jsonDecode(request.body) as Map<String, dynamic>;
+          if (data['action'] == 'qq_get_menu') {
+            reads.add(account);
+            if (account == 'a' && failA) {
+              return http.Response('{"code":1,"message":"read failed"}', 500);
+            }
+            return _okJson({'menu': {'items': []}, 'version': 1});
+          }
+          if (data['action'] == 'qq_set_menu') writes.add(account);
+          return _okJson({});
+        }),
+      );
+      final state = AppState(
+        cookieJar: jar, api: api, ws: CoreWsClient(cookieJar: jar), enableWs: false,
+      );
+      addTearDown(state.dispose);
+      final store = QqAccountDraftStore();
+      final save = find.byKey(const ValueKey('qq-menu-save-btn'));
+      final add = find.byKey(const ValueKey('qq-menu-add-btn'));
+      Future<void> open(String account) async {
+        await tester.pumpWidget(_wrapTestApp(state, QqMenuEditorSection(
+          key: ValueKey(account), accountName: account, adapterId: account,
+          draftStore: store,
+        )));
+        await tester.pumpAndSettle();
+      }
+
+      await open('a');
+      expect(store.menuDrafts, isEmpty);
+      expect(tester.widget<V2Button>(add).onPressed, isNull);
+      expect(tester.widget<V2Button>(save).onPressed, isNull);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(writes, isEmpty);
+      await open('b');
+      expect(tester.widget<V2Button>(save).onPressed, isNotNull);
+      await open('a');
+      expect(reads, ['a', 'b', 'a']);
+      expect(tester.widget<V2Button>(save).onPressed, isNull);
+      failA = false;
+      await tester.tap(find.byKey(const ValueKey('qq-menu-refresh-btn')));
+      await tester.pumpAndSettle();
+      expect(store.menuBaselines['a']?.items, isEmpty);
+      expect(tester.widget<V2Button>(add).onPressed, isNotNull);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(writes, ['a']);
+    });
+
     testWidgets(
       'Menu editor detects concurrent remote version change before overwriting',
       (tester) async {
@@ -428,6 +490,104 @@ void main() {
         // Conflict dialog appears and qq_set_menu was NOT invoked
         expect(setCalls, 0);
         expect(find.byType(Dialog), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Menu, Panel, and Card editors show side-by-side preview on wide screens and separate preview sheet on mobile without losing drafts',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await tester.runAsync(AppLocalizations.preloadAll);
+        tester.view.physicalSize = const Size(1100, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final jar = PersistentCookieJar();
+        final api = CoreApiClient(
+          baseUrl: 'http://127.0.0.1:18088',
+          cookieJar: jar,
+          httpClient: MockClient((req) async => _okJson({
+                'panels': const [],
+                'items': const [],
+                'menu': {'items': const []},
+              })),
+        );
+        final state = AppState(
+          cookieJar: jar,
+          api: api,
+          ws: CoreWsClient(cookieJar: jar),
+          enableWs: false,
+        );
+        addTearDown(state.dispose);
+
+        final store = QqAccountDraftStore();
+        const adapters = [
+          {
+            'id': 'qq_bot_a',
+            'type': 'qq_official',
+            'name': '官机甲',
+            'status': 'connected',
+          },
+        ];
+
+        // 1. Wide Card editor: side-by-side edit + preview
+        await tester.pumpWidget(_wrapTestApp(
+          state,
+          QqOfficialWorkspaceView(
+            section: 'qq_card',
+            adapters: adapters,
+            draftStore: store,
+          ),
+        ));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('editor-preview-split')), findsOneWidget);
+
+        await tester.enterText(
+          find.byKey(const ValueKey('qq-card-title-input')),
+          '周末跑团通知',
+        );
+        await tester.pumpAndSettle();
+
+        // 2. Narrow mobile (390dp): separate preview entry -> opens preview sheet -> closes with draft intact!
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('editor-preview-split')), findsNothing);
+        final openPreview = find.byKey(const ValueKey('editor-open-preview'));
+        expect(openPreview, findsOneWidget);
+
+        await tester.ensureVisible(openPreview);
+        await tester.tap(openPreview);
+        await tester.pumpAndSettle();
+        expect(find.text('周末跑团通知'), findsWidgets);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const ValueKey('qq-card-title-input')))
+              .controller
+              ?.text,
+          '周末跑团通知',
+        );
+
+        // 3. Wide Panel editor: creating a panel shows live side-by-side panel preview
+        tester.view.physicalSize = const Size(1100, 900);
+        await tester.pumpWidget(_wrapTestApp(
+          state,
+          QqOfficialWorkspaceView(
+            section: 'qq_panel',
+            adapters: adapters,
+            draftStore: store,
+          ),
+        ));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('qq-panel-create-btn')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('editor-preview-split')), findsOneWidget);
+        expect(tester.takeException(), isNull);
       },
     );
   });

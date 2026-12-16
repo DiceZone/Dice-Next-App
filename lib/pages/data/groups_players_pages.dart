@@ -10,7 +10,9 @@ import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/brand_icons.dart';
 import '../../widgets/entity_avatar.dart';
+import '../../widgets/studio_drilldown.dart';
 import '../../widgets/v2_ui.dart';
+import 'data_section_page.dart';
 import 'shared_detail_views.dart';
 import 'qq_group_view.dart';
 
@@ -180,7 +182,8 @@ class _GroupsPageState extends State<GroupsPage> {
   Map<String, dynamic>? _activeGroup;
   Map<String, dynamic> _detailData = const {};
   String? _officialAccount;
-  String _detailTab = 'settings'; // settings | members | plugins | ai | logs | files
+  final _groupDrill = StudioDrillController();
+  String _detailTab = 'settings';
   bool _loadingDetail = false;
   bool _navForward = true;
 
@@ -210,6 +213,7 @@ class _GroupsPageState extends State<GroupsPage> {
   @override
   void dispose() {
     _shell?.unregisterBackHandler(_backReg);
+    _groupDrill.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -774,9 +778,83 @@ class _GroupsPageState extends State<GroupsPage> {
     final groupTitle = (d['name']?.toString().trim().isNotEmpty == true)
         ? d['name'].toString()
         : gid;
-    final hPad = constraints.maxWidth >= 640 ? 28.0 : 16.0;
+    final desktop = MediaQuery.sizeOf(context).width >= 860;
     final canvasBg = StudioGroupedStyleScope.canvasColor(context);
+    final categories = [
+      StudioSettingsCategory(id: 'settings', icon: LucideIcons.settings, title: context.tr('app_native.ui.groups_players.s024')),
+      if (official.isNotEmpty)
+        StudioSettingsCategory(id: 'official', icon: LucideIcons.bot, title: context.tr('qq_group.title')),
+      StudioSettingsCategory(id: 'members', icon: LucideIcons.users, title: context.tr('app_native.ui.groups_players.s025')),
+      StudioSettingsCategory(id: 'plugins', icon: LucideIcons.puzzle, title: context.tr('app_native.ui.groups_players.s026')),
+      StudioSettingsCategory(id: 'ai', icon: LucideIcons.brain, title: context.tr('app_native.ui.groups_players.s027')),
+      StudioSettingsCategory(id: 'logs', icon: LucideIcons.scrollText, title: context.tr('nav.logs')),
+      StudioSettingsCategory(id: 'files', icon: LucideIcons.folderOpen, title: context.tr('groups.tab_files')),
+    ];
+    Widget groupHeaderCard({required bool showBackButton}) => V2PageHeader(
+          title: groupTitle,
+          leading: _ManagementAvatar(record: d, group: true),
+          description: '$gid · ${platformDisplayName(plat)}',
+          showBack: showBackButton,
+          onBack: _closeDetail,
+          badge: g['left'] == true
+              ? V2Badge(
+                  label: context.tr('groups.tab_archived'),
+                  variant: V2BadgeVariant.neutral,
+                )
+              : V2Badge(
+                  label: d['enabled'] != false
+                      ? context.tr('common.enabled')
+                      : context.tr('replies.filter_disabled'),
+                  variant: d['enabled'] != false
+                      ? V2BadgeVariant.success
+                      : V2BadgeVariant.neutral,
+                  dot: true,
+                ),
+          actions: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              V2Button(
+                variant: V2ButtonVariant.outline,
+                size: V2ButtonSize.md,
+                icon: LucideIcons.copy,
+                label: context.tr('app_native.ui.groups_players.s021'),
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: gid));
+                  showDataToast(
+                    context,
+                    context.tr('app_native.ui.groups_players.s022', {'p0': gid}),
+                  );
+                },
+              ),
+              V2Button(
+                size: V2ButtonSize.md,
+                icon: LucideIcons.messageCircle,
+                label: context.tr('app_native.ui.groups_players.s023'),
+                onPressed: () => StudioShellScope.navigate(
+                  context,
+                  '/chat?room=${Uri.encodeQueryComponent('group:$plat:$gid')}',
+                ),
+              ),
+            ],
+          ),
+        );
 
+    return StudioSettingsPageShell(
+      drillController: _groupDrill,
+      bodyOwnsScroll: true,
+      fullBleedTop: false,
+      onIndexBack: _closeDetail,
+      pageTitle: groupTitle,
+      mobileIndexTopBuilder: (_) => V2Card(
+        padding: const EdgeInsets.all(14),
+        child: groupHeaderCard(showBackButton: false),
+      ),
+      categories: categories,
+      activeCategoryId: categories.any((item) => item.id == _detailTab) ? _detailTab : 'settings',
+      onSelectCategory: (id) => setState(() => _detailTab = id),
+      sectionBuilder: (context, part) => LayoutBuilder(builder: (context, pane) {
+        final hPad = pane.maxWidth >= 640 ? 28.0 : 16.0;
     return ColoredBox(
       color: canvasBg,
       child: StudioGroupedStyleScope(
@@ -784,87 +862,27 @@ class _GroupsPageState extends State<GroupsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Full-width 2nd-level page header
-            Container(
-              color: StudioGroupedStyleScope.cardColor(context),
-              padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 14),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 900),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      V2PageHeader(
-                        title: groupTitle,
-                        leading: _ManagementAvatar(record: d, group: true),
-                        description: '$gid · ${platformDisplayName(plat)}',
-                        showBack: true,
-                        onBack: _closeDetail,
-                        badge: g['left'] == true
-                            ? V2Badge(
-                                label: context.tr('groups.tab_archived'),
-                                variant: V2BadgeVariant.neutral,
-                              )
-                            : V2Badge(
-                                label: d['enabled'] != false ? context.tr('common.enabled') : context.tr('replies.filter_disabled'),
-                                variant: d['enabled'] != false
-                                    ? V2BadgeVariant.success
-                                    : V2BadgeVariant.neutral,
-                                dot: true,
-                              ),
-                        actions: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            V2Button(
-                              variant: V2ButtonVariant.outline,
-                              size: V2ButtonSize.md,
-                              icon: LucideIcons.copy,
-                              label: context.tr('app_native.ui.groups_players.s021'),
-                              onPressed: () {
-                                Clipboard.setData(ClipboardData(text: gid));
-                                showDataToast(context, context.tr('app_native.ui.groups_players.s022', {'p0': gid}));
-                              },
-                            ),
-                            const SizedBox(width: 8),
-                            V2Button(
-                              size: V2ButtonSize.md,
-                              icon: LucideIcons.messageCircle,
-                              label: context.tr('app_native.ui.groups_players.s023'),
-                              onPressed: () => StudioShellScope.navigate(
-                                context,
-                                '/chat?room=${Uri.encodeQueryComponent('group:$plat:$gid')}',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      StudioSegmentedControl<String>(
-                        value: _detailTab,
-                        options: [
-                          V2SelectOption(value: 'settings', label: context.tr('app_native.ui.groups_players.s024')),
-                          if (official.isNotEmpty) V2SelectOption(value: 'official', label: context.tr('qq_group.title')),
-                          V2SelectOption(value: 'members', label: context.tr('app_native.ui.groups_players.s025')),
-                          V2SelectOption(value: 'plugins', label: context.tr('app_native.ui.groups_players.s026')),
-                          V2SelectOption(value: 'ai', label: context.tr('app_native.ui.groups_players.s027')),
-                          V2SelectOption(value: 'logs', label: context.tr('nav.logs')),
-                          V2SelectOption(value: 'files', label: context.tr('groups.tab_files')),
-                        ],
-                        onChanged: (v) => setState(() => _detailTab = v),
-                      ),
-                    ],
+            if (desktop) ...[
+              // Full-width 2nd-level workspace header on desktop
+              Container(
+                color: StudioGroupedStyleScope.cardColor(context),
+                padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 14),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 960),
+                    child: groupHeaderCard(showBackButton: true),
                   ),
                 ),
               ),
-            ),
-            Divider(height: 1, color: tokens.hairline),
+              Divider(height: 1, color: tokens.hairline),
+            ],
 
             // Spacious centered workspace body
             Expanded(
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 900),
-                  child: switch (_detailTab) {
+                  constraints: BoxConstraints(maxWidth: part == 'settings' ? 716 : 1040),
+                  child: switch (part) {
                     'official' when official.isNotEmpty => QQGroupView(
                         key: ValueKey('official-$gid'),
                         group: gid,
@@ -1150,6 +1168,8 @@ class _GroupsPageState extends State<GroupsPage> {
         ),
       ),
     );
+      }),
+    );
   }
 
   @override
@@ -1166,7 +1186,7 @@ class _GroupsPageState extends State<GroupsPage> {
 
         return StudioDirectionalSwitcher(
           forward: _navForward,
-          canSwipeBack: _activeGroup != null,
+          canSwipeBack: _activeGroup != null && !(_shell?.hasLocalBack ?? false),
           underlyingChild: _activeGroup != null ? listView : null,
           onSwipeBack: _closeDetail,
           child: detail != null
@@ -1188,17 +1208,29 @@ class _GroupsPageState extends State<GroupsPage> {
 // 2. Players Management (/players) — Full 2nd-Level Workspace + Uniform 36px Bar
 // ============================================================================
 
-class PlayersPage extends StatefulWidget {
-  const PlayersPage({super.key});
+class PlayersPage extends DataSectionPage {
+  const PlayersPage({super.key, super.initialPart}) : super('/players');
 
   @override
   State<PlayersPage> createState() => _PlayersPageState();
 }
 
-class _PlayersPageState extends State<PlayersPage> {
+class _PlayersPageState extends DataSectionState<PlayersPage> {
   static const _pageSize = 20;
   final TextEditingController _searchCtrl = TextEditingController();
-  String _tab = 'players'; // players | friends
+  String get _tab => selectedPart;
+
+  @override
+  String countFor(String part) => part == 'players' ? '${_players.length}' : '${_friends.length}';
+
+  @override
+  bool get detailOpen => _activePlayer != null;
+
+  @override
+  void onPartChanged() {
+    _page = 1;
+    _activePlayer = null;
+  }
   String _platformFilter = '';
   String _sortBy = 'cmds'; // cmds | trust | favor | name
 
@@ -1211,6 +1243,7 @@ class _PlayersPageState extends State<PlayersPage> {
 
   // Full 2nd-level Player detail page state
   Map<String, dynamic>? _activePlayer;
+  String _playerDetailTab = 'overview';
   bool _navForward = true;
 
   StudioShellScope? _shell;
@@ -1253,9 +1286,14 @@ class _PlayersPageState extends State<PlayersPage> {
   }
 
   void _openPlayerDetail(Map<String, dynamic> p) {
+    final prevKey = _activePlayer == null
+        ? null
+        : '${_activePlayer!['platform']}:${_activePlayer!['userId'] ?? _activePlayer!['id']}';
+    final nextKey = '${p['platform']}:${p['userId'] ?? p['id']}';
     setState(() {
       _navForward = true;
       _activePlayer = p;
+      if (prevKey != nextKey) _playerDetailTab = 'overview';
     });
     _shell?.notifyBackStateChanged();
   }
@@ -1391,32 +1429,17 @@ class _PlayersPageState extends State<PlayersPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (MediaQuery.sizeOf(context).width >= 860) ...[
                 V2PageHeader(
-                  title: l10n.t('nav.players'),
+                  title: sectionTitle,
                   badge: V2Badge(
                     label: '${filtered.length}',
                     variant: V2BadgeVariant.neutral,
                   ),
                 ),
                 const SizedBox(height: 16),
+                ],
                 StudioFilterToolbar(
-                  tabs: StudioSegmentedControl<String>(
-                    value: _tab,
-                    options: [
-                      V2SelectOption(
-                        value: 'players',
-                        label: '${l10n.t('nav.players')} (${_players.length})',
-                      ),
-                      V2SelectOption(
-                        value: 'friends',
-                        label: context.tr('app_native.ui.groups_players.s055', {'p0': '${_friends.length}'}),
-                      ),
-                    ],
-                    onChanged: (v) => setState(() {
-                      _tab = v;
-                      _page = 1;
-                    }),
-                  ),
                   search: StudioSearchField(
                     controller: _searchCtrl,
                     hintText: context.tr('app_native.ui.groups_players.s056'),
@@ -1491,6 +1514,9 @@ class _PlayersPageState extends State<PlayersPage> {
                             final isMaster =
                                 _masterKeys.contains('$plat:$uid') ||
                                     trust >= 256;
+                            final isSelected = _activePlayer != null &&
+                                '${_activePlayer!['platform'] ?? 'onebot_v11'}:${_activePlayer!['userId'] ?? _activePlayer!['id'] ?? ''}' ==
+                                    '$plat:$uid';
                             return StudioGroupedRow(
                               leading: _ManagementAvatar(
                                 record: p,
@@ -1500,6 +1526,7 @@ class _PlayersPageState extends State<PlayersPage> {
                                       true)
                                   ? p['nickname'].toString()
                                   : (uid.isNotEmpty ? uid : '—'),
+                              titleColor: isSelected ? tokens.primary : null,
                               subtitle:
                                   context.tr('app_native.ui.groups_players.s061', {'p0': uid, 'p1': platformDisplayName(plat), 'p2': '${p['cmdCount'] ?? 0}', 'p3': '${p['favor'] ?? 0}'}),
                               badge: isMaster
@@ -1611,6 +1638,8 @@ class _PlayersPageState extends State<PlayersPage> {
                     platform: plat,
                     userId: uid,
                     initialData: p,
+                    initialTab: _playerDetailTab,
+                    onTabChanged: (tab) => _playerDetailTab = tab,
                     canDeleteFriend: _deleteFriendPlatforms.contains(plat),
                     showOpenChatButton: true,
                     padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 36),
@@ -1634,12 +1663,30 @@ class _PlayersPageState extends State<PlayersPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildSection(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final tokens = AppTokens.of(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        if (detailOpen && constraints.maxWidth >= 820) {
+          return Row(
+            key: const ValueKey('players-split-workspace'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: (constraints.maxWidth * .38).clamp(320.0, 440.0),
+                child: LayoutBuilder(builder: (context, size) =>
+                    _buildListView(context, size, tokens, l10n)),
+              ),
+              VerticalDivider(width: 1, color: tokens.hairline),
+              Expanded(
+                child: LayoutBuilder(builder: (context, size) =>
+                    _buildDetailPage(context, size, tokens)),
+              ),
+            ],
+          );
+        }
         final listView = _buildListView(context, constraints, tokens, l10n);
         final detail = _activePlayer == null
             ? null

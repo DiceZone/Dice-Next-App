@@ -7,6 +7,7 @@ import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/confirm_dialog.dart';
+import '../../widgets/studio_drilldown.dart';
 import '../../widgets/v2_ui.dart';
 import 'ai_config_codec.dart';
 import 'modules_rules_decks_pages.dart';
@@ -1424,20 +1425,19 @@ class PokeReplySection extends StatefulWidget {
     super.key,
     required this.pokeEnabled,
     required this.pokeReplyObject,
-    required this.onSave,
+    required this.onPatch,
   });
 
   final bool pokeEnabled;
   final Map<String, dynamic> pokeReplyObject;
-  final Future<bool> Function(bool enabled, Map<String, dynamic> pokeObj)
-      onSave;
+  final Future<bool> Function(Map<String, dynamic> values) onPatch;
 
   @override
   State<PokeReplySection> createState() => _PokeReplySectionState();
 }
 
 class _PokeReplySectionState extends State<PokeReplySection> {
-  late bool _enabled;
+  bool _toggling = false;
   late List<_ResultRowState> _results;
   late TextEditingController _probCtrl;
   late TextEditingController _cdCtrl;
@@ -1446,7 +1446,15 @@ class _PokeReplySectionState extends State<PokeReplySection> {
   late TextEditingController _dayLimitNoticeCtrl;
   late TextEditingController _commandCtrl;
   bool _saving = false;
-  bool _dirty = false;
+  int _revision = 0;
+  int _savedRevision = 0;
+  bool get _dirty => _revision != _savedRevision;
+
+  void _markEdited(String _) {
+    final wasDirty = _dirty;
+    _revision++;
+    if (!wasDirty) setState(() {});
+  }
 
   @override
   void initState() {
@@ -1465,8 +1473,7 @@ class _PokeReplySectionState extends State<PokeReplySection> {
   void didUpdateWidget(covariant PokeReplySection oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_dirty &&
-        (oldWidget.pokeEnabled != widget.pokeEnabled ||
-            !aiDeepEquals(oldWidget.pokeReplyObject, widget.pokeReplyObject))) {
+        !aiDeepEquals(oldWidget.pokeReplyObject, widget.pokeReplyObject)) {
       _loadFromProps();
     }
   }
@@ -1475,7 +1482,6 @@ class _PokeReplySectionState extends State<PokeReplySection> {
     for (final r in _results) {
       r.dispose();
     }
-    _enabled = widget.pokeEnabled;
     final obj = widget.pokeReplyObject;
     _results = [
       for (final r in parseReplyResults(obj))
@@ -1487,7 +1493,7 @@ class _PokeReplySectionState extends State<PokeReplySection> {
     _dayLimitCtrl.text = '${(obj['dayLimit'] as num?)?.toInt() ?? 0}';
     _dayLimitNoticeCtrl.text = '${obj['dayLimitNotice'] ?? ''}';
     _commandCtrl.text = '${obj['command'] ?? ''}';
-    _dirty = false;
+    _savedRevision = _revision;
   }
 
   @override
@@ -1539,10 +1545,11 @@ class _PokeReplySectionState extends State<PokeReplySection> {
       scopeUsers: '${widget.pokeReplyObject['scopeUsers'] ?? ''}',
       command: _commandCtrl.text,
     );
+    final submitted = _revision;
     setState(() => _saving = true);
     try {
-      final ok = await widget.onSave(_enabled, payload);
-      if (ok && mounted) setState(() => _dirty = false);
+      final ok = await widget.onPatch({'poke_reply': payload});
+      if (ok && mounted) setState(() => _savedRevision = submitted);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1561,11 +1568,17 @@ class _PokeReplySectionState extends State<PokeReplySection> {
             StudioGroupedRow(
               title: context.tr('replies.enabled_label'),
               trailing: V2Switch(
-                value: _enabled,
-                onChanged: (v) => setState(() {
-                  _enabled = v;
-                  _dirty = true;
-                }),
+                value: widget.pokeEnabled,
+                onChanged: _toggling || _saving
+                    ? null
+                    : (v) async {
+                        setState(() => _toggling = true);
+                        try {
+                          await widget.onPatch({'poke_enabled': v});
+                        } finally {
+                          if (mounted) setState(() => _toggling = false);
+                        }
+                      },
               ),
             ),
             for (var i = 0; i < _results.length; i++)
@@ -1591,7 +1604,7 @@ class _PokeReplySectionState extends State<PokeReplySection> {
                               isDense: true,
                               hintText: context.tr('ai.weight'),
                             ),
-                            onChanged: (_) => _dirty = true,
+                            onChanged: _markEdited,
                           ),
                         ),
                         if (_results.length > 1)
@@ -1600,7 +1613,7 @@ class _PokeReplySectionState extends State<PokeReplySection> {
                                 size: 16, color: tokens.destructive),
                             onPressed: () => setState(() {
                               _results.removeAt(i).dispose();
-                              _dirty = true;
+                              _revision++;
                             }),
                           ),
                       ],
@@ -1610,7 +1623,7 @@ class _PokeReplySectionState extends State<PokeReplySection> {
                       controller: _results[i].textCtrl,
                       minLines: 2,
                       maxLines: 5,
-                      onChanged: (_) => _dirty = true,
+                      onChanged: _markEdited,
                     ),
                   ],
                 ),
@@ -1621,7 +1634,7 @@ class _PokeReplySectionState extends State<PokeReplySection> {
               titleColor: tokens.primary,
               onTap: () => setState(() {
                 _results.add(_ResultRowState(text: '', weight: 1));
-                _dirty = true;
+                _revision++;
               }),
             ),
             Padding(
@@ -1639,7 +1652,7 @@ class _PokeReplySectionState extends State<PokeReplySection> {
                             TextField(
                               controller: _probCtrl,
                               keyboardType: TextInputType.number,
-                              onChanged: (_) => _dirty = true,
+                              onChanged: _markEdited,
                             ),
                           ],
                         ),
@@ -1653,7 +1666,7 @@ class _PokeReplySectionState extends State<PokeReplySection> {
                             TextField(
                               controller: _cdCtrl,
                               keyboardType: TextInputType.number,
-                              onChanged: (_) => _dirty = true,
+                              onChanged: _markEdited,
                             ),
                           ],
                         ),
@@ -1665,14 +1678,14 @@ class _PokeReplySectionState extends State<PokeReplySection> {
                     controller: _cdNoticeCtrl,
                     decoration: InputDecoration(
                         hintText: context.tr('replies.limit_cd_notice_ph')),
-                    onChanged: (_) => _dirty = true,
+                    onChanged: _markEdited,
                   ),
                   const SizedBox(height: 10),
                   _rLabel(context, context.tr('replies.limit_daylimit')),
                   TextField(
                     controller: _dayLimitCtrl,
                     keyboardType: TextInputType.number,
-                    onChanged: (_) => _dirty = true,
+                    onChanged: _markEdited,
                   ),
                   const SizedBox(height: 8),
                   TextField(
@@ -1680,7 +1693,7 @@ class _PokeReplySectionState extends State<PokeReplySection> {
                     decoration: InputDecoration(
                         hintText:
                             context.tr('replies.limit_daylimit_notice_ph')),
-                    onChanged: (_) => _dirty = true,
+                    onChanged: _markEdited,
                   ),
                   const SizedBox(height: 12),
                   _rLabel(
@@ -1690,23 +1703,25 @@ class _PokeReplySectionState extends State<PokeReplySection> {
                   ),
                   TextField(
                     controller: _commandCtrl,
-                    onChanged: (_) => _dirty = true,
+                    onChanged: _markEdited,
                   ),
                 ],
               ),
             ),
           ],
         ),
-        const SizedBox(height: 16),
-        V2Button(
-          label: _saving
-              ? context.tr('app_native.ui.replies_commands_help.s058')
-              : context.tr('app_native.ui.replies_commands_help.s022'),
-          icon: LucideIcons.check,
-          fullWidth: true,
-          loading: _saving,
-          onPressed: _saving ? null : _submit,
-        ),
+        if (_dirty || _saving) ...[
+          const SizedBox(height: 16),
+          V2Button(
+            label: _saving
+                ? context.tr('app_native.ui.replies_commands_help.s058')
+                : context.tr('app_native.ui.replies_commands_help.s022'),
+            icon: LucideIcons.check,
+            fullWidth: true,
+            loading: _saving,
+            onPressed: _saving || _toggling ? null : _submit,
+          ),
+        ],
       ],
     );
   }
@@ -1939,95 +1954,126 @@ class _StructuredReplyMatchTesterState
   @override
   Widget build(BuildContext context) {
     final res = _result;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final tokens = AppTokens.of(context);
+    final inputSection = StudioGroupedSection(
+      title: context.tr('replies.preview_title'),
+      footer: context.tr('replies.preview_hint'),
       children: [
-        StudioGroupedSection(
-          title: context.tr('replies.preview_title'),
-          footer: context.tr('replies.preview_hint'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      V2Button(
-                        size: V2ButtonSize.sm,
-                        variant: _mode == 'replies'
-                            ? V2ButtonVariant.primary
-                            : V2ButtonVariant.outline,
-                        label: context.tr('nav.custom_replies'),
-                        onPressed: () => setState(() {
-                          _mode = 'replies';
-                          _result = null;
-                        }),
-                      ),
-                      V2Button(
-                        size: V2ButtonSize.sm,
-                        variant: _mode == 'causal'
-                            ? V2ButtonVariant.primary
-                            : V2ButtonVariant.outline,
-                        label: context.tr('replies.tab_causal'),
-                        onPressed: () => setState(() {
-                          _mode = 'causal';
-                          _result = null;
-                        }),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _msgCtrl,
-                    decoration: InputDecoration(
-                      hintText: context.tr('replies.preview_ph'),
-                    ),
-                    onSubmitted: (_) => _run(),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _groupCtrl,
-                          decoration: InputDecoration(
-                            hintText: context.tr('replies.preview_group_ph'),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: _userCtrl,
-                          decoration: const InputDecoration(hintText: 'userId'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: _nickCtrl,
-                          decoration: const InputDecoration(hintText: 'nickname'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
                   V2Button(
-                    icon: LucideIcons.play,
-                    label: context.tr('causal.ed.test_btn'),
-                    loading: _running,
-                    onPressed: _running ? null : _run,
+                    size: V2ButtonSize.sm,
+                    variant: _mode == 'replies'
+                        ? V2ButtonVariant.primary
+                        : V2ButtonVariant.outline,
+                    label: context.tr('nav.custom_replies'),
+                    onPressed: () => setState(() {
+                      _mode = 'replies';
+                      _result = null;
+                    }),
+                  ),
+                  V2Button(
+                    size: V2ButtonSize.sm,
+                    variant: _mode == 'causal'
+                        ? V2ButtonVariant.primary
+                        : V2ButtonVariant.outline,
+                    label: context.tr('replies.tab_causal'),
+                    onPressed: () => setState(() {
+                      _mode = 'causal';
+                      _result = null;
+                    }),
                   ),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: 10),
+              TextField(
+                controller: _msgCtrl,
+                decoration: InputDecoration(
+                  hintText: context.tr('replies.preview_ph'),
+                ),
+                onSubmitted: (_) => _run(),
+              ),
+              const SizedBox(height: 10),
+              LayoutBuilder(
+                builder: (context, box) {
+                  final groupField = TextField(
+                    controller: _groupCtrl,
+                    decoration: InputDecoration(
+                      hintText: context.tr('replies.preview_group_ph'),
+                    ),
+                  );
+                  final userField = TextField(
+                    controller: _userCtrl,
+                    decoration: const InputDecoration(hintText: 'userId'),
+                  );
+                  final nickField = TextField(
+                    controller: _nickCtrl,
+                    decoration: const InputDecoration(hintText: 'nickname'),
+                  );
+                  if (box.maxWidth < 380) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        groupField,
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(child: userField),
+                            const SizedBox(width: 8),
+                            Expanded(child: nickField),
+                          ],
+                        ),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: groupField),
+                      const SizedBox(width: 8),
+                      Expanded(child: userField),
+                      const SizedBox(width: 8),
+                      Expanded(child: nickField),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 10),
+              V2Button(
+                icon: LucideIcons.play,
+                label: context.tr('causal.ed.test_btn'),
+                loading: _running,
+                onPressed: _running ? null : _run,
+              ),
+            ],
+          ),
         ),
-        if (res != null) ...[
-          const SizedBox(height: 14),
-          StudioGroupedSection(
+      ],
+    );
+
+    final resultSection = res == null
+        ? StudioGroupedSection(
+            title: context.tr('app_native.nav_ext.tester'),
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  context.tr('replies.preview_hint'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: tokens.mutedForeground,
+                  ),
+                ),
+              ),
+            ],
+          )
+        : StudioGroupedSection(
             title: res['matched'] == true
                 ? context.tr('causal.ed.matched')
                 : context.tr('causal.ed.unmatched'),
@@ -2049,7 +2095,8 @@ class _StructuredReplyMatchTesterState
                   (res['candidates'] as List).isNotEmpty)
                 for (final c in (res['candidates'] as List).whereType<Map>())
                   StudioGroupedRow(
-                    title: '#${c['ruleId'] ?? c['id'] ?? ''} (${c['prob'] ?? 100}%)',
+                    title:
+                        '#${c['ruleId'] ?? c['id'] ?? ''} (${c['prob'] ?? 100}%)',
                     subtitle: '${c['reply'] ?? c['matchContent'] ?? ''}',
                   ),
               if (res['counterChanges'] is List &&
@@ -2061,12 +2108,17 @@ class _StructuredReplyMatchTesterState
               if (res['matched'] != true && '${res['notice'] ?? ''}'.isEmpty)
                 StudioGroupedRow(
                   title: context.tr('replies.no_match'),
-                  subtitle: res['skipped'] != null ? '${res['skipped']}' : null,
+                  subtitle:
+                      res['skipped'] != null ? '${res['skipped']}' : null,
                 ),
             ],
-          ),
-        ],
-      ],
+          );
+
+    return StudioEditorPreview(
+      minWidth: 700,
+      editor: inputSection,
+      preview: resultSection,
+      compactPreview: res == null ? null : resultSection,
     );
   }
 }

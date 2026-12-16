@@ -8,6 +8,7 @@ import '../../widgets/confirm_dialog.dart';
 import '../../widgets/secret_text_field.dart';
 import '../../widgets/v2_ui.dart';
 import 'ai_config_codec.dart';
+import 'ai_settings_controls.dart';
 import 'modules_rules_decks_pages.dart';
 
 Future<bool> confirmDiscardAiChanges(
@@ -1307,15 +1308,127 @@ class _AiUsageEditorSubPageState extends State<AiUsageEditorSubPage> {
   }
 }
 
+/// Scoped to one AI leaf and one core. Keep only changed fields when the
+/// editor is replaced by another category or the window changes size.
+class AiSectionDraft {
+  final fields = <int, String>{};
+  List<Map<String, dynamic>>? languages;
+  void clear() {
+    fields.clear();
+    languages = null;
+  }
+}
+
+// Only text and list edits belong in a manual save. Compare against the
+// normalized form as loaded, so absent keys and unseen server values survive.
+mixin _AiEdits<T extends StatefulWidget> on State<T> {
+  late Map<String, dynamic> _baseline;
+  bool _dirty = false;
+  bool _submitting = false;
+
+  Map<String, dynamic> _edits();
+  AiSectionDraft get _draft;
+  List<TextEditingController> get _fields;
+  late List<String> _initialTexts;
+
+  List<String> get _texts => [
+    for (final c in _fields)
+      c is AiPromptController ? c.storedValue : c.text,
+  ];
+
+  void _markClean() {
+    _baseline = _edits();
+    _initialTexts = _texts;
+    for (final entry in _draft.fields.entries) {
+      final field = _fields[entry.key];
+      if (field is AiPromptController) {
+        if (entry.value.isEmpty) {
+          field.restore();
+          continue;
+        }
+        field.edit(entry.value);
+      }
+      field.text = entry.value;
+    }
+    _restoreLists();
+    _dirty = !aiDeepEquals(_baseline, _edits());
+  }
+
+  void _restoreLists() {}
+  void _cacheLists() {}
+
+  void _edited([String? _]) {
+    final dirty = !aiDeepEquals(_baseline, _edits());
+    final values = _texts;
+    _draft.fields.clear();
+    for (var i = 0; i < values.length; i++) {
+      if (values[i] != _initialTexts[i]) _draft.fields[i] = values[i];
+    }
+    _cacheLists();
+    if (_dirty != dirty) setState(() => _dirty = dirty);
+  }
+
+  Widget _saveEdits(
+    bool busy,
+    Future<bool> Function(Map<String, dynamic>) save,
+  ) {
+    if (!_dirty && !_submitting) return const SizedBox.shrink();
+
+    Future<void> submit() async {
+      final sent = _edits();
+      final sentTexts = _texts;
+      final draft = _draft;
+      final patch = aiDiffPatch(_baseline, sent);
+      setState(() => _submitting = true);
+      try {
+        final ok = await save(patch);
+        if (ok) {
+          draft.clear();
+          if (!mounted) return;
+          _initialTexts = sentTexts;
+          _baseline = sent;
+          _edited();
+          showExtToast(context, context.tr('app_native.ai_cfg.saved'));
+        }
+      } finally {
+        if (mounted) setState(() => _submitting = false);
+      }
+    }
+
+    // Allow the button to scroll above a transient error notification.
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 40),
+      child: V2Button(
+        label: context.tr('app_native.ai_cfg.save_edits'),
+        icon: LucideIcons.check,
+        fullWidth: true,
+        loading: _submitting,
+        onPressed: busy || _submitting ? null : submit,
+      ),
+    );
+  }
+}
+
+Widget _applyHint(BuildContext context) => Padding(
+  padding: const EdgeInsets.only(bottom: 12),
+  child: Text(
+    context.tr('app_native.ai_cfg.apply_hint'),
+    style: TextStyle(fontSize: 12.5, color: AppTokens.of(context).mutedForeground),
+  ),
+);
+
 // ── 4. Global Params Section (exact 5 core fields, NO ghost timeout_sec!) ────
 
 class AiGlobalParamsSection extends StatefulWidget {
   const AiGlobalParamsSection({
     super.key,
+    required this.draft,
     required this.params,
     required this.saving,
     required this.onSave,
   });
+
+  final AiSectionDraft draft;
 
   final Map<String, dynamic> params;
   final bool saving;
@@ -1325,44 +1438,36 @@ class AiGlobalParamsSection extends StatefulWidget {
   State<AiGlobalParamsSection> createState() => _AiGlobalParamsSectionState();
 }
 
-class _AiGlobalParamsSectionState extends State<AiGlobalParamsSection> {
-  late double _temperature;
-  late double _topP;
-  late TextEditingController _maxTokensCtrl;
-  late double _freqPenalty;
-  late double _presPenalty;
-  bool _dirty = false;
+class _AiGlobalParamsSectionState extends State<AiGlobalParamsSection>
+    with _AiEdits<AiGlobalParamsSection> {
+  @override
+  AiSectionDraft get _draft => widget.draft;
+
+  @override
+  List<TextEditingController> get _fields => [_maxTokensCtrl];
+
+  final _maxTokensCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    _maxTokensCtrl = TextEditingController();
     _loadFromProps();
   }
 
   @override
   void didUpdateWidget(covariant AiGlobalParamsSection oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_dirty && !aiDeepEquals(oldWidget.params, widget.params)) {
+    if (!_dirty &&
+        !_submitting &&
+        oldWidget.params['max_tokens'] != widget.params['max_tokens']) {
       _loadFromProps();
     }
   }
 
   void _loadFromProps() {
-    _temperature =
-        ((widget.params['temperature'] as num?)?.toDouble() ?? 0.7)
-            .clamp(0.0, 2.0);
-    _topP =
-        ((widget.params['top_p'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0);
     _maxTokensCtrl.text =
         '${(widget.params['max_tokens'] as num?)?.toInt() ?? 1024}';
-    _freqPenalty =
-        ((widget.params['frequency_penalty'] as num?)?.toDouble() ?? 0.0)
-            .clamp(-2.0, 2.0);
-    _presPenalty =
-        ((widget.params['presence_penalty'] as num?)?.toDouble() ?? 0.0)
-            .clamp(-2.0, 2.0);
-    _dirty = false;
+    _markClean();
   }
 
   @override
@@ -1371,21 +1476,17 @@ class _AiGlobalParamsSectionState extends State<AiGlobalParamsSection> {
     super.dispose();
   }
 
-  Map<String, dynamic> _currentMap() => {
-        'temperature': double.parse(_temperature.toStringAsFixed(2)),
-        'top_p': double.parse(_topP.toStringAsFixed(2)),
-        'max_tokens':
-            (int.tryParse(_maxTokensCtrl.text.trim()) ?? 1024).clamp(1, 393216),
-        'frequency_penalty': double.parse(_freqPenalty.toStringAsFixed(2)),
-        'presence_penalty': double.parse(_presPenalty.toStringAsFixed(2)),
-      };
+  @override
+  Map<String, dynamic> _edits() => {
+    'max_tokens': (int.tryParse(_maxTokensCtrl.text.trim()) ?? 1024).clamp(1, 393216),
+  };
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _applyHint(context),
         StudioGroupedSection(
           title: context.tr('ai.params'),
           footer: context.tr('ai.params_desc'),
@@ -1395,31 +1496,25 @@ class _AiGlobalParamsSectionState extends State<AiGlobalParamsSection> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _sliderRow(
-                    context,
-                    tokens,
+                  AiSettingSlider(
                     label: context.tr('ai.temperature'),
-                    value: _temperature,
+                    value: (widget.params['temperature'] as num?)?.toDouble() ?? 0.7,
                     min: 0.0,
                     max: 2.0,
                     divisions: 40,
-                    onChanged: (v) => setState(() {
-                      _temperature = v;
-                      _dirty = true;
-                    }),
+                    onCommit: widget.saving
+                        ? null
+                        : (v) => widget.onSave({'temperature': v}),
                   ),
-                  _sliderRow(
-                    context,
-                    tokens,
+                  AiSettingSlider(
                     label: context.tr('ai.top_p'),
-                    value: _topP,
+                    value: (widget.params['top_p'] as num?)?.toDouble() ?? 1.0,
                     min: 0.0,
                     max: 1.0,
                     divisions: 20,
-                    onChanged: (v) => setState(() {
-                      _topP = v;
-                      _dirty = true;
-                    }),
+                    onCommit: widget.saving
+                        ? null
+                        : (v) => widget.onSave({'top_p': v}),
                   ),
                   const SizedBox(height: 6),
                   _fieldLabel(context, context.tr('ai.max_tokens')),
@@ -1427,34 +1522,32 @@ class _AiGlobalParamsSectionState extends State<AiGlobalParamsSection> {
                     controller: _maxTokensCtrl,
                     keyboardType: TextInputType.number,
                     style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-                    onChanged: (_) => _dirty = true,
+                    onChanged: _edited,
                   ),
                   const SizedBox(height: 12),
-                  _sliderRow(
-                    context,
-                    tokens,
+                  AiSettingSlider(
                     label: context.tr('ai.freq_penalty'),
-                    value: _freqPenalty,
+                    value: (widget.params['frequency_penalty'] as num?)
+                            ?.toDouble() ??
+                        0.0,
                     min: -2.0,
                     max: 2.0,
                     divisions: 40,
-                    onChanged: (v) => setState(() {
-                      _freqPenalty = v;
-                      _dirty = true;
-                    }),
+                    onCommit: widget.saving
+                        ? null
+                        : (v) => widget.onSave({'frequency_penalty': v}),
                   ),
-                  _sliderRow(
-                    context,
-                    tokens,
+                  AiSettingSlider(
                     label: context.tr('ai.pres_penalty'),
-                    value: _presPenalty,
+                    value: (widget.params['presence_penalty'] as num?)
+                            ?.toDouble() ??
+                        0.0,
                     min: -2.0,
                     max: 2.0,
                     divisions: 40,
-                    onChanged: (v) => setState(() {
-                      _presPenalty = v;
-                      _dirty = true;
-                    }),
+                    onCommit: widget.saving
+                        ? null
+                        : (v) => widget.onSave({'presence_penalty': v}),
                   ),
                 ],
               ),
@@ -1462,73 +1555,10 @@ class _AiGlobalParamsSectionState extends State<AiGlobalParamsSection> {
           ],
         ),
         const SizedBox(height: 12),
-        V2Button(
-          label: widget.saving
-              ? context.tr('app_native.ui.ai.s092')
-              : context.tr('app_native.ui.ai.s126'),
-          icon: LucideIcons.check,
-          fullWidth: true,
-          loading: widget.saving,
-          onPressed: widget.saving
-              ? null
-              : () async {
-                  final diff = aiDiffPatch(widget.params, _currentMap());
-                  if (diff.isEmpty) {
-                    showExtToast(
-                        context, context.tr('app_native.ai_cfg.no_changes'));
-                    return;
-                  }
-                  final ok = await widget.onSave(diff);
-                  if (ok && mounted) setState(() => _dirty = false);
-                },
-        ),
+        _saveEdits(widget.saving, widget.onSave),
       ],
     );
   }
-}
-
-Widget _sliderRow(
-  BuildContext context,
-  AppTokens tokens, {
-  required String label,
-  required double value,
-  required double min,
-  required double max,
-  required int divisions,
-  required ValueChanged<double> onChanged,
-}) {
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
-            ),
-          ),
-          Text(
-            value.toStringAsFixed(2),
-            style: TextStyle(
-              fontSize: 13,
-              fontFamily: 'monospace',
-              color: tokens.primary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-      Slider(
-        value: value.clamp(min, max),
-        min: min,
-        max: max,
-        divisions: divisions,
-        activeColor: tokens.primary,
-        onChanged: onChanged,
-      ),
-    ],
-  );
 }
 
 // ── 5. Chat, Vision, Speech & Short/Long Memory Settings Section ─────────────
@@ -1536,6 +1566,8 @@ Widget _sliderRow(
 class AiChatSettingsSection extends StatefulWidget {
   const AiChatSettingsSection({
     super.key,
+    required this.draft,
+    required this.section,
     required this.chat,
     required this.vision,
     required this.speech,
@@ -1546,6 +1578,9 @@ class AiChatSettingsSection extends StatefulWidget {
     required this.onOpenUsage,
     required this.onOpenMemoryKind,
   });
+
+  final AiSectionDraft draft;
+  final String section;
 
   final Map<String, dynamic> chat;
   final Map<String, dynamic> vision;
@@ -1561,14 +1596,23 @@ class AiChatSettingsSection extends StatefulWidget {
   State<AiChatSettingsSection> createState() => _AiChatSettingsSectionState();
 }
 
-class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
+class _AiChatSettingsSectionState extends State<AiChatSettingsSection>
+    with _AiEdits<AiChatSettingsSection> {
+  @override
+  AiSectionDraft get _draft => widget.draft;
+
+  @override
+  List<TextEditingController> get _fields => switch (widget.section) {
+    'chat' => [_keywordsCtrl, _standbyCtrl, _roundsCtrl, _maxCharsCtrl,
+      _cooldownCtrl, _filtersCtrl, _personaCtrl, _promptCtrl],
+    'vision' => [_visionMaxImagesCtrl, _visionMaxKbCtrl, _visionMaxTokensCtrl,
+      _visionTimeoutCtrl, _visionPromptCtrl],
+    'memory_settings' => [_shortRoundsCtrl, _shortMaxCharsCtrl, _shortPromptCtrl,
+      _longTopKCtrl, _longMinSimCtrl, _longMaxFactsCtrl, _longPromptCtrl],
+    _ => [],
+  };
+
   // Chat
-  late bool _chatEnabled;
-  late bool _atBot;
-  late bool _decision;
-  late bool _replyAt;
-  late bool _reactionEnabled;
-  late bool _noEmoji;
   late TextEditingController _keywordsCtrl;
   late TextEditingController _standbyCtrl;
   late TextEditingController _roundsCtrl;
@@ -1576,32 +1620,23 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
   late TextEditingController _cooldownCtrl;
   late TextEditingController _filtersCtrl;
   late TextEditingController _personaCtrl;
-  late TextEditingController _promptCtrl;
+  final _promptCtrl = AiPromptController();
 
   // Vision
-  late bool _visionEnabled;
-  late String _visionThinking;
   late TextEditingController _visionMaxImagesCtrl;
   late TextEditingController _visionMaxKbCtrl;
   late TextEditingController _visionMaxTokensCtrl;
   late TextEditingController _visionTimeoutCtrl;
-  late TextEditingController _visionPromptCtrl;
-
-  // Speech
-  late bool _speechEnabled;
+  final _visionPromptCtrl = AiPromptController();
 
   // Memory short + long
-  late bool _shortEnabled;
   late TextEditingController _shortRoundsCtrl;
   late TextEditingController _shortMaxCharsCtrl;
-  late TextEditingController _shortPromptCtrl;
-  late bool _longEnabled;
+  final _shortPromptCtrl = AiPromptController();
   late TextEditingController _longTopKCtrl;
   late TextEditingController _longMinSimCtrl;
   late TextEditingController _longMaxFactsCtrl;
-  late TextEditingController _longPromptCtrl;
-
-  bool _dirty = false;
+  final _longPromptCtrl = AiPromptController();
 
   @override
   void initState() {
@@ -1613,19 +1648,15 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
     _cooldownCtrl = TextEditingController();
     _filtersCtrl = TextEditingController();
     _personaCtrl = TextEditingController();
-    _promptCtrl = TextEditingController();
     _visionMaxImagesCtrl = TextEditingController();
     _visionMaxKbCtrl = TextEditingController();
     _visionMaxTokensCtrl = TextEditingController();
     _visionTimeoutCtrl = TextEditingController();
-    _visionPromptCtrl = TextEditingController();
     _shortRoundsCtrl = TextEditingController();
     _shortMaxCharsCtrl = TextEditingController();
-    _shortPromptCtrl = TextEditingController();
     _longTopKCtrl = TextEditingController();
     _longMinSimCtrl = TextEditingController();
     _longMaxFactsCtrl = TextEditingController();
-    _longPromptCtrl = TextEditingController();
     _loadFromProps();
   }
 
@@ -1633,22 +1664,23 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
   void didUpdateWidget(covariant AiChatSettingsSection oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_dirty &&
-        (!aiDeepEquals(oldWidget.chat, widget.chat) ||
+        !_submitting &&
+        (!aiDeepEquals(oldWidget.defaults, widget.defaults) ||
+            !aiDeepEquals(oldWidget.chat, widget.chat) ||
             !aiDeepEquals(oldWidget.vision, widget.vision) ||
             !aiDeepEquals(oldWidget.speech, widget.speech) ||
             !aiDeepEquals(oldWidget.memory, widget.memory))) {
       _loadFromProps();
+    } else {
+      _promptCtrl.updateDefault(widget.defaults['chat']);
+      _visionPromptCtrl.updateDefault(widget.defaults['vision']);
+      _shortPromptCtrl.updateDefault(widget.defaults['summary']);
+      _longPromptCtrl.updateDefault(widget.defaults['extract']);
     }
   }
 
   void _loadFromProps() {
     final c = widget.chat;
-    _chatEnabled = c['enabled'] == true;
-    _atBot = c['at_bot'] != false;
-    _decision = c['decision'] == true;
-    _replyAt = c['reply_at'] == true;
-    _reactionEnabled = c['reaction_enabled'] == true;
-    _noEmoji = c['no_emoji'] != false;
     _keywordsCtrl.text = c['keywords'] is List
         ? (c['keywords'] as List).map((e) => '$e').join(', ')
         : '';
@@ -1660,39 +1692,34 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
         ? (c['filters'] as List).map((e) => '$e').join('\n')
         : '';
     _personaCtrl.text = '${c['persona'] ?? ''}';
-    _promptCtrl.text = '${c['prompt'] ?? ''}';
+    _promptCtrl.load(c['prompt'], widget.defaults['chat']);
 
     final v = widget.vision;
-    _visionEnabled = v['enabled'] == true;
-    _visionThinking = '${v['thinking'] ?? 'auto'}';
     _visionMaxImagesCtrl.text = '${(v['max_images'] as num?)?.toInt() ?? 2}';
     _visionMaxKbCtrl.text = '${(v['max_image_kb'] as num?)?.toInt() ?? 1024}';
     _visionMaxTokensCtrl.text =
         '${(v['max_tokens'] as num?)?.toInt() ?? 2048}';
     _visionTimeoutCtrl.text = '${(v['timeout_sec'] as num?)?.toInt() ?? 60}';
-    _visionPromptCtrl.text = '${v['prompt'] ?? ''}';
+    _visionPromptCtrl.load(v['prompt'], widget.defaults['vision']);
 
-    _speechEnabled = widget.speech['enabled'] == true;
 
     final ms = widget.memory['short'] is Map
         ? Map<String, dynamic>.from(widget.memory['short'] as Map)
         : const <String, dynamic>{};
-    _shortEnabled = ms['enabled'] == true;
     _shortRoundsCtrl.text = '${(ms['rounds'] as num?)?.toInt() ?? 20}';
     _shortMaxCharsCtrl.text = '${(ms['max_chars'] as num?)?.toInt() ?? 400}';
-    _shortPromptCtrl.text = '${ms['summary_prompt'] ?? ''}';
+    _shortPromptCtrl.load(ms['summary_prompt'], widget.defaults['summary']);
 
     final ml = widget.memory['long'] is Map
         ? Map<String, dynamic>.from(widget.memory['long'] as Map)
         : const <String, dynamic>{};
-    _longEnabled = ml['enabled'] == true;
     _longTopKCtrl.text = '${(ml['top_k'] as num?)?.toInt() ?? 4}';
     _longMinSimCtrl.text =
         '${(ml['min_similarity'] as num?)?.toDouble() ?? 0.75}';
     _longMaxFactsCtrl.text = '${(ml['max_facts'] as num?)?.toInt() ?? 300}';
-    _longPromptCtrl.text = '${ml['extract_prompt'] ?? ''}';
+    _longPromptCtrl.load(ml['extract_prompt'], widget.defaults['extract']);
 
-    _dirty = false;
+    _markClean();
   }
 
   @override
@@ -1725,28 +1752,21 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
   }
 
   Map<String, dynamic> _buildChatNext() => {
-        'enabled': _chatEnabled,
         'persona': _personaCtrl.text,
-        'prompt': _promptCtrl.text,
-        'at_bot': _atBot,
+        'prompt': _promptCtrl.storedValue,
         'keywords': aiSplitCommaList(_keywordsCtrl.text),
         'standby_prob':
             (int.tryParse(_standbyCtrl.text.trim()) ?? 0).clamp(0, 100),
-        'decision': _decision,
         'context_rounds':
             (int.tryParse(_roundsCtrl.text.trim()) ?? 10).clamp(0, 40),
         'max_chars': (int.tryParse(_maxCharsCtrl.text.trim()) ?? 200).clamp(1, 20000),
         'cooldown_sec':
             (int.tryParse(_cooldownCtrl.text.trim()) ?? 5).clamp(0, 86400),
-        'reply_at': _replyAt,
-        'reaction_enabled': _reactionEnabled,
-        'no_emoji': _noEmoji,
         'filters': aiSplitLineList(_filtersCtrl.text),
       };
 
   Map<String, dynamic> _buildVisionNext() => {
-        'enabled': _visionEnabled,
-        'prompt': _visionPromptCtrl.text,
+        'prompt': _visionPromptCtrl.storedValue,
         'max_images':
             (int.tryParse(_visionMaxImagesCtrl.text.trim()) ?? 2).clamp(1, 4),
         'max_image_kb': (int.tryParse(_visionMaxKbCtrl.text.trim()) ?? 1024)
@@ -1755,59 +1775,43 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
             .clamp(1, 393216),
         'timeout_sec':
             (int.tryParse(_visionTimeoutCtrl.text.trim()) ?? 60).clamp(5, 300),
-        'thinking': _visionThinking,
       };
 
   Map<String, dynamic> _buildMemoryNext() => {
         'short': {
-          'enabled': _shortEnabled,
           'rounds':
               (int.tryParse(_shortRoundsCtrl.text.trim()) ?? 20).clamp(4, 200),
           'max_chars': (int.tryParse(_shortMaxCharsCtrl.text.trim()) ?? 400)
               .clamp(80, 2000),
-          'summary_prompt': _shortPromptCtrl.text,
+          'summary_prompt': _shortPromptCtrl.storedValue,
         },
         'long': {
-          'enabled': _longEnabled,
           'top_k': (int.tryParse(_longTopKCtrl.text.trim()) ?? 4).clamp(1, 20),
           'min_similarity':
               (double.tryParse(_longMinSimCtrl.text.trim()) ?? 0.75)
                   .clamp(0.0, 1.0),
           'max_facts': (int.tryParse(_longMaxFactsCtrl.text.trim()) ?? 300)
               .clamp(20, 5000),
-          'extract_prompt': _longPromptCtrl.text,
+          'extract_prompt': _longPromptCtrl.storedValue,
         },
       };
 
-  Future<void> _saveAll() async {
-    final patch = <String, dynamic>{};
-    final chatDiff = aiDiffPatch(widget.chat, _buildChatNext());
-    if (chatDiff.isNotEmpty) patch['chat'] = chatDiff;
-    final visionDiff = aiDiffPatch(widget.vision, _buildVisionNext());
-    if (visionDiff.isNotEmpty) patch['vision'] = visionDiff;
-    final speechDiff =
-        aiDiffPatch(widget.speech, {'enabled': _speechEnabled});
-    if (speechDiff.isNotEmpty) patch['speech'] = speechDiff;
-    final memDiff = aiDiffPatch(widget.memory, _buildMemoryNext());
-    if (memDiff.isNotEmpty) patch['memory'] = memDiff;
+  @override
+  Map<String, dynamic> _edits() => {
+    if (widget.section == 'chat') 'chat': _buildChatNext(),
+    if (widget.section == 'vision') 'vision': _buildVisionNext(),
+    if (widget.section == 'memory_settings') 'memory': _buildMemoryNext(),
+  };
 
-    if (patch.isEmpty) {
-      showExtToast(context, context.tr('app_native.ai_cfg.no_changes'));
-      return;
-    }
-    final ok = await widget.onPatchAi(patch);
-    if (ok && mounted) {
-      setState(() => _dirty = false);
-      showExtToast(context, context.tr('app_native.ai_cfg.saved'));
-    }
-  }
+  String get _visionThinking => '${widget.vision['thinking'] ?? 'auto'}';
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.section != 'speech') _applyHint(context),
+        if (widget.section == 'chat')
         StudioGroupedSection(
           title: context.tr('ai.chat'),
           footer: context.tr('ai.chat_desc'),
@@ -1815,11 +1819,10 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
             StudioGroupedRow(
               title: context.tr('ai.chat'),
               trailing: V2Switch(
-                value: _chatEnabled,
-                onChanged: (v) => setState(() {
-                  _chatEnabled = v;
-                  _dirty = true;
-                }),
+                value: widget.chat['enabled'] == true,
+                onChanged: widget.saving
+                    ? null
+                    : (v) => widget.onPatchAi({'chat': {'enabled': v}}),
               ),
             ),
             StudioGroupedRow(
@@ -1831,52 +1834,47 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
             StudioGroupedRow(
               title: context.tr('ai.chat_at_bot'),
               trailing: V2Switch(
-                value: _atBot,
-                onChanged: (v) => setState(() {
-                  _atBot = v;
-                  _dirty = true;
-                }),
+                value: widget.chat['at_bot'] != false,
+                onChanged: widget.saving
+                    ? null
+                    : (v) => widget.onPatchAi({'chat': {'at_bot': v}}),
               ),
             ),
             StudioGroupedRow(
               title: context.tr('ai.chat_decision'),
               subtitle: context.tr('ai.chat_decision_desc'),
               trailing: V2Switch(
-                value: _decision,
-                onChanged: (v) => setState(() {
-                  _decision = v;
-                  _dirty = true;
-                }),
+                value: widget.chat['decision'] == true,
+                onChanged: widget.saving
+                    ? null
+                    : (v) => widget.onPatchAi({'chat': {'decision': v}}),
               ),
             ),
             StudioGroupedRow(
               title: context.tr('ai.chat_reply_at'),
               trailing: V2Switch(
-                value: _replyAt,
-                onChanged: (v) => setState(() {
-                  _replyAt = v;
-                  _dirty = true;
-                }),
+                value: widget.chat['reply_at'] == true,
+                onChanged: widget.saving
+                    ? null
+                    : (v) => widget.onPatchAi({'chat': {'reply_at': v}}),
               ),
             ),
             StudioGroupedRow(
               title: context.tr('ai.chat_reaction'),
               trailing: V2Switch(
-                value: _reactionEnabled,
-                onChanged: (v) => setState(() {
-                  _reactionEnabled = v;
-                  _dirty = true;
-                }),
+                value: widget.chat['reaction_enabled'] == true,
+                onChanged: widget.saving
+                    ? null
+                    : (v) => widget.onPatchAi({'chat': {'reaction_enabled': v}}),
               ),
             ),
             StudioGroupedRow(
               title: context.tr('ai.chat_no_emoji'),
               trailing: V2Switch(
-                value: _noEmoji,
-                onChanged: (v) => setState(() {
-                  _noEmoji = v;
-                  _dirty = true;
-                }),
+                value: widget.chat['no_emoji'] != false,
+                onChanged: widget.saving
+                    ? null
+                    : (v) => widget.onPatchAi({'chat': {'no_emoji': v}}),
               ),
             ),
             Padding(
@@ -1889,7 +1887,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                     controller: _keywordsCtrl,
                     decoration:
                         InputDecoration(hintText: context.tr('ai.chat_keywords_ph')),
-                    onChanged: (_) => _dirty = true,
+                    onChanged: _edited,
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -1902,7 +1900,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                             TextField(
                               controller: _standbyCtrl,
                               keyboardType: TextInputType.number,
-                              onChanged: (_) => _dirty = true,
+                              onChanged: _edited,
                             ),
                           ],
                         ),
@@ -1916,7 +1914,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                             TextField(
                               controller: _roundsCtrl,
                               keyboardType: TextInputType.number,
-                              onChanged: (_) => _dirty = true,
+                              onChanged: _edited,
                             ),
                           ],
                         ),
@@ -1934,7 +1932,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                             TextField(
                               controller: _maxCharsCtrl,
                               keyboardType: TextInputType.number,
-                              onChanged: (_) => _dirty = true,
+                              onChanged: _edited,
                             ),
                           ],
                         ),
@@ -1948,7 +1946,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                             TextField(
                               controller: _cooldownCtrl,
                               keyboardType: TextInputType.number,
-                              onChanged: (_) => _dirty = true,
+                              onChanged: _edited,
                             ),
                           ],
                         ),
@@ -1967,7 +1965,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                     maxLines: 5,
                     decoration:
                         InputDecoration(hintText: context.tr('ai.chat_filters_ph')),
-                    onChanged: (_) => _dirty = true,
+                    onChanged: _edited,
                   ),
                   const SizedBox(height: 12),
                   _fieldLabel(context, context.tr('ai.chat_persona')),
@@ -1977,50 +1975,21 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                     maxLines: 5,
                     decoration:
                         InputDecoration(hintText: context.tr('ai.chat_persona_ph')),
-                    onChanged: (_) => _dirty = true,
+                    onChanged: _edited,
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          context.tr('ai.chat_prompt'),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: tokens.mutedForeground,
-                          ),
-                        ),
-                      ),
-                      if ('${widget.defaults['chat'] ?? ''}'.isNotEmpty)
-                        V2Button(
-                          variant: V2ButtonVariant.ghost,
-                          size: V2ButtonSize.sm,
-                          label: context.tr('ai.load_default'),
-                          onPressed: () {
-                            setState(() {
-                              _promptCtrl.text = '${widget.defaults['chat']}';
-                              _dirty = true;
-                            });
-                          },
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
+                  AiPromptField(
+                    id: 'chat',
+                    label: context.tr('ai.chat_prompt'),
                     controller: _promptCtrl,
-                    minLines: 4,
-                    maxLines: 10,
-                    decoration:
-                        InputDecoration(hintText: context.tr('ai.chat_prompt_ph')),
-                    onChanged: (_) => _dirty = true,
+                    onEdited: _edited,
                   ),
                 ],
               ),
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        if (widget.section == 'vision')
         StudioGroupedSection(
           title: context.tr('ai.vision'),
           footer: context.tr('ai.vision_desc'),
@@ -2028,11 +1997,10 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
             StudioGroupedRow(
               title: context.tr('ai.vision'),
               trailing: V2Switch(
-                value: _visionEnabled,
-                onChanged: (v) => setState(() {
-                  _visionEnabled = v;
-                  _dirty = true;
-                }),
+                value: widget.vision['enabled'] == true,
+                onChanged: widget.saving
+                    ? null
+                    : (v) => widget.onPatchAi({'vision': {'enabled': v}}),
               ),
             ),
             StudioGroupedRow(
@@ -2044,14 +2012,11 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
             StudioGroupedRow(
               title: context.tr('ai.vision_thinking'),
               value: context.tr('ai.thinking_$_visionThinking'),
-              onTap: () {
+              onTap: widget.saving ? null : () {
                 const modes = ['auto', 'enabled', 'disabled'];
                 final next =
                     modes[(modes.indexOf(_visionThinking) + 1) % modes.length];
-                setState(() {
-                  _visionThinking = next;
-                  _dirty = true;
-                });
+                widget.onPatchAi({'vision': {'thinking': next}});
               },
             ),
             Padding(
@@ -2070,7 +2035,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                             TextField(
                               controller: _visionMaxImagesCtrl,
                               keyboardType: TextInputType.number,
-                              onChanged: (_) => _dirty = true,
+                              onChanged: _edited,
                             ),
                           ],
                         ),
@@ -2085,7 +2050,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                             TextField(
                               controller: _visionMaxKbCtrl,
                               keyboardType: TextInputType.number,
-                              onChanged: (_) => _dirty = true,
+                              onChanged: _edited,
                             ),
                           ],
                         ),
@@ -2104,7 +2069,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                             TextField(
                               controller: _visionMaxTokensCtrl,
                               keyboardType: TextInputType.number,
-                              onChanged: (_) => _dirty = true,
+                              onChanged: _edited,
                             ),
                           ],
                         ),
@@ -2119,7 +2084,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                             TextField(
                               controller: _visionTimeoutCtrl,
                               keyboardType: TextInputType.number,
-                              onChanged: (_) => _dirty = true,
+                              onChanged: _edited,
                             ),
                           ],
                         ),
@@ -2127,48 +2092,18 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          context.tr('ai.vision_prompt'),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: tokens.mutedForeground,
-                          ),
-                        ),
-                      ),
-                      if ('${widget.defaults['vision'] ?? ''}'.isNotEmpty)
-                        V2Button(
-                          variant: V2ButtonVariant.ghost,
-                          size: V2ButtonSize.sm,
-                          label: context.tr('ai.load_default'),
-                          onPressed: () {
-                            setState(() {
-                              _visionPromptCtrl.text =
-                                  '${widget.defaults['vision']}';
-                              _dirty = true;
-                            });
-                          },
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
+                  AiPromptField(
+                    id: 'vision',
+                    label: context.tr('ai.vision_prompt'),
                     controller: _visionPromptCtrl,
-                    minLines: 2,
-                    maxLines: 6,
-                    decoration: InputDecoration(
-                        hintText: context.tr('ai.vision_prompt_ph')),
-                    onChanged: (_) => _dirty = true,
+                    onEdited: _edited,
                   ),
                 ],
               ),
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        if (widget.section == 'speech')
         StudioGroupedSection(
           title: context.tr('ai.speech'),
           footer: '${context.tr('ai.speech_desc')}\n${context.tr('ai.speech_note')}',
@@ -2176,11 +2111,10 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
             StudioGroupedRow(
               title: context.tr('ai.speech'),
               trailing: V2Switch(
-                value: _speechEnabled,
-                onChanged: (v) => setState(() {
-                  _speechEnabled = v;
-                  _dirty = true;
-                }),
+                value: widget.speech['enabled'] == true,
+                onChanged: widget.saving
+                    ? null
+                    : (v) => widget.onPatchAi({'speech': {'enabled': v}}),
               ),
             ),
             StudioGroupedRow(
@@ -2191,7 +2125,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        if (widget.section == 'memory_settings')
         StudioGroupedSection(
           title: context.tr('ai.mem'),
           footer: context.tr('ai.mem_desc'),
@@ -2199,11 +2133,11 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
             StudioGroupedRow(
               title: context.tr('ai.mem'),
               trailing: V2Switch(
-                value: _shortEnabled,
-                onChanged: (v) => setState(() {
-                  _shortEnabled = v;
-                  _dirty = true;
-                }),
+                value: widget.memory['short'] is Map &&
+                    widget.memory['short']['enabled'] == true,
+                onChanged: widget.saving
+                    ? null
+                    : (v) => widget.onPatchAi({'memory': {'short': {'enabled': v}}}),
               ),
             ),
             StudioGroupedRow(
@@ -2227,7 +2161,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                             TextField(
                               controller: _shortRoundsCtrl,
                               keyboardType: TextInputType.number,
-                              onChanged: (_) => _dirty = true,
+                              onChanged: _edited,
                             ),
                           ],
                         ),
@@ -2241,7 +2175,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                             TextField(
                               controller: _shortMaxCharsCtrl,
                               keyboardType: TextInputType.number,
-                              onChanged: (_) => _dirty = true,
+                              onChanged: _edited,
                             ),
                           ],
                         ),
@@ -2249,48 +2183,19 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          context.tr('ai.mem_prompt'),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: tokens.mutedForeground,
-                          ),
-                        ),
-                      ),
-                      if ('${widget.defaults['summary'] ?? ''}'.isNotEmpty)
-                        V2Button(
-                          variant: V2ButtonVariant.ghost,
-                          size: V2ButtonSize.sm,
-                          label: context.tr('ai.load_default'),
-                          onPressed: () {
-                            setState(() {
-                              _shortPromptCtrl.text =
-                                  '${widget.defaults['summary']}';
-                              _dirty = true;
-                            });
-                          },
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
+                  AiPromptField(
+                    id: 'summary',
+                    label: context.tr('ai.mem_prompt'),
                     controller: _shortPromptCtrl,
-                    minLines: 2,
-                    maxLines: 6,
-                    decoration:
-                        InputDecoration(hintText: context.tr('ai.mem_prompt_ph')),
-                    onChanged: (_) => _dirty = true,
+                    onEdited: _edited,
                   ),
                 ],
               ),
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        if (widget.section == 'memory_settings') const SizedBox(height: 16),
+        if (widget.section == 'memory_settings')
         StudioGroupedSection(
           title: context.tr('ai.mlong'),
           footer: context.tr('ai.mlong_desc'),
@@ -2298,11 +2203,11 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
             StudioGroupedRow(
               title: context.tr('ai.mlong'),
               trailing: V2Switch(
-                value: _longEnabled,
-                onChanged: (v) => setState(() {
-                  _longEnabled = v;
-                  _dirty = true;
-                }),
+                value: widget.memory['long'] is Map &&
+                    widget.memory['long']['enabled'] == true,
+                onChanged: widget.saving
+                    ? null
+                    : (v) => widget.onPatchAi({'memory': {'long': {'enabled': v}}}),
               ),
             ),
             StudioGroupedRow(
@@ -2332,7 +2237,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                             TextField(
                               controller: _longTopKCtrl,
                               keyboardType: TextInputType.number,
-                              onChanged: (_) => _dirty = true,
+                              onChanged: _edited,
                             ),
                           ],
                         ),
@@ -2348,7 +2253,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                               keyboardType:
                                   const TextInputType.numberWithOptions(
                                       decimal: true),
-                              onChanged: (_) => _dirty = true,
+                              onChanged: _edited,
                             ),
                           ],
                         ),
@@ -2360,44 +2265,14 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
                   TextField(
                     controller: _longMaxFactsCtrl,
                     keyboardType: TextInputType.number,
-                    onChanged: (_) => _dirty = true,
+                    onChanged: _edited,
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          context.tr('ai.mlong_prompt'),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: tokens.mutedForeground,
-                          ),
-                        ),
-                      ),
-                      if ('${widget.defaults['extract'] ?? ''}'.isNotEmpty)
-                        V2Button(
-                          variant: V2ButtonVariant.ghost,
-                          size: V2ButtonSize.sm,
-                          label: context.tr('ai.load_default'),
-                          onPressed: () {
-                            setState(() {
-                              _longPromptCtrl.text =
-                                  '${widget.defaults['extract']}';
-                              _dirty = true;
-                            });
-                          },
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
+                  AiPromptField(
+                    id: 'extract',
+                    label: context.tr('ai.mlong_prompt'),
                     controller: _longPromptCtrl,
-                    minLines: 2,
-                    maxLines: 6,
-                    decoration: InputDecoration(
-                        hintText: context.tr('ai.mlong_prompt_ph')),
-                    onChanged: (_) => _dirty = true,
+                    onEdited: _edited,
                   ),
                 ],
               ),
@@ -2405,15 +2280,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection> {
           ],
         ),
         const SizedBox(height: 16),
-        V2Button(
-          label: widget.saving
-              ? context.tr('app_native.ui.ai.s092')
-              : context.tr('app_native.ui.ai.s130'),
-          icon: LucideIcons.check,
-          fullWidth: true,
-          loading: widget.saving,
-          onPressed: widget.saving ? null : _saveAll,
-        ),
+        _saveEdits(widget.saving, widget.onPatchAi),
       ],
     );
   }
@@ -2686,6 +2553,7 @@ class _AiNpcEditorSubPageState extends State<AiNpcEditorSubPage> {
 class AiToolsWhitelistSection extends StatefulWidget {
   const AiToolsWhitelistSection({
     super.key,
+    required this.section,
     required this.tools,
     required this.whitelist,
     required this.saving,
@@ -2695,6 +2563,8 @@ class AiToolsWhitelistSection extends StatefulWidget {
     required this.onRemoveWhitelistItem,
     required this.onFetchGroupsAndPlayers,
   });
+
+  final String section;
 
   final Map<String, dynamic> tools;
   final Map<String, dynamic> whitelist;
@@ -2804,6 +2674,7 @@ class _AiToolsWhitelistSectionState extends State<AiToolsWhitelistSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.section == 'tools')
         StudioGroupedSection(
           title: context.tr('ai.tools'),
           footer: '${context.tr('ai.tools_desc')}\n${context.tr('ai.tools_note')}',
@@ -2869,7 +2740,7 @@ class _AiToolsWhitelistSectionState extends State<AiToolsWhitelistSection> {
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        if (widget.section == 'whitelist')
         StudioGroupedSection(
           title: context.tr('ai.wl'),
           footer: wlEnabled && wlList.isEmpty
@@ -3035,6 +2906,8 @@ class _AiToolsWhitelistSectionState extends State<AiToolsWhitelistSection> {
 class AiPolishTranslateSection extends StatefulWidget {
   const AiPolishTranslateSection({
     super.key,
+    required this.draft,
+    required this.section,
     required this.polish,
     required this.translate,
     required this.defaults,
@@ -3042,6 +2915,9 @@ class AiPolishTranslateSection extends StatefulWidget {
     required this.onPatchAi,
     required this.onOpenUsage,
   });
+
+  final AiSectionDraft draft;
+  final String section;
 
   final Map<String, dynamic> polish;
   final Map<String, dynamic> translate;
@@ -3055,23 +2931,25 @@ class AiPolishTranslateSection extends StatefulWidget {
       _AiPolishTranslateSectionState();
 }
 
-class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection> {
+class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection>
+    with _AiEdits<AiPolishTranslateSection> {
+  @override
+  AiSectionDraft get _draft => widget.draft;
+
+  @override
+  List<TextEditingController> get _fields => widget.section == 'polish'
+      ? [_polishPersonaCtrl, _polishPromptCtrl]
+      : [_transPromptCtrl, _newLangNameCtrl, _newLangKwCtrl];
+
   // Polish
-  late bool _polishEnabled;
-  late String _polishMode;
-  late Map<String, bool> _polishCov;
   late TextEditingController _polishPersonaCtrl;
-  late TextEditingController _polishPromptCtrl;
+  final _polishPromptCtrl = AiPromptController();
 
   // Translate
-  late bool _transEnabled;
-  late Map<String, bool> _transCov;
-  late TextEditingController _transPromptCtrl;
+  final _transPromptCtrl = AiPromptController();
   late List<Map<String, dynamic>> _langs;
   final TextEditingController _newLangNameCtrl = TextEditingController();
   final TextEditingController _newLangKwCtrl = TextEditingController();
-
-  bool _dirty = false;
 
   static const _covKeys = ['roll', 'deck', 'fun', 'custom', 'plugin'];
 
@@ -3079,8 +2957,6 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection> {
   void initState() {
     super.initState();
     _polishPersonaCtrl = TextEditingController();
-    _polishPromptCtrl = TextEditingController();
-    _transPromptCtrl = TextEditingController();
     _loadFromProps();
   }
 
@@ -3088,41 +2964,31 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection> {
   void didUpdateWidget(covariant AiPolishTranslateSection oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_dirty &&
-        (!aiDeepEquals(oldWidget.polish, widget.polish) ||
+        !_submitting &&
+        (!aiDeepEquals(oldWidget.defaults, widget.defaults) ||
+            !aiDeepEquals(oldWidget.polish, widget.polish) ||
             !aiDeepEquals(oldWidget.translate, widget.translate))) {
       _loadFromProps();
+    } else {
+      _polishPromptCtrl.updateDefault(widget.defaults['polish_$_polishMode']);
+      _transPromptCtrl.updateDefault(widget.defaults['translate']);
     }
   }
 
   void _loadFromProps() {
     final p = widget.polish;
-    _polishEnabled = p['enabled'] == true;
-    _polishMode = p['mode'] == 'rp' ? 'rp' : 'text';
-    final pCov = p['cov'] is Map ? p['cov'] as Map : const {};
-    _polishCov = {
-      'roll': pCov['roll'] != false,
-      'deck': pCov['deck'] == true,
-      'fun': pCov['fun'] == true,
-      'custom': pCov['custom'] == true,
-      'plugin': pCov['plugin'] == true,
-    };
     _polishPersonaCtrl.text = '${p['persona'] ?? ''}';
-    _polishPromptCtrl.text = '${p['prompt'] ?? ''}';
+    _polishPromptCtrl.load(p['prompt'], widget.defaults['polish_$_polishMode']);
 
     final tr = widget.translate;
-    _transEnabled = tr['enabled'] == true;
-    final tCov = tr['cov'] is Map ? tr['cov'] as Map : const {};
-    _transCov = {
-      for (final k in _covKeys) k: tCov[k] != false,
-    };
-    _transPromptCtrl.text = '${tr['prompt'] ?? ''}';
+    _transPromptCtrl.load(tr['prompt'], widget.defaults['translate']);
     _langs = tr['langs'] is List
         ? (tr['langs'] as List)
             .whereType<Map>()
             .map((e) => aiDeepCopyMap(e))
             .toList()
         : <Map<String, dynamic>>[];
-    _dirty = false;
+    _markClean();
   }
 
   @override
@@ -3135,44 +3001,46 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection> {
     super.dispose();
   }
 
-  Future<void> _save() async {
-    final nextPolish = {
-      'enabled': _polishEnabled,
-      'mode': _polishMode,
+  @override
+  void _restoreLists() {
+    if (_draft.languages != null) _langs = [..._draft.languages!];
+  }
+
+  @override
+  void _cacheLists() {
+    if (widget.section == 'translate') {
+      _draft.languages = !aiDeepEquals(_baseline['translate']['langs'], _langs)
+          ? [..._langs] : null;
+    }
+  }
+
+  @override
+  Map<String, dynamic> _edits() => {
+    if (widget.section == 'polish') 'polish': {
       'persona': _polishPersonaCtrl.text,
-      'prompt': _polishPromptCtrl.text,
-      'cov': Map<String, dynamic>.from(_polishCov),
-    };
-    final nextTrans = {
-      'enabled': _transEnabled,
-      'prompt': _transPromptCtrl.text,
-      'cov': Map<String, dynamic>.from(_transCov),
-      'langs': _langs,
-    };
-    final patch = <String, dynamic>{};
-    final pDiff = aiDiffPatch(widget.polish, nextPolish);
-    if (pDiff.isNotEmpty) patch['polish'] = pDiff;
-    final tDiff = aiDiffPatch(widget.translate, nextTrans);
-    if (tDiff.isNotEmpty) patch['translate'] = tDiff;
-    if (patch.isEmpty) {
-      showExtToast(context, context.tr('app_native.ai_cfg.no_changes'));
-      return;
-    }
-    final ok = await widget.onPatchAi(patch);
-    if (ok && mounted) {
-      setState(() => _dirty = false);
-      showExtToast(context, context.tr('app_native.ai_cfg.saved'));
-    }
+      'prompt': _polishPromptCtrl.storedValue,
+    },
+    if (widget.section == 'translate') 'translate': {
+      'prompt': _transPromptCtrl.storedValue,
+      'langs': [for (final lang in _langs) aiDeepCopyMap(lang)],
+    },
+  };
+
+  String get _polishMode => widget.polish['mode'] == 'rp' ? 'rp' : 'text';
+
+  bool _coverage(Map<String, dynamic> config, String key, bool fallback) {
+    final cov = config['cov'];
+    return cov is Map && cov[key] is bool ? cov[key] as bool : fallback;
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
-    final defaultPolishKey =
-        _polishMode == 'rp' ? 'polish_rp' : 'polish_text';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _applyHint(context),
+        if (widget.section == 'polish')
         StudioGroupedSection(
           title: context.tr('ai.polish'),
           footer: '${context.tr('ai.polish_desc')}\n${context.tr('ai.polish_note')}',
@@ -3180,11 +3048,10 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection> {
             StudioGroupedRow(
               title: context.tr('ai.polish'),
               trailing: V2Switch(
-                value: _polishEnabled,
-                onChanged: (v) => setState(() {
-                  _polishEnabled = v;
-                  _dirty = true;
-                }),
+                value: widget.polish['enabled'] == true,
+                onChanged: widget.saving
+                    ? null
+                    : (v) => widget.onPatchAi({'polish': {'enabled': v}}),
               ),
             ),
             StudioGroupedRow(
@@ -3198,30 +3065,29 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection> {
               trailing: _polishMode == 'text'
                   ? Icon(LucideIcons.check, size: 18, color: tokens.primary)
                   : null,
-              onTap: () => setState(() {
-                _polishMode = 'text';
-                _dirty = true;
-              }),
+              onTap: widget.saving || _polishMode == 'text'
+                  ? null
+                  : () => widget.onPatchAi({'polish': {'mode': 'text'}}),
             ),
             StudioGroupedRow(
               title: context.tr('ai.polish_mode_rp'),
               trailing: _polishMode == 'rp'
                   ? Icon(LucideIcons.check, size: 18, color: tokens.primary)
                   : null,
-              onTap: () => setState(() {
-                _polishMode = 'rp';
-                _dirty = true;
-              }),
+              onTap: widget.saving || _polishMode == 'rp'
+                  ? null
+                  : () => widget.onPatchAi({'polish': {'mode': 'rp'}}),
             ),
             for (final k in _covKeys)
               StudioGroupedRow(
                 title: context.tr('ai.cov_$k'),
                 trailing: V2Switch(
-                  value: _polishCov[k] == true,
-                  onChanged: (v) => setState(() {
-                    _polishCov[k] = v;
-                    _dirty = true;
-                  }),
+                  value: _coverage(widget.polish, k, k == 'roll'),
+                  onChanged: widget.saving
+                      ? null
+                      : (v) => widget.onPatchAi({
+                          'polish': {'cov': {k: v}},
+                        }),
                 ),
               ),
             Padding(
@@ -3234,51 +3100,21 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection> {
                     controller: _polishPersonaCtrl,
                     decoration: InputDecoration(
                         hintText: context.tr('ai.polish_persona_ph')),
-                    onChanged: (_) => _dirty = true,
+                    onChanged: _edited,
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          context.tr('ai.polish_prompt'),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: tokens.mutedForeground,
-                          ),
-                        ),
-                      ),
-                      if ('${widget.defaults[defaultPolishKey] ?? ''}'.isNotEmpty)
-                        V2Button(
-                          variant: V2ButtonVariant.ghost,
-                          size: V2ButtonSize.sm,
-                          label: context.tr('ai.load_default'),
-                          onPressed: () {
-                            setState(() {
-                              _polishPromptCtrl.text =
-                                  '${widget.defaults[defaultPolishKey]}';
-                              _dirty = true;
-                            });
-                          },
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
+                  AiPromptField(
+                    id: 'polish',
+                    label: context.tr('ai.polish_prompt'),
                     controller: _polishPromptCtrl,
-                    minLines: 3,
-                    maxLines: 8,
-                    decoration: InputDecoration(
-                        hintText: context.tr('ai.polish_prompt_ph')),
-                    onChanged: (_) => _dirty = true,
+                    onEdited: _edited,
                   ),
                 ],
               ),
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        if (widget.section == 'translate')
         StudioGroupedSection(
           title: context.tr('ai.trans'),
           footer: '${context.tr('ai.trans_desc')}\n${context.tr('ai.trans_note')}',
@@ -3286,11 +3122,10 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection> {
             StudioGroupedRow(
               title: context.tr('ai.trans'),
               trailing: V2Switch(
-                value: _transEnabled,
-                onChanged: (v) => setState(() {
-                  _transEnabled = v;
-                  _dirty = true;
-                }),
+                value: widget.translate['enabled'] == true,
+                onChanged: widget.saving
+                    ? null
+                    : (v) => widget.onPatchAi({'translate': {'enabled': v}}),
               ),
             ),
             StudioGroupedRow(
@@ -3303,11 +3138,12 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection> {
               StudioGroupedRow(
                 title: context.tr('ai.cov_$k'),
                 trailing: V2Switch(
-                  value: _transCov[k] == true,
-                  onChanged: (v) => setState(() {
-                    _transCov[k] = v;
-                    _dirty = true;
-                  }),
+                  value: _coverage(widget.translate, k, true),
+                  onChanged: widget.saving
+                      ? null
+                      : (v) => widget.onPatchAi({
+                          'translate': {'cov': {k: v}},
+                        }),
                 ),
               ),
             if (_langs.isEmpty)
@@ -3324,7 +3160,7 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection> {
                         size: 16, color: tokens.destructive),
                     onPressed: () => setState(() {
                       _langs.removeAt(i);
-                      _dirty = true;
+                      _edited();
                     }),
                   ),
                 ),
@@ -3336,12 +3172,14 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection> {
                   _fieldLabel(context, context.tr('ai.trans_langs')),
                   TextField(
                     controller: _newLangNameCtrl,
+                    onChanged: _edited,
                     decoration: InputDecoration(
                         hintText: context.tr('ai.trans_lang_name')),
                   ),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _newLangKwCtrl,
+                    onChanged: _edited,
                     decoration: InputDecoration(
                         hintText: context.tr('ai.trans_lang_kw')),
                   ),
@@ -3361,46 +3199,16 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection> {
                         });
                         _newLangNameCtrl.clear();
                         _newLangKwCtrl.clear();
-                        _dirty = true;
+                        _edited();
                       });
                     },
                   ),
                   const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          context.tr('ai.trans_prompt'),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: tokens.mutedForeground,
-                          ),
-                        ),
-                      ),
-                      if ('${widget.defaults['translate'] ?? ''}'.isNotEmpty)
-                        V2Button(
-                          variant: V2ButtonVariant.ghost,
-                          size: V2ButtonSize.sm,
-                          label: context.tr('ai.load_default'),
-                          onPressed: () {
-                            setState(() {
-                              _transPromptCtrl.text =
-                                  '${widget.defaults['translate']}';
-                              _dirty = true;
-                            });
-                          },
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
+                  AiPromptField(
+                    id: 'translate',
+                    label: context.tr('ai.trans_prompt'),
                     controller: _transPromptCtrl,
-                    minLines: 3,
-                    maxLines: 8,
-                    decoration: InputDecoration(
-                        hintText: context.tr('ai.trans_prompt_ph')),
-                    onChanged: (_) => _dirty = true,
+                    onEdited: _edited,
                   ),
                 ],
               ),
@@ -3408,15 +3216,7 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection> {
           ],
         ),
         const SizedBox(height: 16),
-        V2Button(
-          label: widget.saving
-              ? context.tr('app_native.ui.ai.s092')
-              : context.tr('app_native.ui.ai.s130'),
-          icon: LucideIcons.check,
-          fullWidth: true,
-          loading: widget.saving,
-          onPressed: widget.saving ? null : _save,
-        ),
+        _saveEdits(widget.saving, widget.onPatchAi),
       ],
     );
   }
@@ -3731,60 +3531,49 @@ class _AiMemoryEditorSubPageState extends State<AiMemoryEditorSubPage> {
 class AiKbSettingsSubPage extends StatefulWidget {
   const AiKbSettingsSubPage({
     super.key,
+    required this.draft,
     required this.initial,
     required this.hasEmbedModel,
     required this.dirty,
     required this.onSave,
   });
 
+  final AiSectionDraft draft;
+
   final Map<String, dynamic> initial;
   final bool hasEmbedModel;
   final ValueNotifier<bool> dirty;
-  final Future<bool> Function(Map<String, dynamic> patch) onSave;
+  final Future<Map<String, dynamic>?> Function(Map<String, dynamic> patch) onSave;
 
   @override
   State<AiKbSettingsSubPage> createState() => _AiKbSettingsSubPageState();
 }
 
-class _AiKbSettingsSubPageState extends State<AiKbSettingsSubPage> {
-  late bool _enabled;
-  late bool _sourceHelp;
-  late bool _sourceDocs;
-  late bool _sourceCustom;
+class _AiKbSettingsSubPageState extends State<AiKbSettingsSubPage>
+    with _AiEdits<AiKbSettingsSubPage> {
+  @override
+  AiSectionDraft get _draft => widget.draft;
+
+  @override
+  List<TextEditingController> get _fields => [_topKCtrl, _maxCharsCtrl];
+
+  late Map<String, dynamic> _settings;
   late final TextEditingController _topKCtrl;
   late final TextEditingController _maxCharsCtrl;
-  late double _minScore;
-  late bool _faqDirect;
-  late double _faqThreshold;
-  late bool _semantic;
-  late Map<String, dynamic> _initialNorm;
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    final ini = widget.initial;
-    final src = ini['sources'] is Map ? ini['sources'] as Map : const {};
-    _enabled = ini['enabled'] != false;
-    _sourceHelp = src['help'] != false;
-    _sourceDocs = src['docs'] != false;
-    _sourceCustom = src['custom'] != false;
+    _settings = widget.initial;
     _topKCtrl = TextEditingController(
-      text: '${(ini['top_k'] as num?)?.toInt() ?? 3}',
+      text: '${(_settings['top_k'] as num?)?.toInt() ?? 3}',
     );
     _maxCharsCtrl = TextEditingController(
-      text: '${(ini['max_chars'] as num?)?.toInt() ?? 1200}',
+      text: '${(_settings['max_chars'] as num?)?.toInt() ?? 1200}',
     );
-    _minScore = ((ini['min_score'] as num?)?.toDouble() ?? 0.45)
-        .clamp(0.05, 1.0);
-    _faqDirect = ini['faq_direct'] != false;
-    _faqThreshold = ((ini['faq_threshold'] as num?)?.toDouble() ?? 0.6)
-        .clamp(0.3, 1.0);
-    _semantic = ini['semantic'] == true;
-    _initialNorm = _currentMap();
-    _topKCtrl.addListener(_syncDirty);
-    _maxCharsCtrl.addListener(_syncDirty);
-    widget.dirty.value = false;
+    _markClean();
+    widget.dirty.value = _dirty;
   }
 
   @override
@@ -3794,30 +3583,41 @@ class _AiKbSettingsSubPageState extends State<AiKbSettingsSubPage> {
     super.dispose();
   }
 
-  Map<String, dynamic> _currentMap() => aiBuildKbSettings(
-        existing: widget.initial,
-        enabled: _enabled,
-        sourceHelp: _sourceHelp,
-        sourceDocs: _sourceDocs,
-        sourceCustom: _sourceCustom,
-        topK: int.tryParse(_topKCtrl.text.trim()) ?? 3,
-        minScore: _minScore,
-        maxChars: int.tryParse(_maxCharsCtrl.text.trim()) ?? 1200,
-        faqDirect: _faqDirect,
-        faqThreshold: _faqThreshold,
-        semantic: _semantic,
-      );
+  @override
+  Map<String, dynamic> _edits() => {
+    'top_k': (int.tryParse(_topKCtrl.text.trim()) ?? 3).clamp(1, 8),
+    'max_chars': (int.tryParse(_maxCharsCtrl.text.trim()) ?? 1200).clamp(200, 6000),
+  };
 
-  void _syncDirty() {
-    widget.dirty.value = !aiDeepEquals(_initialNorm, _currentMap());
+  @override
+  void _edited([String? value]) {
+    super._edited(value);
+    widget.dirty.value = _dirty;
+  }
+
+  Future<bool> _patch(Map<String, dynamic> patch) async {
+    if (_saving) return false;
+    setState(() => _saving = true);
+    try {
+      final result = await widget.onSave(patch);
+      if (!mounted || result == null) return false;
+      setState(() => _settings = result);
+      return true;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
+    final sources = _settings['sources'] is Map
+        ? _settings['sources'] as Map
+        : const {};
+    final faqDirect = _settings['faq_direct'] != false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _applyHint(context),
         StudioGroupedSection(
           title: context.tr('knowledge.enable'),
           footer: context.tr('knowledge.enable_desc'),
@@ -3825,11 +3625,10 @@ class _AiKbSettingsSubPageState extends State<AiKbSettingsSubPage> {
             StudioGroupedRow(
               title: context.tr('knowledge.enable'),
               trailing: V2Switch(
-                value: _enabled,
-                onChanged: (v) => setState(() {
-                  _enabled = v;
-                  _syncDirty();
-                }),
+                value: _settings['enabled'] != false,
+                onChanged: _saving
+                    ? null
+                    : (v) => _patch({'enabled': v}),
               ),
             ),
           ],
@@ -3842,31 +3641,28 @@ class _AiKbSettingsSubPageState extends State<AiKbSettingsSubPage> {
             StudioGroupedRow(
               title: context.tr('knowledge.source_help'),
               trailing: V2Switch(
-                value: _sourceHelp,
-                onChanged: (v) => setState(() {
-                  _sourceHelp = v;
-                  _syncDirty();
-                }),
+                value: sources['help'] != false,
+                onChanged: _saving
+                    ? null
+                    : (v) => _patch({'sources': {'help': v}}),
               ),
             ),
             StudioGroupedRow(
               title: context.tr('knowledge.source_docs'),
               trailing: V2Switch(
-                value: _sourceDocs,
-                onChanged: (v) => setState(() {
-                  _sourceDocs = v;
-                  _syncDirty();
-                }),
+                value: sources['docs'] != false,
+                onChanged: _saving
+                    ? null
+                    : (v) => _patch({'sources': {'docs': v}}),
               ),
             ),
             StudioGroupedRow(
               title: context.tr('knowledge.source_custom'),
               trailing: V2Switch(
-                value: _sourceCustom,
-                onChanged: (v) => setState(() {
-                  _sourceCustom = v;
-                  _syncDirty();
-                }),
+                value: sources['custom'] != false,
+                onChanged: _saving
+                    ? null
+                    : (v) => _patch({'sources': {'custom': v}}),
               ),
             ),
           ],
@@ -3889,6 +3685,7 @@ class _AiKbSettingsSubPageState extends State<AiKbSettingsSubPage> {
                   TextField(
                     controller: _topKCtrl,
                     keyboardType: TextInputType.number,
+                    onChanged: _edited,
                     style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
                   ),
                   const SizedBox(height: 12),
@@ -3900,21 +3697,17 @@ class _AiKbSettingsSubPageState extends State<AiKbSettingsSubPage> {
                   TextField(
                     controller: _maxCharsCtrl,
                     keyboardType: TextInputType.number,
+                    onChanged: _edited,
                     style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
                   ),
                   const SizedBox(height: 12),
-                  _sliderRow(
-                    context,
-                    tokens,
+                  AiSettingSlider(
                     label: context.tr('knowledge.min_score'),
-                    value: _minScore,
+                    value: (_settings['min_score'] as num?)?.toDouble() ?? 0.45,
                     min: 0.05,
                     max: 1.0,
                     divisions: 19,
-                    onChanged: (v) => setState(() {
-                      _minScore = v;
-                      _syncDirty();
-                    }),
+                    onCommit: _saving ? null : (v) => _patch({'min_score': v}),
                   ),
                 ],
               ),
@@ -3923,28 +3716,22 @@ class _AiKbSettingsSubPageState extends State<AiKbSettingsSubPage> {
               title: context.tr('knowledge.faq_direct'),
               subtitle: context.tr('knowledge.faq_direct_desc'),
               trailing: V2Switch(
-                value: _faqDirect,
-                onChanged: (v) => setState(() {
-                  _faqDirect = v;
-                  _syncDirty();
-                }),
+                value: faqDirect,
+                onChanged: _saving
+                    ? null
+                    : (v) => _patch({'faq_direct': v}),
               ),
             ),
-            if (_faqDirect)
+            if (faqDirect)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-                child: _sliderRow(
-                  context,
-                  tokens,
+                child: AiSettingSlider(
                   label: context.tr('knowledge.faq_threshold'),
-                  value: _faqThreshold,
+                  value: (_settings['faq_threshold'] as num?)?.toDouble() ?? 0.6,
                   min: 0.3,
                   max: 1.0,
                   divisions: 14,
-                  onChanged: (v) => setState(() {
-                    _faqThreshold = v;
-                    _syncDirty();
-                  }),
+                  onCommit: _saving ? null : (v) => _patch({'faq_threshold': v}),
                 ),
               ),
             StudioGroupedRow(
@@ -3953,45 +3740,16 @@ class _AiKbSettingsSubPageState extends State<AiKbSettingsSubPage> {
                   ? context.tr('knowledge.semantic_desc')
                   : context.tr('knowledge.semantic_need_model'),
               trailing: V2Switch(
-                value: _semantic,
-                onChanged: widget.hasEmbedModel
-                    ? (v) => setState(() {
-                          _semantic = v;
-                          _syncDirty();
-                        })
-                    : null,
+                value: _settings['semantic'] == true,
+                onChanged: _saving || !widget.hasEmbedModel
+                    ? null
+                    : (v) => _patch({'semantic': v}),
               ),
             ),
           ],
         ),
         const SizedBox(height: 16),
-        V2Button(
-          label: _saving
-              ? context.tr('app_native.ui.ai.s092')
-              : context.tr('app_native.ui.ai.s134'),
-          icon: LucideIcons.check,
-          fullWidth: true,
-          loading: _saving,
-          onPressed: _saving
-              ? null
-              : () async {
-                  final next = _currentMap();
-                  final diff = aiDiffPatch(_initialNorm, next);
-                  if (diff.isEmpty) {
-                    widget.dirty.value = false;
-                    showExtToast(
-                        context, context.tr('app_native.ai_cfg.no_changes'));
-                    return;
-                  }
-                  setState(() => _saving = true);
-                  try {
-                    final ok = await widget.onSave(diff);
-                    if (ok) widget.dirty.value = false;
-                  } finally {
-                    if (mounted) setState(() => _saving = false);
-                  }
-                },
-        ),
+        _saveEdits(_saving, _patch),
       ],
     );
   }

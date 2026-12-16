@@ -17,6 +17,7 @@ import 'package:dice_next_app/l10n/app_localizations.dart';
 import 'package:dice_next_app/pages/extensions/replies_commands_help_pages.dart';
 import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
+import 'package:dice_next_app/widgets/v2_ui.dart';
 import 'package:dice_next_app/ws/ws_client.dart';
 
 Map<String, dynamic> _copyMap(Map<String, dynamic> m) =>
@@ -425,12 +426,22 @@ void main() {
       await tester.enterText(cdField, '25');
       await tester.pumpAndSettle();
 
+      final toggle = find.byType(V2Switch).first;
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(core.eventPutBodies.single['values'], {'poke_enabled': false});
+      expect(core.pokeEvent['poke_reply']['cooldownSec'], 15);
+      expect(tester.widget<V2Switch>(toggle).value, isFalse);
+
       final savePoke = find.textContaining('保存').last;
       await tester.ensureVisible(savePoke);
       await tester.tap(savePoke);
       await tester.pumpAndSettle();
 
-      expect(core.eventPutBodies, hasLength(1));
+      expect(core.eventPutBodies, hasLength(2));
+      expect((core.eventPutBodies.last['values'] as Map).keys, ['poke_reply']);
+      expect(core.pokeEvent['poke_enabled'], isFalse);
       final sentPoke = core.pokeEvent['poke_reply'] as Map<String, dynamic>;
       expect(sentPoke['cooldownSec'], 25);
       expect(sentPoke['results'], ['别戳我啦！', '再戳咬你哦']);
@@ -501,6 +512,32 @@ void main() {
       expect(core.causalPutBodies, isEmpty);
       expect(core.causalRules.first['priority'], 999);
       expect(find.text('配置已被其他端修改'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Custom replies list+editor and match tester input+result sit side-by-side on wide screens and fit narrow screens cleanly',
+    (tester) async {
+      final core = _FakeRepliesCore();
+      await _pumpRepliesPage(tester, core);
+
+      // Wide screen: clicking a reply shows side-by-side list + editor
+      await tester.tap(find.textContaining('早上好').first);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('settings-editor-list')), findsOneWidget);
+
+      // Close editor back to category rail, then switch to Match Tester
+      await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('settings-category-tester')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('editor-preview-split')), findsOneWidget);
+
+      // Shrink to 320dp narrow phone -> stacks cleanly with zero overflow
+      tester.view.physicalSize = const Size(320, 680);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('editor-preview-split')), findsNothing);
+      expect(tester.takeException(), isNull);
     },
   );
 }

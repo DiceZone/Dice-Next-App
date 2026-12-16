@@ -147,6 +147,7 @@ class _StudioRouteShellProxyState extends State<_StudioRouteShellProxy> {
           selectBottomTab: parent.selectBottomTab,
           goBack: () => _handleBack(parent),
           onInteractiveRoutePopped: parent.onInteractiveRoutePopped,
+          leaveGuards: parent.leaveGuards,
           registerBackHandler: _register,
           unregisterBackHandler: _unregister,
           notifyBackStateChanged: () {
@@ -554,7 +555,6 @@ Page<void> _studioPage(
   GoRouterState state,
   Widget child, {
   bool isSubPage = false,
-  LocalKey? pageKey,
 }) {
   final isMobile = MediaQuery.sizeOf(context).width < 860;
   final isPushed = AppRouteTransitionDirection.consumePush();
@@ -562,7 +562,8 @@ Page<void> _studioPage(
   final path = state.uri.path;
 
   return _StudioPage(
-    key: pageKey ?? state.pageKey,
+    // Keep the same route when crossing the desktop breakpoint.
+    key: state.pageKey,
     child: child,
     path: path,
     useOpaqueSlide: useOpaqueSlide,
@@ -574,6 +575,10 @@ Page<void> _studioPage(
       '/replies',
       '/qq-official',
       '/data',
+      '/players',
+      '/logs',
+      '/files',
+      '/permissions',
       '/modules',
       '/rules',
       '/decks',
@@ -834,13 +839,9 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
                     state,
                     RepliesPage(
                       initialCategory: sec,
-                      hideInnerSidebar: isDesktop,
                       startInMobileDetail: !isDesktop && sec != null,
                     ),
                     isSubPage: true,
-                    pageKey: isDesktop
-                        ? const ValueKey('route:/replies')
-                        : state.pageKey,
                   );
                 },
               ),
@@ -855,13 +856,9 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
                     RepliesPage(
                       initialCategory:
                           state.uri.queryParameters['section'] ?? 'qq_menu',
-                      hideInnerSidebar: isDesktop,
                       startInMobileDetail: !isDesktop,
                     ),
                     isSubPage: true,
-                    pageKey: isDesktop
-                        ? const ValueKey('route:/replies')
-                        : state.pageKey,
                   );
                 },
               ),
@@ -896,13 +893,10 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
                     state,
                     AiPage(
                       initialCategory: sec,
-                      hideInnerSidebar: isDesktop,
+                      initialPart: state.uri.queryParameters['part'],
                       startInMobileDetail: !isDesktop && sec != null,
                     ),
                     isSubPage: true,
-                    pageKey: isDesktop
-                        ? const ValueKey('route:/ai')
-                        : state.pageKey,
                   );
                 },
               ),
@@ -956,7 +950,7 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
                 pageBuilder: (context, state) => _studioPage(
                   context,
                   state,
-                  const PlayersPage(),
+                  PlayersPage(initialPart: state.uri.queryParameters['part']),
                   isSubPage: true,
                 ),
               ),
@@ -966,7 +960,7 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
                 pageBuilder: (context, state) => _studioPage(
                   context,
                   state,
-                  const GameLogsPage(),
+                  GameLogsPage(initialPart: state.uri.queryParameters['part']),
                   isSubPage: true,
                 ),
               ),
@@ -976,7 +970,7 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
                 pageBuilder: (context, state) => _studioPage(
                   context,
                   state,
-                  const FilesPage(),
+                  FilesPage(initialPart: state.uri.queryParameters['part']),
                   isSubPage: true,
                 ),
               ),
@@ -986,7 +980,7 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
                 pageBuilder: (context, state) => _studioPage(
                   context,
                   state,
-                  const PermissionsPage(),
+                  PermissionsPage(initialPart: state.uri.queryParameters['part']),
                   isSubPage: true,
                 ),
               ),

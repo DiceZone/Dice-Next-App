@@ -112,7 +112,8 @@ void main() {
               previewBody = jsonDecode(req.body) as Map<String, dynamic>;
               return _okJson({
                 'messages': [
-                  {'text': '【预览】投掷结果 1D100=5'},
+                  {'text': previewBody?['variants'][0]['weight'] == 6
+                      ? '【手机预览】' : '【预览】投掷结果 1D100=5'},
                 ],
               });
             }
@@ -171,6 +172,27 @@ void main() {
         await tester.pumpAndSettle();
         expect(previewBody?['format'], 'markdown');
         expect(find.text('【预览】投掷结果 1D100=5'), findsOneWidget);
+
+        // The compact preview runs the same request in its own route.
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pumpAndSettle();
+        expect(previewBtn, findsNothing);
+        final open = find.byKey(const ValueKey('editor-open-preview'));
+        final weight = find.byKey(const ValueKey('template-variant-weight-0'));
+        await tester.ensureVisible(weight);
+        await tester.enterText(weight, '6');
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(open);
+        await tester.tap(open);
+        await tester.pumpAndSettle();
+        await tester.tap(previewBtn);
+        await tester.pumpAndSettle();
+        expect(previewBody?['variants'][0]['weight'], 6);
+        expect(find.text('【手机预览】'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(previewBtn, findsNothing);
+        expect(tester.widget<TextField>(weight).controller!.text, '6');
 
         // Save
         final saveBtn = find.byKey(const ValueKey('template-save-btn'));
@@ -404,9 +426,79 @@ void main() {
         // Open item & reset override
         await tester.tap(find.text('roll'));
         await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('editor-preview-split')), findsOneWidget);
         await tester.tap(find.text('恢复默认帮助文本'));
         await tester.pumpAndSettle();
         expect(deletedPath, '/api/templates/zh-Hans/help.roll');
+      },
+    );
+
+    testWidgets(
+      'HelpFileEditor renders live side-by-side preview on wide screens and separate preview sheet on mobile',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await tester.runAsync(AppLocalizations.preloadAll);
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final jar = PersistentCookieJar();
+        final api = CoreApiClient(
+          baseUrl: 'http://127.0.0.1:18088',
+          cookieJar: jar,
+          httpClient: MockClient((req) async {
+            if (req.url.path == '/api/help') return _okJson({'entries': const [], 'total': 0});
+            if (req.url.path == '/api/help/groups') return _okJson({'groups': const []});
+            if (req.url.path == '/api/help/files') {
+              return _okJson({
+                'files': [
+                  {'name': 'house_rules', 'builtin': false},
+                ],
+              });
+            }
+            if (req.url.path == '/api/help/file') {
+              return _okJson({'content': '# 房规说明\n- 允许孤注一掷'});
+            }
+            return _okJson({});
+          }),
+        );
+        final state = AppState(
+          cookieJar: jar,
+          api: api,
+          ws: CoreWsClient(cookieJar: jar),
+          enableWs: false,
+        );
+        addTearDown(state.dispose);
+
+        await tester.pumpWidget(_wrapApp(state, const HelpDocsPage()));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('settings-category-files')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('house_rules'));
+        await tester.pumpAndSettle();
+
+        // Wide screen: side-by-side editor & live formatted preview
+        expect(find.byKey(const ValueKey('editor-preview-split')), findsOneWidget);
+        expect(find.text('房规说明'), findsOneWidget);
+        expect(find.text('• 允许孤注一掷'), findsOneWidget);
+
+        // Shrink to mobile -> separate preview row opens formatted preview sheet
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('editor-preview-split')), findsNothing);
+        final openPreview = find.byKey(const ValueKey('editor-open-preview'));
+        expect(openPreview, findsOneWidget);
+        await tester.ensureVisible(openPreview);
+        await tester.tap(openPreview);
+        await tester.pumpAndSettle();
+        expect(find.text('房规说明'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
       },
     );
   });
