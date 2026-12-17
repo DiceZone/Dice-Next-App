@@ -135,7 +135,7 @@ class _OfficialQrLoginState extends State<OfficialQrLogin> {
     final muted = TextStyle(fontSize: 12.5, color: tokens.mutedForeground);
 
     Widget link(String text, VoidCallback onTap) => InkWell(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(tokens.radiusMd),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),

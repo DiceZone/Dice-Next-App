@@ -453,8 +453,16 @@ class StudioGroupedRow extends StatelessWidget {
       );
     }
 
+    // Inset form rows sit away from the section's rounded clipping edge.
+    // Paint the tint and all ink states with the same shape as form fields.
+    final radius = BorderRadius.circular(tokens.radiusLg);
     final row = Container(
-      color: tintColor?.withValues(alpha: 0.06),
+      decoration: tintColor == null
+          ? null
+          : BoxDecoration(
+              color: tintColor!.withValues(alpha: 0.06),
+              borderRadius: radius,
+            ),
       constraints: BoxConstraints(minHeight: minHeight),
       padding: padding ?? defaultPad,
       child: content,
@@ -469,6 +477,7 @@ class StudioGroupedRow extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
+        borderRadius: radius,
         hoverColor: rowHover,
         highlightColor: rowHover,
         onTap: onTap,
@@ -1231,11 +1240,31 @@ class _StudioSettingsChoicePageState<T>
   }
 }
 
+class StudioFieldLabel extends StatelessWidget {
+  const StudioFieldLabel(this.text, {super.key, required this.style, this.suffix});
+
+  final String text;
+  final TextStyle style;
+  final Widget? suffix;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = Text(text, style: style);
+    if (suffix == null) return label;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [Flexible(child: label), suffix!],
+    );
+  }
+}
+
 /// Field descriptor shared by [StudioSettingsFormPage] and [showStudioFormDialog].
 class StudioFormFieldSpec {
   const StudioFormFieldSpec({
     required this.key,
     required this.label,
+    this.labelSuffix,
+    this.belowField,
     this.initialValue = '',
     this.hintText,
     this.keyboardType,
@@ -1249,6 +1278,8 @@ class StudioFormFieldSpec {
 
   final String key;
   final String label;
+  final Widget? labelSuffix;
+  final Widget? belowField;
   final String initialValue;
   final String? hintText;
   final TextInputType? keyboardType;
@@ -1398,8 +1429,9 @@ class _StudioSettingsFormPageState extends State<StudioSettingsFormPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    StudioFieldLabel(
                       f.label,
+                      suffix: f.labelSuffix,
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
@@ -1453,6 +1485,7 @@ class _StudioSettingsFormPageState extends State<StudioSettingsFormPage> {
                         },
                         onSubmitted: f.maxLines == 1 ? (_) => _submit() : null,
                       ),
+                    ?f.belowField,
                     if (f.restore case final restore?) ...[
                       const SizedBox(height: 8),
                       _StudioFormRestoreButton(
@@ -1726,8 +1759,9 @@ class _StudioFormDialogState extends State<_StudioFormDialog> {
               const SizedBox(height: 18),
               for (final (i, field) in widget.fields.indexed) ...[
                 if (i > 0) const SizedBox(height: 16),
-                Text(
-                  widget.fields[i].label,
+                StudioFieldLabel(
+                  field.label,
+                  suffix: field.labelSuffix,
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
@@ -1785,6 +1819,7 @@ class _StudioFormDialogState extends State<_StudioFormDialog> {
                         ? (_) => _confirm()
                         : null,
                   ),
+                ?field.belowField,
                 if (field.restore case final restore?) ...[
                   const SizedBox(height: 8),
                   Align(

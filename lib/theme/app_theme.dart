@@ -62,6 +62,9 @@ String? _resolveFontFamily(PersonalizationConfig config) {
 class AppTheme {
   const AppTheme._();
 
+  static const transitionDuration = Duration(milliseconds: 200);
+  static const transitionCurve = Curves.easeOutCubic;
+
   static ThemeData light([
     PersonalizationConfig config = const PersonalizationConfig(),
   ]) =>

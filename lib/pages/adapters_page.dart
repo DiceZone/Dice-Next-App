@@ -15,6 +15,7 @@ import '../widgets/adapter_sub_page.dart';
 import '../widgets/openopq_login_view.dart';
 import '../widgets/secret_text_field.dart';
 import '../widgets/studio_drilldown.dart';
+import '../widgets/bot_api_key.dart';
 import '../widgets/v2_ui.dart';
 import '../widgets/official_qr_login.dart';
 import 'extensions/commands_personas_editors.dart';
@@ -394,7 +395,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
       }
       if ((!isEdit || heartKey.isNotEmpty) &&
           !RegExp(r'^bdc_[A-Za-z0-9_-]{8,252}$').hasMatch(heartKey)) {
-        setState(() => _formError = context.tr('app_native.ui.adapters.s004'));
+        setState(() => _formError = context.tr('adapters.openopq_key_required'));
         return;
       }
       payload['qqNumber'] = qq;
@@ -559,14 +560,14 @@ class _AdaptersPageState extends State<AdaptersPage> {
     }
   }
 
-  Future<void> _deleteAdapter(BotAdapter adapter) async {
+  Future<void> _deleteAdapter(BuildContext panel, BotAdapter adapter) async {
     final l10n = AppLocalizations.of(context);
     final confirmed = await confirmAdapterAction(
-      context,
+      panel,
       title: l10n.t('common.delete'),
       message: l10n.t('adapters.delete_confirm', {'name': adapter.name}),
     );
-    if (!confirmed || !mounted) return;
+    if (!confirmed || !mounted || !panel.mounted) return;
     final app = context.read<AppState>();
     setState(() => _busyIds.add(adapter.id));
     try {
@@ -770,11 +771,23 @@ class _AdaptersPageState extends State<AdaptersPage> {
               visible: showInspector,
               width: 420,
               child: showInspector
-                  ? StudioDirectionalSwitcher(
-                      forward: !_returningToDetail,
-                      child: KeyedSubtree(
-                        key: ValueKey(_inspectorMode),
-                        child: _buildDesktopInspector(l10n, tokens),
+                  ? HeroControllerScope.none(
+                      child: Navigator(
+                        // Keep pushed pages inside the inspector. Switching accounts
+                        // discards the previous account's forms and login poller.
+                        key: ValueKey(_selectedId),
+                        onDidRemovePage: (_) {},
+                        pages: [
+                          MaterialPage<void>(
+                            child: StudioDirectionalSwitcher(
+                              forward: !_returningToDetail,
+                              child: KeyedSubtree(
+                                key: ValueKey(_inspectorMode),
+                                child: _buildDesktopInspector(l10n, tokens),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     )
                   : null,
@@ -943,6 +956,15 @@ class _AdaptersPageState extends State<AdaptersPage> {
     BotAdapter adapter,
     AppLocalizations l10n,
     AppTokens tokens,
+  ) => Builder(
+    builder: (panel) => _detailRows(panel, adapter, l10n, tokens),
+  );
+
+  Widget _detailRows(
+    BuildContext panel,
+    BotAdapter adapter,
+    AppLocalizations l10n,
+    AppTokens tokens,
   ) {
     final busy = _busyIds.contains(adapter.id);
     final st = adapter.effectiveStatus;
@@ -1047,7 +1069,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
                   showChevron: true,
                   onTap: () {
                     showOpenOpqLoginPage(
-                      context,
+                      panel,
                       adapterId: adapter.id,
                       adapterName: adapter.name,
                     );
@@ -1063,7 +1085,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
                   title: l10n.t('app_native.platform_ext.reverse_ws_info'),
                   showChevron: true,
                   onTap: () {
-                    showReverseWsInfoPage(context, port: adapter.endpoint);
+                    showReverseWsInfoPage(panel, port: adapter.endpoint);
                   },
                 ),
               if (adapter.type == 'qq_official' &&
@@ -1078,7 +1100,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
                   showChevron: true,
                   onTap: () {
                     showOfficialWebhookInfoPage(
-                      context,
+                      panel,
                       adapterName: adapter.name,
                       coreBaseUrl: context.read<AppState>().api.baseUrl,
                     );
@@ -1094,7 +1116,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
                 showChevron: true,
                 onTap: () {
                   showPersonaAccessPolicyPage(
-                    context,
+                    panel,
                     initialAdapterId: adapter.id,
                   );
                 },
@@ -1123,7 +1145,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
                 title: l10n.t('common.delete'),
                 destructive: true,
                 showChevron: true,
-                onTap: busy ? null : () => _deleteAdapter(adapter),
+                onTap: busy ? null : () => _deleteAdapter(panel, adapter),
               ),
             ],
           ),
@@ -1140,6 +1162,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
     required VoidCallback onUpdate,
     VoidCallback? onSubmit,
   }) {
+    final botKeyLabel = l10n.t('adapters.heart_api_key');
     final isOneBot = _formType == 'onebot_v11';
     final isMilky = _formType == 'milky';
     final isOfficial = _formType == 'qq_official';
@@ -1181,7 +1204,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
                               leading: PlatformBadgeIcon(platform: code),
                             ),
                         ],
-                        onChanged: (v) {
+                        onChanged: isEdit ? null : (v) {
                           _formType = v;
                           _formError = null;
                           if (v == 'milky') _formMode = 'forward_ws';
@@ -1303,7 +1326,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
             padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
               color: tokens.surface,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(tokens.r(10)),
               border: Border.all(color: tokens.hairline),
             ),
             child: Text(
@@ -1377,7 +1400,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
           ],
           const SizedBox(height: 12),
           InkWell(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(tokens.radiusLg),
             onTap: () {
               _showOfficialAdvanced = !_showOfficialAdvanced;
               onUpdate();
@@ -1412,7 +1435,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: tokens.surface,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(tokens.r(10)),
                 border: Border.all(color: tokens.hairline),
               ),
               child: Column(
@@ -1471,7 +1494,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
                           V2SelectOption(value: 'links', label: context.tr('app_native.ui.adapters.s035')),
                           V2SelectOption(value: 'buttons', label: context.tr('app_native.ui.adapters.s036')),
                         ],
-                        onChanged: (v) {
+                        onChanged: _qqRichReplies == 'off' ? null : (v) {
                           _qqInteractions = v;
                           onUpdate();
                         },
@@ -1489,11 +1512,11 @@ class _AdaptersPageState extends State<AdaptersPage> {
             padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
               color: tokens.warning.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(tokens.r(10)),
               border: Border.all(color: tokens.warning.withValues(alpha: 0.30)),
             ),
             child: Text(
-              context.tr('app_native.ui.adapters.s037'),
+              context.tr('app_native.ui.adapters.s037', {'p0': botKeyLabel}),
               style: TextStyle(
                 fontSize: 12,
                 height: 1.45,
@@ -1529,7 +1552,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
           ],
         ),
 
-        // ── 骰子之心 API Key（内置登录必填，其余平台可选） & 启用开关 ────
+        // ── 骰子之间 API Key 与启用开关 ────
         const SizedBox(height: 14),
         StudioGroupedSection(
           title: context.tr('adapters.advanced_options'),
@@ -1540,17 +1563,22 @@ class _AdaptersPageState extends State<AdaptersPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _FieldLabel(
-                    isOpenOpq && !isEdit
-                        ? context.tr('app_native.ui.adapters.s040')
-                        : context.tr('app_native.ui.adapters.s041'),
+                    context.tr(
+                      isOpenOpq && !isEdit
+                          ? 'app_native.ui.adapters.s040'
+                          : 'app_native.ui.adapters.s041',
+                      {'p0': botKeyLabel},
+                    ),
+                    suffix: const BotApiKeyHelp(),
                   ),
                   SecretTextField(
                     controller: _heartKeyCtrl,
                     asciiOnly: true,
                     hintText: (editing?.heartApiKeyConfigured == true)
                         ? context.tr('app_native.ui.adapters.s042', {'p0': editing?.heartApiKeyTail ?? '****'})
-                        : 'bdc_...',
+                        : l10n.t('adapters.heart_api_key_unset'),
                   ),
+                  const BotApiKeyLink(),
                   if (isEdit && editing?.heartApiKeyConfigured == true && !isOpenOpq) ...[
                     const SizedBox(height: 8),
                     _SwitchFormRow(
@@ -1685,7 +1713,7 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
             color: widget.selected
                 ? tokens.primary.withValues(alpha: 0.06)
                 : (_hovered ? tokens.surfaceHover : tokens.surface),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(tokens.r(14)),
             border: Border.all(
               color: widget.selected
                   ? tokens.primary.withValues(alpha: 0.55)
@@ -1804,17 +1832,19 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
 }
 
 class _FieldLabel extends StatelessWidget {
-  const _FieldLabel(this.text);
+  const _FieldLabel(this.text, {this.suffix});
 
   final String text;
+  final Widget? suffix;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
-      child: Text(
+      child: StudioFieldLabel(
         text,
+        suffix: suffix,
         style: TextStyle(
           fontSize: 12.5,
           fontWeight: FontWeight.w500,

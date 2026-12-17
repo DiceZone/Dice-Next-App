@@ -319,24 +319,27 @@ class _QuickDrillCardState extends State<_QuickDrillCard> {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = tokens.primary;
-    final background = Color.alphaBlend(
-      accent.withValues(alpha: (isDark ? 0.16 : 0.08) + (_hovered ? 0.07 : 0)),
-      tokens.card,
-    );
-
+    // Theme colors already interpolate. Only the pointer effect has its own timer.
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         onTap: widget.onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(14),
+        child: TweenAnimationBuilder<double>(
+          duration: const Duration(milliseconds: 120),
+          tween: Tween(end: _hovered ? 0.07 : 0.0),
+          builder: (context, hover, child) => Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
+            decoration: BoxDecoration(
+              color: Color.alphaBlend(
+                accent.withValues(alpha: tokens.shortcutTint + hover),
+                tokens.card,
+              ),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: child,
           ),
           child: Row(
             children: [

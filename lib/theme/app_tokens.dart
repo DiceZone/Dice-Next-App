@@ -46,6 +46,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.info,
     required this.glass,
     required this.radius,
+    this.shortcutTint = 0.08,
     this.radiusScale = 1.0,
     this.windowRadius = 12.0,
   });
@@ -85,6 +86,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final Color info;
   final Color glass;
   final double radius;
+  final double shortcutTint;
   final double radiusScale;
   final double windowRadius;
 
@@ -192,6 +194,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     warning: const Color(0xFFF59E0B),
     info: const Color(0xFF60A5FA),
     glass: const Color(0xDC1B1C23),
+    shortcutTint: 0.16,
     radius: 8.0,
     radiusScale: 1.0,
   );
@@ -256,6 +259,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? info,
     Color? glass,
     double? radius,
+    double? shortcutTint,
     double? radiusScale,
     double? windowRadius,
   }) {
@@ -296,6 +300,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
       info: info ?? this.info,
       glass: glass ?? this.glass,
       radius: radius ?? this.radius,
+      shortcutTint: shortcutTint ?? this.shortcutTint,
       radiusScale: radiusScale ?? this.radiusScale,
       windowRadius: windowRadius ?? this.windowRadius,
     );
@@ -345,6 +350,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
       info: Color.lerp(info, other.info, t)!,
       glass: Color.lerp(glass, other.glass, t)!,
       radius: radius + (other.radius - radius) * t,
+      shortcutTint: shortcutTint + (other.shortcutTint - shortcutTint) * t,
       radiusScale: radiusScale + (other.radiusScale - radiusScale) * t,
       windowRadius: windowRadius + (other.windowRadius - windowRadius) * t,
     );

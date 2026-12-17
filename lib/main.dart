@@ -168,9 +168,8 @@ class _DesktopSettingsApp extends StatelessWidget {
         theme: AppTheme.light(app.personalization),
         darkTheme: AppTheme.dark(app.personalization),
         themeMode: app.themeMode,
-        themeAnimationDuration: nativeFrame
-            ? Duration.zero
-            : kThemeAnimationDuration,
+        themeAnimationDuration: AppTheme.transitionDuration,
+        themeAnimationCurve: AppTheme.transitionCurve,
         locale: app.locale,
         supportedLocales: _supportedLocales,
         localizationsDelegates: _localizationDelegates,
@@ -258,10 +257,8 @@ class _DiceNextAppState extends State<DiceNextApp> {
             theme: AppTheme.light(pers),
             darkTheme: AppTheme.dark(pers),
             themeMode: app.themeMode,
-            themeAnimationDuration: DesktopShell.supported
-                ? Duration.zero
-                : const Duration(milliseconds: 160),
-            themeAnimationCurve: Curves.easeOutCubic,
+            themeAnimationDuration: AppTheme.transitionDuration,
+            themeAnimationCurve: AppTheme.transitionCurve,
             locale: app.locale,
             supportedLocales: _supportedLocales,
             localizationsDelegates: _localizationDelegates,

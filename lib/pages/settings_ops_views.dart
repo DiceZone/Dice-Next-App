@@ -767,7 +767,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                           Material(
                             color: tokens.surface,
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(tokens.radiusLg),
                               side: BorderSide(color: tokens.hairline),
                             ),
                             clipBehavior: Clip.antiAlias,
@@ -775,6 +775,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                               children: [
                                 for (final t in _targetResults)
                                   InkWell(
+                                    borderRadius: BorderRadius.circular(tokens.radiusLg),
                                     onTap: () => _selectTarget(t),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(

@@ -2198,7 +2198,7 @@ void main() {
     state.dispose();
   });
 
-  testWidgets('Dashboard shortcuts update together on the first theme frame', (
+  testWidgets('Dashboard shortcuts animate in sync with the app theme', (
     tester,
   ) async {
     final jar = PersistentCookieJar();
@@ -2218,24 +2218,20 @@ void main() {
         state,
         ValueListenableBuilder(
           valueListenable: theme,
-          builder: (_, data, child) => Theme(data: data, child: child!),
+          builder: (_, data, child) => AnimatedTheme(
+            duration: AppTheme.transitionDuration,
+            curve: AppTheme.transitionCurve,
+            data: data,
+            child: child!,
+          ),
           child: const Scaffold(body: DashboardActions()),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    for (final data in [
-      AppTheme.light(config),
-      AppTheme.dark(config),
-      AppTheme.light(),
-    ]) {
-      theme.value = data;
-      await tester.pump();
-      final tokens = data.extension<AppTokens>()!;
+    void checkFrame(AppTokens tokens) {
       final bg = Color.alphaBlend(
-        tokens.primary.withValues(
-          alpha: data.brightness == Brightness.dark ? 0.16 : 0.08,
-        ),
+        tokens.primary.withValues(alpha: tokens.shortcutTint),
         tokens.card,
       );
       for (final path in [
@@ -2254,6 +2250,24 @@ void main() {
         );
         expect((card.decoration as BoxDecoration).color, bg);
       }
+    }
+
+    for (final data in [
+      AppTheme.light(config),
+      AppTheme.dark(config),
+      AppTheme.light(),
+    ]) {
+      final before = theme.value.extension<AppTokens>()!;
+      final after = data.extension<AppTokens>()!;
+      theme.value = data;
+      await tester.pump();
+      await tester.pump(AppTheme.transitionDuration ~/ 2);
+      final midpoint = AppTokens.of(tester.element(find.byType(DashboardActions)));
+      expect(midpoint.primary, isNot(before.primary));
+      expect(midpoint.primary, isNot(after.primary));
+      checkFrame(midpoint);
+      await tester.pump(AppTheme.transitionDuration ~/ 2);
+      checkFrame(after);
     }
   });
 
@@ -2349,6 +2363,36 @@ void main() {
           findsOneWidget,
         );
       }
+      void expectDocked() {
+        final panel = tester.getRect(find.byType(StudioAnimatedSidePanel));
+        final page = tester.getRect(find.byType(AdapterSubPage).last);
+        expect(page, panel);
+        expect(panel.width, 420);
+        expect(find.text('OpenOPQ').hitTestable(), findsOneWidget);
+      }
+      Future<void> popPanel() async {
+        final back = find.descendant(
+          of: find.byType(StudioSubPageBar).last,
+          matching: find.byType(InkWell),
+        );
+        await tester.tap(back.first);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('内置登录（OpenOPQ）'));
+      await tester.pumpAndSettle();
+      expectDocked();
+      await popPanel();
+      await tester.tap(find.text('账号人设权限'));
+      await tester.pumpAndSettle();
+      expectDocked();
+      await tester.tap(find.byKey(const ValueKey('persona-policy-selection-selector')));
+      await tester.pumpAndSettle();
+      expectDocked();
+      await popPanel();
+      expectDocked();
+      await popPanel();
+
       await tester.ensureVisible(find.text('编辑'));
       await tester.tap(find.text('编辑'));
       await tester.pumpAndSettle();
@@ -2356,9 +2400,13 @@ void main() {
       await tester.ensureVisible(transport);
       await tester.tap(transport);
       await tester.pumpAndSettle();
+      expectDocked();
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.byType(StudioSettingsChoicePage<String>), findsOneWidget);
-      await tester.tap(find.text('正向 WebSocket'));
+      await tester.tap(find.descendant(
+        of: find.byType(StudioSettingsChoicePage<String>),
+        matching: find.text('正向 WebSocket'),
+      ));
       await tester.pumpAndSettle();
       expect(find.byType(StudioSettingsChoicePage<String>), findsNothing);
       expect(
@@ -2371,7 +2419,7 @@ void main() {
       await tester.ensureVisible(find.text('删除'));
       await tester.tap(find.text('删除'));
       await tester.pumpAndSettle();
-      expect(find.byType(AdapterSubPage), findsOneWidget);
+      expectDocked();
       await tester.tap(find.text(cancel));
       await tester.pumpAndSettle();
       expect(find.text('编辑'), findsOneWidget);
@@ -2385,7 +2433,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(transport);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('正向 WebSocket'));
+      expect(tester.getSize(find.byType(AdapterSubPage)).width, 390);
+      await tester.tap(find.descendant(
+        of: find.byType(StudioSettingsChoicePage<String>),
+        matching: find.text('正向 WebSocket'),
+      ));
       await tester.pumpAndSettle();
       expect(
         tester.widget<AdapterChoice<String>>(transport).value,
@@ -2404,6 +2456,42 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('内置登录（OpenOPQ）'), findsNothing);
       expect(find.text('OpenOPQ'), findsOneWidget);
+
+      await tester.tap(find.text('添加连接'));
+      await tester.pumpAndSettle();
+      expect(find.text('骰子之间 API Key（可选）'), findsOneWidget);
+      final type = find.byType(AdapterChoice<String>).first;
+      await tester.ensureVisible(type);
+      await tester.tap(type);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('内置登录（实验性）'));
+      await tester.pumpAndSettle();
+      expect(find.text('骰子之间 API Key（必填）'), findsOneWidget);
+      final help = find.byKey(const ValueKey('bot-api-key-help'));
+      await tester.ensureVisible(help);
+      await tester.pumpAndSettle();
+      await tester.tap(help);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('正式心跳'), findsOneWidget);
+      expect(find.textContaining('云人物卡授权'), findsOneWidget);
+      await tester.tap(find.text('关闭').last);
+      await tester.pumpAndSettle();
+      expect(find.text('骰子之间 API Key（必填）'), findsOneWidget);
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final generate = find.text('前往账号中心生成 Key');
+      await tester.ensureVisible(generate);
+      await tester.pumpAndSettle();
+      await tester.tap(generate);
+      await tester.pumpAndSettle();
+      expect(calls.single.arguments['url'], 'https://account.dice.zone/dashboard/bindings');
+      expect(calls.single.arguments['useWebView'], isFalse);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
@@ -3007,6 +3095,24 @@ void main() {
     ]) {
       await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text(sec)).first);
       await tester.pumpAndSettle();
+      if (sec == '云服务') {
+        final account = find.descendant(
+          of: find.byType(Dialog),
+          matching: find.text('Test OneBot'),
+        );
+        await tester.ensureVisible(account);
+        await tester.tap(account);
+        await tester.pumpAndSettle();
+        expect(find.text('骰子之间 API Key · Test OneBot'), findsOneWidget);
+        expect(find.text('前往账号中心生成 Key'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('bot-api-key-help')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('正式心跳'), findsOneWidget);
+        await tester.tap(find.text('关闭').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('放弃').last);
+        await tester.pumpAndSettle();
+      }
     }
 
     await tester.tap(find.text('关于项目').first);

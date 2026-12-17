@@ -12,6 +12,7 @@ import '../theme/app_tokens.dart';
 import '../utils/load_tracker.dart';
 import '../widgets/brand_icons.dart';
 import '../widgets/load_failure_banner.dart';
+import '../widgets/bot_api_key.dart';
 import '../widgets/v2_ui.dart';
 
 /// Cloud Services (`cloud.title`):
@@ -456,7 +457,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
         // 1. BDC Cloud Keys per adapter (now fully editable!)
         StudioGroupedSection(
           title: l10n.t('cloud.keys_title'),
-          footer: context.tr('app_native.ui.settings_cloud_mcp.s037', {'p0': l10n.t('cloud.keys_desc')}),
+          footer: l10n.t('cloud.keys_desc'),
           children: [
             if (_adapters.isEmpty)
               StudioGroupedRow(
@@ -493,16 +494,18 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                       ? null
                       : () => nav.openFormEditor(
                             context,
-                            title: context.tr('app_native.ui.settings_cloud_mcp.s038', {'p0': a.name}),
+                            title: '${l10n.t('adapters.heart_api_key')} · ${a.name}',
                             description: a.heartApiKeyConfigured
                                 ? context.tr('app_native.ui.settings_cloud_mcp.s039')
-                                : context.tr('app_native.ui.settings_cloud_mcp.s040'),
+                                : l10n.t('adapters.heart_api_key_unset'),
                             saveLabel: l10n.t('common.save'),
                             cancelLabel: l10n.t('common.cancel'),
                             fields: [
                               StudioFormFieldSpec(
                                 key: 'key',
-                                label: 'BDC Heart API Key',
+                                label: l10n.t('adapters.heart_api_key'),
+                                labelSuffix: const BotApiKeyHelp(),
+                                belowField: const BotApiKeyLink(),
                                 hintText: context.tr('app_native.ui.settings_cloud_mcp.s041'),
                                 isSecret: true,
                                 autofocus: true,
