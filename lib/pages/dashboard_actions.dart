@@ -48,28 +48,14 @@ class DashboardActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final paths = _load(context.watch<AppState>());
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    const colors = [
-      (Color(0xFF23243B), Color(0xFFEBEBFF), Color(0xFF5B57E5)),
-      (Color(0xFF1E2B3B), Color(0xFFE5F1FE), Color(0xFF0284C7)),
-      (Color(0xFF1C3028), Color(0xFFE3F6EE), Color(0xFF0D9488)),
-      (Color(0xFF35261E), Color(0xFFFDEEE5), Color(0xFFEA580C)),
-    ];
     Widget shortcut(String path) {
       final item = _destinations[path]!;
-      final index = _defaults.indexOf(path);
-      final palette =
-          colors[index >= 0
-              ? index
-              : _destinations.keys.toList().indexOf(path) % colors.length];
       final uri = Uri.parse(path);
       return KeyedSubtree(
         key: ValueKey('dashboard-action-$path'),
         child: _QuickDrillCard(
           icon: item.icon,
           title: context.tr(item.label),
-          cardBg: dark ? palette.$1 : palette.$2,
-          accent: palette.$3,
           onTap: () {
             if (uri.path == '/settings') {
               showSettingsModal(
@@ -316,15 +302,11 @@ class _QuickDrillCard extends StatefulWidget {
   const _QuickDrillCard({
     required this.icon,
     required this.title,
-    required this.cardBg,
-    required this.accent,
     required this.onTap,
   });
 
   final IconData icon;
   final String title;
-  final Color cardBg;
-  final Color accent;
   final VoidCallback onTap;
 
   @override
@@ -338,11 +320,11 @@ class _QuickDrillCardState extends State<_QuickDrillCard> {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final hoverBg = Color.lerp(
-      widget.cardBg,
-      widget.accent,
-      isDark ? 0.14 : 0.08,
-    )!;
+    final accent = tokens.primary;
+    final background = Color.alphaBlend(
+      accent.withValues(alpha: (isDark ? 0.16 : 0.08) + (_hovered ? 0.07 : 0)),
+      tokens.card,
+    );
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -350,11 +332,10 @@ class _QuickDrillCardState extends State<_QuickDrillCard> {
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
+        child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
           decoration: BoxDecoration(
-            color: _hovered ? hoverBg : widget.cardBg,
+            color: background,
             borderRadius: BorderRadius.circular(14),
           ),
           child: Row(
@@ -363,13 +344,11 @@ class _QuickDrillCardState extends State<_QuickDrillCard> {
                 width: 28,
                 height: 28,
                 decoration: BoxDecoration(
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.08)
-                      : Colors.white.withValues(alpha: 0.72),
+                  color: tokens.card.withValues(alpha: 0.75),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 alignment: Alignment.center,
-                child: Icon(widget.icon, size: 15, color: widget.accent),
+                child: Icon(widget.icon, size: 15, color: accent),
               ),
               const SizedBox(width: 9),
               Expanded(

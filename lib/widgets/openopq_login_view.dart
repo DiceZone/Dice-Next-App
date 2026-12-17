@@ -9,7 +9,7 @@ import 'package:provider/provider.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
-import 'confirm_dialog.dart';
+import 'adapter_sub_page.dart';
 import 'v2_ui.dart';
 
 // ============================================================================
@@ -61,25 +61,23 @@ String buildOfficialWebhookCallbackUrl(String baseUrl) {
 }
 
 // ============================================================================
-// 1. OpenOPQ Built-in Login Dialog (2s polling, stops immediately on dispose!)
+// 1. OpenOPQ Built-in Login Page
 // ============================================================================
 
-Future<void> showOpenOpqLoginDialog(
+Future<void> showOpenOpqLoginPage(
   BuildContext context, {
   required String adapterId,
   required String adapterName,
 }) {
-  return showDialog<void>(
-    context: context,
-    builder: (_) => OpenOpqLoginDialog(
-      adapterId: adapterId,
-      adapterName: adapterName,
-    ),
+  return pushAdapterPage<void>(
+    context,
+    builder: (_) =>
+        OpenOpqLoginPage(adapterId: adapterId, adapterName: adapterName),
   );
 }
 
-class OpenOpqLoginDialog extends StatefulWidget {
-  const OpenOpqLoginDialog({
+class OpenOpqLoginPage extends StatefulWidget {
+  const OpenOpqLoginPage({
     super.key,
     required this.adapterId,
     required this.adapterName,
@@ -91,10 +89,10 @@ class OpenOpqLoginDialog extends StatefulWidget {
   final Duration pollInterval;
 
   @override
-  State<OpenOpqLoginDialog> createState() => _OpenOpqLoginDialogState();
+  State<OpenOpqLoginPage> createState() => _OpenOpqLoginPageState();
 }
 
-class _OpenOpqLoginDialogState extends State<OpenOpqLoginDialog> {
+class _OpenOpqLoginPageState extends State<OpenOpqLoginPage> {
   static const _scannedPhases = {'authenticating', 'securing', 'registering'};
   static const _freshPhases = {'idle', 'ready'};
 
@@ -162,12 +160,12 @@ class _OpenOpqLoginDialogState extends State<OpenOpqLoginDialog> {
   Future<void> _act(String action) async {
     if (_busy || !mounted) return;
     if (action == 'disconnect') {
-      final confirmed = await showConfirmDialog(
+      final confirmed = await confirmAdapterAction(
         context,
         title: context.tr('app_native.platform_ext.openopq_disconnect'),
-        message:
-            context.tr('app_native.platform_ext.openopq_disconnect_confirm'),
-        destructive: true,
+        message: context.tr(
+          'app_native.platform_ext.openopq_disconnect_confirm',
+        ),
       );
       if (!confirmed || !mounted) return;
     }
@@ -231,24 +229,15 @@ class _OpenOpqLoginDialogState extends State<OpenOpqLoginDialog> {
         : null;
     final dlBytes = (download?['bytes'] as num?)?.toDouble() ?? 0;
     final dlTotal = (download?['total'] as num?)?.toDouble() ?? 0;
-    final dlProgress =
-        stage == 'downloading' && dlTotal > 0 ? (dlBytes / dlTotal).clamp(0.0, 1.0) : null;
+    final dlProgress = stage == 'downloading' && dlTotal > 0
+        ? (dlBytes / dlTotal).clamp(0.0, 1.0)
+        : null;
     final errMsg = '${console?['error'] ?? status?['error'] ?? ''}'.trim();
     final noticeMsg = '${console?['notice'] ?? ''}'.trim();
 
-    return AlertDialog(
-      title: Row(
-        children: [
-          const Icon(LucideIcons.qrCode, size: 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '${context.tr('app_native.platform_ext.openopq_login_title')} · ${widget.adapterName}',
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
+    return AdapterSubPage(
+      title:
+          '${context.tr('app_native.platform_ext.openopq_login_title')} · ${widget.adapterName}',
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -412,21 +401,15 @@ class _OpenOpqLoginDialogState extends State<OpenOpqLoginDialog> {
           ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(context.tr('common.close')),
-        ),
-      ],
     );
   }
 }
 
 // ============================================================================
-// 2. Reverse WS Info Dialog (LAN/WAN from /api/system/network-info{/refresh})
+// 2. Reverse WS Info Page (LAN/WAN from /api/system/network-info{/refresh})
 // ============================================================================
 
-Future<void> showReverseWsInfoDialog(
+Future<void> showReverseWsInfoPage(
   BuildContext context, {
   required String port,
 }) async {
@@ -452,7 +435,11 @@ Future<void> showReverseWsInfoDialog(
     wanStale = wan['stale'] == true;
   }
 
-  Future<void> fetch(StateSetter setDlg, {bool forceRefresh = false}) async {
+  Future<void> fetch(
+    BuildContext ctx,
+    StateSetter setDlg, {
+    bool forceRefresh = false,
+  }) async {
     setDlg(() {
       if (forceRefresh) {
         refreshing = true;
@@ -465,12 +452,14 @@ Future<void> showReverseWsInfoDialog(
       final raw = forceRefresh
           ? await api.postJson('/api/system/network-info/refresh')
           : await api.getJson('/api/system/network-info');
+      if (!ctx.mounted) return;
       applySnapshot(raw);
       setDlg(() {
         loading = false;
         refreshing = false;
       });
     } catch (e) {
+      if (!ctx.mounted) return;
       setDlg(() {
         error = '$e';
         loading = false;
@@ -510,16 +499,18 @@ Future<void> showReverseWsInfoDialog(
     );
   }
 
-  await showDialog<void>(
-    context: context,
+  await pushAdapterPage<void>(
+    context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDlg) {
         if (!initialized) {
           initialized = true;
-          Future.microtask(() => fetch(setDlg));
+          Future.microtask(() {
+            if (ctx.mounted) fetch(ctx, setDlg);
+          });
         }
-        return AlertDialog(
-          title: Text(context.tr('app_native.platform_ext.reverse_ws_info')),
+        return AdapterSubPage(
+          title: context.tr('app_native.platform_ext.reverse_ws_info'),
           content: SizedBox(
             width: 440,
             child: Column(
@@ -581,11 +572,7 @@ Future<void> showReverseWsInfoDialog(
               loading: refreshing,
               onPressed: loading || refreshing
                   ? null
-                  : () => fetch(setDlg, forceRefresh: true),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text(context.tr('common.close')),
+                  : () => fetch(ctx, setDlg, forceRefresh: true),
             ),
           ],
         );
@@ -595,10 +582,10 @@ Future<void> showReverseWsInfoDialog(
 }
 
 // ============================================================================
-// 3. Official Webhook Info & Warning Dialog
+// 3. Official Webhook Info & Warning Page
 // ============================================================================
 
-Future<void> showOfficialWebhookInfoDialog(
+Future<void> showOfficialWebhookInfoPage(
   BuildContext context, {
   required String adapterName,
   required String coreBaseUrl,
@@ -606,14 +593,13 @@ Future<void> showOfficialWebhookInfoDialog(
   final callbackUrl = buildOfficialWebhookCallbackUrl(coreBaseUrl);
   final needsPublicWarning = isLocalOrPrivateCoreUrl(coreBaseUrl);
 
-  return showDialog<void>(
-    context: context,
+  return pushAdapterPage<void>(
+    context,
     builder: (ctx) {
       final tokens = AppTokens.of(ctx);
-      return AlertDialog(
-        title: Text(
-          '${context.tr('app_native.platform_ext.webhook_info')} · $adapterName',
-        ),
+      return AdapterSubPage(
+        title:
+            '${context.tr('app_native.platform_ext.webhook_info')} · $adapterName',
         content: SizedBox(
           width: 440,
           child: Column(
@@ -675,12 +661,6 @@ Future<void> showOfficialWebhookInfoDialog(
             ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(context.tr('common.cancel')),
-          ),
-        ],
       );
     },
   );

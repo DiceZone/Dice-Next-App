@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,10 +9,13 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
-import '../../widgets/confirm_dialog.dart';
+import '../../widgets/adapter_sub_page.dart';
 import '../../widgets/studio_drilldown.dart';
 import '../../widgets/v2_ui.dart';
 import 'modules_rules_decks_pages.dart';
+import 'template_variables.dart';
+import 'template_simulation.dart';
+import 'template_preview.dart';
 
 // ============================================================================
 // Pure Weighted Template Codec (`@dicenext:weighted:v1\n`) & Persona Policy
@@ -168,6 +173,8 @@ class TemplateKeyEditorSubPage extends StatefulWidget {
   const TemplateKeyEditorSubPage({
     super.key,
     required this.templateKey,
+    this.metadata = const {},
+    this.inherited,
     required this.lang,
     required this.personaId,
     required this.format,
@@ -177,6 +184,8 @@ class TemplateKeyEditorSubPage extends StatefulWidget {
   });
 
   final String templateKey;
+  final Map<String, dynamic> metadata;
+  final TemplateSource? inherited;
   final String lang;
   final int? personaId;
   final String format;
@@ -198,7 +207,12 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
   bool _convertingMd = false;
   // The preview may be in its own route. Keep the async result in the
   // editor so reopening it or changing width does not lose the response.
-  final _preview = ValueNotifier<AsyncSnapshot<String>>(
+  Timer? _debounce;
+  int _revision = 0;
+  int _seed = math.Random().nextInt(1 << 31);
+  bool _forcePlain = false;
+  bool _edited = false;
+  final _preview = ValueNotifier<AsyncSnapshot<TemplateSimulation>>(
     const AsyncSnapshot.nothing(),
   );
   String _previewPlatform = 'qq_group';
@@ -207,8 +221,14 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
   @override
   void initState() {
     super.initState();
+    final style = widget.metadata['presetStyle'];
+    if (style is String &&
+        const ['traditional', 'standard', 'visual'].contains(style)) {
+      _previewStyle = style;
+    }
     _format = widget.format == 'markdown' ? 'markdown' : 'plain';
     _initVariants(readTemplateVariants(widget.initialText));
+    _schedulePreview();
   }
 
   void _initVariants(List<WeightedTemplateVariant> list) {
@@ -235,6 +255,7 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
   @override
   void dispose() {
     _disposeControllers();
+    _debounce?.cancel();
     _preview.dispose();
     super.dispose();
   }
@@ -252,6 +273,7 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
       _textCtrls.add(TextEditingController());
       _weightCtrls.add(TextEditingController(text: '1'));
     });
+    _schedulePreview(edited: true);
   }
 
   void _removeVariant(int index) {
@@ -261,6 +283,7 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
       _textCtrls.removeAt(index).dispose();
       _weightCtrls.removeAt(index).dispose();
     });
+    _schedulePreview(edited: true);
   }
 
   Future<void> _convertToMarkdown() async {
@@ -280,6 +303,7 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
           _initVariants(readTemplateVariants(converted));
           _format = 'markdown';
         });
+        _schedulePreview(edited: true);
       }
     } catch (e) {
       if (mounted) showExtToast(context, '$e');
@@ -288,39 +312,61 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
     }
   }
 
-  Future<void> _runPreview() async {
-    if (!mounted || _preview.value.connectionState == ConnectionState.waiting) return;
+  void _schedulePreview({bool edited = false}) {
+    _edited |= edited;
+    _revision++;
+    _debounce?.cancel();
+    _preview.value = const AsyncSnapshot.waiting();
+    _debounce = Timer(const Duration(milliseconds: 250), _runPreview);
+  }
+
+  Future<void> _runPreview({bool resample = false}) async {
+    _debounce?.cancel();
+    if (!mounted) return;
+    final request = ++_revision;
     _syncFromControllers();
-    if (!validTemplateWeights(_variants)) return;
+    if (!validTemplateWeights(_variants)) {
+      _preview.value = const AsyncSnapshot.nothing();
+      return;
+    }
+    if (resample) _seed = (_seed + 1) & 0xffffffff;
+    final inherited = _edited ? null : widget.inherited;
+    final items = inherited == null
+        ? _variants
+        : readTemplateVariants(inherited.value);
+    if (inherited?.detail != null) {
+      for (final item in items) {
+        if (item.text.isNotEmpty) item.text += '\n{text:${inherited!.detail}}';
+      }
+    }
     _preview.value = const AsyncSnapshot.waiting();
     try {
       final raw = await context.read<AppState>().api.postJson(
         '/api/templates/preview',
         body: {
-          'variants': [for (final v in _variants) v.toJson()],
-          'format': _format,
+          'variants': [for (final v in items) v.toJson()],
+          'format': inherited?.format ?? _format,
           'locale': widget.lang,
           'personaId': widget.personaId ?? 0,
           'platform': _previewPlatform,
           'style': _previewStyle,
+          'forcePlain': _forcePlain,
+          'simulation': {
+            'version': 1,
+            'key': widget.templateKey,
+            'sourceKey': inherited?.key ?? widget.templateKey,
+            'seed': _seed,
+            if (widget.metadata['outcome'] is Map)
+              'outcome': widget.metadata['outcome'],
+          },
         },
       );
-      if (!mounted) return;
-      String rendered = '';
-      if (raw is Map) {
-        if (raw['messages'] is List) {
-          rendered = (raw['messages'] as List)
-              .map((m) => m is Map ? '${m['text'] ?? m['content'] ?? m}' : '$m')
-              .join('\n---\n');
-        } else {
-          rendered = '${raw['text'] ?? raw['rendered'] ?? jsonEncode(raw)}';
-        }
-      } else {
-        rendered = '$raw';
-      }
-      _preview.value = AsyncSnapshot.withData(ConnectionState.done, rendered);
+      if (!mounted || request != _revision) return;
+      final result = TemplateSimulation.parse(raw);
+      if (result == null) throw const FormatException();
+      _preview.value = AsyncSnapshot.withData(ConnectionState.done, result);
     } catch (e) {
-      if (mounted) {
+      if (mounted && request == _revision) {
         _preview.value = AsyncSnapshot.withError(ConnectionState.done, e);
       }
     }
@@ -330,7 +376,10 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
     if (_saving) return;
     _syncFromControllers();
     if (!reset && !validTemplateWeights(_variants)) {
-      showExtToast(context, '请填写有效的权重（0–999999，至少一项大于 0）');
+      showExtToast(
+        context,
+        context.tr('app_native.template_tools.invalid_weights'),
+      );
       return;
     }
     setState(() => _saving = true);
@@ -421,12 +470,16 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                                   controller: _weightCtrls[i],
                                   keyboardType: TextInputType.number,
                                   decoration: InputDecoration(
-                                    labelText:
-                                        context.tr('app_native.cmd_ext.weight'),
+                                    labelText: context.tr(
+                                      'app_native.cmd_ext.weight',
+                                    ),
                                     isDense: true,
                                     border: const OutlineInputBorder(),
                                   ),
-                                  onChanged: (_) => setState(() {}),
+                                  onChanged: (_) {
+                                    setState(() {});
+                                    _schedulePreview(edited: true);
+                                  },
                                 ),
                               ),
                               if (_variants.length > 1) ...[
@@ -443,7 +496,22 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                             ],
                           ),
                           const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: InsertVariableButton(
+                              key: ValueKey('template-variable-$i'),
+                              controller: _textCtrls[i],
+                              options: () => templateVariables(
+                                AppLocalizations.of(context),
+                                widget.metadata,
+                                draft: _textCtrls.map((v) => v.text).join('\n'),
+                              ),
+                              onChanged: () => _schedulePreview(edited: true),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
                           TextField(
+                            onChanged: (_) => _schedulePreview(edited: true),
                             key: ValueKey('template-variant-text-$i'),
                             controller: _textCtrls[i],
                             minLines: 3,
@@ -543,16 +611,21 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                         DropdownMenuItem(
                           value: 'plain',
                           child: Text(
-                              context.tr('app_native.cmd_ext.format_plain')),
+                            context.tr('app_native.cmd_ext.format_plain'),
+                          ),
                         ),
                         DropdownMenuItem(
                           value: 'markdown',
-                          child: Text(context
-                              .tr('app_native.cmd_ext.format_markdown')),
+                          child: Text(
+                            context.tr('app_native.cmd_ext.format_markdown'),
+                          ),
                         ),
                       ],
                       onChanged: (v) {
-                        if (v != null) setState(() => _format = v);
+                        if (v != null) {
+                          setState(() => _format = v);
+                          _schedulePreview(edited: true);
+                        }
                       },
                     ),
                   ),
@@ -576,7 +649,7 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
           editor: editorColumn,
           separatePreviewOnCompact: true,
           previewTitle: context.tr('app_native.ui.game_logs.preview'),
-          preview: ValueListenableBuilder<AsyncSnapshot<String>>(
+          preview: ValueListenableBuilder<AsyncSnapshot<TemplateSimulation>>(
             valueListenable: _preview,
             builder: (context, result, _) =>
                 _buildPreview(context, weightsOk, result),
@@ -589,10 +662,11 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
   Widget _buildPreview(
     BuildContext context,
     bool weightsOk,
-    AsyncSnapshot<String> result,
+    AsyncSnapshot<TemplateSimulation> result,
   ) {
     final tokens = AppTokens.of(context);
-    final running = result.connectionState == ConnectionState.waiting;
+    final running =
+        weightsOk && result.connectionState == ConnectionState.waiting;
     return StudioGroupedSection(
       title: context.tr('app_native.cmd_ext.preview_title'),
       children: [
@@ -612,20 +686,34 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                       isExpanded: true,
                       initialValue: _previewPlatform,
                       decoration: InputDecoration(
-                        labelText: context
-                            .tr('app_native.cmd_ext.preview_platform'),
+                        labelText: context.tr(
+                          'app_native.cmd_ext.preview_platform',
+                        ),
                         isDense: true,
                         border: const OutlineInputBorder(),
                       ),
-                      items: const [
-                        DropdownMenuItem(
-                            value: 'qq_group', child: Text('QQ Group')),
-                        DropdownMenuItem(
-                            value: 'discord', child: Text('Discord')),
-                        DropdownMenuItem(value: 'plain', child: Text('Plain')),
+                      items: [
+                        for (final platform in [
+                          'qq_group',
+                          'qq_private',
+                          'qq_channel',
+                          'kook',
+                          'discord',
+                          'plain',
+                        ])
+                          DropdownMenuItem(
+                            value: platform,
+                            child: Text(
+                              context.tr('commands.preview_platform_$platform'),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                       ],
                       onChanged: (v) {
-                        if (v != null) setState(() => _previewPlatform = v);
+                        if (v != null) {
+                          _previewPlatform = v;
+                          _runPreview();
+                        }
                       },
                     ),
                   ),
@@ -635,61 +723,73 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                       isExpanded: true,
                       initialValue: _previewStyle,
                       decoration: InputDecoration(
-                        labelText:
-                            context.tr('app_native.cmd_ext.preview_style'),
+                        labelText: context.tr('settings.message_style_label'),
                         isDense: true,
                         border: const OutlineInputBorder(),
                       ),
-                      items: const [
-                        DropdownMenuItem(
-                            value: 'visual', child: Text('Visual')),
-                        DropdownMenuItem(
-                            value: 'standard', child: Text('Standard')),
-                        DropdownMenuItem(
-                            value: 'traditional', child: Text('Traditional')),
+                      items: [
+                        for (final style in [
+                          'visual',
+                          'standard',
+                          'traditional',
+                        ])
+                          DropdownMenuItem(
+                            value: style,
+                            child: Text(
+                              context.tr('settings.message_style_$style'),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                       ],
                       onChanged: (v) {
-                        if (v != null) setState(() => _previewStyle = v);
+                        if (v != null) {
+                          _previewStyle = v;
+                          _runPreview();
+                        }
                       },
                     ),
                   ),
                   V2Button(
                     key: const ValueKey('template-preview-btn'),
-                    label: context.tr('app_native.cmd_ext.preview_run'),
-                    icon: LucideIcons.eye,
+                    label: context.tr('app_native.template_tools.resample'),
+                    icon: LucideIcons.refreshCw,
                     variant: V2ButtonVariant.secondary,
-                    loading: running,
-                    onPressed:
-                        running || !weightsOk ? null : _runPreview,
+                    onPressed: !weightsOk
+                        ? null
+                        : () => _runPreview(resample: true),
                   ),
                 ],
               ),
-              if (result.hasError) ...[
-                const SizedBox(height: 8),
+              StudioGroupedRow(
+                title: context.tr('commands.preview_force_plain'),
+                trailing: V2Switch(
+                  value: _forcePlain,
+                  onChanged: (v) {
+                    _forcePlain = v;
+                    _runPreview();
+                  },
+                ),
+              ),
+              if (!_edited && widget.inherited != null)
                 Text(
-                  '${result.error}',
-                  style: TextStyle(fontSize: 12, color: tokens.destructive),
+                  context.tr('app_native.template_tools.source', {
+                    'key': widget.inherited!.key,
+                  }),
                 ),
-              ],
-              if (result.hasData) ...[
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: tokens.card,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: tokens.border),
-                  ),
-                  child: SelectableText(
-                    result.requireData,
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.45,
-                      color: tokens.foreground,
-                    ),
-                  ),
-                ),
-              ],
+              if (!weightsOk)
+                Text(
+                  context.tr('app_native.template_tools.invalid_weights'),
+                  style: TextStyle(color: tokens.destructive),
+                )
+              else if (running)
+                const LinearProgressIndicator()
+              else if (result.hasError)
+                Text(
+                  context.tr('commands.preview_unavailable'),
+                  style: TextStyle(color: tokens.destructive),
+                )
+              else if (result.hasData)
+                TemplatePreview(result: result.requireData),
             ],
           ),
         ),
@@ -858,7 +958,7 @@ Future<bool> showBatchMarkdownConvertDialog(
 // Account Persona Access Policy Dialog (`PUT /api/adapters/{id}` partial patch)
 // ============================================================================
 
-Future<void> showPersonaAccessPolicyDialog(
+Future<void> showPersonaAccessPolicyPage(
   BuildContext context, {
   String? initialAdapterId,
 }) async {
@@ -873,7 +973,7 @@ Future<void> showPersonaAccessPolicyDialog(
   var baseline = const AdapterPersonaPolicy();
   var initialized = false;
 
-  Future<void> loadAll(StateSetter setDlg) async {
+  Future<void> loadAll(BuildContext ctx, StateSetter setDlg) async {
     setDlg(() {
       loading = true;
       error = null;
@@ -883,7 +983,12 @@ Future<void> showPersonaAccessPolicyDialog(
         api.getJson('/api/adapters'),
         api.getJson('/api/personas'),
       ]);
-      adapters = extractExtMaps(res[0]);
+      if (!ctx.mounted) return;
+      adapters = extractExtMaps(res[0])
+          .where(
+            (a) => initialAdapterId == null || '${a['id']}' == initialAdapterId,
+          )
+          .toList();
       personas = extractExtMaps(res[1]);
       if (adapters.isNotEmpty) {
         final found = adapters.firstWhere(
@@ -896,6 +1001,7 @@ Future<void> showPersonaAccessPolicyDialog(
       }
       setDlg(() => loading = false);
     } catch (e) {
+      if (!ctx.mounted) return;
       setDlg(() {
         error = '$e';
         loading = false;
@@ -903,200 +1009,182 @@ Future<void> showPersonaAccessPolicyDialog(
     }
   }
 
-  await showDialog<void>(
-    context: context,
+  await pushAdapterPage<void>(
+    context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDlg) {
         if (!initialized) {
           initialized = true;
-          Future.microtask(() => loadAll(setDlg));
+          Future.microtask(() {
+            if (ctx.mounted) loadAll(ctx, setDlg);
+          });
         }
         final dirty = !draft.equals(baseline);
-        return AlertDialog(
-          title: Text(context.tr('app_native.cmd_ext.persona_access')),
-          content: SizedBox(
-            width: 460,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    context.tr('app_native.cmd_ext.persona_access_desc'),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: AppTokens.of(ctx).mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (loading)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  else if (adapters.isEmpty)
-                    Text(context.tr('common.empty'))
-                  else ...[
-                    DropdownButtonFormField<String>(
-                      key: const ValueKey('persona-policy-adapter-selector'),
-                      initialValue: adapterId,
-                      decoration: InputDecoration(
-                        labelText: context.tr('nav.adapters'),
-                        isDense: true,
-                        border: const OutlineInputBorder(),
-                      ),
-                      items: [
-                        for (final a in adapters)
-                          DropdownMenuItem(
-                            value: '${a['id'] ?? ''}',
-                            child: Text(
-                              '${a['name'] ?? a['id']} (${a['type'] ?? ''})',
-                              overflow: TextOverflow.ellipsis,
+        return AdapterSubPage(
+          title: ctx.tr('app_native.cmd_ext.persona_access'),
+          busy: saving,
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                context.tr('app_native.cmd_ext.persona_access_desc'),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppTokens.of(ctx).mutedForeground,
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (loading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (adapters.isEmpty)
+                Text(context.tr('common.empty'))
+              else ...[
+                StudioGroupedSection(
+                  children: [
+                    if (initialAdapterId == null)
+                      AdapterChoice<String>(
+                        key: const ValueKey('persona-policy-adapter-selector'),
+                        title: ctx.tr('nav.adapters'),
+                        value: adapterId,
+                        options: [
+                          for (final a in adapters)
+                            V2SelectOption(
+                              value: '${a['id']}',
+                              label:
+                                  '${a['name'] ?? a['id']} (${a['type'] ?? ''})',
                             ),
-                          ),
-                      ],
-                      onChanged: saving
-                          ? null
-                          : (v) async {
-                              if (v == null || v == adapterId) return;
-                              if (dirty) {
-                                final discard = await showConfirmDialog(
-                                  ctx,
-                                  title: context
-                                      .tr('app_native.ai_cfg.discard_title'),
-                                  message: context
-                                      .tr('app_native.ai_cfg.discard_desc'),
-                                  confirmLabel: context
-                                      .tr('app_native.ai_cfg.discard_leave'),
-                                  destructive: true,
-                                );
-                                if (!discard) return;
-                              }
-                              final next = adapters.firstWhere(
-                                (a) => '${a['id'] ?? ''}' == v,
-                              );
-                              setDlg(() {
-                                adapterId = v;
-                                draft = readAdapterPersonaPolicy(next);
-                                baseline = draft.copyWith();
-                                error = null;
-                              });
-                            },
-                    ),
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<int>(
-                      key: const ValueKey('persona-policy-default-selector'),
-                      initialValue: draft.defaultPersonaId,
-                      decoration: InputDecoration(
-                        labelText:
-                            context.tr('app_native.cmd_ext.persona_bot_default'),
-                        isDense: true,
-                        border: const OutlineInputBorder(),
+                        ],
+                        onChanged: saving
+                            ? null
+                            : (v) async {
+                                if (dirty) {
+                                  final discard = await confirmAdapterAction(
+                                    ctx,
+                                    title: ctx.tr(
+                                      'app_native.ai_cfg.discard_title',
+                                    ),
+                                    message: ctx.tr(
+                                      'app_native.ai_cfg.discard_desc',
+                                    ),
+                                    confirmLabel: ctx.tr(
+                                      'app_native.ai_cfg.discard_leave',
+                                    ),
+                                  );
+                                  if (!ctx.mounted || !discard) return;
+                                }
+                                setDlg(() {
+                                  adapterId = v;
+                                  draft = readAdapterPersonaPolicy(
+                                    adapters.firstWhere(
+                                      (a) => '${a['id']}' == v,
+                                    ),
+                                  );
+                                  baseline = draft.copyWith();
+                                  error = null;
+                                });
+                              },
+                      )
+                    else
+                      StudioGroupedRow(
+                        title: ctx.tr('nav.adapters'),
+                        value: '${adapters.first['name'] ?? adapterId}',
                       ),
-                      items: [
-                        DropdownMenuItem(
+                    AdapterChoice<int>(
+                      key: const ValueKey('persona-policy-default-selector'),
+                      title: ctx.tr('app_native.cmd_ext.persona_bot_default'),
+                      value: draft.defaultPersonaId,
+                      options: [
+                        V2SelectOption(
                           value: 0,
-                          child: Text(context.tr(
-                              'app_native.cmd_ext.persona_follow_global')),
+                          label: ctx.tr(
+                            'app_native.cmd_ext.persona_follow_global',
+                          ),
                         ),
                         for (final p in personas)
                           if (int.tryParse('${p['id']}') case final int pid
                               when pid > 0)
-                            DropdownMenuItem(
+                            V2SelectOption(
                               value: pid,
-                              child: Text('${p['name'] ?? '#$pid'}'),
+                              label: '${p['name'] ?? '#$pid'}',
                             ),
                       ],
                       onChanged: saving
                           ? null
-                          : (v) {
-                              if (v != null) {
-                                setDlg(() => draft =
-                                    draft.copyWith(defaultPersonaId: v));
-                              }
-                            },
+                          : (v) => setDlg(
+                              () => draft = draft.copyWith(defaultPersonaId: v),
+                            ),
                     ),
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
+                    AdapterChoice<String>(
                       key: const ValueKey('persona-policy-selection-selector'),
-                      initialValue: draft.personaSelection,
-                      decoration: InputDecoration(
-                        labelText:
-                            context.tr('app_native.cmd_ext.persona_selection'),
-                        isDense: true,
-                        border: const OutlineInputBorder(),
-                      ),
-                      items: [
-                        DropdownMenuItem(
-                          value: 'all',
-                          child: Text(
-                              context.tr('app_native.cmd_ext.persona_sel_all')),
-                        ),
-                        DropdownMenuItem(
-                          value: 'selected',
-                          child: Text(context
-                              .tr('app_native.cmd_ext.persona_sel_selected')),
-                        ),
-                        DropdownMenuItem(
-                          value: 'none',
-                          child: Text(context
-                              .tr('app_native.cmd_ext.persona_sel_none')),
-                        ),
+                      title: ctx.tr('app_native.cmd_ext.persona_selection'),
+                      value: draft.personaSelection,
+                      options: [
+                        for (final value in ['all', 'selected', 'none'])
+                          V2SelectOption(
+                            value: value,
+                            label: ctx.tr(
+                              'app_native.cmd_ext.persona_sel_$value',
+                            ),
+                          ),
                       ],
                       onChanged: saving
                           ? null
-                          : (v) {
-                              if (v != null) {
-                                setDlg(() => draft =
-                                    draft.copyWith(personaSelection: v));
-                              }
-                            },
+                          : (v) => setDlg(
+                              () => draft = draft.copyWith(personaSelection: v),
+                            ),
                     ),
-                    if (draft.personaSelection == 'selected') ...[
-                      const SizedBox(height: 10),
+                  ],
+                ),
+                if (draft.personaSelection == 'selected') ...[
+                  const SizedBox(height: 10),
+                  StudioGroupedSection(
+                    children: [
                       for (final p in personas)
                         if (int.tryParse('${p['id']}') case final int pid
                             when pid > 0)
-                          SwitchListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            title: Text('${p['name'] ?? '#$pid'}'),
-                            value: draft.selectablePersonaIds.contains(pid),
-                            onChanged: saving
+                          StudioGroupedRow(
+                            title: '${p['name'] ?? '#$pid'}',
+                            trailing: draft.selectablePersonaIds.contains(pid)
+                                ? Icon(
+                                    LucideIcons.check,
+                                    size: 18,
+                                    color: AppTokens.of(ctx).primary,
+                                  )
+                                : const SizedBox(width: 18),
+                            onTap: saving
                                 ? null
-                                : (checked) {
+                                : () {
                                     final next = List<int>.from(
-                                        draft.selectablePersonaIds);
-                                    if (checked) {
-                                      if (!next.contains(pid)) next.add(pid);
-                                    } else {
-                                      next.remove(pid);
-                                    }
-                                    setDlg(() => draft = draft.copyWith(
-                                        selectablePersonaIds: next));
+                                      draft.selectablePersonaIds,
+                                    );
+                                    if (!next.remove(pid)) next.add(pid);
+                                    setDlg(
+                                      () => draft = draft.copyWith(
+                                        selectablePersonaIds: next,
+                                      ),
+                                    );
                                   },
                           ),
                     ],
-                  ],
-                  if (error != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      error!,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTokens.of(ctx).destructive,
-                      ),
-                    ),
-                  ],
+                  ),
                 ],
-              ),
-            ),
+              ],
+              if (error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  error!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppTokens.of(ctx).destructive,
+                  ),
+                ),
+              ],
+            ],
           ),
           actions: [
-            TextButton(
-              onPressed: saving ? null : () => Navigator.of(ctx).pop(),
-              child: Text(context.tr('common.cancel')),
-            ),
             V2Button(
               key: const ValueKey('persona-policy-save-btn'),
               label: context.tr('common.save'),
@@ -1114,6 +1202,7 @@ Future<void> showPersonaAccessPolicyDialog(
                           '/api/adapters/${Uri.encodeComponent(adapterId)}',
                           body: body,
                         );
+                        if (!ctx.mounted) return;
                         for (final a in adapters) {
                           if ('${a['id'] ?? ''}' == adapterId) {
                             a.addAll(body);
@@ -1121,10 +1210,10 @@ Future<void> showPersonaAccessPolicyDialog(
                         }
                         baseline = draft.copyWith();
                         setDlg(() => saving = false);
-                        if (context.mounted) {
-                          showExtToast(context, context.tr('common.saved'));
-                        }
+                        showExtToast(ctx, ctx.tr('common.saved'));
+                        Navigator.of(ctx).pop();
                       } catch (e) {
+                        if (!ctx.mounted) return;
                         setDlg(() {
                           saving = false;
                           error = '$e';

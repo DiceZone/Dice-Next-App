@@ -8,6 +8,7 @@ import 'package:dice_next_app/pages/data/qq_group_view.dart';
 import 'package:dice_next_app/pages/data/shared_detail_views.dart';
 import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
+import 'package:dice_next_app/widgets/adapter_sub_page.dart';
 import 'package:dice_next_app/widgets/openopq_login_view.dart';
 import 'package:dice_next_app/ws/ws_client.dart';
 import 'package:flutter/services.dart';
@@ -60,7 +61,7 @@ void main() {
     });
 
     testWidgets(
-      'OpenOpqLoginDialog polls status, auto-triggers login, shows download & stops polling on close',
+      'OpenOpqLoginPage polls status, auto-triggers login, shows download & stops polling on close',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         await tester.runAsync(AppLocalizations.preloadAll);
@@ -113,9 +114,8 @@ void main() {
           Builder(
             builder: (ctx) => Center(
               child: ElevatedButton(
-                onPressed: () => showDialog<void>(
-                  context: ctx,
-                  builder: (_) => const OpenOpqLoginDialog(
+                onPressed: () => pushAdapterPage<void>(ctx,
+                  builder: (_) => const OpenOpqLoginPage(
                     adapterId: '42',
                     adapterName: '内置测试号',
                     pollInterval: Duration(milliseconds: 120),
@@ -140,8 +140,8 @@ void main() {
         expect(pollCount, greaterThanOrEqualTo(2));
         expect(postedActions, ['login']);
 
-        // Close dialog -> polling MUST stop completely
-        await tester.tap(find.text('关闭'));
+        // Leave page -> polling MUST stop completely
+        await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         final pollsAtClose = pollCount;
         await tester.pump(const Duration(milliseconds: 500));
@@ -150,7 +150,7 @@ void main() {
     );
 
     testWidgets(
-      'ReverseWsInfoDialog loads LAN/WAN and OfficialWebhookWarning flags local URL',
+      'ReverseWsInfoPage loads LAN/WAN and OfficialWebhookWarning flags local URL',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         await tester.runAsync(AppLocalizations.preloadAll);
@@ -192,11 +192,11 @@ void main() {
             builder: (ctx) => Column(
               children: [
                 ElevatedButton(
-                  onPressed: () => showReverseWsInfoDialog(ctx, port: '8081'),
+                  onPressed: () => showReverseWsInfoPage(ctx, port: '8081'),
                   child: const Text('ReverseWS'),
                 ),
                 ElevatedButton(
-                  onPressed: () => showOfficialWebhookInfoDialog(
+                  onPressed: () => showOfficialWebhookInfoPage(
                     ctx,
                     adapterName: '官机 Webhook',
                     coreBaseUrl: 'http://127.0.0.1:18088',
@@ -217,7 +217,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(refreshed, isTrue);
         expect(find.text('ws://203.0.113.5:8081'), findsOneWidget);
-        await tester.tap(find.text('关闭'));
+        await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
 
         await tester.tap(find.text('Webhook'));

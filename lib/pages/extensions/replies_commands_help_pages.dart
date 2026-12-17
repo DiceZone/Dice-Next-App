@@ -19,6 +19,7 @@ import '../../widgets/v2_ui.dart';
 import 'ai_config_codec.dart';
 import 'ai_sections.dart';
 import 'commands_personas_editors.dart';
+import 'template_simulation.dart';
 import 'modules_rules_decks_pages.dart';
 import 'qq_official_editors.dart';
 import 'replies_config_codec.dart';
@@ -886,6 +887,7 @@ class _CommandsPageState extends State<CommandsPage> {
   int? _editingPersonaId;
   final TextEditingController _searchCtrl = TextEditingController();
   List<Map<String, dynamic>> _commands = const [];
+  Map<String, Map<String, dynamic>> _templateIndex = const {};
   Map<String, _CommandText> _allTexts = const {};
   Map<String, _CommandText> _personaTexts = const {};
   List<Map<String, dynamic>> _personas = const [];
@@ -1020,6 +1022,7 @@ class _CommandsPageState extends State<CommandsPage> {
       setState(() {
         _commands = extractExtMaps(res[0]);
         _allTexts = _readGlobalTexts(res[1]);
+        _templateIndex = templateMetadata(_commands, extractExtMaps(res[1]));
         _personas = personas;
         if (fetchedLocales.isNotEmpty) _availableLocales = fetchedLocales;
         if (personaRemoved) _editingPersonaId = null;
@@ -1108,9 +1111,32 @@ class _CommandsPageState extends State<CommandsPage> {
     final override = _personaTexts[key];
     final current = override ?? baseText;
     final locale = override?.locale ?? _lang;
+    final inherited = inheritedTemplate(key, _templateIndex, (slot) {
+      final entry = _personaTexts[slot];
+      final global = _allTexts[slot];
+      final selected =
+          entry != null &&
+              (entry.value.isNotEmpty || !slot.startsWith('dice.outcome.'))
+          ? entry
+          : global?.overridden == true
+          ? global
+          : null;
+      if (selected == null ||
+          (slot.startsWith('dice.outcome.') && selected.value.isEmpty)) {
+        return null;
+      }
+      return (
+        key: slot,
+        value: selected.value,
+        format: selected.format,
+        detail: null,
+      );
+    });
     String? editorId;
     Widget buildEditor(BuildContext _) => TemplateKeyEditorSubPage(
       templateKey: key,
+      metadata: _templateIndex[key] ?? const {},
+      inherited: inherited?.key == key ? null : inherited,
       lang: locale,
       personaId: personaId,
       format: current.format,
@@ -1520,7 +1546,7 @@ class _CommandsPageState extends State<CommandsPage> {
                     leading: Icon(LucideIcons.shield, size: 19, color: iconInk),
                     title: l10n.t('app_native.cmd_ext.persona_access'),
                     showChevron: true,
-                    onTap: () => showPersonaAccessPolicyDialog(context),
+                    onTap: () => showPersonaAccessPolicyPage(context),
                   ),
                   if (_activePersonaId != null && _activePersonaId! > 0)
                     StudioGroupedRow(
@@ -1842,15 +1868,26 @@ class _CommandsPageState extends State<CommandsPage> {
     final filteredCmds = q.isEmpty
         ? _commands
         : _commands.where((c) {
-            return '${c['cmd'] ?? c['name'] ?? ''} ${c['title'] ?? ''} ${c['category'] ?? ''} ${c['desc'] ?? ''}'
+            if ('${c['cmd'] ?? c['name'] ?? ''} ${c['title'] ?? ''} ${c['category'] ?? ''} ${c['desc'] ?? ''}'
                 .toLowerCase()
-                .contains(q);
+                .contains(q)) {
+              return true;
+            }
+            final replies = c['replies'];
+            return replies is List &&
+                replies.whereType<Map>().any(
+                  (r) =>
+                      '${r['key']} ${r['override'] ?? r['default'] ?? ''} ${variableSearchText(r)}'
+                          .toLowerCase()
+                          .contains(q),
+                );
           }).toList();
 
     final scopedTexts = {..._allTexts, ..._personaTexts};
     final textEntries = scopedTexts.entries.where((e) {
       if (q.isEmpty) return true;
-      return '${e.key} ${e.value.value}'.toLowerCase().contains(q);
+      return '${e.key} ${e.value.value}'.toLowerCase().contains(q) ||
+          variableSearchText(_templateIndex[e.key]).contains(q);
     }).toList()..sort((a, b) => a.key.compareTo(b.key));
 
     return Column(
@@ -1950,7 +1987,7 @@ class _CommandsPageState extends State<CommandsPage> {
                   ? StudioSettingsPageShell.compactControlPadding
                   : null,
               showChevron: true,
-              onTap: () => showPersonaAccessPolicyDialog(context),
+              onTap: () => showPersonaAccessPolicyPage(context),
             ),
           ],
         ),

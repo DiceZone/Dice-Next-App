@@ -12,6 +12,7 @@ import '../../widgets/v2_ui.dart';
 import 'ai_config_codec.dart';
 import 'modules_rules_decks_pages.dart';
 import 'replies_config_codec.dart';
+import 'template_variables.dart';
 
 Widget _rLabel(BuildContext context, String text, {String? helper}) {
   final tokens = AppTokens.of(context);
@@ -41,17 +42,34 @@ Widget _rLabel(BuildContext context, String text, {String? helper}) {
   );
 }
 
-const List<String> _kReplyQuickVars = [
-  '{nick}',
-  '{uid}',
-  '{gid}',
-  '{roll:1d100}',
-  '{draw:牌堆}',
-  r'{$0}',
-  r'{$1}',
-  '[[action:按钮|指令]]',
-  '[[bar:状态|50|100]]',
-];
+Widget _replyVariables(
+  BuildContext context,
+  TextEditingController ctrl, {
+  Iterable<(String, String)> Function()? conditions,
+  Iterable<String> Function()? counters,
+  ValueChanged<String>? onChanged,
+}) => Align(
+  alignment: Alignment.centerLeft,
+  child: InsertVariableButton(
+    controller: ctrl,
+    onChanged: () => onChanged?.call(ctrl.text),
+    options: () => {
+      ...templateVariables(
+        AppLocalizations.of(context),
+        const {},
+        draft: ctrl.text,
+        customReply: true,
+        captures: conditions == null ? 0 : replyCaptureSlots(conditions()),
+      ),
+      if (counters != null)
+        for (final name in {'名字', ...counters()})
+          if (name.isNotEmpty)
+            '{counter:$name}': context.tr('app_native.template_tools.counter'),
+    },
+  ),
+);
+
+const List<String> _kReplyShortcuts = ['[[action:按钮|指令]]', '[[bar:状态|50|100]]'];
 
 void _insertAtCursor(TextEditingController ctrl, String snippet) {
   final sel = ctrl.selection;
@@ -443,6 +461,12 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
                       ],
                     ),
                     const SizedBox(height: 6),
+                    _replyVariables(
+                      context,
+                      _results[i].textCtrl,
+                      conditions: () =>
+                          _conds.map((c) => (c.type, c.ctrl.text)),
+                    ),
                     TextField(
                       controller: _results[i].textCtrl,
                       minLines: 2,
@@ -456,12 +480,15 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
                       spacing: 6,
                       runSpacing: 4,
                       children: [
-                        for (final v in _kReplyQuickVars)
+                        for (final v in _kReplyShortcuts)
                           InkWell(
-                            onTap: () => _insertAtCursor(_results[i].textCtrl, v),
+                            onTap: () =>
+                                _insertAtCursor(_results[i].textCtrl, v),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 7, vertical: 3),
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
                               decoration: BoxDecoration(
                                 color: tokens.muted,
                                 borderRadius: BorderRadius.circular(6),
@@ -570,6 +597,7 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
                     ],
                   ),
                   const SizedBox(height: 10),
+                  _replyVariables(context, _cooldownNoticeCtrl),
                   TextField(
                     controller: _cooldownNoticeCtrl,
                     decoration: InputDecoration(
@@ -577,6 +605,7 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
                     ),
                   ),
                   const SizedBox(height: 8),
+                  _replyVariables(context, _dayLimitNoticeCtrl),
                   TextField(
                     controller: _dayLimitNoticeCtrl,
                     decoration: InputDecoration(
@@ -1254,7 +1283,7 @@ class _CausalRuleEditorSubPageState extends State<CausalRuleEditorSubPage> {
     final a = _actions[index];
     final type = '${a['type'] ?? 'reply'}';
     return Padding(
-      key: ValueKey('act-$index-$type'),
+      key: ObjectKey(a),
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1306,16 +1335,16 @@ class _CausalRuleEditorSubPageState extends State<CausalRuleEditorSubPage> {
           ),
           const SizedBox(height: 8),
           if (type == 'reply')
-            TextFormField(
+            _CausalText(
+              conditions: () => _conditions.map(
+                (c) => ('${c['type']}', '${c['content'] ?? ''}'),
+              ),
+              counters: () => _actions.map((a) => '${a['counterName'] ?? ''}'),
               initialValue: a['replies'] is List
                   ? (a['replies'] as List)
-                      .map((e) => e is Map ? '${e['text'] ?? ''}' : '$e')
-                      .join('\n')
+                        .map((e) => e is Map ? '${e['text'] ?? ''}' : '$e')
+                        .join('\n')
                   : '',
-              minLines: 3,
-              maxLines: 8,
-              decoration:
-                  InputDecoration(hintText: context.tr('causal.ed.reply_ph')),
               onChanged: (v) {
                 a['replies'] = aiSplitLineList(v);
                 _syncDirty();
@@ -1619,6 +1648,11 @@ class _PokeReplySectionState extends State<PokeReplySection> {
                       ],
                     ),
                     const SizedBox(height: 6),
+                    _replyVariables(
+                      context,
+                      _results[i].textCtrl,
+                      onChanged: _markEdited,
+                    ),
                     TextField(
                       controller: _results[i].textCtrl,
                       minLines: 2,
@@ -1674,10 +1708,16 @@ class _PokeReplySectionState extends State<PokeReplySection> {
                     ],
                   ),
                   const SizedBox(height: 10),
+                  _replyVariables(
+                    context,
+                    _cdNoticeCtrl,
+                    onChanged: _markEdited,
+                  ),
                   TextField(
                     controller: _cdNoticeCtrl,
                     decoration: InputDecoration(
-                        hintText: context.tr('replies.limit_cd_notice_ph')),
+                      hintText: context.tr('replies.limit_cd_notice_ph'),
+                    ),
                     onChanged: _markEdited,
                   ),
                   const SizedBox(height: 10),
@@ -1688,11 +1728,16 @@ class _PokeReplySectionState extends State<PokeReplySection> {
                     onChanged: _markEdited,
                   ),
                   const SizedBox(height: 8),
+                  _replyVariables(
+                    context,
+                    _dayLimitNoticeCtrl,
+                    onChanged: _markEdited,
+                  ),
                   TextField(
                     controller: _dayLimitNoticeCtrl,
                     decoration: InputDecoration(
-                        hintText:
-                            context.tr('replies.limit_daylimit_notice_ph')),
+                      hintText: context.tr('replies.limit_daylimit_notice_ph'),
+                    ),
                     onChanged: _markEdited,
                   ),
                   const SizedBox(height: 12),
@@ -2121,4 +2166,49 @@ class _StructuredReplyMatchTesterState
       compactPreview: res == null ? null : resultSection,
     );
   }
+}
+
+class _CausalText extends StatefulWidget {
+  const _CausalText({
+    required this.initialValue,
+    required this.conditions,
+    required this.counters,
+    required this.onChanged,
+  });
+  final String initialValue;
+  final Iterable<(String, String)> Function() conditions;
+  final Iterable<String> Function() counters;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_CausalText> createState() => _CausalTextState();
+}
+
+class _CausalTextState extends State<_CausalText> {
+  late final ctrl = TextEditingController(text: widget.initialValue);
+  @override
+  void dispose() {
+    ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      _replyVariables(
+        context,
+        ctrl,
+        conditions: widget.conditions,
+        counters: widget.counters,
+        onChanged: widget.onChanged,
+      ),
+      TextField(
+        controller: ctrl,
+        minLines: 3,
+        maxLines: 8,
+        decoration: InputDecoration(hintText: context.tr('causal.ed.reply_ph')),
+        onChanged: widget.onChanged,
+      ),
+    ],
+  );
 }

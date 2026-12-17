@@ -6,6 +6,9 @@ import 'package:dice_next_app/api/core_api_client.dart';
 import 'package:dice_next_app/l10n/app_localizations.dart';
 import 'package:dice_next_app/pages/extensions/commands_personas_editors.dart';
 import 'package:dice_next_app/pages/extensions/replies_commands_help_pages.dart';
+import 'package:dice_next_app/pages/extensions/template_simulation.dart';
+import 'package:dice_next_app/pages/extensions/template_variables.dart';
+import 'package:flutter_math_fork/flutter_math.dart' show Math;
 import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
 import 'package:dice_next_app/ws/ws_client.dart';
@@ -19,30 +22,222 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 http.Response _okJson(dynamic data) => http.Response(
-      jsonEncode({'code': 0, 'data': data}),
-      200,
-      headers: {'content-type': 'application/json; charset=utf-8'},
-    );
+  jsonEncode({'code': 0, 'data': data}),
+  200,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
 
 Widget _wrapApp(AppState state, Widget child) => ChangeNotifierProvider.value(
-      value: state,
-      child: MaterialApp(
-        theme: AppTheme.light(),
-        locale: const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        supportedLocales: const [
-          Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
-        ],
-        home: Scaffold(body: child),
-      ),
-    );
+  value: state,
+  child: MaterialApp(
+    theme: AppTheme.light(),
+    locale: const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
+    localizationsDelegates: const [
+      AppLocalizations.delegate,
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
+    supportedLocales: const [
+      Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
+    ],
+    home: Scaffold(body: child),
+  ),
+);
 
 void main() {
+  test(
+    'Capture slots and inherited outcome metadata stay command-specific',
+    () {
+      expect(replyCaptureSlots([('regex', '('), ('prefix', 'hi')]), 2);
+      expect(replyCaptureSlots([('regex', r'(a)(?:b)(c)')]), 3);
+      expect(replyCaptureSlots([('keyword', 'hey')]), 0);
+      const key = 'dice.outcome.bonus.hard';
+      const standard = 'dice.outcome.standard.hard';
+      final index = templateMetadata(
+        [
+          {
+            'replies': [
+              {
+                'key': key,
+                'vars': [
+                  {'name': 'loss', 'desc': '扣除值'},
+                ],
+              },
+            ],
+          },
+        ],
+        [
+          {
+            'key': key,
+            'outcome': {'family': 'bonus', 'grade': 'hard'},
+            'fallbackKeys': [standard],
+          },
+          {'key': standard, 'default': ''},
+        ],
+      );
+      expect(variableSearchText(index[key]), contains('{loss} 扣除值'));
+      final source = inheritedTemplate(
+        key,
+        index,
+        (slot) => slot == standard
+            ? (key: slot, value: '**{nick}**', format: 'markdown', detail: null)
+            : null,
+      );
+      expect(source?.key, standard);
+      expect(source?.format, 'markdown');
+      expect(TemplateSimulation.parse({'preview': {}}), isNull);
+    },
+  );
+
+  testWidgets(
+    'Variable insertion and simulated preview preserve grade, persona, seed and pages',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.runAsync(AppLocalizations.preloadAll);
+      tester.view.physicalSize = const Size(1100, 980);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final vars = templateVariables(
+        AppLocalizations(
+          const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
+        ),
+        const {
+          'vars': [
+            {'name': 'name', 'desc': '日志名称'},
+          ],
+          'default': r'[[math:\textcolor{red}{ {{loss}} }|{fallback}]]',
+          'legacyReferences': ['旧名'],
+        },
+        draft: r'{var:备注=1&玩家?{nick}}',
+      );
+      expect(vars['{name}'], '日志名称');
+      expect(
+        vars.keys,
+        containsAll([
+          '{旧名}',
+          '{loss}',
+          '{fallback}',
+          '{备注}',
+          '{玩家}',
+          '{sample:A|B}',
+        ]),
+      );
+      expect(vars.containsKey('{red}'), isFalse);
+      final requests = <Map<String, dynamic>>[];
+      const outcome = {'family': 'sanity', 'grade': 'failure'};
+      final jar = PersistentCookieJar();
+      final api = CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: MockClient((req) async {
+          expect(req.url.path, '/api/templates/preview');
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          requests.add(body);
+          return _okJson({
+            'templateVersion': 1,
+            'simulation': {
+              'version': 1,
+              'seed': body['simulation']['seed'],
+              'command': '.sc 1/1d6',
+              ...outcome,
+              'args': {'loss': '4'},
+              'unresolved': ['other'],
+              'issues': [],
+            },
+            'preview': {
+              'messages': [
+                {
+                  'text': r'**SAN** $\boxed{44}$',
+                  'markdown': true,
+                  'payload': {'number': 44},
+                },
+                {
+                  'text': '失去4点',
+                  'markdown': false,
+                  'actions': [
+                    {'label': '再来', 'text': '.sc'},
+                  ],
+                },
+              ],
+            },
+          });
+        }),
+      );
+      final state = AppState(
+        cookieJar: jar,
+        api: api,
+        ws: CoreWsClient(cookieJar: jar),
+        enableWs: false,
+      );
+      addTearDown(state.dispose);
+      await tester.pumpWidget(
+        _wrapApp(
+          state,
+          SingleChildScrollView(
+            child: TemplateKeyEditorSubPage(
+              templateKey: 'dice.outcome.sanity.failure',
+              lang: 'zh-Hans',
+              personaId: 5,
+              format: 'markdown',
+              canReset: false,
+              metadata: const {
+                'outcome': outcome,
+                'vars': [
+                  {'name': 'loss', 'desc': '损失数值'},
+                ],
+              },
+              initialText: writeTemplateVariants([
+                WeightedTemplateVariant(text: '一', weight: 1),
+                WeightedTemplateVariant(text: '扣？点', weight: 3),
+              ]),
+              onSaved: () async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(requests.single['personaId'], 5);
+      final simulation = requests.single['simulation'];
+      expect(simulation['key'], 'dice.outcome.sanity.failure');
+      expect(simulation['outcome'], outcome);
+      expect(find.byType(Math), findsOneWidget);
+      expect(find.text('失去4点'), findsOneWidget);
+      expect(find.textContaining('.sc 1/1d6 · 失败'), findsOneWidget);
+      expect(find.textContaining('{other}'), findsOneWidget);
+      final editor = tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('template-variant-text-1')),
+          )
+          .controller!;
+      editor.selection = const TextSelection(baseOffset: 1, extentOffset: 2);
+      final button = find.byKey(const ValueKey('template-variable-1'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('variable-search')),
+        '损失数值',
+      );
+      await tester.pump();
+      await tester.tap(find.text('{loss}'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(editor.text, '扣{loss}点');
+      expect(requests.last['variants'][0]['text'], '一');
+      expect(requests.last['variants'][1]['text'], '扣{loss}点');
+      expect(requests.last['simulation']['seed'], simulation['seed']);
+      final refresh = find.byKey(const ValueKey('template-preview-btn'));
+      await tester.ensureVisible(refresh);
+      await tester.tap(refresh);
+      await tester.pumpAndSettle();
+      expect(requests.last['simulation']['seed'], isNot(simulation['seed']));
+    },
+  );
+
   group('Phase 4.3: Weighted Template Codec & Persona Policy Helpers', () {
     test('weighted template read/write preserves legacy plain and weighted v1 format', () {
       final plain = readTemplateVariants('普通回复');
@@ -270,7 +465,7 @@ void main() {
     );
 
     testWidgets(
-      'PersonaAccessPolicyDialog sends partial policy patch without touching credentials',
+      'PersonaAccessPolicyPage sends partial policy patch without touching credentials',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         await tester.runAsync(AppLocalizations.preloadAll);
@@ -318,7 +513,7 @@ void main() {
           Builder(
             builder: (ctx) => Center(
               child: ElevatedButton(
-                onPressed: () => showPersonaAccessPolicyDialog(ctx),
+                onPressed: () => showPersonaAccessPolicyPage(ctx),
                 child: const Text('Policy'),
               ),
             ),

@@ -41,6 +41,8 @@ import 'package:dice_next_app/theme/app_theme.dart';
 import 'package:dice_next_app/theme/app_tokens.dart';
 import 'package:dice_next_app/theme/personalization.dart';
 import 'package:dice_next_app/theme/dice_logo.dart';
+import 'package:dice_next_app/widgets/adapter_sub_page.dart';
+import 'package:dice_next_app/pages/dashboard_actions.dart';
 import 'package:dice_next_app/widgets/chat_message_content.dart';
 import 'package:dice_next_app/widgets/chat_emoji_picker.dart';
 import 'package:dice_next_app/widgets/draggable_panel.dart';
@@ -2196,6 +2198,65 @@ void main() {
     state.dispose();
   });
 
+  testWidgets('Dashboard shortcuts update together on the first theme frame', (
+    tester,
+  ) async {
+    final jar = PersistentCookieJar();
+    final state = AppState(
+      cookieJar: jar,
+      api: CoreApiClient(baseUrl: 'http://127.0.0.1:18088', cookieJar: jar),
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+    );
+    addTearDown(state.dispose);
+    await state.initialize(autoProbe: false);
+    const config = PersonalizationConfig(accentColorValue: 0xFF10B981);
+    final theme = ValueNotifier(AppTheme.light());
+    addTearDown(theme.dispose);
+    await tester.pumpWidget(
+      _wrapWithApp(
+        state,
+        ValueListenableBuilder(
+          valueListenable: theme,
+          builder: (_, data, child) => Theme(data: data, child: child!),
+          child: const Scaffold(body: DashboardActions()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final data in [
+      AppTheme.light(config),
+      AppTheme.dark(config),
+      AppTheme.light(),
+    ]) {
+      theme.value = data;
+      await tester.pump();
+      final tokens = data.extension<AppTokens>()!;
+      final bg = Color.alphaBlend(
+        tokens.primary.withValues(
+          alpha: data.brightness == Brightness.dark ? 0.16 : 0.08,
+        ),
+        tokens.card,
+      );
+      for (final path in [
+        '/runtime-logs',
+        '/statistics',
+        '/adapters',
+        '/logs',
+      ]) {
+        final item = find.byKey(ValueKey('dashboard-action-$path'));
+        final icon = tester.widget<Icon>(
+          find.descendant(of: item, matching: find.byType(Icon)).first,
+        );
+        expect(icon.color, tokens.primary);
+        final card = tester.widget<Container>(
+          find.descendant(of: item, matching: find.byType(Container)).first,
+        );
+        expect((card.decoration as BoxDecoration).color, bg);
+      }
+    }
+  });
+
   testWidgets(
     'Adapter cards show round portraits and explicit connection types',
     (tester) async {
@@ -2266,6 +2327,83 @@ void main() {
           findsOneWidget,
         );
       }
+
+      final cancel = AppLocalizations.of(
+        tester.element(find.byType(AdaptersPage)),
+      ).t('common.cancel');
+      await tester.tap(find.text('OpenOPQ'));
+      await tester.pumpAndSettle();
+      for (final label in [
+        '测试连接',
+        '重新连接',
+        '内置登录（OpenOPQ）',
+        '账号人设权限',
+        '编辑',
+        '删除',
+      ]) {
+        expect(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byType(StudioGroupedRow),
+          ),
+          findsOneWidget,
+        );
+      }
+      await tester.ensureVisible(find.text('编辑'));
+      await tester.tap(find.text('编辑'));
+      await tester.pumpAndSettle();
+      final transport = find.byType(AdapterChoice<String>).last;
+      await tester.ensureVisible(transport);
+      await tester.tap(transport);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(StudioSettingsChoicePage<String>), findsOneWidget);
+      await tester.tap(find.text('正向 WebSocket'));
+      await tester.pumpAndSettle();
+      expect(find.byType(StudioSettingsChoicePage<String>), findsNothing);
+      expect(
+        tester.widget<AdapterChoice<String>>(transport).value,
+        'forward_ws',
+      );
+      await tester.tap(find.text(cancel));
+      await tester.pumpAndSettle();
+      expect(find.text('内置登录（OpenOPQ）'), findsOneWidget);
+      await tester.ensureVisible(find.text('删除'));
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AdapterSubPage), findsOneWidget);
+      await tester.tap(find.text(cancel));
+      await tester.pumpAndSettle();
+      expect(find.text('编辑'), findsOneWidget);
+
+      tester.view.physicalSize = const Size(390, 760);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('编辑'));
+      await tester.tap(find.text('编辑'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(transport);
+      await tester.pumpAndSettle();
+      await tester.tap(transport);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('正向 WebSocket'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<AdapterChoice<String>>(transport).value,
+        'forward_ws',
+      );
+      final back = find
+          .descendant(
+            of: find.byType(StudioSubPageBar),
+            matching: find.byType(InkWell),
+          )
+          .first;
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      expect(find.text('内置登录（OpenOPQ）'), findsOneWidget);
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      expect(find.text('内置登录（OpenOPQ）'), findsNothing);
+      expect(find.text('OpenOPQ'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();

@@ -11,8 +11,10 @@ import '../layout/app_shell.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/adapter_avatar.dart';
+import '../widgets/adapter_sub_page.dart';
 import '../widgets/openopq_login_view.dart';
 import '../widgets/secret_text_field.dart';
+import '../widgets/studio_drilldown.dart';
 import '../widgets/v2_ui.dart';
 import '../widgets/official_qr_login.dart';
 import 'extensions/commands_personas_editors.dart';
@@ -144,7 +146,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
         mounted &&
         MediaQuery.sizeOf(context).width < 860 &&
         _inspectorMode != _InspectorMode.none,
-    onBack: () => setState(() => _inspectorMode = _InspectorMode.none),
+    onBack: _backFromInspector,
   );
 
   @override
@@ -297,12 +299,25 @@ class _AdaptersPageState extends State<AdaptersPage> {
 
     setState(() {
       _selectedId = null;
+      _returningToDetail = false;
       _inspectorMode = _InspectorMode.create;
     });
     _shell?.notifyBackStateChanged();
   }
 
-  void _openEdit(BotAdapter adapter, bool isDesktop) {
+  bool _returningToDetail = false;
+
+  void _backFromInspector() {
+    setState(() {
+      _returningToDetail = _inspectorMode == _InspectorMode.edit;
+      _inspectorMode = _returningToDetail
+          ? _InspectorMode.detail
+          : _InspectorMode.none;
+    });
+    _shell?.notifyBackStateChanged();
+  }
+
+  void _openEdit(BotAdapter adapter) {
     _nameCtrl.text = adapter.rawName;
     _endpointCtrl.text = adapter.endpoint;
     _eventEndpointCtrl.text = adapter.eventEndpoint ?? '';
@@ -337,6 +352,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
 
     setState(() {
       _selectedId = adapter.id;
+      _returningToDetail = false;
       _inspectorMode = _InspectorMode.edit;
     });
     _shell?.notifyBackStateChanged();
@@ -345,12 +361,13 @@ class _AdaptersPageState extends State<AdaptersPage> {
   void _openDetail(BotAdapter adapter, bool isDesktop) {
     setState(() {
       _selectedId = adapter.id;
+      _returningToDetail = false;
       _inspectorMode = _InspectorMode.detail;
     });
     _shell?.notifyBackStateChanged();
   }
 
-  Future<void> _submitForm({BotAdapter? existing, VoidCallback? onDone}) async {
+  Future<void> _submitForm({BotAdapter? existing}) async {
     final app = context.read<AppState>();
     final isEdit = existing != null;
     final name = _nameCtrl.text.trim(); // Optional for ALL adapter types!
@@ -482,9 +499,10 @@ class _AdaptersPageState extends State<AdaptersPage> {
       setState(() {
         _savingForm = false;
         _selectedId = saved.id;
+        _returningToDetail = existing != null;
         _inspectorMode = _InspectorMode.detail;
       });
-      onDone?.call();
+      _shell?.notifyBackStateChanged();
       await _load();
     } catch (e) {
       if (!mounted) return;
@@ -543,29 +561,12 @@ class _AdaptersPageState extends State<AdaptersPage> {
 
   Future<void> _deleteAdapter(BotAdapter adapter) async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.t('common.delete')),
-        content:
-            Text(l10n.t('adapters.delete_confirm', {'name': adapter.name})),
-        actions: [
-          V2Button(
-            variant: V2ButtonVariant.outline,
-            size: V2ButtonSize.sm,
-            label: l10n.t('common.cancel'),
-            onPressed: () => Navigator.of(ctx).pop(false),
-          ),
-          V2Button(
-            variant: V2ButtonVariant.destructive,
-            size: V2ButtonSize.sm,
-            label: l10n.t('common.delete'),
-            onPressed: () => Navigator.of(ctx).pop(true),
-          ),
-        ],
-      ),
+    final confirmed = await confirmAdapterAction(
+      context,
+      title: l10n.t('common.delete'),
+      message: l10n.t('adapters.delete_confirm', {'name': adapter.name}),
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     final app = context.read<AppState>();
     setState(() => _busyIds.add(adapter.id));
     try {
@@ -582,9 +583,13 @@ class _AdaptersPageState extends State<AdaptersPage> {
     }
   }
 
-  Widget _buildMobileSubPage(AppLocalizations l10n, AppTokens tokens) {
+  Widget _buildMobileSubPage(
+    AppLocalizations l10n,
+    AppTokens tokens,
+    _InspectorMode mode,
+  ) {
     final selected = _selectedAdapter;
-    final title = switch (_inspectorMode) {
+    final title = switch (mode) {
       _InspectorMode.create => l10n.t('adapters.add'),
       _InspectorMode.edit => l10n.t('adapters.edit_title'),
       _ => selected?.name ?? l10n.t('adapters.title'),
@@ -592,86 +597,31 @@ class _AdaptersPageState extends State<AdaptersPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: tokens.hairline)),
-          ),
-          child: Row(
-            children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => setState(() => _inspectorMode = _InspectorMode.none),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(LucideIcons.chevronLeft, size: 18, color: tokens.primary),
-                      Text(
-                        l10n.t('adapters.title'),
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w500,
-                          color: tokens.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              if (_inspectorMode == _InspectorMode.detail && selected != null) ...[
-                AdapterAvatar(adapter: selected, size: 28),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: tokens.foreground,
-                  ),
-                ),
-              ),
-            ],
-          ),
+        StudioSubPageBar(
+          title: title,
+          onBack: _backFromInspector,
+          trailing: mode == _InspectorMode.detail && selected != null
+              ? AdapterAvatar(adapter: selected, size: 28)
+              : null,
         ),
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-            child: _inspectorMode == _InspectorMode.detail && selected != null
-                ? _buildDetailInspectorBody(
-                    selected,
-                    l10n,
-                    tokens,
-                    isDesktop: false,
-                  )
+            child: mode == _InspectorMode.detail && selected != null
+                ? _buildDetailInspectorBody(selected, l10n, tokens)
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _buildFormFields(
                         l10n,
                         tokens,
-                        isEdit: _inspectorMode == _InspectorMode.edit,
-                        editing: _inspectorMode == _InspectorMode.edit
-                            ? selected
-                            : null,
+                        isEdit: mode == _InspectorMode.edit,
+                        editing: mode == _InspectorMode.edit ? selected : null,
                         onUpdate: () => setState(() {}),
                         onSubmit: () => _submitForm(
-                          existing: _inspectorMode == _InspectorMode.edit
+                          existing: mode == _InspectorMode.edit
                               ? selected
                               : null,
-                          onDone: () {
-                            if (mounted) {
-                              setState(
-                                  () => _inspectorMode = _InspectorMode.none);
-                            }
-                          },
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -681,16 +631,10 @@ class _AdaptersPageState extends State<AdaptersPage> {
                         onPressed: _savingForm
                             ? null
                             : () => _submitForm(
-                                  existing: _inspectorMode == _InspectorMode.edit
-                                      ? selected
-                                      : null,
-                                  onDone: () {
-                                    if (mounted) {
-                                      setState(() =>
-                                          _inspectorMode = _InspectorMode.none);
-                                    }
-                                  },
-                                ),
+                                existing: mode == _InspectorMode.edit
+                                    ? selected
+                                    : null,
+                              ),
                       ),
                     ],
                   ),
@@ -796,17 +740,20 @@ class _AdaptersPageState extends State<AdaptersPage> {
         if (!isDesktop) {
           final inSub = _inspectorMode != _InspectorMode.none;
           return StudioDirectionalSwitcher(
-            forward: inSub,
+            forward: inSub && !_returningToDetail,
             canSwipeBack: inSub,
-            underlyingChild: inSub ? mainPane : null,
-            onSwipeBack: () {
-              setState(() => _inspectorMode = _InspectorMode.none);
-              _shell?.notifyBackStateChanged();
-            },
+            underlyingChild: _inspectorMode == _InspectorMode.edit
+                ? _buildMobileSubPage(l10n, tokens, _InspectorMode.detail)
+                : inSub
+                ? mainPane
+                : null,
+            onSwipeBack: _backFromInspector,
             child: inSub
                 ? KeyedSubtree(
-                    key: ValueKey('adapter-sub:${_inspectorMode.name}:$_selectedId'),
-                    child: _buildMobileSubPage(l10n, tokens),
+                    key: ValueKey(
+                      'adapter-sub:${_inspectorMode.name}:$_selectedId',
+                    ),
+                    child: _buildMobileSubPage(l10n, tokens, _inspectorMode),
                   )
                 : KeyedSubtree(
                     key: const ValueKey('adapter-list'),
@@ -822,7 +769,15 @@ class _AdaptersPageState extends State<AdaptersPage> {
             StudioAnimatedSidePanel(
               visible: showInspector,
               width: 420,
-              child: showInspector ? _buildDesktopInspector(l10n, tokens) : null,
+              child: showInspector
+                  ? StudioDirectionalSwitcher(
+                      forward: !_returningToDetail,
+                      child: KeyedSubtree(
+                        key: ValueKey(_inspectorMode),
+                        child: _buildDesktopInspector(l10n, tokens),
+                      ),
+                    )
+                  : null,
             ),
           ],
         );
@@ -926,7 +881,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
             : l10n.t('adapters.edit_title'),
         subtitle: editing?.name,
         leading: Icon(LucideIcons.plugZap, size: 16, color: tokens.primary),
-        onClose: () => setState(() => _inspectorMode = _InspectorMode.none),
+        onClose: _backFromInspector,
         footer: Row(
           children: [
             Expanded(
@@ -934,11 +889,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
                 variant: V2ButtonVariant.outline,
                 fullWidth: true,
                 label: l10n.t('common.cancel'),
-                onPressed: () => setState(() {
-                  _inspectorMode = editing != null
-                      ? _InspectorMode.detail
-                      : _InspectorMode.none;
-                }),
+                onPressed: _backFromInspector,
               ),
             ),
             const SizedBox(width: 10),
@@ -981,37 +932,9 @@ class _AdaptersPageState extends State<AdaptersPage> {
         _selectedId = null;
         _inspectorMode = _InspectorMode.none;
       }),
-      footer: Row(
-        children: [
-          Expanded(
-            child: V2Button(
-              variant: V2ButtonVariant.outline,
-              size: V2ButtonSize.sm,
-              fullWidth: true,
-              icon: LucideIcons.pencil,
-              label: l10n.t('common.edit'),
-              onPressed: () => _openEdit(adapter, true),
-            ),
-          ),
-          const SizedBox(width: 8),
-          V2Button(
-            variant: V2ButtonVariant.outline,
-            size: V2ButtonSize.sm,
-            destructiveText: true,
-            icon: LucideIcons.trash2,
-            tooltip: l10n.t('common.delete'),
-            onPressed: () => _deleteAdapter(adapter),
-          ),
-        ],
-      ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(18),
-        child: _buildDetailInspectorBody(
-          adapter,
-          l10n,
-          tokens,
-          isDesktop: true,
-        ),
+        child: _buildDetailInspectorBody(adapter, l10n, tokens),
       ),
     );
   }
@@ -1019,203 +942,193 @@ class _AdaptersPageState extends State<AdaptersPage> {
   Widget _buildDetailInspectorBody(
     BotAdapter adapter,
     AppLocalizations l10n,
-    AppTokens tokens, {
-    required bool isDesktop,
-    VoidCallback? onPopSheet,
-  }) {
+    AppTokens tokens,
+  ) {
     final busy = _busyIds.contains(adapter.id);
     final st = adapter.effectiveStatus;
     final (V2BadgeVariant badgeVar, String statusLabel) = switch (st) {
       'connected' => (
-          V2BadgeVariant.success,
-          l10n.t('adapters.status_connected'),
-        ),
+        V2BadgeVariant.success,
+        l10n.t('adapters.status_connected'),
+      ),
       'connecting' => (
-          V2BadgeVariant.warning,
-          l10n.t('adapters.status_connecting'),
-        ),
-      'timeout' => (
-          V2BadgeVariant.danger,
-          l10n.t('adapters.status_timeout'),
-        ),
-      _ => (
-          V2BadgeVariant.neutral,
-          l10n.t('adapters.status_disconnected'),
-        ),
+        V2BadgeVariant.warning,
+        l10n.t('adapters.status_connecting'),
+      ),
+      'timeout' => (V2BadgeVariant.danger, l10n.t('adapters.status_timeout')),
+      _ => (V2BadgeVariant.neutral, l10n.t('adapters.status_disconnected')),
     };
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          children: [
-            StudioGroupedRow(
-              title: l10n.t('adapters.enabled'),
-              badge: V2Badge(label: statusLabel, variant: badgeVar, dot: true),
-              trailing: V2Switch(
-                value: adapter.enabled,
-                onChanged: busy ? null : (_) => _toggleEnabled(adapter),
-              ),
-            ),
-            StudioGroupedRow(
-              title: l10n.t('adapters.detail_platform'),
-              trailing: Text(
-                _platformLabel(adapter.type),
-                style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
-              ),
-            ),
-            StudioGroupedRow(
-              title: l10n.t('adapters.detail_mode'),
-              trailing: Text(
-                _adapterTransportLabel(adapter, l10n),
-                style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
-              ),
-            ),
-            StudioGroupedRow(
-              title: l10n.t('adapters.detail_endpoint'),
-              subtitle: adapter.endpoint.isNotEmpty ? adapter.endpoint : '—',
-            ),
-            if (adapter.loginId != null && adapter.loginId!.isNotEmpty)
+    return StudioGroupedStyleScope(
+      groupedSheet: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          StudioGroupedSection(
+            children: [
               StudioGroupedRow(
-                title: l10n.t('adapters.detail_bot_id'),
+                title: l10n.t('adapters.enabled'),
+                badge: V2Badge(
+                  label: statusLabel,
+                  variant: badgeVar,
+                  dot: true,
+                ),
+                trailing: V2Switch(
+                  value: adapter.enabled,
+                  onChanged: busy ? null : (_) => _toggleEnabled(adapter),
+                ),
+              ),
+              StudioGroupedRow(
+                title: l10n.t('adapters.detail_platform'),
                 trailing: Text(
-                  adapter.loginId!,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontFamily: 'monospace',
-                    color: tokens.mutedForeground,
+                  _platformLabel(adapter.type),
+                  style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
+                ),
+              ),
+              StudioGroupedRow(
+                title: l10n.t('adapters.detail_mode'),
+                trailing: Text(
+                  _adapterTransportLabel(adapter, l10n),
+                  style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
+                ),
+              ),
+              StudioGroupedRow(
+                title: l10n.t('adapters.detail_endpoint'),
+                subtitle: adapter.endpoint.isNotEmpty ? adapter.endpoint : '—',
+              ),
+              if (adapter.loginId != null && adapter.loginId!.isNotEmpty)
+                StudioGroupedRow(
+                  title: l10n.t('adapters.detail_bot_id'),
+                  trailing: Text(
+                    adapter.loginId!,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontFamily: 'monospace',
+                      color: tokens.mutedForeground,
+                    ),
                   ),
                 ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: V2Button(
-                variant: V2ButtonVariant.outline,
-                size: V2ButtonSize.sm,
-                fullWidth: true,
-                icon: LucideIcons.activity,
-                label: l10n.t('adapters.test'),
-                onPressed: busy
-                    ? null
-                    : () {
-                        onPopSheet?.call();
-                        _testAdapter(adapter);
-                      },
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: V2Button(
-                variant: V2ButtonVariant.outline,
-                size: V2ButtonSize.sm,
-                fullWidth: true,
-                icon: LucideIcons.refreshCw,
-                label: l10n.t('adapters.reconnect'),
-                onPressed: busy
-                    ? null
-                    : () {
-                        onPopSheet?.call();
-                        _reconnectAdapter(adapter);
-                      },
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        StudioGroupedSection(
-          children: [
-            if (adapter.type == 'openopq')
-              StudioGroupedRow(
-                leading: Icon(LucideIcons.qrCode, size: 18, color: tokens.primary),
-                title: l10n.t('app_native.platform_ext.openopq_login_title'),
-                showChevron: true,
-                onTap: () {
-                  onPopSheet?.call();
-                  showOpenOpqLoginDialog(
-                    context,
-                    adapterId: adapter.id,
-                    adapterName: adapter.name,
-                  );
-                },
-              ),
-            if (adapter.connectionMode == 'reverse_ws')
-              StudioGroupedRow(
-                leading: Icon(LucideIcons.network, size: 18, color: tokens.primary),
-                title: l10n.t('app_native.platform_ext.reverse_ws_info'),
-                showChevron: true,
-                onTap: () {
-                  onPopSheet?.call();
-                  showReverseWsInfoDialog(context, port: adapter.endpoint);
-                },
-              ),
-            if (adapter.type == 'qq_official' && adapter.qqReceiveMode == 'webhook')
-              StudioGroupedRow(
-                leading: Icon(LucideIcons.webhook, size: 18, color: tokens.warning),
-                title: l10n.t('app_native.platform_ext.webhook_info'),
-                showChevron: true,
-                onTap: () {
-                  onPopSheet?.call();
-                  showOfficialWebhookInfoDialog(
-                    context,
-                    adapterName: adapter.name,
-                    coreBaseUrl: context.read<AppState>().api.baseUrl,
-                  );
-                },
-              ),
-            StudioGroupedRow(
-              leading: Icon(LucideIcons.shield, size: 18, color: tokens.mutedForeground),
-              title: l10n.t('app_native.cmd_ext.persona_access'),
-              showChevron: true,
-              onTap: () {
-                onPopSheet?.call();
-                showPersonaAccessPolicyDialog(
-                  context,
-                  initialAdapterId: adapter.id,
-                );
-              },
-            ),
-          ],
-        ),
-        if (!isDesktop) ...[
-          const SizedBox(height: 10),
-          Row(
+            ],
+          ),
+          const SizedBox(height: 14),
+          StudioGroupedSection(
             children: [
-              Expanded(
-                child: V2Button(
-                  variant: V2ButtonVariant.outline,
-                  size: V2ButtonSize.sm,
-                  fullWidth: true,
-                  icon: LucideIcons.pencil,
-                  label: l10n.t('common.edit'),
-                  onPressed: () {
-                    onPopSheet?.call();
-                    _openEdit(adapter, false);
-                  },
+              StudioGroupedRow(
+                leading: Icon(
+                  LucideIcons.activity,
+                  size: 18,
+                  color: tokens.primary,
                 ),
+                title: l10n.t('adapters.test'),
+                onTap: busy ? null : () => _testAdapter(adapter),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: V2Button(
-                  variant: V2ButtonVariant.outline,
-                  size: V2ButtonSize.sm,
-                  fullWidth: true,
-                  destructiveText: true,
-                  icon: LucideIcons.trash2,
-                  label: l10n.t('common.delete'),
-                  onPressed: () {
-                    onPopSheet?.call();
-                    _deleteAdapter(adapter);
+              StudioGroupedRow(
+                leading: Icon(
+                  LucideIcons.refreshCw,
+                  size: 18,
+                  color: tokens.primary,
+                ),
+                title: l10n.t('adapters.reconnect'),
+                onTap: busy ? null : () => _reconnectAdapter(adapter),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          StudioGroupedSection(
+            children: [
+              if (adapter.type == 'openopq')
+                StudioGroupedRow(
+                  leading: Icon(
+                    LucideIcons.qrCode,
+                    size: 18,
+                    color: tokens.primary,
+                  ),
+                  title: l10n.t('app_native.platform_ext.openopq_login_title'),
+                  showChevron: true,
+                  onTap: () {
+                    showOpenOpqLoginPage(
+                      context,
+                      adapterId: adapter.id,
+                      adapterName: adapter.name,
+                    );
                   },
                 ),
+              if (adapter.connectionMode == 'reverse_ws')
+                StudioGroupedRow(
+                  leading: Icon(
+                    LucideIcons.network,
+                    size: 18,
+                    color: tokens.primary,
+                  ),
+                  title: l10n.t('app_native.platform_ext.reverse_ws_info'),
+                  showChevron: true,
+                  onTap: () {
+                    showReverseWsInfoPage(context, port: adapter.endpoint);
+                  },
+                ),
+              if (adapter.type == 'qq_official' &&
+                  adapter.qqReceiveMode == 'webhook')
+                StudioGroupedRow(
+                  leading: Icon(
+                    LucideIcons.webhook,
+                    size: 18,
+                    color: tokens.primary,
+                  ),
+                  title: l10n.t('app_native.platform_ext.webhook_info'),
+                  showChevron: true,
+                  onTap: () {
+                    showOfficialWebhookInfoPage(
+                      context,
+                      adapterName: adapter.name,
+                      coreBaseUrl: context.read<AppState>().api.baseUrl,
+                    );
+                  },
+                ),
+              StudioGroupedRow(
+                leading: Icon(
+                  LucideIcons.shield,
+                  size: 18,
+                  color: tokens.primary,
+                ),
+                title: l10n.t('app_native.cmd_ext.persona_access'),
+                showChevron: true,
+                onTap: () {
+                  showPersonaAccessPolicyPage(
+                    context,
+                    initialAdapterId: adapter.id,
+                  );
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          StudioGroupedSection(
+            children: [
+              StudioGroupedRow(
+                leading: Icon(
+                  LucideIcons.pencil,
+                  size: 18,
+                  color: tokens.primary,
+                ),
+                title: l10n.t('common.edit'),
+                showChevron: true,
+                onTap: busy ? null : () => _openEdit(adapter),
+              ),
+              StudioGroupedRow(
+                leading: Icon(
+                  LucideIcons.trash2,
+                  size: 18,
+                  color: tokens.destructive,
+                ),
+                title: l10n.t('common.delete'),
+                destructive: true,
+                showChevron: true,
+                onTap: busy ? null : () => _deleteAdapter(adapter),
               ),
             ],
           ),
         ],
-      ],
+      ),
     );
   }
 
@@ -1253,12 +1166,12 @@ class _AdaptersPageState extends State<AdaptersPage> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  _FieldLabel(l10n.t('adapters.type')),
                   IgnorePointer(
                     ignoring: isEdit,
                     child: Opacity(
                       opacity: isEdit ? 0.6 : 1.0,
-                      child: V2Select<String>(
+                      child: AdapterChoice<String>(
+                        title: l10n.t('adapters.type'),
                         value: _formType,
                         options: [
                           for (final (code, label) in _adapterTypes)
@@ -1294,8 +1207,8 @@ class _AdaptersPageState extends State<AdaptersPage> {
                 children: [
         // ── OneBot v11 ────────────────────────────────────────────────────
         if (isOneBot) ...[
-          _FieldLabel(l10n.t('adapters.mode')),
-          V2Select<String>(
+          AdapterChoice<String>(
+            title: l10n.t('adapters.mode'),
             value: _formMode,
             options: [
               for (final code in _onebotConnectionModes)
@@ -1414,8 +1327,8 @@ class _AdaptersPageState extends State<AdaptersPage> {
         ]
         // ── QQ 官方机器人 2.0 ─────────────────────────────────────────────
         else if (isOfficial) ...[
-          _FieldLabel(context.tr('adapters.receive_mode')),
-          V2Select<String>(
+          AdapterChoice<String>(
+            title: context.tr('adapters.receive_mode'),
             value: _qqReceiveMode,
             options: const [
               V2SelectOption(value: 'gateway', label: 'WebSocket'),
@@ -1532,8 +1445,8 @@ class _AdaptersPageState extends State<AdaptersPage> {
                     },
                   ),
                   const SizedBox(height: 12),
-                  _FieldLabel(context.tr('app_native.ui.adapters.s031')),
-                  V2Select<String>(
+                  AdapterChoice<String>(
+                    title: context.tr('app_native.ui.adapters.s031'),
                     value: _qqRichReplies,
                     options: [
                       V2SelectOption(value: 'off', label: context.tr('app_native.ui.adapters.s032')),
@@ -1546,12 +1459,12 @@ class _AdaptersPageState extends State<AdaptersPage> {
                     },
                   ),
                   const SizedBox(height: 12),
-                  _FieldLabel(context.tr('app_native.ui.adapters.s034')),
                   IgnorePointer(
                     ignoring: _qqRichReplies == 'off',
                     child: Opacity(
                       opacity: _qqRichReplies == 'off' ? 0.5 : 1.0,
-                      child: V2Select<String>(
+                      child: AdapterChoice<String>(
+                        title: context.tr('app_native.ui.adapters.s034'),
                         value: _qqInteractions,
                         options: [
                           V2SelectOption(value: 'off', label: context.tr('commands.v2_none')),
@@ -1597,8 +1510,8 @@ class _AdaptersPageState extends State<AdaptersPage> {
             decoration: const InputDecoration(hintText: '123456789'),
           ),
           const SizedBox(height: 14),
-          _FieldLabel(context.tr('app_native.ui.adapters.s039')),
-          V2Select<String>(
+          AdapterChoice<String>(
+            title: context.tr('app_native.ui.adapters.s039'),
             value: _openopqTransport,
             options: [
               V2SelectOption(value: 'forward_ws', label: context.tr('adapters.mode_forward_ws')),
@@ -1690,25 +1603,10 @@ class _SwitchFormRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
+    return StudioGroupedRow(
+      title: label,
       onTap: () => onChanged(!value),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                color: tokens.foreground,
-              ),
-            ),
-          ),
-          V2Switch(value: value, onChanged: onChanged),
-        ],
-      ),
+      trailing: V2Switch(value: value, onChanged: onChanged),
     );
   }
 }
