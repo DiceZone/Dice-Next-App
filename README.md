@@ -114,6 +114,8 @@ iOS 签名未配置时，CI 跳过 iOS 构建。配置 `IOS_CERTIFICATE_P12_BASE
 
 ## 反馈与贡献
 
+新增或调整界面时，请参阅[设计语言与开发规范](DESIGN_GUIDELINES.md)，并按文末清单检查控件尺寸、分组设置、导航和无障碍交互。
+
 提交 App 问题时，请附上客户端和核心版本、操作系统及复现步骤，并从日志中移除口令、密钥和会话信息。涉及掷骰逻辑、适配器或插件运行的问题可在核心仓库反馈。[App Issues](https://github.com/DiceZone/Dice-Next-App/issues) · [核心 Issues](https://github.com/DiceZone/Dice-Next/issues)
 
 感谢 Dice!Next 核心、WebUI 和文档项目的贡献者。[Dice-Next-WebUI](https://github.com/DiceZone/Dice-Next-WebUI) · [Dice-Next-Doc](https://github.com/DiceZone/Dice-Next-Doc)
