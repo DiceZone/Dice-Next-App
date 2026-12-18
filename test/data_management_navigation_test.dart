@@ -18,10 +18,13 @@ import 'package:dice_next_app/main.dart';
 import 'package:dice_next_app/pages/data/game_logs_page.dart';
 import 'package:dice_next_app/pages/data/groups_players_pages.dart';
 import 'package:dice_next_app/pages/data/permissions_stats_pages.dart';
+import 'package:dice_next_app/pages/extensions/ai_sections.dart';
 import 'package:dice_next_app/pages/data/qq_material_library.dart';
 import 'package:dice_next_app/pages/extensions_hub_page.dart';
 import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
+import 'package:dice_next_app/widgets/studio_drilldown.dart';
+import 'package:dice_next_app/widgets/studio_form_sheet.dart';
 import 'package:dice_next_app/widgets/v2_ui.dart';
 import 'package:dice_next_app/ws/ws_client.dart';
 
@@ -55,6 +58,7 @@ MockClient _dataMockClient({
   bool Function()? failWhitelistOnly,
   bool whitelistOnlyValue = true,
   List<String>? deletedBanIds,
+  List<Map<String, dynamic>>? addedBans,
 }) {
   return MockClient((req) async {
     final p = req.url.path;
@@ -301,6 +305,10 @@ MockClient _dataMockClient({
         ],
       });
     }
+    if (p == '/api/banlist' && req.method == 'POST') {
+      addedBans?.add(jsonDecode(req.body) as Map<String, dynamic>);
+      return _ok({});
+    }
     if (p.startsWith('/api/banlist/') && req.method == 'DELETE') {
       deletedBanIds?.add(p.split('/').last);
       return _ok({});
@@ -423,6 +431,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(QqMaterialLibrary), findsOneWidget);
       expect(find.text('banner.png'), findsOneWidget);
+      // Upload/refresh sit beside the account select, icons only, not in
+      // a bar of their own.
+      expect(find.text('上传到官机图床'), findsNothing);
+      final upload = find.ancestor(
+        of: find.byTooltip('上传到官机图床'),
+        matching: find.byType(V2Button),
+      );
+      final refresh = find.ancestor(
+        of: find.byTooltip('刷新'),
+        matching: find.byType(V2Button),
+      );
+      expect(tester.widget<V2Button>(upload).variant, V2ButtonVariant.primary);
+      expect(tester.widget<V2Button>(upload).label, isNull);
+      final select = tester.getRect(find.byType(V2Select<String>));
+      expect(tester.getRect(upload).center.dy, select.center.dy);
+      expect(tester.getRect(refresh).center.dy, select.center.dy);
+      expect(tester.getRect(upload).left, greaterThan(select.right));
+      expect(tester.getRect(refresh).left, greaterThan(tester.getRect(upload).right));
 
       // Back -> direct entry to Blacklist
       await tester.binding.handlePopRoute();
@@ -589,6 +615,215 @@ void main() {
       await tester.tap(find.text('删除').last);
       await tester.pumpAndSettle();
       expect(deleted, ['7']);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Narrow permissions add opens a sub-page that saves from the top-right icon', (tester) async {
+      await tester.runAsync(AppLocalizations.preloadAll);
+      tester.view.physicalSize = const Size(400, 820);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final added = <Map<String, dynamic>>[];
+      final state = await _bootState(_dataMockClient(addedBans: added));
+      addTearDown(state.dispose);
+
+      await tester.pumpWidget(
+        _wrapPage(state, const PermissionsPage(initialPart: 'black')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('添加'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('新增名单'), findsOneWidget);
+
+      // Save is a text-less icon in the bar, disabled until an ID is typed.
+      final save = find.descendant(
+        of: find.byType(StudioSubPageBar).last,
+        matching: find.byTooltip('保存'),
+      );
+      expect(save, findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(StudioSubPageBar).last, matching: find.text('保存')),
+        findsNothing,
+      );
+      expect(tester.widget<StudioBarIconButton>(
+        find.ancestor(of: save, matching: find.byType(StudioBarIconButton)),
+      ).onPressed, isNull);
+
+      // List type is a choice row that opens its own option page.
+      await tester.tap(find.text('名单'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('白名单').last);
+      await tester.pumpAndSettle();
+      expect(find.text('新增名单'), findsOneWidget);
+
+      await tester.tap(find.text('目标'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('群').last);
+      await tester.pumpAndSettle();
+
+      // The ID can be picked from known groups, filtered while typing.
+      await tester.tap(find.byTooltip('从列表选择'));
+      await tester.pumpAndSettle();
+      expect(find.text('选择群'), findsOneWidget);
+      expect(find.text('官机测试群'), findsOneWidget);
+      expect(find.text('历史归档群'), findsOneWidget);
+      final filter = find.descendant(
+        of: find.byType(StudioSearchField),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(filter, '2');
+      await tester.pump();
+      expect(find.text('官机测试群'), findsNothing);
+      expect(find.text('历史归档群'), findsOneWidget);
+      await tester.enterText(filter, 'zzz');
+      await tester.pump();
+      expect(find.text('没有匹配的结果'), findsOneWidget);
+      await tester.enterText(filter, 'QQG-1');
+      await tester.pump();
+      await tester.tap(find.text('官机测试群'));
+      await tester.pumpAndSettle();
+      expect(find.text('选择群'), findsNothing);
+      expect(find.text('QQG-100'), findsOneWidget);
+
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(added, [
+        {'targetType': 1, 'listType': 1, 'targetId': 'QQG-100', 'reason': ''},
+      ]);
+      expect(find.text('新增名单'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('AI whitelist add is a form whose ID can be picked from known groups', (tester) async {
+      await tester.runAsync(AppLocalizations.preloadAll);
+      tester.view.physicalSize = const Size(400, 820);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final state = await _bootState(_dataMockClient());
+      addTearDown(state.dispose);
+      final added = <Map<String, dynamic>>[];
+      await tester.pumpWidget(_wrapPage(
+        state,
+        SingleChildScrollView(
+          child: AiToolsWhitelistSection(
+            section: 'whitelist',
+            tools: const {},
+            whitelist: const {'enabled': true, 'list': []},
+            saving: false,
+            onPatchTools: (_) async => true,
+            onToggleWhitelistEnabled: (_) async => true,
+            onAddWhitelistItem: (item) async {
+              added.add(item);
+              return true;
+            },
+            onRemoveWhitelistItem: (_) async => true,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('添加群 / 用户'));
+      await tester.pumpAndSettle();
+      // A sub-page, not an inline list under the row.
+      expect(find.byType(StudioSubPageBar), findsOneWidget);
+      expect(find.byType(StudioSearchField), findsNothing);
+
+      await tester.tap(find.byTooltip('从列表选择'));
+      await tester.pumpAndSettle();
+      expect(find.text('选择群'), findsOneWidget);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(StudioSearchField),
+          matching: find.byType(TextField),
+        ),
+        'OBG',
+      );
+      await tester.pump();
+      expect(find.text('官机测试群'), findsNothing);
+      await tester.tap(find.text('历史归档群'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('保存'));
+      await tester.pumpAndSettle();
+      expect(added, hasLength(1));
+      expect(added.single['id'], 'OBG-200');
+      expect(added.single['is_group'], isTrue);
+      expect(added.single['name'], '历史归档群');
+      expect(find.byType(StudioSubPageBar), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Medium-wide permissions keep search and add on one row', (tester) async {
+      await tester.runAsync(AppLocalizations.preloadAll);
+      tester.view.physicalSize = const Size(900, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final state = await _bootState(_dataMockClient());
+      addTearDown(state.dispose);
+      await tester.pumpWidget(
+        _wrapPage(state, const PermissionsPage(initialPart: 'black')),
+      );
+      await tester.pumpAndSettle();
+
+      final search = tester.getRect(find.byType(StudioSearchField));
+      final add = tester.getRect(find.widgetWithText(V2Button, '添加'));
+      expect(search.center.dy, add.center.dy);
+      expect(add.left, greaterThan(search.right));
+      expect(search.width, lessThanOrEqualTo(340));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Wide permissions add opens a right split panel beside the page', (tester) async {
+      await tester.runAsync(AppLocalizations.preloadAll);
+      tester.view.physicalSize = const Size(1400, 860);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final added = <Map<String, dynamic>>[];
+      final state = await _bootState(_dataMockClient(addedBans: added));
+      addTearDown(state.dispose);
+
+      await tester.pumpWidget(_wrapPage(
+        state,
+        const StudioSidePanelHost(
+          child: PermissionsPage(initialPart: 'black'),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      final pageRight = tester.getRect(find.text('黑名单用户 (555001)')).right;
+      await tester.tap(find.widgetWithText(V2Button, '添加'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      final panel = find.byType(StudioInspectorPanel);
+      expect(panel, findsOneWidget);
+      // The page stays visible to the left of the panel.
+      expect(find.text('黑名单用户 (555001)'), findsOneWidget);
+      expect(tester.getRect(panel).right, 1400);
+      expect(tester.getRect(panel).width, StudioSidePanelHost.panelWidth);
+      expect(tester.getRect(find.text('黑名单用户 (555001)')).right,
+          lessThanOrEqualTo(tester.getRect(panel).left));
+      expect(pageRight, greaterThan(0));
+
+      await tester.enterText(
+        find.descendant(of: panel, matching: find.byType(TextField)).first,
+        '123',
+      );
+      await tester.pump();
+      await tester.tap(find.descendant(
+        of: panel,
+        matching: find.widgetWithText(V2Button, '保存'),
+      ));
+      await tester.pumpAndSettle();
+      expect(added.single['targetId'], '123');
+      expect(added.single['listType'], 0);
+      expect(find.byType(StudioInspectorPanel), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });

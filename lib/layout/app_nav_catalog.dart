@@ -372,6 +372,10 @@ const AppNavGroup appDataGroup = AppNavGroup(
 typedef DataDestination = ({String id, String labelKey, IconData icon});
 
 const dataDestinations = <String, List<DataDestination>>{
+  '/groups': [
+    (id: 'active', labelKey: 'app_native.sections.groups_active', icon: LucideIcons.users),
+    (id: 'archived', labelKey: 'app_native.sections.groups_archived', icon: LucideIcons.archive),
+  ],
   '/players': [
     (id: 'players', labelKey: 'app_native.sections.players', icon: LucideIcons.users),
     (id: 'friends', labelKey: 'app_native.sections.friends', icon: LucideIcons.contact),

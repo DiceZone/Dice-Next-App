@@ -825,6 +825,7 @@ void main() {
       for (final d in dataDestinations.entries)
         for (final a in d.value)
           '${d.key}-${a.id}': switch (d.key) {
+            '/groups' => GroupsPage(initialPart: a.id),
             '/players' => PlayersPage(initialPart: a.id),
             '/logs' => GameLogsPage(initialPart: a.id),
             '/files' => FilesPage(initialPart: a.id),

@@ -48,7 +48,9 @@ class AdapterSubPage extends StatelessWidget {
       child: Scaffold(
         backgroundColor: AppTokens.of(context).canvasGrouped,
         body: SafeArea(
-          child: StudioGroupedStyleScope(
+          child: StudioSurface(
+            onCanvas: true,
+            child: StudioGroupedStyleScope(
             groupedSheet: true,
             child: Center(
               child: ConstrainedBox(
@@ -79,6 +81,7 @@ class AdapterSubPage extends StatelessWidget {
                 ),
               ),
             ),
+          ),
           ),
         ),
       ),

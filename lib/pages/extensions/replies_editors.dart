@@ -9,6 +9,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/studio_drilldown.dart';
 import '../../widgets/v2_ui.dart';
+import '../data/account_picker.dart';
 import 'ai_config_codec.dart';
 import 'modules_rules_decks_pages.dart';
 import 'replies_config_codec.dart';
@@ -439,12 +440,8 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
                             controller: _results[i].weightCtrl,
                             keyboardType: TextInputType.number,
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontFamily: 'monospace',
-                              fontSize: 13,
-                            ),
+                            style: studioCompactInputStyle(),
                             decoration: InputDecoration(
-                              isDense: true,
                               hintText: context.tr('ai.weight'),
                             ),
                           ),
@@ -491,7 +488,7 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
                               ),
                               decoration: BoxDecoration(
                                 color: tokens.muted,
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(tokens.r(6)),
                               ),
                               child: Text(
                                 v,
@@ -637,7 +634,7 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
                     const SizedBox(height: 8),
                     TextField(
                       controller: _channelTargetCtrl,
-                      style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                      style: studioCompactInputStyle(),
                       decoration: InputDecoration(
                         hintText: _channelScope == 'adapter'
                             ? 'onebot_v11 / milky / qq_official / discord / kook'
@@ -1417,7 +1414,7 @@ class _CausalRuleEditorSubPageState extends State<CausalRuleEditorSubPage> {
                   flex: 3,
                   child: TextFormField(
                     initialValue: '${a['apiUrl'] ?? ''}',
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                    style: studioCompactInputStyle(),
                     decoration: const InputDecoration(hintText: 'https://...'),
                     onChanged: (v) {
                       a['apiUrl'] = v;
@@ -1429,7 +1426,7 @@ class _CausalRuleEditorSubPageState extends State<CausalRuleEditorSubPage> {
                 Expanded(
                   child: TextFormField(
                     initialValue: '${a['apiVar'] ?? 'result'}',
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                    style: studioCompactInputStyle(),
                     decoration: InputDecoration(
                       hintText: context.tr('causal.ed.var_name'),
                     ),
@@ -1630,7 +1627,6 @@ class _PokeReplySectionState extends State<PokeReplySection> {
                             keyboardType: TextInputType.number,
                             textAlign: TextAlign.center,
                             decoration: InputDecoration(
-                              isDense: true,
                               hintText: context.tr('ai.weight'),
                             ),
                             onChanged: _markEdited,
@@ -2048,15 +2044,21 @@ class _StructuredReplyMatchTesterState
               const SizedBox(height: 10),
               LayoutBuilder(
                 builder: (context, box) {
-                  final groupField = TextField(
+                  final groupField = StudioAccountField(
                     controller: _groupCtrl,
-                    decoration: InputDecoration(
-                      hintText: context.tr('replies.preview_group_ph'),
-                    ),
+                    kind: StudioAccountKind.group,
+                    compactStyle: false,
+                    hintText: context.tr('replies.preview_group_ph'),
                   );
-                  final userField = TextField(
+                  final userField = StudioAccountField(
                     controller: _userCtrl,
-                    decoration: const InputDecoration(hintText: 'userId'),
+                    kind: StudioAccountKind.user,
+                    compactStyle: false,
+                    hintText: 'userId',
+                    // Picking a user also fills the nickname to test with.
+                    onPicked: (a) {
+                      if (a.name.isNotEmpty) _nickCtrl.text = a.name;
+                    },
                   );
                   final nickField = TextField(
                     controller: _nickCtrl,

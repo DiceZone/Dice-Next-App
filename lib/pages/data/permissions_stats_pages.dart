@@ -5,9 +5,13 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/adapter_sub_page.dart';
 import '../../widgets/brand_icons.dart';
 import '../../widgets/confirm_dialog.dart';
+import '../../widgets/studio_drilldown.dart';
+import '../../widgets/studio_form_sheet.dart';
 import '../../widgets/v2_ui.dart';
+import 'account_picker.dart';
 import 'data_section_page.dart';
 import 'groups_players_pages.dart';
 
@@ -46,6 +50,25 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
     'bots' => '${_entries.where((e) => e['listType'] == 2).length}',
     'trusted' => '${_masters.length + _trustedPlayers.length}',
     _ => null,
+  };
+
+  @override
+  List<StudioSettingsAction> actionsFor(String part) => switch (part) {
+    'base' => const [],
+    'trusted' => [
+      StudioSettingsAction(
+        icon: LucideIcons.userPlus,
+        label: context.tr('app_native.ui.permissions_stats.s010'),
+        onPressed: _addTrustedUserDialog,
+      ),
+    ],
+    _ => [
+      StudioSettingsAction(
+        icon: LucideIcons.plus,
+        label: context.tr('common.add'),
+        onPressed: _addEntryDialog,
+      ),
+    ],
   };
 
   bool _whitelistReady = false;
@@ -120,80 +143,26 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
   }
 
   Future<void> _addEntryDialog() async {
-    final l10n = AppLocalizations.of(context);
-    final res = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (_) => _AddBanlistEntryDialog(l10n: l10n, initialType: _listFilter < 0 ? 0 : _listFilter),
+    final saved = await showStudioFormSheet(
+      context,
+      title: context.tr('banlist.add'),
+      icon: LucideIcons.shieldPlus,
+      body: (key) => _AddBanlistEntryForm(
+        key: key,
+        initialType: _listFilter < 0 || _listFilter > 2 ? 0 : _listFilter,
+      ),
     );
-    if (res == null || !mounted) return;
-    try {
-      await context.read<AppState>().api.postJson('/api/banlist', body: res);
-      await _load();
-    } catch (e) {
-      if (mounted) showDataToast(context, context.tr('app_native.ui.permissions_stats.s002', {'p0': '$e'}));
-    }
+    if (saved && mounted) await _load();
   }
 
   Future<void> _addTrustedUserDialog() async {
-    final vals = await showStudioFormDialog(
+    final saved = await showStudioFormSheet(
       context,
       title: context.tr('app_native.ui.permissions_stats.s003'),
-      description: context.tr('app_native.ui.permissions_stats.s004'),
-      fields: [
-        StudioFormFieldSpec(
-          key: 'platform',
-          label: context.tr('app_native.ui.permissions_stats.s005'),
-          initialValue: 'onebot_v11',
-          monospace: true,
-        ),
-        StudioFormFieldSpec(
-          key: 'userId',
-          label: context.tr('players.col_id'),
-          hintText: '123456789',
-          monospace: true,
-          autofocus: true,
-        ),
-        StudioFormFieldSpec(
-          key: 'adapter_id',
-          label: context.tr('app_native.ui.permissions_stats.s005'),
-          hintText: 'Adapter ID (QQ Official Master)',
-          initialValue: '',
-          monospace: true,
-        ),
-        StudioFormFieldSpec(
-          key: 'trust',
-          label: context.tr('app_native.ui.permissions_stats.s006'),
-          initialValue: '1',
-          keyboardType: TextInputType.number,
-          monospace: true,
-        ),
-      ],
-      cancelLabel: context.tr('app_native.ui.permissions_stats.s007'),
-      confirmLabel: context.tr('common.save'),
-      validator: (v) =>
-          (v['userId'] ?? '').trim().isEmpty ? context.tr('app_native.ui.permissions_stats.s008') : null,
+      icon: LucideIcons.userPlus,
+      body: (key) => _AddTrustedUserForm(key: key),
     );
-    if (vals == null || !mounted) return;
-    final plat = (vals['platform'] ?? 'onebot_v11').trim();
-    final uid = vals['userId']!.trim();
-    final adapterId = (vals['adapter_id'] ?? '').trim();
-    final trust = int.tryParse((vals['trust'] ?? '1').trim()) ?? 1;
-    try {
-      if (trust >= 256) {
-        await context.read<AppState>().api.postJson(
-          '/api/masters',
-          body: {'platform': plat, 'adapter_id': adapterId, 'id': uid},
-        );
-      } else {
-        await context.read<AppState>().api.putJson(
-          '/api/players/${Uri.encodeComponent(plat)}/${Uri.encodeComponent(uid)}',
-          body: {'trustLevel': trust, 'trust': trust},
-        );
-      }
-      await _load();
-    } catch (e) {
-      if (mounted) showDataToast(context, context.tr('app_native.ui.permissions_stats.s009', {'p0': '$e'}));
-    }
+    if (saved && mounted) await _load();
   }
 
   @override
@@ -285,15 +254,6 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
                           ),
                       ])
                     else ...[
-                      StudioGroupedSection(children: [
-                        StudioGroupedRow(
-                          leading: Icon(_listFilter == 3 ? LucideIcons.userPlus : LucideIcons.plus, size: 19, color: tokens.primary),
-                          title: _listFilter == 3 ? context.tr('app_native.ui.permissions_stats.s010') : l10n.t('common.add'),
-                          titleColor: tokens.primary,
-                          onTap: _listFilter == 3 ? _addTrustedUserDialog : _addEntryDialog,
-                        ),
-                      ]),
-                      const SizedBox(height: 16),
                     StudioFilterToolbar(
                       search: StudioSearchField(
                         controller: _searchCtrl,
@@ -517,22 +477,40 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
   }
 }
 
-class _AddBanlistEntryDialog extends StatefulWidget {
-  const _AddBanlistEntryDialog({required this.l10n, required this.initialType});
+Widget _formLabel(BuildContext context, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w500,
+          color: AppTokens.of(context).foreground,
+        ),
+      ),
+    );
+
+/// 新增名单: target kind and list are choice rows, then ID and reason.
+class _AddBanlistEntryForm extends StatefulWidget {
+  const _AddBanlistEntryForm({super.key, required this.initialType});
 
   final int initialType;
 
-  final AppLocalizations l10n;
-
   @override
-  State<_AddBanlistEntryDialog> createState() => _AddBanlistEntryDialogState();
+  State<_AddBanlistEntryForm> createState() => _AddBanlistEntryFormState();
 }
 
-class _AddBanlistEntryDialogState extends State<_AddBanlistEntryDialog> {
+class _AddBanlistEntryFormState extends State<_AddBanlistEntryForm>
+    with StudioFormBodyState<_AddBanlistEntryForm> {
   final _idCtrl = TextEditingController();
   final _reasonCtrl = TextEditingController();
   int _targetType = 0;
   late int _listType = widget.initialType;
+
+  @override
+  void initState() {
+    super.initState();
+    _idCtrl.addListener(formChanged);
+  }
 
   @override
   void dispose() {
@@ -542,68 +520,191 @@ class _AddBanlistEntryDialogState extends State<_AddBanlistEntryDialog> {
   }
 
   @override
+  bool get canSubmit => _idCtrl.text.trim().isNotEmpty;
+
+  @override
+  Future<bool> submit() async {
+    try {
+      await context.read<AppState>().api.postJson('/api/banlist', body: {
+        'targetType': _targetType,
+        'listType': _listType,
+        'targetId': _idCtrl.text.trim(),
+        'reason': _reasonCtrl.text.trim(),
+      });
+      return true;
+    } catch (e) {
+      if (mounted) {
+        showDataToast(context, context.tr('app_native.ui.permissions_stats.s002', {'p0': '$e'}));
+      }
+      return false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final l10n = widget.l10n;
-    return AlertDialog(
-      title: Text(l10n.t('common.add')),
-      content: SizedBox(
-        width: 380,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            StudioSegmentedControl<int>(
-              value: _targetType,
-              options: [
-                V2SelectOption(value: 0, label: context.tr('decks.user')),
-                V2SelectOption(value: 1, label: context.tr('playground.group')),
-              ],
-              onChanged: (v) => setState(() => _targetType = v),
-            ),
-            const SizedBox(height: 10),
-            StudioSegmentedControl<int>(
-              value: _listType,
-              options: [
-                V2SelectOption(value: 0, label: context.tr('banlist.black')),
-                V2SelectOption(value: 1, label: context.tr('banlist.white')),
-                V2SelectOption(value: 2, label: context.tr('app_native.ui.permissions_stats.s019')),
-              ],
-              onChanged: (v) => setState(() => _listType = v),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _idCtrl,
-              autofocus: true,
-              decoration: InputDecoration(labelText: context.tr('app_native.ui.permissions_stats.s020')),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _reasonCtrl,
-              decoration: InputDecoration(labelText: context.tr('app_native.ui.permissions_stats.s021')),
-            ),
+    return StudioGroupedSection(
+      children: [
+        AdapterChoice<int>(
+          title: context.tr('banlist.target'),
+          value: _targetType,
+          options: [
+            V2SelectOption(value: 0, label: context.tr('banlist.user')),
+            V2SelectOption(value: 1, label: context.tr('banlist.group')),
           ],
+          onChanged: (v) => setState(() => _targetType = v),
         ),
-      ),
-      actions: [
-        V2Button(
-          variant: V2ButtonVariant.outline,
-          size: V2ButtonSize.sm,
-          label: l10n.t('common.cancel'),
-          onPressed: () => Navigator.of(context).pop(),
+        AdapterChoice<int>(
+          title: context.tr('banlist.list'),
+          value: _listType,
+          options: [
+            V2SelectOption(value: 0, label: context.tr('banlist.black')),
+            V2SelectOption(value: 1, label: context.tr('banlist.white')),
+            V2SelectOption(value: 2, label: context.tr('app_native.ui.permissions_stats.s019')),
+          ],
+          onChanged: (v) => setState(() => _listType = v),
         ),
-        V2Button(
-          size: V2ButtonSize.sm,
-          label: l10n.t('common.save'),
-          onPressed: () {
-            final tid = _idCtrl.text.trim();
-            if (tid.isEmpty) return;
-            Navigator.of(context).pop(<String, dynamic>{
-              'targetType': _targetType,
-              'listType': _listType,
-              'targetId': tid,
-              'reason': _reasonCtrl.text.trim(),
-            });
-          },
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _formLabel(context, context.tr('app_native.ui.permissions_stats.s020')),
+              StudioAccountField(
+                controller: _idCtrl,
+                kind: _targetType == 1
+                    ? StudioAccountKind.group
+                    : StudioAccountKind.user,
+                autofocus: true,
+                hintText: context.tr('banlist.id_ph'),
+              ),
+              const SizedBox(height: 16),
+              _formLabel(context, context.tr('app_native.ui.permissions_stats.s021')),
+              TextField(
+                controller: _reasonCtrl,
+                style: studioCompactInputStyle(),
+                decoration: InputDecoration(hintText: context.tr('banlist.reason_ph')),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 添加信任用户: level is a choice row; the adapter field only applies to
+/// a master (256).
+class _AddTrustedUserForm extends StatefulWidget {
+  const _AddTrustedUserForm({super.key});
+
+  @override
+  State<_AddTrustedUserForm> createState() => _AddTrustedUserFormState();
+}
+
+class _AddTrustedUserFormState extends State<_AddTrustedUserForm>
+    with StudioFormBodyState<_AddTrustedUserForm> {
+  final _platformCtrl = TextEditingController(text: 'onebot_v11');
+  final _userCtrl = TextEditingController();
+  final _adapterCtrl = TextEditingController();
+  int _trust = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _userCtrl.addListener(formChanged);
+  }
+
+  @override
+  void dispose() {
+    _platformCtrl.dispose();
+    _userCtrl.dispose();
+    _adapterCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  bool get canSubmit => _userCtrl.text.trim().isNotEmpty;
+
+  @override
+  Future<bool> submit() async {
+    final plat = _platformCtrl.text.trim().isEmpty
+        ? 'onebot_v11'
+        : _platformCtrl.text.trim();
+    final uid = _userCtrl.text.trim();
+    final api = context.read<AppState>().api;
+    try {
+      if (_trust >= 256) {
+        await api.postJson(
+          '/api/masters',
+          body: {'platform': plat, 'adapter_id': _adapterCtrl.text.trim(), 'id': uid},
+        );
+      } else {
+        await api.putJson(
+          '/api/players/${Uri.encodeComponent(plat)}/${Uri.encodeComponent(uid)}',
+          body: {'trustLevel': _trust, 'trust': _trust},
+        );
+      }
+      return true;
+    } catch (e) {
+      if (mounted) {
+        showDataToast(context, context.tr('app_native.ui.permissions_stats.s009', {'p0': '$e'}));
+      }
+      return false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return StudioGroupedSection(
+      footer: context.tr('app_native.ui.permissions_stats.s004'),
+      children: [
+        AdapterChoice<int>(
+          title: context.tr('banlist.perm_add_level'),
+          value: _trust,
+          options: [
+            for (var lv = 1; lv <= 3; lv++)
+              V2SelectOption(value: lv, label: context.tr('banlist.perm_lv$lv')),
+            V2SelectOption(value: 4, label: context.tr('banlist.perm_lv4')),
+            V2SelectOption(value: 256, label: context.tr('banlist.perm_master')),
+          ],
+          onChanged: (v) => setState(() => _trust = v),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _formLabel(context, context.tr('players.col_id')),
+              StudioAccountField(
+                controller: _userCtrl,
+                kind: StudioAccountKind.user,
+                autofocus: true,
+                hintText: '123456789',
+                onPicked: (a) {
+                  if (a.platform.isNotEmpty) _platformCtrl.text = a.platform;
+                },
+              ),
+              const SizedBox(height: 16),
+              _formLabel(context, context.tr('app_native.ui.permissions_stats.s005')),
+              TextField(
+                controller: _platformCtrl,
+                style: studioCompactInputStyle(),
+              ),
+              if (_trust >= 256) ...[
+                const SizedBox(height: 16),
+                _formLabel(context, 'Adapter ID'),
+                TextField(
+                  controller: _adapterCtrl,
+                  style: studioCompactInputStyle(),
+                  decoration: InputDecoration(
+                    hintText: 'QQ Official Master',
+                    hintStyle: TextStyle(color: tokens.mutedForeground),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ],
     );

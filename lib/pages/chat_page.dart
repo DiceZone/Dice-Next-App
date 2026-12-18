@@ -1634,7 +1634,7 @@ class _ChatPageState extends State<ChatPage> {
       builder: (ctx) => Dialog(
         backgroundColor: tokens.card,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(tokens.radius2Xl),
           side: BorderSide(color: tokens.hairline),
         ),
         child: ConstrainedBox(
@@ -2834,7 +2834,7 @@ class _ChatPageState extends State<ChatPage> {
     String label(String key) => context.tr('app_native.chat.$key');
     Widget action(IconData icon, String label, VoidCallback? callback, {bool submenu = false}) =>
       InkWell(
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(tokens.r(6)),
         onTap: callback == null ? null : () {
           editor.hideToolbar();
           callback();
@@ -2858,7 +2858,7 @@ class _ChatPageState extends State<ChatPage> {
         color: tokens.card,
         elevation: 9,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(tokens.r(9)),
           side: BorderSide(color: tokens.hairline),
         ),
         child: SizedBox(
@@ -3429,7 +3429,7 @@ class _ChatPageState extends State<ChatPage> {
                 // Compact Bot Avatar bar (drops down AppFlowy popover right under button)
                 Builder(
                   builder: (btnCtx) => InkWell(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(tokens.r(8)),
                     onTap: () => _openBotSwitcherPopover(btnCtx),
                     child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -3503,11 +3503,11 @@ class _ChatPageState extends State<ChatPage> {
                 ),
                 const SizedBox(height: 8),
                 SizedBox(
-                  height: 32,
+                  height: studioControlHeight,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: searchFill,
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(tokens.r(6)),
                     ),
                     child: Row(
                       key: const ValueKey('chat-conversation-search-bar'),
@@ -3562,7 +3562,6 @@ class _ChatPageState extends State<ChatPage> {
                 StudioSegmentedControl<String>(
                   key: const ValueKey('chat-conversation-filters'),
                   value: _filterTab,
-                  height: 34,
                   segmentPadding: 8,
                   options: [
                     V2SelectOption(
@@ -4610,10 +4609,10 @@ class _ChatPageState extends State<ChatPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: Container(
-                height: 30,
+                height: studioControlHeight,
                 decoration: BoxDecoration(
                   color: isDark ? tokens.surface : const Color(0xFFF2F3F5),
-                  borderRadius: BorderRadius.circular(7),
+                  borderRadius: BorderRadius.circular(tokens.r(7)),
                 ),
                 child: TextField(
                   controller: _memberSearchCtrl,
@@ -4626,6 +4625,9 @@ class _ChatPageState extends State<ChatPage> {
                       color: tokens.mutedForeground,
                     ),
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    filled: false,
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -5105,7 +5107,7 @@ class _ChatPageState extends State<ChatPage> {
 
     return StudioGroupedStyleScope(
       groupedSheet: true,
-      child: ColoredBox(
+      child: StudioCanvas(
         color: canvasBg,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -5116,7 +5118,7 @@ class _ChatPageState extends State<ChatPage> {
                 children: [
                   const SizedBox(width: 4),
                   InkWell(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(tokens.r(10)),
                     onTap: () {
                       if (sub != null) {
                         setState(() {
@@ -5228,7 +5230,6 @@ class _ChatPageState extends State<ChatPage> {
                 trailing: V2Select<String>(
                   value: _simPlatform,
                   width: 148,
-                  height: 32,
                   fontSize: 12,
                   options: [
                     for (final (code, label) in _simPlatforms)
@@ -5246,7 +5247,6 @@ class _ChatPageState extends State<ChatPage> {
                 trailing: V2Select<String>(
                   value: _replyLang,
                   width: 148,
-                  height: 32,
                   fontSize: 12,
                   options: [
                     V2SelectOption(
@@ -5459,7 +5459,7 @@ class _ChatPageState extends State<ChatPage> {
                         ])
                           Expanded(
                             child: InkWell(
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(tokens.r(10)),
                               onTap: () => _openGroupAppTool(room, key),
                               child: Padding(
                                 padding:
@@ -5472,7 +5472,7 @@ class _ChatPageState extends State<ChatPage> {
                                       height: 40,
                                       decoration: BoxDecoration(
                                         color: color.withValues(alpha: 0.13),
-                                        borderRadius: BorderRadius.circular(11),
+                                        borderRadius: BorderRadius.circular(tokens.r(11)),
                                       ),
                                       alignment: Alignment.center,
                                       child: Icon(icon, size: 19, color: color),
@@ -5700,7 +5700,7 @@ class _ChatPageState extends State<ChatPage> {
                       decoration: BoxDecoration(
                         color:
                             isDark ? tokens.surface : const Color(0xFFF2F3F5),
-                        borderRadius: BorderRadius.circular(5),
+                        borderRadius: BorderRadius.circular(tokens.r(5)),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -5769,7 +5769,7 @@ class _ChatPageState extends State<ChatPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               InkWell(
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(tokens.r(6)),
                 onTap: () => _openGroupAppTool(room, 'members'),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
@@ -6295,7 +6295,7 @@ class _ChatPageState extends State<ChatPage> {
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
           color: const Color(0xFFFFF1E2),
-          borderRadius: BorderRadius.circular(5),
+          borderRadius: BorderRadius.circular(tokens.r(5)),
         ),
         child: Text(
           context.tr('groups.role_owner'),
@@ -6312,7 +6312,7 @@ class _ChatPageState extends State<ChatPage> {
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
           color: tokens.primary.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(5),
+          borderRadius: BorderRadius.circular(tokens.r(5)),
         ),
         child: Text(
           context.tr('banlist.perm_lv4'),
@@ -6477,7 +6477,7 @@ class _GroupMemberRailTileState extends State<_GroupMemberRailTile> {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           decoration: BoxDecoration(
             color: _hovered ? hoverBg : hoverBg.withValues(alpha: 0),
-            borderRadius: BorderRadius.circular(7),
+            borderRadius: BorderRadius.circular(tokens.r(7)),
           ),
           child: Row(
             children: [
@@ -6511,7 +6511,7 @@ class _GroupMemberRailTileState extends State<_GroupMemberRailTile> {
                   ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFFFF1E2),
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(tokens.r(4)),
                   ),
                   child: Text(
                     context.tr('groups.role_owner'),
@@ -6531,7 +6531,7 @@ class _GroupMemberRailTileState extends State<_GroupMemberRailTile> {
                   ),
                   decoration: BoxDecoration(
                     color: tokens.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(tokens.r(4)),
                   ),
                   child: Text(
                     context.tr('groups.manage'),
@@ -6809,7 +6809,6 @@ class _ForwardMessageDialogState extends State<_ForwardMessageDialog> {
         children: [
           TextField(
             decoration: InputDecoration(
-              isDense: true,
               hintText: context.tr('common.search'),
               prefixIcon: const Icon(LucideIcons.search, size: 16),
             ),
@@ -6866,7 +6865,7 @@ class _ForwardMessageDialogState extends State<_ForwardMessageDialog> {
             ),
           ),
           Container(
-            decoration: BoxDecoration(color: tokens.surface, borderRadius: BorderRadius.circular(8)),
+            decoration: BoxDecoration(color: tokens.surface, borderRadius: BorderRadius.circular(tokens.r(8))),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             constraints: const BoxConstraints(maxHeight: 100),
             child: SingleChildScrollView(
@@ -6944,7 +6943,7 @@ class _QuotePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: foreground.withValues(alpha: 0.10),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppTokens.of(context).radiusLg),
       clipBehavior: Clip.antiAlias,
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -7292,7 +7291,7 @@ class _MessageBubbleWidget extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: isDark ? tokens.card : Colors.white,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(tokens.r(10)),
                         border: highlight ?? (selected ? Border.all(color: tokens.primary, width: 2) : null),
                       ),
                       child: _content(
@@ -7347,7 +7346,7 @@ class _QuickDiceChipState extends State<_QuickDiceChip> {
             color: (_hovered && enabled)
                 ? hoverBg
                 : hoverBg.withValues(alpha: 0),
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(tokens.r(6)),
             border: Border.all(color: tokens.input.withValues(alpha: 0.7)),
           ),
           alignment: Alignment.center,
@@ -7415,7 +7414,7 @@ class _ComposerToolButtonState extends State<_ComposerToolButton> {
             margin: const EdgeInsets.only(right: 2),
             decoration: BoxDecoration(
               color: bg,
-              borderRadius: BorderRadius.circular(7),
+              borderRadius: BorderRadius.circular(tokens.r(7)),
             ),
             alignment: Alignment.center,
             child: Icon(widget.icon, size: 16, color: fg),
@@ -7455,7 +7454,7 @@ class _VariablePickerDialogState extends State<_VariablePickerDialog> {
     return Dialog(
       backgroundColor: tokens.card,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(tokens.r(16)),
         side: BorderSide(color: tokens.hairline),
       ),
       child: ConstrainedBox(
@@ -7491,7 +7490,7 @@ class _VariablePickerDialogState extends State<_VariablePickerDialog> {
               TextField(
                 controller: _queryCtrl,
                 autofocus: true,
-                style: TextStyle(fontSize: 13.5, color: tokens.foreground),
+                style: studioCompactInputStyle(fontSize: 13.5, fontFamily: null, color: tokens.foreground),
                 decoration: InputDecoration(
                   hintText: context.tr('app_native.ui.chat.s172'),
                   prefixIcon: Icon(LucideIcons.search, size: 15),
@@ -7517,7 +7516,7 @@ class _VariablePickerDialogState extends State<_VariablePickerDialog> {
                         itemBuilder: (_, idx) {
                           final (token, desc) = filtered[idx];
                           return InkWell(
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(tokens.r(10)),
                             onTap: () => Navigator.of(context).pop(token),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
@@ -7526,7 +7525,7 @@ class _VariablePickerDialogState extends State<_VariablePickerDialog> {
                               ),
                               decoration: BoxDecoration(
                                 color: tokens.surface,
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(tokens.r(10)),
                               ),
                               child: Row(
                                 children: [

@@ -2,6 +2,45 @@ import 'package:material_ui/material_ui.dart';
 
 import 'personalization.dart';
 
+// Control sizes from DESIGN_GUIDELINES.md §2. Desktop and mobile differ by
+// platform density, not by window width: a narrow desktop window keeps the
+// desktop sizes and only rearranges.
+bool get _desktopDensity =>
+    VisualDensity.adaptivePlatformDensity.baseSizeAdjustment.dy < 0;
+
+/// Buttons, single-line inputs, search fields, toolbar selects and segmented
+/// controls (40 desktop / 48 mobile). Equals the density-adjusted icon slot
+/// Flutter gives an input's prefix/suffix icon, so fields with icons match.
+double get studioControlHeight =>
+    kMinInteractiveDimension + VisualDensity.adaptivePlatformDensity.baseSizeAdjustment.dy;
+
+/// A one-line row inside a grouped settings card (48 desktop / 52 mobile).
+double get studioSettingRowHeight => _desktopDensity ? 48 : 52;
+
+/// A settings row that must show a second summary line (at least 64 / 68).
+double get studioSettingRowSummaryHeight => _desktopDensity ? 64 : 68;
+
+/// Text style for a single-line input whose text is smaller than body text
+/// (e.g. monospace values). The glyphs keep [fontSize] but sit on the same
+/// 21 line box as the 14 body text, so the field keeps [studioControlHeight]
+/// without a fixed height.
+TextStyle studioCompactInputStyle({
+  double fontSize = 13,
+  String? fontFamily = 'monospace',
+  Color? color,
+}) =>
+    TextStyle(
+      fontFamily: fontFamily,
+      fontSize: fontSize,
+      height: 21 / fontSize,
+      color: color,
+    );
+
+/// Switch track (36 × 20 desktop / 40 × 22 mobile); the thumb leaves 2 on
+/// every side.
+Size get studioSwitchTrackSize =>
+    _desktopDensity ? const Size(36, 20) : const Size(40, 22);
+
 /// Native App tonal design tokens with full personalization support:
 /// - Dynamic accent color (`primary` / `ring`)
 /// - Global corner roundness scaling (`radiusScale` + `r(base)`)

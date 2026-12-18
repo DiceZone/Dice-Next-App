@@ -1142,17 +1142,6 @@ class _AiPageState extends State<AiPage> {
                 baselineItem: item,
                 delete: true,
               ),
-              onFetchGroupsAndPlayers: () async {
-                final api = context.read<AppState>().api;
-                final res = await Future.wait<dynamic>([
-                  api.getJson('/api/groups').catchError((_) => const []),
-                  api.getJson('/api/players').catchError((_) => const []),
-                ]);
-                return (
-                  groups: extractExtMaps(res[0], ['groups', 'items']),
-                  players: extractExtMaps(res[1], ['players', 'items']),
-                );
-              },
             ),
           ],
         );

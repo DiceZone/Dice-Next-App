@@ -2058,6 +2058,8 @@
     "sessions": "Cross-group sessions",
     "players": "Players",
     "friends": "Friends",
+    "groups_active": "Joined",
+    "groups_archived": "Archived",
     "base": "General",
     "trusted": "Trusted users and masters",
     "all": "All entries"
@@ -2234,6 +2236,14 @@
     "help_import_file": "Import .md File",
     "help_export_file": "Export .md File",
     "help_delete_confirm": "Delete help file \"{name}.md\"? This cannot be undone."
+  },
+  "account_picker": {
+    "pick_from_list": "Choose from list",
+    "pick_user": "Choose user",
+    "pick_group": "Choose group",
+    "search_ph": "Filter by name or ID",
+    "none": "No matches",
+    "empty": "No records yet"
   },
   "platform_ext": {
     "openopq_login_title": "Built-in Login (OpenOPQ)",

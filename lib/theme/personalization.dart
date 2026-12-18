@@ -42,9 +42,30 @@ class PersonalizationConfig {
     this.customFontName = '',
     this.customFontPath = '',
     this.customFontFamily = '',
-    this.radiusScale = 1.0,
-    this.windowRadiusScale = 1.0,
+    this._radiusScale,
+    this._windowRadiusScale,
   });
+
+  // Read the local OS, even if this App is connected to a remote core.
+  static final _windowsVersion =
+      Platform.isWindows ? Platform.operatingSystemVersion : null;
+  static final _defaultWindowScale = windowScaleFor(_windowsVersion);
+
+  static double windowScaleFor(String? windowsVersion) {
+    if (windowsVersion == null) return 1.0;
+    // Dart reports e.g. "Windows 11 Pro" 10.0 (Build 22631).
+    final build = int.tryParse(
+      RegExp(r'\bBuild\s+(\d+)', caseSensitive: false)
+              .firstMatch(windowsVersion)?.group(1) ??
+          '',
+    );
+    final server = windowsVersion.toLowerCase().contains('server');
+    if (build != null) return build >= (server ? 26100 : 22000) ? 0.7 : 0.0;
+    final release = RegExp(r'Windows\s+(?:Server\s+)?(\d+)', caseSensitive: false)
+        .firstMatch(windowsVersion);
+    final version = int.tryParse(release?.group(1) ?? '') ?? 0;
+    return version >= (server ? 2025 : 11) ? 0.7 : 0.0;
+  }
 
   final int accentColorValue;
   final String wallpaperPath;
@@ -55,8 +76,10 @@ class PersonalizationConfig {
   final String customFontName;
   final String customFontPath;
   final String customFontFamily;
-  final double radiusScale;
-  final double windowRadiusScale;
+  final double? _radiusScale;
+  final double? _windowRadiusScale;
+  double get radiusScale => _radiusScale ?? (_windowsVersion == null ? 1.0 : 0.7);
+  double get windowRadiusScale => _windowRadiusScale ?? _defaultWindowScale;
 
   Color get accentColor => Color(accentColorValue);
 
@@ -109,8 +132,7 @@ class PersonalizationConfig {
   String toJsonString() => jsonEncode(toJson());
 
   factory PersonalizationConfig.fromJson(Map<String, dynamic> json) {
-    final radiusScale =
-        ((json['radiusScale'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 2.0);
+    final radiusScale = (json['radiusScale'] as num?)?.toDouble().clamp(0.0, 2.0);
     return PersonalizationConfig(
       accentColorValue:
           (json['accentColorValue'] as num?)?.toInt() ?? 0xFF5652E5,
@@ -127,9 +149,10 @@ class PersonalizationConfig {
       customFontPath: json['customFontPath']?.toString() ?? '',
       customFontFamily: json['customFontFamily']?.toString() ?? '',
       radiusScale: radiusScale,
+      // Older profiles had one explicit scale for both components and windows.
       windowRadiusScale:
-          ((json['windowRadiusScale'] as num?)?.toDouble() ?? radiusScale)
-              .clamp(0.0, 2.0),
+          (json['windowRadiusScale'] as num?)?.toDouble().clamp(0.0, 2.0) ??
+          radiusScale,
     );
   }
 

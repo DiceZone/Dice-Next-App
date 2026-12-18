@@ -206,7 +206,7 @@ class _ActionPickerState extends State<_ActionPicker> {
       margin: const EdgeInsets.all(14),
       child: Material(
         color: tokens.card,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(tokens.r(16)),
         child: Container(
           constraints: const BoxConstraints(maxWidth: 410, maxHeight: 540),
           padding: const EdgeInsets.all(16),
@@ -337,7 +337,7 @@ class _QuickDrillCardState extends State<_QuickDrillCard> {
                 accent.withValues(alpha: tokens.shortcutTint + hover),
                 tokens.card,
               ),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(tokens.r(14)),
             ),
             child: child,
           ),
@@ -348,7 +348,7 @@ class _QuickDrillCardState extends State<_QuickDrillCard> {
                 height: 28,
                 decoration: BoxDecoration(
                   color: tokens.card.withValues(alpha: 0.75),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(tokens.r(8)),
                 ),
                 alignment: Alignment.center,
                 child: Icon(widget.icon, size: 15, color: accent),

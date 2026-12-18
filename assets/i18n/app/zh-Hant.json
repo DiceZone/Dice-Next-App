@@ -2058,6 +2058,8 @@
     "sessions": "跨群會話",
     "players": "玩家清單",
     "friends": "好友清單",
+    "groups_active": "在群中",
+    "groups_archived": "已封存",
     "base": "基本設定",
     "trusted": "信任使用者與骰主",
     "all": "全部名單"
@@ -2234,6 +2236,14 @@
     "help_import_file": "匯入 .md 檔案",
     "help_export_file": "匯出 .md 檔案",
     "help_delete_confirm": "確認刪除說明檔案「{name}.md」？此操作不可撤銷。"
+  },
+  "account_picker": {
+    "pick_from_list": "從列表選擇",
+    "pick_user": "選擇使用者",
+    "pick_group": "選擇群",
+    "search_ph": "輸入名稱或 ID 篩選",
+    "none": "沒有符合的結果",
+    "empty": "暫無記錄"
   },
   "platform_ext": {
     "openopq_login_title": "內建登入（OpenOPQ）",

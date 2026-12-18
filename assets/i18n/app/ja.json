@@ -2058,6 +2058,8 @@
     "sessions": "グループ間セッション",
     "players": "プレイヤー一覧",
     "friends": "友達一覧",
+    "groups_active": "参加中",
+    "groups_archived": "アーカイブ済み",
     "base": "基本設定",
     "trusted": "信頼ユーザーとマスター",
     "all": "すべての項目"
@@ -2234,6 +2236,14 @@
     "help_import_file": ".md ファイルをインポート",
     "help_export_file": ".md ファイルをエクスポート",
     "help_delete_confirm": "ヘルプファイル「{name}.md」を削除しますか？元に戻せません。"
+  },
+  "account_picker": {
+    "pick_from_list": "リストから選択",
+    "pick_user": "ユーザーを選択",
+    "pick_group": "グループを選択",
+    "search_ph": "名前または ID で絞り込み",
+    "none": "一致する項目がありません",
+    "empty": "記録がありません"
   },
   "platform_ext": {
     "openopq_login_title": "内蔵ログイン（OpenOPQ）",

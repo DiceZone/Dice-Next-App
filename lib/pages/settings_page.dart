@@ -294,11 +294,13 @@ class _SettingsSubRoute {
     required this.id,
     required this.title,
     required this.builder,
+    this.trailingBuilder,
   });
 
   final String id;
   final String title;
   final WidgetBuilder builder;
+  final WidgetBuilder? trailingBuilder;
 }
 
 class _SettingsPageState extends State<SettingsPage> {
@@ -329,6 +331,7 @@ class _SettingsPageState extends State<SettingsPage> {
   void _pushSubPage({
     required String title,
     required WidgetBuilder builder,
+    WidgetBuilder? trailingBuilder,
   }) {
     setState(() {
       _navForward = true;
@@ -336,6 +339,7 @@ class _SettingsPageState extends State<SettingsPage> {
         id: 'sub-${++_subSeq}',
         title: title,
         builder: builder,
+        trailingBuilder: trailingBuilder,
       ));
     });
     _shell?.notifyBackStateChanged();
@@ -1154,6 +1158,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           _SettingsMobileBar(
                             title: sub.title,
                             onBack: _popSubPage,
+                            trailing: sub.trailingBuilder?.call(ctx),
                           ),
                           Expanded(
                             child: SingleChildScrollView(
@@ -1173,7 +1178,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     mobileScreen = indexWidget;
                   }
 
-                  return ColoredBox(
+                  return StudioCanvas(
                     color: canvasBg,
                     child: Align(
                       alignment: Alignment.topCenter,
@@ -1204,6 +1209,7 @@ class _SettingsPageState extends State<SettingsPage> {
             Widget buildDesktopHeader({
               required String title,
               required bool showBack,
+              Widget? trailing,
             }) {
               return Container(
                 height: 54,
@@ -1223,7 +1229,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   children: [
                     if (showBack) ...[
                       InkWell(
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(tokens.r(8)),
                         onTap: _popSubPage,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
@@ -1260,6 +1266,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                       ),
                     ),
+                    ?trailing,
                     if (widget.onCloseModal != null)
                       V2Button(
                         variant: V2ButtonVariant.ghost,
@@ -1406,7 +1413,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 Expanded(
-                  child: ColoredBox(
+                  child: StudioCanvas(
                     color: canvasBg,
                     child: StudioFadeThroughSwitcher(
                       child: _SettingsSubRouteStack(
@@ -1421,6 +1428,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             buildDesktopHeader(
                               title: sub.title,
                               showBack: true,
+                              trailing: sub.trailingBuilder?.call(ctx),
                             ),
                             Expanded(
                               child: SingleChildScrollView(
@@ -1643,7 +1651,7 @@ class _SettingsPageState extends State<SettingsPage> {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
               color: tokens.warning.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(tokens.r(12)),
             ),
             child: Row(
               children: [
@@ -2375,10 +2383,12 @@ class _SettingsMobileBar extends StatelessWidget {
   const _SettingsMobileBar({
     required this.title,
     this.onBack,
+    this.trailing,
   });
 
   final String title;
   final VoidCallback? onBack;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -2390,7 +2400,7 @@ class _SettingsMobileBar extends StatelessWidget {
           if (onBack != null) ...[
             const SizedBox(width: 4),
             InkWell(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(tokens.r(10)),
               onTap: onBack,
               child: SizedBox(
                 width: 44,
@@ -2419,7 +2429,10 @@ class _SettingsMobileBar extends StatelessWidget {
               ),
             ),
           ),
-          SizedBox(width: onBack != null ? 48 : 20),
+          if (trailing != null)
+            SizedBox(width: 48, child: Center(child: trailing))
+          else
+            SizedBox(width: onBack != null ? 48 : 20),
         ],
       ),
     );

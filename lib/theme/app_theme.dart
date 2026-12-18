@@ -130,6 +130,7 @@ class AppTheme {
       extensions: [t],
       scrollbarTheme: ScrollbarThemeData(
         thickness: const WidgetStatePropertyAll(5),
+        // Tracks stay capsules at every component scale (§4).
         radius: const Radius.circular(999),
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.hovered) ||
@@ -138,6 +139,30 @@ class AppTheme {
           }
           return t.mutedForeground.withValues(alpha: 0.22);
         }),
+      ),
+      chipTheme: ChipThemeData(
+        shape: RoundedRectangleBorder(borderRadius: lgRadius),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: Size(64, studioControlHeight),
+          visualDensity: VisualDensity.standard,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: RoundedRectangleBorder(borderRadius: lgRadius),
+        ),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        borderRadius: BorderRadius.all(Radius.circular(999)),
+      ),
+      // Continuous sliders: 4 track, 16 thumb, selected range in the accent.
+      sliderTheme: SliderThemeData(
+        trackHeight: 4,
+        activeTrackColor: t.primary,
+        inactiveTrackColor: t.tonalHover,
+        thumbColor: t.primary,
+        overlayColor: t.primary.withValues(alpha: 0.12),
+        trackShape: const RoundedRectSliderTrackShape(),
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
       ),
       cardTheme: CardThemeData(
         color: t.card,
@@ -155,7 +180,7 @@ class AppTheme {
         elevation: 16,
         shadowColor: Colors.black.withValues(alpha: isDark ? 0.55 : 0.14),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(t.r(14)),
+          borderRadius: BorderRadius.circular(t.radius2Xl),
           side: BorderSide(color: t.hairline, width: 1),
         ),
       ),
@@ -207,12 +232,18 @@ class AppTheme {
         filled: true,
         fillColor: isDark ? t.background : t.card,
         hoverColor: t.surfaceHover,
+        // No fixed height (DESIGN_GUIDELINES.md §7): a single line of body
+        // text (21) plus this padding and the platform density is exactly
+        // studioControlHeight, prefix/suffix icons get the same density-sized
+        // slot, and multi-line editors, larger text and error text grow.
         isDense: true,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 13.5),
         hintStyle: TextStyle(
           color: t.mutedForeground.withValues(alpha: 0.72),
           fontSize: 13.5,
+          // Same 21 line box as the input text, whatever that text's size.
+          height: 21 / 13.5,
         ),
         labelStyle: TextStyle(color: t.mutedForeground, fontSize: 12.5),
         border: OutlineInputBorder(

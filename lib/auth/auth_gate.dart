@@ -342,7 +342,7 @@ class _AuthGateState extends State<AuthGate> {
                       padding: const EdgeInsets.fromLTRB(28, 30, 28, 26),
                       decoration: BoxDecoration(
                         color: tokens.card,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(tokens.r(16)),
                         border: Border.all(color: tokens.hairline),
                         boxShadow: [
                           BoxShadow(
@@ -368,7 +368,7 @@ class _AuthGateState extends State<AuthGate> {
                     if (!_editingCoreUrl &&
                         app.authPhase != AuthGatePhase.unreachable)
                       InkWell(
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: BorderRadius.circular(tokens.r(15)),
                         onTap: _submitting || app.changingCoreConnection
                             ? null
                             : () {
@@ -384,7 +384,7 @@ class _AuthGateState extends State<AuthGate> {
                           ),
                           decoration: BoxDecoration(
                             color: tokens.card.withValues(alpha: 0.7),
-                            borderRadius: BorderRadius.circular(999),
+                            borderRadius: BorderRadius.circular(tokens.r(15)),
                             border: Border.all(color: tokens.hairline),
                           ),
                           child: Row(
@@ -493,7 +493,7 @@ class _AuthGateState extends State<AuthGate> {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               color: tokens.card.withValues(alpha: 0.65),
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(tokens.r(15)),
               border: Border.all(color: tokens.hairline),
             ),
             child: Row(
@@ -511,13 +511,13 @@ class _AuthGateState extends State<AuthGate> {
         ),
         const SizedBox(width: 8),
         InkWell(
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(tokens.r(15)),
           onTap: () => app.cycleThemeMode(MediaQuery.platformBrightnessOf(context)),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               color: tokens.card.withValues(alpha: 0.65),
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(tokens.r(15)),
               border: Border.all(color: tokens.hairline),
             ),
             child: ThemeSvgIcon(
@@ -579,7 +579,7 @@ class _AuthGateState extends State<AuthGate> {
         Align(
           alignment: Alignment.centerLeft,
           child: InkWell(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(tokens.r(6)),
             onTap: busy
                 ? null
                 : () {
@@ -640,7 +640,7 @@ class _AuthGateState extends State<AuthGate> {
           height: 56,
           decoration: BoxDecoration(
             color: tokens.surface,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(tokens.r(14)),
             border: Border.all(color: tokens.hairline),
           ),
           alignment: Alignment.center,
@@ -702,7 +702,7 @@ class _AuthGateState extends State<AuthGate> {
 
   Widget _trustDeviceRow(AppLocalizations l10n, AppTokens tokens) {
     return InkWell(
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(tokens.r(6)),
       onTap: () => setState(() => _trustDevice = !_trustDevice),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
@@ -839,7 +839,7 @@ class _AuthGateState extends State<AuthGate> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: tokens.surface,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(tokens.r(10)),
             border: Border.all(color: tokens.hairline),
           ),
           child: Text(
@@ -955,7 +955,7 @@ class _AuthGateState extends State<AuthGate> {
             padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
               color: tokens.surface,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(tokens.r(10)),
               border: Border.all(color: tokens.hairline),
             ),
             child: Column(

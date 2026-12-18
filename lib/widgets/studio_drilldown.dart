@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/app_localizations.dart';
 import '../layout/app_shell.dart';
 import '../theme/app_tokens.dart';
 import 'v2_ui.dart';
@@ -151,13 +152,10 @@ class StudioSubPageBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
-    return SizedBox(
-      height: 52,
-      child: Row(
-        children: [
-          if (showBack && onBack != null) ...[
-            const SizedBox(width: 4),
-            InkWell(
+    final Widget lead = showBack && onBack != null
+        ? Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: InkWell(
               borderRadius: BorderRadius.circular(tokens.r(10)),
               onTap: onBack,
               child: SizedBox(
@@ -172,33 +170,192 @@ class StudioSubPageBar extends StatelessWidget {
                 ),
               ),
             ),
-          ] else
-            SizedBox(width: centered ? 48 : 20),
-          Expanded(
-            child: Text(
-              title,
-              textAlign: centered ? TextAlign.center : TextAlign.start,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                color: tokens.foreground,
-              ),
-            ),
-          ),
-          if (trailing != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: trailing!,
-            )
-          else
-            const SizedBox(width: 48),
+          )
+        : SizedBox(width: centered ? 48 : 20);
+    final Widget tail = trailing != null
+        ? Padding(padding: const EdgeInsets.only(right: 10), child: trailing!)
+        : const SizedBox(width: 48);
+    final titleText = Text(
+      title,
+      textAlign: centered ? TextAlign.center : TextAlign.start,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
+        color: tokens.foreground,
+      ),
+    );
+    if (!centered) {
+      return SizedBox(
+        height: 52,
+        child: Row(children: [lead, Expanded(child: titleText), tail]),
+      );
+    }
+    // Keep the title centred on the bar whatever sits on either side.
+    return SizedBox(
+      height: 52,
+      child: CustomMultiChildLayout(
+        delegate: _CenteredBarLayout(),
+        children: [
+          LayoutId(id: _BarSlot.lead, child: lead),
+          LayoutId(id: _BarSlot.tail, child: tail),
+          LayoutId(id: _BarSlot.title, child: titleText),
         ],
       ),
     );
   }
 }
+
+enum _BarSlot { lead, tail, title }
+
+class _CenteredBarLayout extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    final loose = BoxConstraints.loose(size);
+    final lead = layoutChild(_BarSlot.lead, loose);
+    final tail = layoutChild(_BarSlot.tail, loose);
+    final side = lead.width > tail.width ? lead.width : tail.width;
+    final titleW = (size.width - side * 2).clamp(0.0, size.width);
+    final title = layoutChild(
+      _BarSlot.title,
+      BoxConstraints(minWidth: titleW, maxWidth: titleW, maxHeight: size.height),
+    );
+    positionChild(_BarSlot.lead, Offset(0, (size.height - lead.height) / 2));
+    positionChild(
+      _BarSlot.tail,
+      Offset(size.width - tail.width, (size.height - tail.height) / 2),
+    );
+    positionChild(
+      _BarSlot.title,
+      Offset(side, (size.height - title.height) / 2),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_CenteredBarLayout oldDelegate) => false;
+}
+
+/// A bare icon in the corner of a narrow page bar.
+class StudioBarIconButton extends StatelessWidget {
+  const StudioBarIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.color,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(tokens.r(10)),
+        onTap: onPressed,
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Center(
+            child: Icon(
+              icon,
+              size: 20,
+              color: onPressed == null
+                  ? tokens.mutedForeground.withValues(alpha: 0.6)
+                  : color ?? tokens.foreground,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Page actions in the top-right corner of a narrow page bar
+/// (DESIGN_GUIDELINES.md §6): icons only, the primary one in the theme
+/// colour and rightmost. With three or more, the others fold into a
+/// "more" menu.
+class StudioBarActions extends StatelessWidget {
+  const StudioBarActions({super.key, required this.actions});
+
+  final List<StudioSettingsAction> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final ordered = studioOrderedActions(actions);
+    final shown = ordered.length <= 2 ? ordered : [ordered.last];
+    final folded = ordered.length <= 2
+        ? const <StudioSettingsAction>[]
+        : ordered.sublist(0, ordered.length - 1);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (folded.isNotEmpty)
+          Builder(
+            builder: (menuCtx) => StudioBarIconButton(
+              icon: LucideIcons.ellipsis,
+              tooltip: context.tr('common.more_actions'),
+              onPressed: () async {
+                final i = await showStudioPopoverMenu<int>(
+                  context: menuCtx,
+                  alignRight: true,
+                  entries: [
+                    for (var i = 0; i < folded.length; i++)
+                      StudioPopoverItem(
+                        value: i,
+                        label: folded[i].label,
+                        icon: folded[i].icon,
+                        enabled: folded[i].onPressed != null,
+                      ),
+                  ],
+                );
+                if (i != null) folded[i].onPressed?.call();
+              },
+            ),
+          ),
+        for (final a in shown)
+          StudioBarIconButton(
+            icon: a.icon,
+            tooltip: a.label,
+            onPressed: a.onPressed,
+            color: a.variant == V2ButtonVariant.primary ? tokens.primary : null,
+          ),
+      ],
+    );
+  }
+}
+
+/// Secondary actions first, the primary one last (rightmost).
+List<StudioSettingsAction> studioOrderedActions(
+  List<StudioSettingsAction> actions,
+) => [
+  ...actions.where((a) => a.variant != V2ButtonVariant.primary),
+  ...actions.where((a) => a.variant == V2ButtonVariant.primary),
+];
+
+/// Wide-screen page actions for [StudioToolbarActions]: the primary action
+/// is a filled button, the others soft buttons; [StudioSettingsAction.iconOnly]
+/// ones (refresh) show only their icon.
+List<Widget> studioToolbarButtons(List<StudioSettingsAction> actions) => [
+  for (final a in studioOrderedActions(actions))
+    V2Button(
+      variant: a.variant == V2ButtonVariant.primary
+          ? V2ButtonVariant.primary
+          : V2ButtonVariant.secondary,
+      size: a.iconOnly ? V2ButtonSize.icon : V2ButtonSize.md,
+      icon: a.icon,
+      label: a.iconOnly ? null : a.label,
+      tooltip: a.iconOnly ? a.label : null,
+      onPressed: a.onPressed,
+    ),
+];
 
 /// Multi-level drill-down container for Extension & Data pages:
 /// - Level 0: caller's root list/overview (`rootBuilder`)
@@ -293,7 +450,7 @@ class _StudioDrillDownScaffoldState extends State<StudioDrillDownScaffold> {
 
     return StudioGroupedStyleScope(
       groupedSheet: true,
-      child: ColoredBox(
+      child: StudioCanvas(
         color: canvasBg,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -335,7 +492,9 @@ class _StudioDrillDownScaffoldState extends State<StudioDrillDownScaffold> {
     final tokens = AppTokens.of(context);
     final desktop = MediaQuery.sizeOf(context).width >= 860;
     final canvasBg = widget.surfaceColor ??
-        (desktop ? Colors.transparent : tokens.canvasGrouped.withValues(alpha: 1));
+        (desktop
+            ? StudioGroupedStyleScope.areaColor(context)
+            : tokens.canvasGrouped.withValues(alpha: 1));
     final stack = widget.controller.stack;
 
     final Widget activeChild;
@@ -362,6 +521,7 @@ class _StudioDrillDownScaffoldState extends State<StudioDrillDownScaffold> {
     return StudioDirectionalSwitcher(
       forward: widget.controller.forward,
       surfaceColor: canvasBg,
+      fadeThrough: desktop,
       canSwipeBack: !desktop && stack.isNotEmpty,
       underlyingChild: underlying,
       onSwipeBack: () => widget.controller.maybePop(context),
@@ -376,12 +536,16 @@ class StudioSettingsAction {
     required this.icon,
     required this.onPressed,
     this.variant = V2ButtonVariant.primary,
+    this.iconOnly = false,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback? onPressed;
   final V2ButtonVariant variant;
+
+  /// Show only the icon on wide screens (refresh, reload).
+  final bool iconOnly;
 }
 
 /// Settings-style category metadata for [StudioSettingsPageShell].
@@ -419,9 +583,6 @@ class StudioSettingsCategory {
 ///   automatic Android system back (`PopScope`)!
 class StudioSettingsPageShell extends StatefulWidget {
   static const compactBreakpoint = 760.0;
-  static const compactControlHeight = 50.0;
-  static const compactControlPadding =
-      EdgeInsets.symmetric(horizontal: 16, vertical: 10);
 
   const StudioSettingsPageShell({
     super.key,
@@ -588,20 +749,10 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
     if (desktop) _mobileInDetail = false;
     _wasDesktop = desktop;
     final canvasBg = desktop
-        ? Colors.transparent
+        ? StudioGroupedStyleScope.areaColor(context)
         : tokens.canvasGrouped.withValues(alpha: 1);
     final sidebarBg = tokens.rail;
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
-
-    Widget actionButton(StudioSettingsAction action, {bool compact = false}) =>
-        V2Button(
-          variant: action.variant,
-          size: compact ? V2ButtonSize.icon : V2ButtonSize.md,
-          icon: action.icon,
-          label: compact ? null : action.label,
-          tooltip: compact ? action.label : null,
-          onPressed: action.onPressed,
-        );
 
     // Group categories in insertion order
     final groupOrder = <String>[];
@@ -715,42 +866,13 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                   if (!widget.detailOpen) StudioSubPageBar(
                     title: category.title,
                     onBack: _handleBack,
+                    trailing: category.actions.isEmpty
+                        ? null
+                        : StudioBarActions(actions: category.actions),
                   ),
                   Expanded(
                     child: widget.bodyOwnsScroll ? section : buildSectionScroll(
-                      category.actions.isEmpty
-                          ? section
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                StudioGroupedSection(
-                                  children: [
-                                    for (final action in category.actions)
-                                      StudioGroupedRow(
-                                        title: action.label,
-                                        minHeight:
-                                            StudioSettingsPageShell.compactControlHeight,
-                                        padding:
-                                            StudioSettingsPageShell.compactControlPadding,
-                                        leading: Icon(
-                                          action.icon,
-                                          size: 19,
-                                          color: action.onPressed == null
-                                              ? tokens.mutedForeground
-                                              : iconInk,
-                                        ),
-                                        titleColor: action.onPressed == null
-                                            ? tokens.mutedForeground
-                                            : null,
-                                        showChevron: true,
-                                        onTap: action.onPressed,
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: 16),
-                                section,
-                              ],
-                            ),
+                      section,
                       const EdgeInsets.fromLTRB(16, 6, 16, 36),
                       storageKey: PageStorageKey<String>(
                         'settings-shell-cat:${category.id}',
@@ -810,7 +932,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
               }
             }
 
-            return ColoredBox(
+            return StudioCanvas(
               color: canvasBg,
               child: StudioDirectionalSwitcher(
                 forward: _navForward,
@@ -869,9 +991,12 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
           final Widget rightChild = stack.isEmpty
               ? KeyedSubtree(
                   key: ValueKey('desk-cat:${activeCat.id}'),
-                  child: buildDesktopPane(
-                    widget.sectionBuilder(context, activeCat.id),
-                    sectionRoot: true,
+                  child: StudioToolbarActions(
+                    actions: studioToolbarButtons(activeCat.actions),
+                    child: buildDesktopPane(
+                      widget.sectionBuilder(context, activeCat.id),
+                      sectionRoot: true,
+                    ),
                   ),
                 )
               : KeyedSubtree(
@@ -882,7 +1007,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                   ),
                 );
 
-          return ColoredBox(
+          return StudioCanvas(
             color: canvasBg,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -979,8 +1104,6 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                       if (!widget.bodyOwnsScroll || stack.isNotEmpty)
                       LayoutBuilder(
                         builder: (headerCtx, headerBox) {
-                          final compactActions = headerBox.maxWidth < 540 &&
-                              activeCat.actions.length >= 2;
                           return Container(
                             height: 54,
                             padding: EdgeInsets.fromLTRB(
@@ -1004,7 +1127,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                               children: [
                                 if (stack.isNotEmpty) ...[
                                   InkWell(
-                                    borderRadius: BorderRadius.circular(8),
+                                    borderRadius: BorderRadius.circular(tokens.r(8)),
                                     onTap: _handleBack,
                                     child: Padding(
                                       padding: const EdgeInsets.all(6),
@@ -1029,14 +1152,6 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                                     ),
                                   ),
                                 ),
-                                if (stack.isEmpty)
-                                  for (final action in activeCat.actions) ...[
-                                    const SizedBox(width: 8),
-                                    actionButton(
-                                      action,
-                                      compact: compactActions,
-                                    ),
-                                  ],
                                 ?currentTrailing,
                               ],
                             ),
@@ -1047,6 +1162,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                         child: StudioDirectionalSwitcher(
                           forward: _navForward,
                           surfaceColor: canvasBg,
+                          fadeThrough: true,
                           child: rightChild,
                         ),
                       ),

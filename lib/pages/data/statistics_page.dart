@@ -1185,7 +1185,6 @@ class _StatisticsPageState extends State<StatisticsPage> {
               V2Select<String>(
                 value: _granularity,
                 width: 112,
-                height: 32,
                 fontSize: 12,
                 tonal: true,
                 options: [
@@ -1345,7 +1344,6 @@ class _StatisticsPageState extends State<StatisticsPage> {
                             V2Select<String>(
                               value: activeDay,
                               width: 118,
-                              height: 30,
                               fontSize: 12,
                               tonal: true,
                               options: [

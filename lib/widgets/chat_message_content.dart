@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../api/core_api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
+import '../theme/app_tokens.dart';
 import '../utils/chat_image_io.dart';
 import 'chat_emoji_picker.dart';
 
@@ -318,7 +319,7 @@ class _ChatImageState extends State<_ChatImage> {
       ),
     );
     return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(AppTokens.of(context).r(6)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(
           minWidth: 32,

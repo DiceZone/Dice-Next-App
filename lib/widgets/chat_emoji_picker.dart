@@ -103,7 +103,7 @@ class _ChatEmojiPickerState extends State<ChatEmojiPicker> {
   Widget _tile(String name, Widget child, VoidCallback onTap) => Tooltip(
     message: name,
     child: InkWell(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppTokens.of(context).r(8)),
       onTap: onTap,
       child: Center(child: child),
     ),
@@ -160,7 +160,7 @@ class _ChatEmojiPickerState extends State<ChatEmojiPicker> {
               elevation: 10,
               color: tokens.card,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(tokens.r(12)),
                 side: BorderSide(color: tokens.hairline),
               ),
               clipBehavior: Clip.antiAlias,
@@ -187,7 +187,6 @@ class _ChatEmojiPickerState extends State<ChatEmojiPicker> {
               onChanged: (value) =>
                   setState(() => _query = value.trim().toLowerCase()),
               decoration: InputDecoration(
-                isDense: true,
                 prefixIcon: const Icon(LucideIcons.search, size: 16),
                 hintText: context.tr('app_native.chat.emoji_search'),
               ),

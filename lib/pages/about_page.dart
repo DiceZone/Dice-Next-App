@@ -876,7 +876,7 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: tokens.destructive.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(tokens.r(10)),
                     border: Border.all(
                       color: tokens.destructive.withValues(alpha: 0.28),
                     ),
@@ -2090,7 +2090,7 @@ class _AboutScrollHostState extends State<AboutScrollHost> {
                       children: [
                         const SizedBox(width: 4),
                         InkWell(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(tokens.r(10)),
                           onTap: widget.onBack,
                           child: SizedBox(
                             width: 44,

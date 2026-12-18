@@ -417,7 +417,6 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
           maxLines: 3,
           decoration: InputDecoration(
             hintText: hint,
-            border: const OutlineInputBorder(),
           ),
         ),
         actions: [
@@ -532,8 +531,6 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                 decoration: InputDecoration(
                   labelText: context
                       .tr('app_native.platform_ext.qq_admin_member_openid'),
-                  isDense: true,
-                  border: const OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 8),
@@ -547,8 +544,6 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                       decoration: InputDecoration(
                         labelText: context.tr(
                             'app_native.platform_ext.qq_admin_mute_minutes'),
-                        isDense: true,
-                        border: const OutlineInputBorder(),
                       ),
                     ),
                   ),
@@ -866,12 +861,14 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
               children: [
                 StudioGroupedRow(
                   title: tr('owner_id'),
-                  subtitle: info.ownerOpenid ?? tr('unknown'),
+                  value: info.ownerOpenid ?? tr('unknown'),
+                  valueMono: info.ownerOpenid != null,
                 ),
                 if ((info.ownerUnionOpenid ?? '').isNotEmpty)
                   StudioGroupedRow(
                     title: tr('owner_union'),
-                    subtitle: info.ownerUnionOpenid,
+                    value: info.ownerUnionOpenid,
+                    valueMono: true,
                   ),
               ],
             ),

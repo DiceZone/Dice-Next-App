@@ -5,7 +5,8 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/rendering.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
@@ -57,8 +58,8 @@ Widget _wrapWithApp(AppState state, Widget home) {
     value: state,
     child: Consumer<AppState>(
       builder: (context, app, _) => MaterialApp(
-        theme: AppTheme.light(),
-        darkTheme: AppTheme.dark(),
+        theme: AppTheme.light(app.personalization),
+        darkTheme: AppTheme.dark(app.personalization),
         themeMode: app.themeMode,
         locale: app.locale,
         supportedLocales: [
@@ -510,6 +511,99 @@ Future<void> _tapDrawerItem(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
   await tester.tap(item);
   await tester.pumpAndSettle();
+}
+
+// DESIGN_GUIDELINES.md §4: grouped cards need the settings canvas.
+/// Soft-filled controls whose fill equals the colour painted behind them.
+List<String> _controlsOnSameColor(WidgetTester tester) {
+  final out = <String>[];
+  final controls = find.byWidgetPredicate((w) =>
+      w is StudioSearchField ||
+      (w is V2Select && w.tonal) ||
+      w is StudioSegmentedControl ||
+      (w is V2Badge && (w.variant == V2BadgeVariant.neutral ||
+          w.variant == V2BadgeVariant.secondary)) ||
+      (w is V2Button && w.variant == V2ButtonVariant.secondary));
+  for (final e in controls.evaluate()) {
+    final root = e.renderObject;
+    if (root is! RenderBox || !root.hasSize || root.size.isEmpty) continue;
+    Color? fill;
+    void visit(RenderObject o) {
+      if (fill != null) return;
+      fill = _paintedColor(o);
+      if (fill == null) o.visitChildren(visit);
+    }
+    visit(root);
+    if (fill == null) continue;
+    RenderObject? p = root.parent;
+    Color? behind;
+    while (p != null) {
+      behind = _paintedColor(p);
+      if (behind != null) break;
+      p = p.parent;
+    }
+    if (behind != null && behind == fill) {
+      out.add(e.widget.runtimeType.toString());
+    }
+  }
+  return out;
+}
+
+/// Opaque colour a render object paints, if any.
+Color? _paintedColor(RenderObject o) {
+  if (o is RenderDecoratedBox) {
+    final d = o.decoration;
+    if (d is BoxDecoration && d.color != null && d.color!.a > 0.99) return d.color;
+    if (d is BoxDecoration && d.gradient != null) return const Color(0x01000000);
+  }
+  if (o is RenderPhysicalModel && o.color.a > 0.99) return o.color;
+  if (o is RenderPhysicalShape && o.color.a > 0.99) return o.color;
+  final n = o.runtimeType.toString();
+  if (n == '_RenderColoredBox') {
+    final c = (o as dynamic).color as Color;
+    if (c.a > 0.99) return c;
+  }
+  return null;
+}
+
+/// Grouped cards whose nearest painted background is the card colour itself
+/// (white on white).
+List<String> _cardsOnSameColor(WidgetTester tester, Color card) {
+  final out = <String>[];
+  for (final e in find.byType(StudioGroupedSection).evaluate()) {
+    final section = e.widget as StudioGroupedSection;
+    RenderObject? cardBox;
+    void visit(RenderObject o) {
+      if (cardBox != null) return;
+      if (o is RenderDecoratedBox && o.decoration is BoxDecoration &&
+          (o.decoration as BoxDecoration).color == card &&
+          (o.decoration as BoxDecoration).border == null) {
+        cardBox = o;
+        return;
+      }
+      o.visitChildren(visit);
+    }
+    visit(e.renderObject!);
+    if (cardBox == null) continue;
+    if (!(cardBox as RenderBox).hasSize || (cardBox as RenderBox).size.isEmpty) continue;
+    RenderObject? p = cardBox!.parent;
+    Color? behind;
+    while (p != null) {
+      behind = _paintedColor(p);
+      if (behind != null) break;
+      p = p.parent;
+    }
+    if (behind == card) {
+      final texts = find
+          .descendant(of: find.byWidget(section), matching: find.byType(Text))
+          .evaluate()
+          .take(2)
+          .map((t) => (t.widget as Text).data)
+          .join('/');
+      out.add('${section.title ?? '(untitled)'} [$texts]');
+    }
+  }
+  return out;
 }
 
 void main() {
@@ -1422,16 +1516,34 @@ void main() {
     final sort = tester.getRect(find.byType(V2Select<String>));
     final sortDirection = tester.getRect(find.byIcon(LucideIcons.arrowUpNarrowWide));
     final gridToggle = tester.getRect(find.byIcon(LucideIcons.layoutGrid));
-    final upload = find.byIcon(LucideIcons.upload).first;
-    final createFolder = find.byIcon(LucideIcons.folderPlus).first;
+    // Below search, one row: sort field, order, view, upload, more.
+    final upload = find.ancestor(
+      of: find.byTooltip('上传文件'),
+      matching: find.byType(V2Button),
+    );
+    expect(tester.widget<V2Button>(upload).variant, V2ButtonVariant.primary);
+    expect(tester.widget<V2Button>(upload).label, isNull);
+    final uploadRect = tester.getRect(upload);
+    final more = tester.getRect(find.ancestor(
+      of: find.byTooltip('更多文件工具'),
+      matching: find.byType(V2Button),
+    ));
     final searchBottom = tester.getBottomLeft(search).dy;
     expect(sort.top, greaterThan(searchBottom));
-    expect(sortDirection.center.dy, sort.center.dy);
-    expect(gridToggle.center.dy, sort.center.dy);
+    for (final r in [sortDirection, gridToggle, uploadRect, more]) {
+      expect(r.center.dy, sort.center.dy);
+    }
     expect(sortDirection.left, greaterThan(sort.right));
     expect(gridToggle.left, greaterThan(sortDirection.right));
-    expect(tester.getTopLeft(upload).dy, greaterThan(searchBottom));
-    expect(tester.getTopLeft(createFolder).dy, greaterThan(searchBottom));
+    expect(uploadRect.left, greaterThan(gridToggle.right));
+    expect(more.left, greaterThan(uploadRect.right));
+    // "New folder" lives in the more menu.
+    expect(find.byIcon(LucideIcons.folderPlus), findsNothing);
+    await tester.tap(find.byTooltip('更多文件工具'));
+    await tester.pumpAndSettle();
+    expect(find.text('新建文件夹'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
     await tester.pumpAndSettle();
@@ -2198,6 +2310,293 @@ void main() {
     state.dispose();
   });
 
+  for (final width in [390.0, 1280.0]) {
+    testWidgets('Component radii update live on overview, logs and chat at $width',
+        (tester) async {
+      tester.view.physicalSize = Size(width, 820);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final jar = PersistentCookieJar();
+      final state = AppState(
+        cookieJar: jar,
+        api: CoreApiClient(
+          baseUrl: 'http://127.0.0.1:18088',
+          cookieJar: jar,
+          httpClient: _createFullP0MockClient(startAuthed: true),
+        ),
+        ws: CoreWsClient(cookieJar: jar),
+        enableWs: false,
+      );
+      addTearDown(state.dispose);
+      await state.initialize(autoProbe: false);
+
+      Future<void> checkPage(Widget page, void Function(double) check) async {
+        await tester.pumpWidget(_wrapWithApp(state, Scaffold(body: page)));
+        await tester.pumpAndSettle();
+        for (final scale in [0.0, 0.5, 1.0, 2.0]) {
+          await state.updatePersonalization(
+            state.personalization.copyWith(radiusScale: scale),
+          );
+          await tester.pumpAndSettle();
+          check(scale);
+        }
+      }
+
+      final rounded = find.byWidgetPredicate((w) =>
+          w is DecoratedBox && w.decoration is BoxDecoration &&
+          (w.decoration as BoxDecoration).borderRadius != null);
+      List<BorderRadiusGeometry?> corners(Finder finder) => tester
+          .widgetList<DecoratedBox>(finder)
+          .map((w) => (w.decoration as BoxDecoration).borderRadius)
+          .toList();
+
+      await checkPage(const DashboardPage(), (scale) {
+        final shortcut = find.byKey(const ValueKey('dashboard-action-/runtime-logs'));
+        expect(corners(find.descendant(of: shortcut, matching: rounded)), [
+          BorderRadius.circular(14 * scale),
+          BorderRadius.circular(8 * scale),
+        ]);
+      });
+      await checkPage(const RuntimeLogsPage(), (scale) {
+        final search = find.byType(TextField);
+        expect(corners(find.ancestor(of: search, matching: rounded)).first,
+            BorderRadius.circular(10 * scale));
+        final level = find.ancestor(of: find.text('INFO'), matching: rounded);
+        expect(corners(level).take(2), [
+          BorderRadius.circular(7.5 * scale),
+          BorderRadius.circular(10 * scale),
+        ]);
+      });
+      await checkPage(const ChatPage(), (scale) {
+        final search = find.byKey(const ValueKey('chat-conversation-search-bar'));
+        expect(corners(find.ancestor(of: search, matching: rounded)).first,
+            BorderRadius.circular(6 * scale));
+        final tabs = find.byKey(const ValueKey('chat-conversation-filters'));
+        final radii = corners(find.descendant(of: tabs, matching: rounded));
+        expect(radii.first, BorderRadius.circular(9 * scale));
+        expect(radii.skip(1), isNotEmpty);
+        expect(radii.skip(1), everyElement(BorderRadius.circular(7 * scale)));
+      });
+    });
+  }
+
+  test('Window radius defaults follow Windows generation and respect overrides', () {
+    for (final (version, expected) in <(String?, double)>[
+      (null, 1),
+      ('"Windows 10 Pro" 10.0 (Build 19045)', 0),
+      ('"Windows 11 Home" 10.0 (Build 22000)', 0.7),
+      ('Windows Server 2022 Standard (Build 20348)', 0),
+      ('Windows Server 2025 Datacenter (Build 26100)', 0.7),
+      ('Windows Server 2019', 0),
+      ('Windows Server 2025', 0.7),
+      ('Windows 11', 0.7),
+    ]) {
+      expect(PersonalizationConfig.windowScaleFor(version), expected,
+          reason: version);
+    }
+    expect(PersonalizationConfig.fromJson({}), const PersonalizationConfig());
+    final saved = PersonalizationConfig.fromJson({
+      'radiusScale': 0,
+      'windowRadiusScale': 1,
+    });
+    expect(saved.radiusScale, 0);
+    expect(saved.windowRadiusScale, 1);
+  });
+
+  // DESIGN_GUIDELINES.md §2: desktop and mobile sizes follow the platform's
+  // density; a narrow desktop window keeps the desktop sizes.
+  for (final (platform, width) in <(TargetPlatform, double)>[
+    (TargetPlatform.android, 390),
+    (TargetPlatform.windows, 1280),
+    (TargetPlatform.windows, 600),
+  ]) {
+    final desktop = platform == TargetPlatform.windows;
+    final label = '${platform.name} at $width';
+
+    testWidgets('Shared controls follow the design sizes on $label',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tester.view.physicalSize = Size(width, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final search = TextEditingController();
+      addTearDown(search.dispose);
+      const options = [V2SelectOption(value: 1, label: 'One')];
+      final controls = <Widget>[
+        const TextField(),
+        TextField(
+          decoration: InputDecoration(
+            suffixIcon: IconButton(onPressed: () {}, icon: const Icon(Icons.visibility)),
+          ),
+        ),
+        StudioSearchField(controller: search, hintText: 'Search'),
+        const V2Select(value: 1, options: options, onChanged: null),
+        StudioSegmentedControl(value: 1, options: options, onChanged: (_) {}),
+        const V2Button(label: 'Small', size: V2ButtonSize.sm, onPressed: null),
+        const V2Button(label: 'Default', onPressed: null),
+        const TextButton(onPressed: null, child: Text('Action')),
+      ];
+      const iconButton =
+          V2Button(icon: LucideIcons.plus, size: V2ButtonSize.icon, onPressed: null);
+      final rows = <Widget>[
+        StudioGroupedRow(title: 'Choose', value: 'Info', showChevron: true, onTap: () {}),
+        StudioGroupedRow(title: 'Navigate', showChevron: true, onTap: () {}),
+        StudioGroupedRow(title: 'Copy address', onTap: () {}),
+        StudioGroupedRow(
+          title: 'Toggle',
+          trailing: V2Switch(value: true, onChanged: (_) {}),
+        ),
+        const StudioGroupedRow(title: 'Version', value: '1.0.0'),
+      ];
+      const summaryRow = StudioGroupedRow(title: 'Notify', subtitle: 'Summary');
+      const editor = TextField(maxLines: 5);
+      const invalid = TextField(decoration: InputDecoration(errorText: 'Required'));
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: StudioGroupedStyleScope(
+              groupedSheet: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ...controls,
+                  iconButton,
+                  editor,
+                  invalid,
+                  StudioGroupedSection(children: [...rows, summaryRow]),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ));
+      final control = desktop ? 40.0 : 48.0;
+      expect(studioControlHeight, control);
+      for (final widget in controls) {
+        expect(tester.getSize(find.byWidget(widget)).height, control,
+            reason: widget.toString());
+      }
+      expect(tester.getSize(find.byWidget(iconButton)), Size(control, control));
+      // No fixed height: multi-line editors grow, error text sits below.
+      expect(tester.getSize(find.byWidget(editor)).height, greaterThan(control));
+      expect(tester.getSize(find.byWidget(invalid)).height, greaterThan(control));
+
+      final row = desktop ? 48.0 : 52.0;
+      for (final widget in rows) {
+        expect(tester.getSize(find.byWidget(widget)).height, row,
+            reason: (widget as StudioGroupedRow).title);
+      }
+      expect(tester.getSize(find.byWidget(summaryRow)).height,
+          greaterThanOrEqualTo(desktop ? 64.0 : 68.0));
+
+      final track = find.descendant(
+        of: find.byType(V2Switch),
+        matching: find.byType(AnimatedContainer),
+      );
+      expect(tester.getSize(track),
+          desktop ? const Size(36, 20) : const Size(40, 22));
+      final thumb = find.descendant(of: track, matching: find.byType(Container)).last;
+      expect(tester.getSize(thumb), desktop ? const Size(16, 16) : const Size(18, 18));
+    });
+
+    testWidgets('Add-connection form follows the design sizes on $label',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tester.view.physicalSize = Size(width, 960);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final jar = PersistentCookieJar();
+      final state = AppState(
+        cookieJar: jar,
+        api: CoreApiClient(
+          baseUrl: 'http://127.0.0.1:18088',
+          cookieJar: jar,
+          httpClient: MockClient((_) async => _okJson([])),
+        ),
+        ws: CoreWsClient(cookieJar: jar),
+        enableWs: false,
+      );
+      addTearDown(state.dispose);
+      await state.initialize(autoProbe: false);
+      await tester.pumpWidget(
+        _wrapWithApp(state, const Scaffold(body: AdaptersPage())),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('添加连接').first);
+      await tester.pumpAndSettle();
+      final control = desktop ? 40.0 : 48.0;
+      final row = desktop ? 48.0 : 52.0;
+      // Inputs (including the token field's reveal button) and the form
+      // buttons share the control height; the adapter and mode choices are
+      // settings rows (§3 example).
+      expect(tester.getSize(find.byType(SecretTextField).first).height, control);
+      final fields = find.byType(TextField);
+      final buttons = find.byWidgetPredicate((w) =>
+          w is V2Button && w.label != null && w.label != '添加连接');
+      final choices = find.byType(AdapterChoice<String>);
+      expect(fields, findsWidgets);
+      if (width >= 860) {
+        // Wide: 放弃/保存 at the bottom of the side panel.
+        expect(buttons, findsWidgets);
+      } else {
+        // Narrow: no form buttons; a text-less save icon in the bar.
+        expect(buttons, findsNothing);
+        final bar = find.byType(StudioSubPageBar).last;
+        expect(find.descendant(of: bar, matching: find.byTooltip('保存')),
+            findsOneWidget);
+        expect(find.descendant(of: bar, matching: find.text('保存')),
+            findsNothing);
+      }
+      expect(choices, findsNWidgets(2));
+      for (final element in [...fields.evaluate(), ...buttons.evaluate()]) {
+        expect(element.size!.height, control, reason: element.widget.toString());
+      }
+      for (final element in choices.evaluate()) {
+        expect(element.size!.height, row, reason: element.widget.toString());
+      }
+    });
+  }
+
+  testWidgets('Fixed shapes ignore the component scale', (tester) async {
+    for (final scale in [0.0, 0.7, 1.0]) {
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(
+          PersonalizationConfig(radiusScale: scale, windowRadiusScale: 1),
+        ),
+        home: Scaffold(
+          body: Column(children: [
+            V2Switch(value: false, onChanged: (_) {}),
+            const V2Badge(label: '3'),
+            const V2Button(label: 'Save', onPressed: null),
+          ]),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      BorderRadiusGeometry? radiusOf(Finder f) => (tester
+              .widget<AnimatedContainer>(
+                  find.descendant(of: f, matching: find.byType(AnimatedContainer)).first)
+              .decoration as BoxDecoration)
+          .borderRadius;
+      final track = tester.getSize(find.descendant(
+          of: find.byType(V2Switch), matching: find.byType(AnimatedContainer)));
+      expect(radiusOf(find.byType(V2Switch)), BorderRadius.circular(track.height / 2),
+          reason: 'switch track at $scale');
+      final badge = tester.widget<Container>(find.descendant(
+          of: find.byType(V2Badge), matching: find.byType(Container)).first);
+      expect((badge.decoration as BoxDecoration).borderRadius,
+          BorderRadius.circular(999), reason: 'badge at $scale');
+      // Buttons do follow the component scale (base 8).
+      expect(radiusOf(find.byType(V2Button)), BorderRadius.circular(8 * scale),
+          reason: 'button at $scale');
+    }
+  });
+
   testWidgets('Dashboard shortcuts animate in sync with the app theme', (
     tester,
   ) async {
@@ -2457,7 +2856,9 @@ void main() {
       expect(find.text('内置登录（OpenOPQ）'), findsNothing);
       expect(find.text('OpenOPQ'), findsOneWidget);
 
-      await tester.tap(find.text('添加连接'));
+      // Narrow screens put "add" in the top-right corner as an icon.
+      expect(find.text('添加连接'), findsNothing);
+      await tester.tap(find.byTooltip('添加连接'));
       await tester.pumpAndSettle();
       expect(find.text('骰子之间 API Key（可选）'), findsOneWidget);
       final type = find.byType(AdapterChoice<String>).first;
@@ -2495,6 +2896,55 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
+    state.dispose();
+  });
+
+  testWidgets('Narrow add form opens inside the app shell and goes back',
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 860);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final ws = CoreWsClient(cookieJar: jar);
+    final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
+    await state.initialize(autoProbe: true);
+
+    Future<void> settle() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await settle();
+    GoRouter.of(tester.element(find.byType(AppShell)))
+        .go('/permissions?part=black');
+    await settle();
+
+    await tester.tap(find.byTooltip('添加'));
+    await settle();
+    final title = find.text('新增名单');
+    expect(title, findsOneWidget);
+    // Pushed below the shell (window caption bar stays), not on the root.
+    expect(find.ancestor(of: title, matching: find.byType(AppShell)),
+        findsOneWidget);
+
+    await tester.tap(find.descendant(
+      of: find.byType(StudioSubPageBar).last,
+      matching: find.byIcon(LucideIcons.chevronLeft),
+    ));
+    await settle();
+    expect(title, findsNothing);
+    expect(find.byTooltip('添加'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
     state.dispose();
   });
 
@@ -3160,13 +3610,41 @@ void main() {
     await tester.tap(find.text('全局').first);
     await tester.pumpAndSettle();
 
-    // Master（骰主） lives under 功能设置 and opens spacious desktop dialog
+    // Master（骰主） add opens as a dialog over the desktop settings window;
+    // the user list opens inside that dialog.
     await tester.tap(find.text('Master（骰主）').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('添加 Master').first);
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNWidgets(2));
-    await tester.tap(find.text('放弃').last);
+    final masterDialog = find.byType(Dialog).last;
+    await tester.tap(find.descendant(
+      of: masterDialog,
+      matching: find.byTooltip('从列表选择'),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNWidgets(2));
+    expect(
+      find.descendant(of: masterDialog, matching: find.text('选择用户')),
+      findsOneWidget,
+    );
+    final pickFilter = find.descendant(
+      of: find.byType(StudioSearchField),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(pickFilter, '999');
+    await tester.pump();
+    expect(find.text('调查员甲'), findsNothing);
+    await tester.enterText(pickFilter, '1008');
+    await tester.pump();
+    await tester.tap(find.text('调查员甲'));
+    await tester.pumpAndSettle();
+    expect(find.text('选择用户'), findsNothing);
+    expect(
+      find.descendant(of: masterDialog, matching: find.text('10086')),
+      findsOneWidget,
+    );
+    await tester.tap(find.descendant(of: masterDialog, matching: find.text('放弃')));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsOneWidget);
     await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
@@ -3264,8 +3742,23 @@ void main() {
       if (extLabel == '插件') {
         expect(find.text('v1.2.3 · 测试作者'), findsOneWidget);
         expect(find.text(_moduleDescription), findsNothing);
-        expect(find.text('上传 JS'), findsOneWidget);
-        expect(find.text('重载'), findsOneWidget);
+        // Wide screens put page actions after the search box: upload is a
+        // filled button, reload a soft icon button on the same row.
+        final upload = find.widgetWithText(V2Button, '上传 JS');
+        expect(upload, findsOneWidget);
+        expect(tester.widget<V2Button>(upload).variant, V2ButtonVariant.primary);
+        expect(find.text('重载'), findsNothing);
+        final reload = find.ancestor(
+          of: find.byTooltip('重载'),
+          matching: find.byType(V2Button),
+        );
+        expect(reload, findsOneWidget);
+        final searchBox = tester.getRect(find.byType(StudioSearchField));
+        expect(tester.getRect(upload).center.dy, searchBox.center.dy);
+        expect(tester.getRect(reload).center.dy, searchBox.center.dy);
+        expect(tester.getRect(upload).left,
+            greaterThan(tester.getRect(reload).right));
+        expect(find.byType(StudioSubPageBar), findsNothing);
         await tester.tap(find.text('示例插件'));
         await tester.pumpAndSettle();
         expect(find.text(_moduleDescription), findsOneWidget);
@@ -3294,14 +3787,19 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('新建人设'));
         await tester.pumpAndSettle();
-        final dialog = find.byType(Dialog);
-        expect(dialog, findsOneWidget);
-        final fields = find.descendant(of: dialog, matching: find.byType(TextField));
+        // New persona opens in the right split panel, not a dialog.
+        expect(find.byType(Dialog), findsNothing);
+        final panel = find.byType(StudioInspectorPanel);
+        expect(panel, findsOneWidget);
+        final fields = find.descendant(of: panel, matching: find.byType(TextField));
         expect(fields, findsNWidgets(2));
         await tester.enterText(fields.first, '新建测试人设');
-        await tester.tap(find.text('创建人设'));
+        await tester.tap(find.descendant(
+          of: panel,
+          matching: find.widgetWithText(V2Button, '保存'),
+        ));
         await tester.pumpAndSettle();
-        expect(dialog, findsNothing);
+        expect(panel, findsNothing);
         expect(find.text('新建测试人设'), findsOneWidget);
       }
     }
@@ -4147,6 +4645,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // 4. Backup Settings: explicitly distinguishes 自动备份范围 vs manual scope picker on 立即创建备份
+    await tester.ensureVisible(find.text('系统设置').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('系统设置').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('备份恢复').first);
@@ -4510,6 +5010,7 @@ void main() {
       of: find.byKey(ValueKey('shortcut-choice-$path')), matching: find.byIcon(icon));
     Future<void> tap(Finder button) async {
       await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
       await tester.tap(button);
       await tester.pumpAndSettle();
     }
@@ -4950,33 +5451,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ExtensionsHubPage), findsOneWidget);
 
-    void expectSectionActions(List<String> labels) {
-      final group = find.ancestor(
-        of: find.widgetWithText(StudioGroupedRow, labels.first),
-        matching: find.byType(StudioGroupedSection),
-      );
-      expect(group, findsOneWidget);
-      final card = tester.widget<StudioGroupedSection>(group);
-      final rows = card.children.cast<StudioGroupedRow>();
-      expect(rows.map((row) => row.title), labels);
-      for (final row in rows) {
-        expect(row.leading, isA<Icon>());
-        expect(row.showChevron, isTrue);
-        expect(row.onTap, isNotNull);
+    // Narrow screens put page actions in the top-right corner of the bar
+    // as bare icons, not in a bar of their own; the title stays centred.
+    void expectSectionActions(String category, List<String> labels) {
+      final bar = find.byType(StudioSubPageBar);
+      expect(bar, findsOneWidget);
+      final barRect = tester.getRect(bar);
+      for (final label in labels) {
+        expect(find.widgetWithText(StudioGroupedRow, label), findsNothing);
+        final icon = find.descendant(of: bar, matching: find.byTooltip(label));
+        expect(icon, findsOneWidget, reason: label);
+        expect(tester.getRect(icon).center.dx, greaterThan(barRect.center.dx));
+        expect(tester.getRect(icon).center.dy, barRect.center.dy);
       }
-      expect(
-        tester.getTopLeft(group).dy,
-        greaterThanOrEqualTo(
-          tester.getBottomLeft(find.byType(StudioSubPageBar)).dy,
-        ),
-      );
-      final search = find.byType(StudioSearchField);
-      if (search.evaluate().isNotEmpty) {
-        expect(
-          tester.getBottomLeft(group).dy,
-          lessThan(tester.getTopLeft(search).dy),
-        );
-      }
+      final title = find.descendant(of: bar, matching: find.text(category));
+      expect(tester.getRect(title).center.dx,
+          moreOrLessEquals(barRect.center.dx, epsilon: 0.5));
     }
 
     for (final (page, category, actions) in [
@@ -4997,13 +5487,12 @@ void main() {
       }
       await tester.tap(find.text(category));
       await tester.pumpAndSettle();
-      expectSectionActions(actions);
+      expectSectionActions(category, actions);
       if (page == '指令列表') {
         final search = find.byType(StudioSearchField);
-        final export = find.widgetWithText(StudioGroupedRow, '导出文案');
         final language = find.widgetWithText(StudioGroupedRow, '语言作用域');
-        expect(tester.getSize(search), tester.getSize(export));
-        expect(tester.getSize(language), tester.getSize(search));
+        expect(tester.getSize(search).height, studioControlHeight);
+        expect(tester.getSize(language).height, studioSettingRowHeight);
         expect(tester.widget<StudioGroupedRow>(language).value, '简体中文');
         await tester.enterText(
           find.descendant(of: search, matching: find.byType(TextField)),
@@ -5054,12 +5543,22 @@ void main() {
         await tester.tap(find.text('新建人设'));
         await tester.pumpAndSettle();
         expect(find.byType(StudioSettingsFormPage), findsOneWidget);
-        await tester.tap(find.text('创建人设'));
+        // Narrow: saved from the text-less icon in the bar.
+        expect(find.text('创建人设'), findsNothing);
+        final saveIcon = find.byTooltip('保存').last;
+        await tester.tap(saveIcon);
         await tester.pumpAndSettle();
         expect(find.text('请输入人设名称'), findsOneWidget);
-        await tester.enterText(find.byType(TextField).first, '窄屏新建人设');
-        await tester.tap(find.text('创建人设'));
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(StudioSettingsFormPage),
+            matching: find.byType(TextField),
+          ).first,
+          '窄屏新建人设',
+        );
+        await tester.tap(find.byTooltip('保存').last);
         await tester.pumpAndSettle();
+        expect(find.byType(StudioSettingsFormPage), findsNothing);
         expect(find.text('窄屏新建人设'), findsOneWidget);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
@@ -5081,13 +5580,20 @@ void main() {
     expect(find.text('新建牌堆'), findsNothing);
     await tester.tap(find.text('自定义'));
     await tester.pumpAndSettle();
-    expectSectionActions(['新建牌堆', '导入', '重载']);
-    await tester.tap(find.text('新建牌堆'));
+    // Three actions: the primary one stays, the rest fold into "more".
+    expectSectionActions('自定义', ['新建牌堆', '更多操作']);
+    await tester.tap(find.byTooltip('更多操作'));
+    await tester.pumpAndSettle();
+    expect(find.text('导入'), findsOneWidget);
+    expect(find.text('重载'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('新建牌堆'));
     await tester.pumpAndSettle();
     expect(find.text('新建自定义牌堆'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expectSectionActions(['新建牌堆', '导入', '重载']);
+    expectSectionActions('自定义', ['新建牌堆', '更多操作']);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('内置'), findsOneWidget);
@@ -5321,6 +5827,12 @@ void main() {
 
     // Tap 退出程序 -> enters secondary confirmation page without quitting immediately
     expect(find.text('退出程序'), findsOneWidget);
+    await tester.ensureVisible(find.text('退出程序').first);
+    await tester.pumpAndSettle();
+    final quitRowOffset =
+        tester.state<ScrollableState>(
+          find.descendant(of: indexScroll, matching: find.byType(Scrollable)),
+        ).position.pixels;
     await tester.tap(find.text('退出程序').first);
     await tester.pumpAndSettle();
     expect(quitCalls, 0);
@@ -5335,7 +5847,7 @@ void main() {
         tester.state<ScrollableState>(
           find.descendant(of: indexScroll, matching: find.byType(Scrollable)),
         ).position.pixels;
-    expect(afterCancelOffset, closeTo(savedIndexOffset, 1.0));
+    expect(afterCancelOffset, closeTo(quitRowOffset, 1.0));
 
     // Confirm triggers BundledCoreHost.quitApp()
     await tester.tap(find.text('退出程序').first);
@@ -5410,6 +5922,101 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     state.dispose();
   });
+
+  for (final (platform, width) in [(TargetPlatform.android, 390.0), (TargetPlatform.windows, 1280.0), (TargetPlatform.windows, 700.0)]) {
+    for (final dark in [false, true]) {
+    testWidgets('Cards and soft controls stand out from the canvas: ${platform.name} $width dark=$dark', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final jar = PersistentCookieJar();
+      final state = AppState(
+        cookieJar: jar,
+        api: CoreApiClient(baseUrl: 'http://127.0.0.1:18088', cookieJar: jar,
+            httpClient: _createFullP0MockClient(startAuthed: true)),
+        ws: CoreWsClient(cookieJar: jar),
+        enableWs: false,
+      );
+      addTearDown(state.dispose);
+      await state.initialize(autoProbe: true);
+      if (dark) {
+        await state.setThemeMode(ThemeMode.dark);
+      } else {
+        await state.setThemeMode(ThemeMode.light);
+      }
+      await tester.pumpWidget(DiceNextApp(appState: state));
+      for (var k = 0; k < 8; k++) { await tester.pump(const Duration(milliseconds: 100)); }
+      final ctx = tester.element(find.byType(Scaffold).first);
+      final results = <String>[];
+      for (final path in const ['/','/chat','/runtime-logs','/adapters','/statistics','/commands','/help','/modules','/rules','/decks','/extensions','/files','/groups','/players','/logs','/permissions','/data','/replies?section=replies','/replies?section=causal','/replies?section=counters','/replies?section=qq_menu','/replies?section=qq_panel','/replies?section=qq_card','/replies?section=poke','/replies?section=broadcast','/replies?section=tester','/replies?section=qq_materials','/ai?section=models','/ai?section=chat','/ai?section=npc','/ai?section=tools','/ai?section=memory','/ai?section=knowledge','/ai?section=polish_translate','/settings','/settings?section=about','/settings?section=android','/settings?section=appearance','/settings?section=backup','/settings?section=basic','/settings?section=cloud','/settings?section=connection','/settings?section=features','/settings?section=mcp','/settings?section=notice','/settings?section=performance','/settings?section=quit','/settings?section=schedules','/settings?section=storage','/settings?section=updates','/settings?section=webui']) {
+        GoRouter.of(ctx).go(path);
+        for (var k = 0; k < 8; k++) { await tester.pump(const Duration(milliseconds: 100)); }
+        final tokens = AppTokens.of(tester.element(find.byType(Scaffold).last));
+        final bad = [
+          ..._cardsOnSameColor(tester, tokens.cardGrouped),
+          ..._controlsOnSameColor(tester),
+        ];
+        if (bad.isNotEmpty) results.add('$path: ${bad.join(' | ')}');
+        // adapters: open the first adapter's detail
+        if (path == '/adapters') {
+          final cards = find.byWidgetPredicate((w) => w.runtimeType.toString() == '_StudioAdapterCard');
+          if (cards.evaluate().isNotEmpty) {
+            await tester.tap(cards.first);
+            for (var k = 0; k < 8; k++) { await tester.pump(const Duration(milliseconds: 100)); }
+            final b2 = [
+              ..._cardsOnSameColor(tester, tokens.cardGrouped),
+              ..._controlsOnSameColor(tester),
+            ];
+            if (b2.isNotEmpty) results.add('$path#detail: ${b2.join(' | ')}');
+          }
+        }
+      }
+      expect(results, isEmpty);
+    });
+    }
+  }
+
+  testWidgets('Desktop third-level menus fade between lists without sliding',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.physicalSize = const Size(1280, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final jar = PersistentCookieJar();
+    final state = AppState(
+      cookieJar: jar,
+      api: CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: _createFullP0MockClient(startAuthed: true),
+      ),
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+    );
+    addTearDown(state.dispose);
+    await state.initialize(autoProbe: false);
+    for (final (page, target) in <(Widget, String)>[
+      (const PlayersPage(), 'settings-category-friends'),
+      (const GroupsPage(), 'settings-category-archived'),
+    ]) {
+      await tester.pumpWidget(_wrapWithApp(state, Scaffold(body: page)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(target)));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+        final shifted = tester
+            .widgetList<Transform>(find.byType(Transform))
+            .where((t) => t.transform.getTranslation().x.abs() > 0.5);
+        expect(shifted, isEmpty, reason: '$target frame $i');
+      }
+      await tester.pumpAndSettle();
+    }
+  });
 }
 
 class _TestFileSelector extends FileSelectorPlatform {
@@ -5433,4 +6040,5 @@ class _TestFileSelector extends FileSelectorPlatform {
     for (var index = 0; index < 2; index++)
       ?onOpen(acceptedTypeGroups),
   ];
+
 }

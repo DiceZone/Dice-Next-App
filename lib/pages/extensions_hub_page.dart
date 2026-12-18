@@ -85,8 +85,10 @@ class _ExtensionsHubPageState extends State<ExtensionsHubPage> {
 
     return StudioGroupedStyleScope(
       groupedSheet: true,
-      child: ColoredBox(
-        color: isDesktop ? Colors.transparent : tokens.canvasGrouped,
+      child: StudioCanvas(
+        color: isDesktop
+            ? StudioGroupedStyleScope.areaColor(context)
+            : tokens.canvasGrouped,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final w = constraints.maxWidth;
@@ -161,8 +163,10 @@ class DataHubPage extends StatelessWidget {
 
     return StudioGroupedStyleScope(
       groupedSheet: true,
-      child: ColoredBox(
-        color: isDesktop ? Colors.transparent : tokens.canvasGrouped,
+      child: StudioCanvas(
+        color: isDesktop
+            ? StudioGroupedStyleScope.areaColor(context)
+            : tokens.canvasGrouped,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

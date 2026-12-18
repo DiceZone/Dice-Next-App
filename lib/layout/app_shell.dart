@@ -19,6 +19,7 @@ import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../theme/dice_logo.dart';
 import '../widgets/brand_icons.dart';
+import '../widgets/studio_form_sheet.dart';
 import '../widgets/v2_ui.dart';
 import '../widgets/windows_caption_bar.dart';
 import 'app_nav_catalog.dart';
@@ -237,6 +238,7 @@ class _AppShellState extends State<AppShell> {
   final List<StudioBackRegistration> _localBackHandlers = [];
   final _leaveGuards = <Future<bool> Function()>{};
   bool _checkingLeave = false;
+  final _sidePanel = GlobalKey<StudioSidePanelHostState>();
 
   @override
   void initState() {
@@ -247,6 +249,12 @@ class _AppShellState extends State<AppShell> {
   @override
   void didUpdateWidget(covariant AppShell oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.currentPath != widget.currentPath) {
+      // A form panel belongs to the page that opened it.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _sidePanel.currentState?.close(),
+      );
+    }
     final location = widget.currentLocation;
     if (oldWidget.currentLocation != location) {
       final ownerGroup = navGroupIdForLocation(location, widget.currentPath);
@@ -844,7 +852,12 @@ class _AppShellState extends State<AppShell> {
                           l10n: l10n,
                           onOpenUpdates: () => _navigate(context, '/updates'),
                         ),
-                      Expanded(child: widget.child),
+                      Expanded(
+                        child: StudioSidePanelHost(
+                          key: _sidePanel,
+                          child: widget.child,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1169,7 +1182,7 @@ class _LeftNavRail extends StatelessWidget {
                   children: [
                     Expanded(
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(tokens.r(6)),
                         onTap: () => onSelect('/updates'),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
@@ -1594,7 +1607,7 @@ class _RailSearchPillState extends State<_RailSearchPill> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: Container(
-          height: widget.large ? 40 : 33,
+          height: studioControlHeight,
           padding: EdgeInsets.symmetric(horizontal: widget.large ? 12 : 10),
           decoration: BoxDecoration(
             color: _hovered ? tokens.tonalHover : tokens.card.withValues(alpha: 0.88),
@@ -1790,7 +1803,7 @@ class _MobileTabItem extends StatelessWidget {
           color: selected
               ? tokens.primary.withValues(alpha: 0.12)
               : tokens.primary.withValues(alpha: 0),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(tokens.r(18)),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -2132,7 +2145,7 @@ class _WorkspaceSwitcherButtonState extends State<_WorkspaceSwitcherButton> {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: hoverColor.withValues(alpha: _hovered ? 1 : 0),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(tokens.r(10)),
                 ),
                 child: const DiceNextLogo(size: 24),
               ),
@@ -2153,11 +2166,11 @@ class _WorkspaceSwitcherButtonState extends State<_WorkspaceSwitcherButton> {
           onTap: _openMenu,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 110),
-            height: widget.inCaption ? 30 : 38,
+            height: widget.inCaption ? 30 : studioControlHeight,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
               color: hoverColor.withValues(alpha: _hovered || _open ? 1 : 0),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(tokens.r(8)),
             ),
             child: Row(
               children: [
@@ -2246,7 +2259,7 @@ class _RailLanguageMenuState extends State<_RailLanguageMenu> {
               color: (_hovered || _open)
                   ? tokens.railHover
                   : tokens.railHover.withValues(alpha: 0),
-              borderRadius: BorderRadius.circular(7),
+              borderRadius: BorderRadius.circular(tokens.r(7)),
             ),
             child: Icon(
               LucideIcons.languages,
@@ -2399,7 +2412,7 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       InkWell(
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(tokens.r(8)),
                         onTap: _rolling ? null : () => _runQuickRoll(raw),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -2408,7 +2421,7 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
                           ),
                           decoration: BoxDecoration(
                             color: tokens.primary.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(tokens.r(8)),
                           ),
                           child: Row(
                             children: [
@@ -2448,7 +2461,7 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
                             color: tokens.surface,
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(tokens.r(8)),
                             border: Border.all(color: tokens.hairline),
                           ),
                           child: SelectableText(
@@ -2528,7 +2541,7 @@ class _PaletteRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     return InkWell(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(tokens.r(8)),
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
@@ -2673,7 +2686,7 @@ class StudioMobileRouteChrome extends StatelessWidget {
                     children: [
                       InkWell(
                         key: const ValueKey('mobile-drawer-trigger'),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(tokens.r(10)),
                         onTap: () => shell?.openDrawer(),
                         child: const Padding(
                           padding: EdgeInsets.symmetric(
@@ -2714,7 +2727,7 @@ class StudioMobileRouteChrome extends StatelessWidget {
             right: 16,
             bottom: bottomSafe + 10,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(tokens.r(24)),
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
                 child: Container(
@@ -2722,7 +2735,7 @@ class StudioMobileRouteChrome extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   decoration: BoxDecoration(
                     color: tokens.glass,
-                    borderRadius: BorderRadius.circular(24),
+                    borderRadius: BorderRadius.circular(tokens.r(24)),
                     border: Border.all(color: tokens.hairline),
                     boxShadow: [
                       BoxShadow(
@@ -2815,7 +2828,7 @@ class StudioMobilePrimaryTabFrame extends StatelessWidget {
                 children: [
                   InkWell(
                     key: const ValueKey('mobile-drawer-trigger'),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(tokens.r(10)),
                     onTap: () => shell?.openDrawer(),
                     child: const Padding(
                       padding: EdgeInsets.symmetric(

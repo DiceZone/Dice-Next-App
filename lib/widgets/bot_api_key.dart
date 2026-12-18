@@ -65,7 +65,13 @@ class BotApiKeyHelp extends StatelessWidget {
 }
 
 class BotApiKeyLink extends StatelessWidget {
-  const BotApiKeyLink({super.key});
+  /// Small button placed under a key field.
+  const BotApiKeyLink({super.key}) : row = false;
+
+  /// Full-width external-link row for a grouped card.
+  const BotApiKeyLink.row({super.key}) : row = true;
+
+  final bool row;
 
   static final _url = Uri.parse('https://account.dice.zone/dashboard/bindings');
 
@@ -89,7 +95,13 @@ class BotApiKeyLink extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => row
+      ? StudioGroupedRow(
+          title: context.tr('adapters.heart_api_key_link'),
+          trailingIcon: LucideIcons.externalLink,
+          onTap: () => _open(context),
+        )
+      : Padding(
     padding: const EdgeInsets.only(top: 8),
     child: Align(
       alignment: AlignmentDirectional.centerStart,

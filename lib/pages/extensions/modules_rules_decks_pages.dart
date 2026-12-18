@@ -618,6 +618,7 @@ class _ModulesPageState extends State<ModulesPage> {
       StudioSettingsAction(
         variant: V2ButtonVariant.outline,
         icon: LucideIcons.refreshCw,
+        iconOnly: true,
         label: context.tr('common.reload'),
         onPressed: _busy ? null : () => _reloadAll(isJs: isJs),
       ),
@@ -1567,6 +1568,7 @@ class _DecksPageState extends State<DecksPage> {
       StudioSettingsAction(
         variant: V2ButtonVariant.outline,
         icon: LucideIcons.refreshCw,
+        iconOnly: true,
         label: context.tr('app_native.ui.modules_rules_decks.s083'),
         onPressed: _busy ? null : _reloadDecks,
       ),
@@ -1922,13 +1924,9 @@ class _RuleTesterSubPageState extends State<_RuleTesterSubPage> {
                   Expanded(
                     child: TextField(
                       controller: _ctrl,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontFamily: 'monospace',
-                      ),
+                      style: studioCompactInputStyle(),
                       decoration: InputDecoration(
                         hintText: context.tr('app_native.ui.modules_rules_decks.s100'),
-                        isDense: true,
                       ),
                       onSubmitted: (_) => _run(),
                     ),

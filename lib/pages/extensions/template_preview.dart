@@ -58,7 +58,7 @@ class _TemplatePreviewState extends State<TemplatePreview> {
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: tokens.card,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(tokens.r(8)),
                 border: Border.all(color: tokens.border),
               ),
               child: msg['markdown'] == true

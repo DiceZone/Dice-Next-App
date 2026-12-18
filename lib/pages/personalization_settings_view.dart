@@ -419,7 +419,7 @@ class _PersonalizationSettingsViewState
                 children: [
                   Expanded(
                     child: Container(
-                      height: 36,
+                      height: studioControlHeight,
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       decoration: BoxDecoration(
                         color: tokens.tonalFill,
@@ -446,7 +446,7 @@ class _PersonalizationSettingsViewState
                   ),
                   const SizedBox(width: 10),
                   Container(
-                    height: 36,
+                    height: studioControlHeight,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
                       color: tokens.primary,
@@ -465,7 +465,7 @@ class _PersonalizationSettingsViewState
                   const SizedBox(width: 10),
                   Container(
                     width: 48,
-                    height: 36,
+                    height: studioControlHeight,
                     decoration: BoxDecoration(
                       color: tokens.card,
                       borderRadius: BorderRadius.circular(tokens.r(12)),
@@ -606,7 +606,7 @@ class _SliderSettingRow extends StatelessWidget {
               thumbColor: tokens.primary,
               overlayColor: tokens.primary.withValues(alpha: 0.12),
               trackHeight: 4,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7.5),
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
             ),
             child: Slider(
               value: value.clamp(min, max),
@@ -888,14 +888,9 @@ class _HsvColorPickerPageState extends State<_HsvColorPickerPage> {
                   Expanded(
                     child: TextField(
                       controller: _hexCtrl,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontFamily: 'monospace',
-                        color: tokens.foreground,
-                      ),
+                      style: studioCompactInputStyle(fontSize: 13.5, color: tokens.foreground),
                       decoration: InputDecoration(
                         hintText: '#5250F5',
-                        isDense: true,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 10,

@@ -332,11 +332,11 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
         ];
 
         final segmentedLevels = Container(
-          height: 36,
+          height: studioControlHeight,
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             color: trackBg,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(tokens.r(10)),
           ),
           child: Row(
             mainAxisSize: isDesktop ? MainAxisSize.min : MainAxisSize.max,
@@ -358,7 +358,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                         color: _minLevel == lvl.$1
                             ? pillActiveBg
                             : pillActiveBg.withValues(alpha: 0),
-                        borderRadius: BorderRadius.circular(7.5),
+                        borderRadius: BorderRadius.circular(tokens.r(7.5)),
                         boxShadow: _minLevel == lvl.$1 && !isDark
                             ? [
                                 BoxShadow(
@@ -391,10 +391,10 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
         );
 
         final searchField = Container(
-          height: 38,
+          height: studioControlHeight,
           decoration: BoxDecoration(
             color: controlBg,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(tokens.r(10)),
           ),
           alignment: Alignment.center,
           child: TextField(
@@ -445,11 +445,11 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                 builder: (btnCtx) => GestureDetector(
                   onTap: () => _openModuleFilter(btnCtx, modules, l10n),
                   child: Container(
-                    height: 38,
+                    height: studioControlHeight,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
                       color: controlBg,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(tokens.r(10)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -510,17 +510,17 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                       actions: Tooltip(
                         message: l10n.t('settings.log_title'),
                         child: InkWell(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(tokens.r(10)),
                           onTap: () =>
                               showSettingsModal(context, section: 'basic'),
                           child: Container(
-                            height: 34,
+                            height: studioControlHeight,
                             padding: EdgeInsets.symmetric(
                               horizontal: isDesktop ? 12 : 9,
                             ),
                             decoration: BoxDecoration(
                               color: controlBg,
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(tokens.r(10)),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -589,7 +589,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                   child: Container(
                     decoration: BoxDecoration(
                       color: pageBg,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(tokens.r(12)),
                       border: Border.all(color: tokens.hairline),
                     ),
                     clipBehavior: Clip.antiAlias,
@@ -624,7 +624,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                                 _scrollToBottom(animate: true);
                               },
                               child: Container(
-                                height: 34,
+                                height: studioControlHeight,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 13,
                                 ),
@@ -632,7 +632,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                                   color: isDark
                                       ? const Color(0xFF2B2F3D)
                                       : const Color(0xFF1F2430),
-                                  borderRadius: BorderRadius.circular(999),
+                                  borderRadius: BorderRadius.circular(tokens.r(studioControlHeight / 2)),
                                   boxShadow: [
                                     BoxShadow(
                                       color: Colors.black
@@ -703,7 +703,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                         child: Row(
                           children: [
                             InkWell(
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(tokens.r(8)),
                               onTap: () {
                                 setState(() => _selectedEntry = null);
                                 _shell?.notifyBackStateChanged();
@@ -999,7 +999,7 @@ class _RuntimeLogDetail extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: tokens.card,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(tokens.r(10)),
             border: Border.all(color: tokens.hairline),
           ),
           child: SelectableText(

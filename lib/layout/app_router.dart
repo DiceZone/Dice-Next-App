@@ -940,7 +940,7 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
                 pageBuilder: (context, state) => _studioPage(
                   context,
                   state,
-                  const GroupsPage(),
+                  GroupsPage(initialPart: state.uri.queryParameters['part']),
                   isSubPage: true,
                 ),
               ),

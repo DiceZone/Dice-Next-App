@@ -81,7 +81,7 @@ class _ChatMobileToolsState extends State<ChatMobileTools> {
                         color: index == _page
                             ? tokens.primary
                             : tokens.hairline,
-                        borderRadius: BorderRadius.circular(99),
+                        borderRadius: BorderRadius.circular(tokens.r(2.5)),
                       ),
                     ),
                 ],

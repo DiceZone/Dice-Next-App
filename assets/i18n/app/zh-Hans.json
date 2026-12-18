@@ -2058,6 +2058,8 @@
     "sessions": "跨群会话",
     "players": "玩家列表",
     "friends": "好友列表",
+    "groups_active": "在群中",
+    "groups_archived": "已归档",
     "base": "基础设置",
     "trusted": "信任用户与骰主",
     "all": "全部名单"
@@ -2234,6 +2236,14 @@
     "help_import_file": "导入 .md 文件",
     "help_export_file": "导出 .md 文件",
     "help_delete_confirm": "确认删除帮助文件「{name}.md」？此操作不可撤销。"
+  },
+  "account_picker": {
+    "pick_from_list": "从列表选择",
+    "pick_user": "选择用户",
+    "pick_group": "选择群",
+    "search_ph": "输入名称或 ID 筛选",
+    "none": "没有匹配的结果",
+    "empty": "暂无记录"
   },
   "platform_ext": {
     "openopq_login_title": "内置登录（OpenOPQ）",

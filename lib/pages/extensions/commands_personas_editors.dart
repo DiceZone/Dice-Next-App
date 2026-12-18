@@ -446,7 +446,7 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: tokens.card,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(tokens.r(8)),
                         border: Border.all(color: tokens.border),
                       ),
                       child: Column(
@@ -473,8 +473,6 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                                     labelText: context.tr(
                                       'app_native.cmd_ext.weight',
                                     ),
-                                    isDense: true,
-                                    border: const OutlineInputBorder(),
                                   ),
                                   onChanged: (_) {
                                     setState(() {});
@@ -521,7 +519,6 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                               color: tokens.foreground,
                             ),
                             decoration: const InputDecoration(
-                              border: OutlineInputBorder(),
                             ),
                           ),
                         ],
@@ -604,8 +601,6 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                       initialValue: _format,
                       decoration: InputDecoration(
                         labelText: context.tr('app_native.cmd_ext.format_label'),
-                        isDense: true,
-                        border: const OutlineInputBorder(),
                       ),
                       items: [
                         DropdownMenuItem(
@@ -689,8 +684,6 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                         labelText: context.tr(
                           'app_native.cmd_ext.preview_platform',
                         ),
-                        isDense: true,
-                        border: const OutlineInputBorder(),
                       ),
                       items: [
                         for (final platform in [
@@ -724,8 +717,6 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                       initialValue: _previewStyle,
                       decoration: InputDecoration(
                         labelText: context.tr('settings.message_style_label'),
-                        isDense: true,
-                        border: const OutlineInputBorder(),
                       ),
                       items: [
                         for (final style in [

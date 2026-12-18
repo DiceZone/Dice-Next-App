@@ -10,7 +10,9 @@ import '../widgets/brand_icons.dart';
 import '../utils/load_tracker.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/load_failure_banner.dart';
+import '../widgets/studio_form_sheet.dart';
 import '../widgets/v2_ui.dart';
+import 'data/account_picker.dart';
 
 List<(String, String)> get _scopePlatforms =>
     [
@@ -1297,9 +1299,9 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     return keys.any(map.containsKey);
   }
 
-  Future<void> _addMaster(String plat, String id, {String adapterId = ''}) async {
+  Future<bool> _addMaster(String plat, String id, {String adapterId = ''}) async {
     final uid = id.trim();
-    if (uid.isEmpty) return;
+    if (uid.isEmpty) return false;
     final app = context.read<AppState>();
     try {
       await app.api.postJson('/api/masters', body: {
@@ -1311,8 +1313,10 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
       _newMasterPlat = plat;
       await _loadAll(silent: true);
       if (mounted) _revision.value++;
+      return true;
     } catch (e) {
       _errorToast(e);
+      return false;
     }
   }
 
@@ -1357,30 +1361,17 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     final initPlat =
         _scopePlatform.isNotEmpty ? _scopePlatform : _newMasterPlat;
     final initAdapter = _scope == 'account' ? _target : '';
-    if (nav.isDesktop) {
-      final result = await showDialog<(String, String, String)>(
-        context: ctx,
-        builder: (_) => _AddMasterDialog(
-          title: '${l10n.t('common.add')} Master',
-          initialPlatform: initPlat,
-          initialAdapterId: initAdapter,
-          adapters: _adapters,
-          cancelLabel: l10n.t('common.cancel'),
-          confirmLabel: l10n.t('common.add'),
-        ),
-      );
-      if (result != null) {
-        await _addMaster(result.$1, result.$2, adapterId: result.$3);
-      }
-      return;
-    }
-    nav.pushPage(
+    // Desktop: dialog over the settings window; mobile: settings sub-page
+    // saved from the bar icon (DESIGN_GUIDELINES §6 新增表单).
+    await showStudioSettingsForm(
+      ctx,
       title: '${l10n.t('common.add')} Master',
-      builder: (_) => _AddMasterSubPage(
+      saveLabel: l10n.t('common.add'),
+      body: (key) => _AddMasterSubPage(
+        key: key,
         initialPlatform: initPlat,
         initialAdapterId: initAdapter,
         adapters: _adapters,
-        saveLabel: l10n.t('common.add'),
         onSubmit: (p, id, aid) => _addMaster(p, id, adapterId: aid),
       ),
     );
@@ -3254,7 +3245,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                       builder: (dCtx) => Dialog(
                         backgroundColor: tokens.card,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(tokens.radius2Xl),
                           side: BorderSide(color: tokens.hairline),
                         ),
                         child: ConstrainedBox(
@@ -3733,297 +3724,45 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
   }
 }
 
-/// Spacious, UI-consistent Desktop modal dialog for adding a Master.
-class _AddMasterDialog extends StatefulWidget {
-  const _AddMasterDialog({
-    required this.title,
-    required this.initialPlatform,
-    required this.initialAdapterId,
-    required this.adapters,
-    required this.cancelLabel,
-    required this.confirmLabel,
-  });
-
-  final String title;
-  final String initialPlatform;
-  final String initialAdapterId;
-  final List<BotAdapter> adapters;
-  final String cancelLabel;
-  final String confirmLabel;
-
-  @override
-  State<_AddMasterDialog> createState() => _AddMasterDialogState();
-}
-
-class _AddMasterDialogState extends State<_AddMasterDialog> {
-  late String _platform;
-  late String _adapterId;
-  final TextEditingController _idCtrl = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _platform = widget.initialPlatform;
-    _adapterId = widget.initialAdapterId;
-  }
-
-  @override
-  void dispose() {
-    _idCtrl.dispose();
-    super.dispose();
-  }
-
-  void _confirm() {
-    final id = _idCtrl.text.trim();
-    if (id.isEmpty) return;
-    Navigator.of(context).pop((_platform, id, _adapterId));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final dialogBg =
-        isDark ? const Color(0xFF1C1F28) : const Color(0xFFFFFFFF);
-    final fieldFill =
-        isDark ? const Color(0xFF242834) : const Color(0xFFF6F7F9);
-    final fieldBorder =
-        isDark ? const Color(0xFF34394A) : const Color(0xFFE3E5EA);
-    final matchingAdapters =
-        widget.adapters.where((a) => a.chatPlatform == _platform).toList();
-
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 420, maxWidth: 480),
-        child: Container(
-          decoration: BoxDecoration(
-            color: dialogBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: isDark
-                  ? const Color(0xFF2D3140)
-                  : const Color(0xFFE6E8EE),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.14),
-                blurRadius: 36,
-                offset: const Offset(0, 14),
-              ),
-            ],
-          ),
-          padding: const EdgeInsets.fromLTRB(24, 22, 24, 22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.title,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.foreground,
-                      ),
-                    ),
-                  ),
-                  V2Button(
-                    variant: V2ButtonVariant.ghost,
-                    size: V2ButtonSize.icon,
-                    icon: LucideIcons.x,
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Text(
-                context.tr('adapters.detail_platform'),
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: tokens.foreground.withValues(alpha: 0.82),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final (code, label) in _scopePlatforms)
-                    InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () => setState(() {
-                        _platform = code;
-                        if (!widget.adapters
-                            .any((a) => a.id == _adapterId && a.type == code)) {
-                          _adapterId = '';
-                        }
-                      }),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 120),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _platform == code
-                              ? tokens.primary.withValues(alpha: 0.10)
-                              : fieldFill,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: _platform == code
-                                ? tokens.primary
-                                : fieldBorder,
-                            width: _platform == code ? 1.3 : 1.0,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            PlatformSvgIcon(platform: code, size: 16),
-                            const SizedBox(width: 7),
-                            Text(
-                              label,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: _platform == code
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                                color: _platform == code
-                                    ? tokens.primary
-                                    : tokens.foreground,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              if (matchingAdapters.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Text(
-                  context.tr('app_native.ui.bot_basic_settings.s259'),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: tokens.foreground.withValues(alpha: 0.82),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                V2Select<String>(
-                  value: matchingAdapters.any((a) => a.id == _adapterId)
-                      ? _adapterId
-                      : '',
-                  options: [
-                    V2SelectOption(value: '', label: context.tr('app_native.ui.bot_basic_settings.s260')),
-                    for (final a in matchingAdapters)
-                      V2SelectOption(value: a.id, label: a.name),
-                  ],
-                  onChanged: (v) => setState(() => _adapterId = v),
-                ),
-              ],
-              const SizedBox(height: 16),
-              Text(
-                'Master ID',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: tokens.foreground.withValues(alpha: 0.82),
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _idCtrl,
-                autofocus: true,
-                style: const TextStyle(fontSize: 14, fontFamily: 'monospace'),
-                decoration: InputDecoration(
-                  hintText: '123456789',
-                  filled: true,
-                  fillColor: fieldFill,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 13,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: fieldBorder),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: tokens.primary, width: 1.4),
-                  ),
-                ),
-                onSubmitted: (_) => _confirm(),
-              ),
-              const SizedBox(height: 24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minWidth: 86),
-                    child: V2Button(
-                      variant: V2ButtonVariant.outline,
-                      size: V2ButtonSize.md,
-                      label: widget.cancelLabel,
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minWidth: 92),
-                    child: V2Button(
-                      size: V2ButtonSize.md,
-                      label: widget.confirmLabel,
-                      onPressed: _confirm,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _AddMasterSubPage extends StatefulWidget {
   const _AddMasterSubPage({
+    super.key,
     required this.initialPlatform,
     required this.initialAdapterId,
     required this.adapters,
-    required this.saveLabel,
     required this.onSubmit,
   });
 
   final String initialPlatform;
   final String initialAdapterId;
   final List<BotAdapter> adapters;
-  final String saveLabel;
-  final Future<void> Function(String platform, String id, String adapterId)
+  final Future<bool> Function(String platform, String id, String adapterId)
       onSubmit;
 
   @override
   State<_AddMasterSubPage> createState() => _AddMasterSubPageState();
 }
 
-class _AddMasterSubPageState extends State<_AddMasterSubPage> {
+class _AddMasterSubPageState extends State<_AddMasterSubPage>
+    with StudioFormBodyState<_AddMasterSubPage> {
   late String _platform;
   late String _adapterId;
   final TextEditingController _idCtrl = TextEditingController();
-  bool _saving = false;
 
   @override
   void initState() {
     super.initState();
     _platform = widget.initialPlatform;
     _adapterId = widget.initialAdapterId;
+    _idCtrl.addListener(formChanged);
+  }
+
+  void _setPlatform(String code) {
+    _platform = code;
+    if (!widget.adapters
+        .any((a) => a.id == _adapterId && a.chatPlatform == code)) {
+      _adapterId = '';
+    }
   }
 
   @override
@@ -4032,29 +3771,16 @@ class _AddMasterSubPageState extends State<_AddMasterSubPage> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    final id = _idCtrl.text.trim();
-    if (id.isEmpty || _saving) return;
-    final nav = StudioSettingsNavScope.maybeOf(context);
-    setState(() => _saving = true);
-    try {
-      await widget.onSubmit(_platform, id, _adapterId);
-      if (mounted) {
-        nav?.popPage();
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
+  @override
+  bool get canSubmit => _idCtrl.text.trim().isNotEmpty;
+
+  @override
+  Future<bool> submit() =>
+      widget.onSubmit(_platform, _idCtrl.text.trim(), _adapterId);
 
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fieldFill =
-        isDark ? const Color(0xFF232631) : const Color(0xFFF6F7F9);
-    final fieldBorder =
-        isDark ? const Color(0xFF323646) : const Color(0xFFE3E5EA);
     final matchingAdapters =
         widget.adapters.where((a) => a.chatPlatform == _platform).toList();
 
@@ -4071,13 +3797,7 @@ class _AddMasterSubPageState extends State<_AddMasterSubPage> {
                 trailing: _platform == code
                     ? Icon(LucideIcons.check, size: 18, color: tokens.primary)
                     : const SizedBox(width: 18),
-                onTap: () => setState(() {
-                  _platform = code;
-                  if (!widget.adapters
-                      .any((a) => a.id == _adapterId && a.chatPlatform == code)) {
-                    _adapterId = '';
-                  }
-                }),
+                onTap: () => setState(() => _setPlatform(code)),
               ),
           ],
         ),
@@ -4110,37 +3830,19 @@ class _AddMasterSubPageState extends State<_AddMasterSubPage> {
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: TextField(
+              child: StudioAccountField(
                 controller: _idCtrl,
+                kind: StudioAccountKind.user,
                 autofocus: true,
-                style: const TextStyle(fontSize: 14, fontFamily: 'monospace'),
-                decoration: InputDecoration(
-                  hintText: '123456789',
-                  filled: true,
-                  fillColor: fieldFill,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: fieldBorder),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: tokens.primary, width: 1.4),
-                  ),
-                ),
-                onSubmitted: (_) => _submit(),
+                hintText: '123456789',
+                onPicked: (a) {
+                  if (_scopePlatforms.any((p) => p.$1 == a.platform)) {
+                    setState(() => _setPlatform(a.platform));
+                  }
+                },
               ),
             ),
           ],
-        ),
-        const SizedBox(height: 18),
-        V2Button(
-          fullWidth: true,
-          label: widget.saveLabel,
-          onPressed: _saving ? null : _submit,
         ),
       ],
     );

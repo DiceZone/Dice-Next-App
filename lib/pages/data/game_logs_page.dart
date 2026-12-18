@@ -13,6 +13,7 @@ import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/local_file_io.dart';
 import '../../widgets/confirm_dialog.dart';
+import '../../widgets/studio_drilldown.dart';
 import '../../widgets/v2_ui.dart';
 import 'data_section_page.dart';
 import 'groups_players_pages.dart';
@@ -154,6 +155,17 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
 
   @override
   String countFor(String part) => '${_lists[_LogTab.values.byName(part)]!.total}';
+
+  @override
+  List<StudioSettingsAction> actionsFor(String part) => [
+    StudioSettingsAction(
+      variant: V2ButtonVariant.outline,
+      icon: LucideIcons.refreshCw,
+      iconOnly: true,
+      label: context.tr('common.refresh'),
+      onPressed: () => _reload(),
+    ),
+  ];
 
   String _query = '';
   Timer? _searchTimer;
@@ -948,31 +960,14 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (MediaQuery.sizeOf(context).width >= 860)
-                    V2PageHeader(
-                      title: sectionTitle,
-                      badge: V2Badge(label: '${list.total}', variant: V2BadgeVariant.neutral),
-                      description: l10n.t('logs.subtitle'),
-                      actions: Align(
-                        alignment: Alignment.centerLeft,
-                        child: V2Button(
-                          variant: V2ButtonVariant.outline,
-                          icon: LucideIcons.refreshCw,
-                          label: l10n.t('common.refresh'),
-                          onPressed: () => _reload(),
-                        ),
+                    if (MediaQuery.sizeOf(context).width >= 860) ...[
+                      V2PageHeader(
+                        title: sectionTitle,
+                        badge: V2Badge(label: '${list.total}', variant: V2BadgeVariant.neutral),
+                        description: l10n.t('logs.subtitle'),
                       ),
-                    )
-                    else
-                      StudioGroupedSection(children: [
-                        StudioGroupedRow(
-                          leading: Icon(LucideIcons.refreshCw, size: 19, color: tokens.primary),
-                          title: l10n.t('common.refresh'),
-                          value: '${list.total}',
-                          onTap: _reload,
-                        ),
-                      ]),
-                    const SizedBox(height: 16),
+                      const SizedBox(height: 16),
+                    ],
                     StudioFilterToolbar(
                       search: StudioSearchField(
                         controller: _searchCtrl,

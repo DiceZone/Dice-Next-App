@@ -13,11 +13,93 @@ import '../../widgets/confirm_dialog.dart';
 import '../../widgets/v2_ui.dart';
 import 'groups_players_pages.dart';
 
+/// Lets the host page place upload/refresh with its own toolbar (wide) or
+/// top-right icons (narrow) instead of a separate bar inside the library.
+class QqMaterialController extends ChangeNotifier {
+  _QqMaterialLibraryState? _state;
+  bool _disposed = false;
+
+  bool get attached => _state != null;
+  bool get busy => _state?._busy ?? true;
+
+  Future<void> upload() async {
+    final s = _state;
+    if (s != null && !s._busy) await s._uploadQqMaterial();
+  }
+
+  Future<void> reload() async {
+    final s = _state;
+    if (s != null && !s._busy) await s._loadQqMaterials(s.widget.adapterId);
+  }
+
+  void _attach(_QqMaterialLibraryState s) {
+    _state = s;
+    _changed();
+  }
+
+  void _detach(_QqMaterialLibraryState s) {
+    if (_state != s) return;
+    _state = null;
+    _changed();
+  }
+
+  // Busy flips can happen inside the library's initState (during the
+  // host's build), so the host hears about it after the frame's build.
+  void _changed() => Future.microtask(() {
+        if (!_disposed) notifyListeners();
+      });
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+/// Upload (primary) and refresh buttons for a [QqMaterialController].
+/// [compact] drops the upload label and keeps it as a tooltip.
+List<Widget> qqMaterialActions(
+  BuildContext context,
+  QqMaterialController controller, {
+  required bool compact,
+}) {
+  final uploadLabel = context.tr('app_native.ui.logs_files.s089');
+  return [
+    ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => V2Button(
+        size: compact ? V2ButtonSize.icon : V2ButtonSize.md,
+        icon: LucideIcons.upload,
+        label: compact ? null : context.tr('common.upload'),
+        tooltip: uploadLabel,
+        onPressed: controller.busy ? null : controller.upload,
+      ),
+    ),
+    ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => V2Button(
+        variant: V2ButtonVariant.secondary,
+        size: V2ButtonSize.icon,
+        icon: LucideIcons.refreshCw,
+        tooltip: context.tr('common.refresh'),
+        onPressed: controller.busy ? null : controller.reload,
+      ),
+    ),
+  ];
+}
+
 /// Both entry points bind the material library to one selected QQ account.
 class QqMaterialLibrary extends StatefulWidget {
-  const QqMaterialLibrary({super.key, required this.adapterId});
+  const QqMaterialLibrary({
+    super.key,
+    required this.adapterId,
+    required this.controller,
+  });
 
   final String adapterId;
+
+  /// Owned by the host, which renders the upload/refresh actions.
+  final QqMaterialController controller;
 
   @override
   State<QqMaterialLibrary> createState() => _QqMaterialLibraryState();
@@ -35,7 +117,29 @@ class _QqMaterialLibraryState extends State<QqMaterialLibrary> {
   @override
   void initState() {
     super.initState();
+    widget.controller._attach(this);
     _loadQqMaterials(widget.adapterId);
+  }
+
+  @override
+  void didUpdateWidget(QqMaterialLibrary oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller._detach(this);
+      widget.controller._attach(this);
+    }
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    widget.controller._changed();
+  }
+
+  @override
+  void dispose() {
+    widget.controller._detach(this);
+    super.dispose();
   }
 
   Future<void> _loadQqMaterials(
@@ -143,20 +247,12 @@ class _QqMaterialLibraryState extends State<QqMaterialLibrary> {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch,children:[
-      StudioGroupedSection(children:[
-        StudioGroupedRow(
-          leading: Icon(LucideIcons.upload, color: tokens.primary, size: 18),
-          title: context.tr('app_native.ui.logs_files.s089'),
-          titleColor: tokens.primary,
-          onTap: _busy ? null : _uploadQqMaterial,
-          trailing: IconButton(
-            icon: const Icon(LucideIcons.refreshCw, size: 17),
-            tooltip: context.tr('common.refresh'),
-            onPressed: _busy ? null : () => _loadQqMaterials(widget.adapterId),
-          ),
-        ),
-      ]),
-      const SizedBox(height: 16),
+      // Wide drilldown panes hand the section's actions down; give them
+      // a toolbar row since this section has no search of its own.
+      if (StudioToolbarActions.of(context).isNotEmpty) ...[
+        const StudioFilterToolbar(),
+        const SizedBox(height: 16),
+      ],
       if (_busy) const LinearProgressIndicator(),
       if (_busy && _qqMaterials.isEmpty) const SizedBox.shrink()
                       else if (_qqMaterials.isEmpty)
@@ -177,7 +273,7 @@ class _QqMaterialLibraryState extends State<QqMaterialLibrary> {
                                   height: 34,
                                   decoration: BoxDecoration(
                                     color: tokens.info.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(9),
+                                    borderRadius: BorderRadius.circular(tokens.r(9)),
                                   ),
                                   alignment: Alignment.center,
                                   child: Icon(

@@ -501,7 +501,7 @@ void main() {
         state,
         StudioSettingsNavScope(
           isDesktop: true,
-          pushPage: ({required title, required builder}) =>
+          pushPage: ({required title, required builder, trailingBuilder}) =>
               drill.push(title: title, builder: builder),
           popPage: () => drill.pop(),
           popCount: (n) {

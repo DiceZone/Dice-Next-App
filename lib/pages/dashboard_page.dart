@@ -310,7 +310,7 @@ class _DashboardPageState extends State<DashboardPage> {
       return Container(
         decoration: BoxDecoration(
           color: tokens.card,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(tokens.r(14)),
           border: Border.all(color: tokens.border),
         ),
         clipBehavior: Clip.antiAlias,
@@ -364,7 +364,7 @@ class _DashboardPageState extends State<DashboardPage> {
               child: Container(
                 decoration: BoxDecoration(
                   color: tokens.card,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(tokens.r(14)),
                   border: Border.all(color: tokens.border),
                 ),
                 clipBehavior: Clip.antiAlias,
@@ -381,7 +381,7 @@ class _DashboardPageState extends State<DashboardPage> {
               child: Container(
                 decoration: BoxDecoration(
                   color: tokens.card,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(tokens.r(14)),
                   border: Border.all(color: tokens.border),
                 ),
                 clipBehavior: Clip.antiAlias,
@@ -464,14 +464,14 @@ class _DashboardPageState extends State<DashboardPage> {
       decoration: BoxDecoration(
         color: tokens.card,
         border: Border.all(color: tokens.border),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(tokens.r(14)),
       ),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            height: 32,
+            height: studioControlHeight,
             child: Row(
               children: [
                 Icon(icon, size: 16, color: tokens.mutedForeground),
@@ -1206,7 +1206,7 @@ class _InteractiveMetricChartState extends State<_InteractiveMetricChart> {
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             color: tokens.card.withValues(alpha: 0.94),
-                            borderRadius: BorderRadius.circular(4),
+                            borderRadius: BorderRadius.circular(tokens.r(4)),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(

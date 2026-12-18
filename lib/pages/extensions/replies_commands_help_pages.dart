@@ -15,12 +15,14 @@ import '../../utils/local_file_io.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/load_failure_banner.dart';
 import '../../widgets/studio_drilldown.dart';
+import '../../widgets/studio_form_sheet.dart';
 import '../../widgets/v2_ui.dart';
 import 'ai_config_codec.dart';
 import 'ai_sections.dart';
 import 'commands_personas_editors.dart';
 import 'template_simulation.dart';
 import 'modules_rules_decks_pages.dart';
+import '../data/qq_material_library.dart';
 import 'qq_official_editors.dart';
 import 'replies_config_codec.dart';
 import 'replies_editors.dart';
@@ -48,6 +50,7 @@ class _RepliesPageState extends State<RepliesPage> {
   final StudioDrillController _drill = StudioDrillController();
   final ValueNotifier<int> _rev = ValueNotifier<int>(0);
   final QqAccountDraftStore _qqDrafts = QqAccountDraftStore();
+  final QqMaterialController _qqMaterials = QqMaterialController();
   late String _activeCat;
 
   List<Map<String, dynamic>> _replies = const [];
@@ -69,7 +72,12 @@ class _RepliesPageState extends State<RepliesPage> {
   void initState() {
     super.initState();
     _activeCat = widget.initialCategory ?? 'replies';
+    _qqMaterials.addListener(_onQqMaterialsChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  void _onQqMaterialsChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -97,6 +105,7 @@ class _RepliesPageState extends State<RepliesPage> {
   void dispose() {
     _drill.dispose();
     _rev.dispose();
+    _qqMaterials.dispose();
     super.dispose();
   }
 
@@ -585,6 +594,7 @@ class _RepliesPageState extends State<RepliesPage> {
           section: catId,
           adapters: _adapters,
           draftStore: _qqDrafts,
+          materialController: _qqMaterials,
         );
 
       case 'tester':
@@ -663,6 +673,22 @@ class _RepliesPageState extends State<RepliesPage> {
         group: group('app_native.sections.cards'),
         icon: LucideIcons.images,
         title: context.tr('app_native.sections.materials'),
+        actions: [
+          if (_qqMaterials.attached) ...[
+            StudioSettingsAction(
+              label: context.tr('common.refresh'),
+              icon: LucideIcons.refreshCw,
+              variant: V2ButtonVariant.secondary,
+              iconOnly: true,
+              onPressed: _qqMaterials.busy ? null : _qqMaterials.reload,
+            ),
+            StudioSettingsAction(
+              label: context.tr('common.upload'),
+              icon: LucideIcons.upload,
+              onPressed: _qqMaterials.busy ? null : _qqMaterials.upload,
+            ),
+          ],
+        ],
       ),
       StudioSettingsCategory(
         id: 'poke',
@@ -1534,7 +1560,7 @@ class _CommandsPageState extends State<CommandsPage> {
                     leading: Icon(LucideIcons.plus, size: 19, color: iconInk),
                     title: l10n.t('app_native.ui.replies_commands_help.s104'),
                     showChevron: true,
-                    onTap: () => _openCreatePersona(compact: compact),
+                    onTap: _openCreatePersona,
                   ),
                   StudioGroupedRow(
                     leading: Icon(LucideIcons.upload, size: 19, color: iconInk),
@@ -1620,7 +1646,7 @@ class _CommandsPageState extends State<CommandsPage> {
     );
   }
 
-  Future<void> _openCreatePersona({required bool compact}) async {
+  Future<void> _openCreatePersona() async {
     final l10n = AppLocalizations.of(context);
     final title = l10n.t('app_native.ui.replies_commands_help.s104');
     final saveLabel = l10n.t('app_native.ui.replies_commands_help.s124');
@@ -1650,33 +1676,21 @@ class _CommandsPageState extends State<CommandsPage> {
       await _load();
     }
 
-    if (!compact) {
-      await showStudioFormDialog(
-        context,
-        title: title,
-        fields: fields,
-        confirmLabel: saveLabel,
-        validator: validate,
-        onSubmit: create,
-      );
-      return;
-    }
-
-    late final String formId;
-    _drill.push(
+    // Wide: right split panel; narrow: sub-page saved from the bar icon.
+    await showStudioFormSheet(
+      context,
       title: title,
-      builder: (_) => StudioSettingsFormPage(
+      icon: LucideIcons.userPlus,
+      body: (key) => StudioSettingsFormPage(
+        key: key,
         fields: fields,
         saveLabel: saveLabel,
         validator: validate,
+        onSave: create,
         popOnSave: false,
-        onSave: (values) async {
-          await create(values);
-          if (mounted && _drill.stack.lastOrNull?.id == formId) _drill.pop();
-        },
+        showSaveButton: false,
       ),
     );
-    formId = _drill.stack.last.id;
   }
 
   Future<void> _importPersona() async {
@@ -1907,12 +1921,6 @@ class _CommandsPageState extends State<CommandsPage> {
                           .firstOrNull
                           ?.name ??
                       _lang),
-              minHeight: compact
-                  ? StudioSettingsPageShell.compactControlHeight
-                  : 0,
-              padding: compact
-                  ? StudioSettingsPageShell.compactControlPadding
-                  : null,
               showChevron: true,
               onTap: () => _openLanguagePicker(context),
             ),
@@ -1929,12 +1937,6 @@ class _CommandsPageState extends State<CommandsPage> {
                   ? l10n.t('commands.persona_default')
                   : persona?['name']?.toString() ?? '#$personaId',
               tintColor: personaId == null ? null : tokens.destructive,
-              minHeight: compact
-                  ? StudioSettingsPageShell.compactControlHeight
-                  : 0,
-              padding: compact
-                  ? StudioSettingsPageShell.compactControlPadding
-                  : null,
               showChevron: true,
               onTap: () => _openPersonaScope(context),
             ),
@@ -1943,24 +1945,12 @@ class _CommandsPageState extends State<CommandsPage> {
               title: l10n.t(
                 'app_native.ui.replies_commands_help.persona_manage',
               ),
-              minHeight: compact
-                  ? StudioSettingsPageShell.compactControlHeight
-                  : 0,
-              padding: compact
-                  ? StudioSettingsPageShell.compactControlPadding
-                  : null,
               showChevron: true,
               onTap: () => _openPersonaManagement(compact: compact),
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.upload, size: 19, color: iconInk),
               title: l10n.t('app_native.cmd_ext.import_templates'),
-              minHeight: compact
-                  ? StudioSettingsPageShell.compactControlHeight
-                  : 0,
-              padding: compact
-                  ? StudioSettingsPageShell.compactControlPadding
-                  : null,
               showChevron: true,
               onTap: _importTemplates,
             ),
@@ -1968,35 +1958,24 @@ class _CommandsPageState extends State<CommandsPage> {
               leading:
                   Icon(LucideIcons.wandSparkles, size: 19, color: iconInk),
               title: l10n.t('app_native.cmd_ext.convert_batch_md'),
-              minHeight: compact
-                  ? StudioSettingsPageShell.compactControlHeight
-                  : 0,
-              padding: compact
-                  ? StudioSettingsPageShell.compactControlPadding
-                  : null,
               showChevron: true,
               onTap: _openBatchMarkdownConvert,
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.shield, size: 19, color: iconInk),
               title: l10n.t('app_native.cmd_ext.persona_access'),
-              minHeight: compact
-                  ? StudioSettingsPageShell.compactControlHeight
-                  : 0,
-              padding: compact
-                  ? StudioSettingsPageShell.compactControlPadding
-                  : null,
               showChevron: true,
               onTap: () => showPersonaAccessPolicyPage(context),
             ),
           ],
         ),
         const SizedBox(height: 16),
-        StudioSearchField(
-          controller: _searchCtrl,
-          hintText: l10n.t('common.search'),
-          height: compact ? StudioSettingsPageShell.compactControlHeight : 36,
-          onChanged: (_) => setState(() {}),
+        StudioFilterToolbar(
+          search: StudioSearchField(
+            controller: _searchCtrl,
+            hintText: l10n.t('common.search'),
+            onChanged: (_) => setState(() {}),
+          ),
         ),
         const SizedBox(height: 16),
         if (!_loading && _loads.hasFailures) LoadFailureBanner(onRetry: _load),
@@ -2387,6 +2366,9 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
               ),
             ),
           ],
+          const SizedBox(height: 16),
+        ] else if (StudioToolbarActions.of(context).isNotEmpty) ...[
+          const StudioFilterToolbar(),
           const SizedBox(height: 16),
         ],
         if (_loading)

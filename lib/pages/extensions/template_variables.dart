@@ -303,8 +303,6 @@ class _VariablePickerState extends State<_VariablePicker> {
                 decoration: InputDecoration(
                   hintText: context.tr('app_native.template_tools.search'),
                   prefixIcon: const Icon(LucideIcons.search, size: 17),
-                  isDense: true,
-                  border: const OutlineInputBorder(),
                 ),
                 onChanged: (v) =>
                     setState(() => query = v.trim().toLowerCase()),

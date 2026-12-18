@@ -847,7 +847,7 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: StudioGroupedStyleScope.canvasColor(context),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(tokens.r(10)),
                   ),
                   child: _loadingPreview
                       ? const Center(

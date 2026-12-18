@@ -606,7 +606,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
     return Dialog(
       backgroundColor: tokens.card,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(tokens.radius2Xl),
         side: BorderSide(color: tokens.hairline),
       ),
       child: ConstrainedBox(
@@ -953,7 +953,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                       Material(
                         color: tokens.surface,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(tokens.r(10)),
                           side: BorderSide(color: tokens.hairline),
                         ),
                         clipBehavior: Clip.antiAlias,
@@ -1522,7 +1522,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
     return Dialog(
       backgroundColor: tokens.card,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(tokens.radius2Xl),
         side: BorderSide(color: tokens.hairline),
       ),
       child: ConstrainedBox(
@@ -2202,7 +2202,6 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                       labelText: context.tr('app_native.ui.settings_ops.s117'),
                       hintText: '/path/to/Dice',
                       errorText: err,
-                      border: const OutlineInputBorder(),
                     ),
                   ),
                 ),

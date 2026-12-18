@@ -657,11 +657,16 @@ class QqOfficialWorkspaceView extends StatefulWidget {
     required this.section, // 'qq_menu' | 'qq_panel' | 'qq_card'
     required this.adapters,
     required this.draftStore,
+    this.materialController,
   });
 
   final String section;
   final List<Map<String, dynamic>> adapters;
   final QqAccountDraftStore draftStore;
+
+  /// Upload/refresh for the `qq_materials` section live in the page's
+  /// toolbar or title bar, so the page owns this controller.
+  final QqMaterialController? materialController;
 
   @override
   State<QqOfficialWorkspaceView> createState() =>
@@ -669,6 +674,14 @@ class QqOfficialWorkspaceView extends StatefulWidget {
 }
 
 class _QqOfficialWorkspaceViewState extends State<QqOfficialWorkspaceView> {
+  final QqMaterialController _ownMaterials = QqMaterialController();
+
+  @override
+  void dispose() {
+    _ownMaterials.dispose();
+    super.dispose();
+  }
+
   List<Map<String, dynamic>> get _officialAdapters => widget.adapters
       .where((a) => '${a['type'] ?? ''}' == 'qq_official')
       .toList();
@@ -750,9 +763,8 @@ class _QqOfficialWorkspaceViewState extends State<QqOfficialWorkspaceView> {
                       initialValue: adapterId,
                       isExpanded: true,
                       decoration: InputDecoration(
-                        isDense: true,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(tokens.r(8)),
                         ),
                       ),
                       items: [
@@ -812,6 +824,7 @@ class _QqOfficialWorkspaceViewState extends State<QqOfficialWorkspaceView> {
           'qq_materials' => QqMaterialLibrary(
               key: ValueKey('qq-materials:$adapterId'),
               adapterId: adapterId,
+              controller: widget.materialController ?? _ownMaterials,
             ),
           _ => QqCardComposerSection(
               key: ValueKey('qq-card:$adapterId'),
@@ -1006,7 +1019,7 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: tokens.card,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(tokens.r(10)),
         border: Border.all(color: tokens.border),
       ),
       child: Column(
@@ -1058,8 +1071,6 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
             decoration: InputDecoration(
               labelText:
                   '${context.tr('app_native.qq_bot.item_name')} (${qqTextWidth(item.name)}/$maxWidth)',
-              isDense: true,
-              border: const OutlineInputBorder(),
             ),
             onChanged: (v) => setState(() => item.name = v),
           ),
@@ -1069,8 +1080,6 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
             isExpanded: true,
             decoration: InputDecoration(
               labelText: context.tr('app_native.qq_bot.item_type'),
-              isDense: true,
-              border: const OutlineInputBorder(),
             ),
             items: [
               for (final t in allowedTypes)
@@ -1098,7 +1107,6 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
                 labelText: context.tr('app_native.qq_bot.message_content'),
                 hintText: '.help',
                 isDense: true,
-                border: const OutlineInputBorder(),
               ),
               onChanged: (v) => setState(() => item.message = v),
             ),
@@ -1108,8 +1116,6 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
               decoration: InputDecoration(
                 labelText: context.tr('app_native.qq_bot.link_url'),
                 hintText: 'https://',
-                isDense: true,
-                border: const OutlineInputBorder(),
               ),
               onChanged: (v) => setState(() => item.link = v),
             ),
@@ -1118,8 +1124,6 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
               initialValue: item.switchId,
               decoration: InputDecoration(
                 labelText: context.tr('app_native.qq_bot.switch_id'),
-                isDense: true,
-                border: const OutlineInputBorder(),
               ),
               onChanged: (v) => setState(() => item.switchId = v),
             ),
@@ -1234,7 +1238,7 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: tokens.destructive.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(tokens.r(8)),
                         border: Border.all(
                             color: tokens.destructive.withValues(alpha: 0.3)),
                       ),
@@ -1577,10 +1581,7 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
                   DropdownButtonFormField<String>(
                     initialValue: op,
                     isExpanded: true,
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      border: OutlineInputBorder(),
-                    ),
+                    decoration: const InputDecoration(),
                     items: [
                       DropdownMenuItem(
                         value: 'add',
@@ -1604,7 +1605,6 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
                     enabled: !busy,
                     decoration: InputDecoration(
                       labelText: context.tr('app_native.qq_bot.targets_input'),
-                      border: const OutlineInputBorder(),
                     ),
                   ),
                   if (dlgError != null) ...[
@@ -1716,8 +1716,6 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
                           isExpanded: true,
                           decoration: InputDecoration(
                             labelText: context.tr('app_native.qq_bot.scope'),
-                            isDense: true,
-                            border: const OutlineInputBorder(),
                           ),
                           items: [
                             for (final s in kQqPanelScopes)
@@ -1853,8 +1851,6 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: context.tr('app_native.qq_bot.target_type'),
-                    isDense: true,
-                    border: const OutlineInputBorder(),
                   ),
                   items: [
                     DropdownMenuItem(
@@ -1879,7 +1875,6 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
                     maxLines: 3,
                     decoration: InputDecoration(
                       labelText: context.tr('app_native.qq_bot.targets_input'),
-                      border: const OutlineInputBorder(),
                     ),
                     onChanged: (v) =>
                         setState(() => draft.targets = parseQqTargets(v)),
@@ -1892,8 +1887,6 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
                 initialValue: draft.remark,
                 decoration: InputDecoration(
                   labelText: context.tr('app_native.qq_bot.remark'),
-                  isDense: true,
-                  border: const OutlineInputBorder(),
                 ),
                 onChanged: (v) => setState(() => draft.remark = v),
               ),
@@ -1982,7 +1975,7 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
                         ),
                         decoration: BoxDecoration(
                           color: tokens.card,
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(tokens.r(8)),
                           border: Border.all(color: tokens.border),
                         ),
                         child: Column(
@@ -2054,7 +2047,7 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: tokens.card,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(tokens.r(10)),
         border: Border.all(color: tokens.border),
       ),
       child: Column(
@@ -2105,8 +2098,6 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
               labelText:
                   '${context.tr('app_native.qq_bot.item_name')} (${qqTextWidth(item.name)}/14)',
               hintText: '.help',
-              isDense: true,
-              border: const OutlineInputBorder(),
             ),
             onChanged: (v) => setState(() => item.name = v),
           ),
@@ -2116,8 +2107,6 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
             isExpanded: true,
             decoration: InputDecoration(
               labelText: context.tr('app_native.qq_bot.item_type'),
-              isDense: true,
-              border: const OutlineInputBorder(),
             ),
             items: [
               DropdownMenuItem(
@@ -2139,8 +2128,6 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
             decoration: InputDecoration(
               labelText:
                   '${context.tr('app_native.qq_bot.panel_desc')} (${qqTextWidth(item.desc)}/30)',
-              isDense: true,
-              border: const OutlineInputBorder(),
             ),
             onChanged: (v) => setState(() => item.desc = v),
           ),
@@ -2151,8 +2138,6 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
               decoration: InputDecoration(
                 labelText: context.tr('app_native.qq_bot.link_url'),
                 hintText: 'https://',
-                isDense: true,
-                border: const OutlineInputBorder(),
               ),
               onChanged: (v) => setState(() => item.link = v),
             ),
@@ -2561,8 +2546,6 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                         isExpanded: true,
                         decoration: InputDecoration(
                           labelText: context.tr('app_native.qq_bot.item_type'),
-                          isDense: true,
-                          border: const OutlineInputBorder(),
                         ),
                         items: [
                           DropdownMenuItem(
@@ -2594,8 +2577,6 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                         isExpanded: true,
                         decoration: InputDecoration(
                           labelText: context.tr('app_native.qq_bot.scope'),
-                          isDense: true,
-                          border: const OutlineInputBorder(),
                         ),
                         items: [
                           DropdownMenuItem(
@@ -2648,8 +2629,6 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                       enabled: !_sending,
                       decoration: InputDecoration(
                         labelText: context.tr('app_native.qq_bot.card_title'),
-                        isDense: true,
-                        border: const OutlineInputBorder(),
                       ),
                       onChanged: (_) => setState(_syncDraft),
                     ),
@@ -2662,7 +2641,6 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                       decoration: InputDecoration(
                         labelText: context.tr('app_native.qq_bot.card_desc'),
                         isDense: true,
-                        border: const OutlineInputBorder(),
                       ),
                       onChanged: (_) => setState(_syncDraft),
                     ),
@@ -2674,8 +2652,6 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                       decoration: InputDecoration(
                         labelText: context.tr('app_native.qq_bot.card_link'),
                         hintText: 'https://',
-                        isDense: true,
-                        border: const OutlineInputBorder(),
                       ),
                       onChanged: (_) => setState(_syncDraft),
                     ),
@@ -2690,8 +2666,6 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                             labelText:
                                 context.tr('app_native.qq_bot.card_pic'),
                             hintText: 'https://',
-                            isDense: true,
-                            border: const OutlineInputBorder(),
                           ),
                           onChanged: (_) => setState(_syncDraft),
                         );
@@ -2732,7 +2706,6 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                       maxLines: 5,
                       decoration: const InputDecoration(
                         labelText: 'Markdown',
-                        border: OutlineInputBorder(),
                       ),
                       onChanged: (_) => setState(_syncDraft),
                     ),
@@ -2764,8 +2737,6 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                         decoration: InputDecoration(
                           labelText:
                               context.tr('app_native.qq_bot.target_id'),
-                          isDense: true,
-                          border: const OutlineInputBorder(),
                         ),
                         onChanged: (_) => setState(_syncDraft),
                       );
@@ -2775,8 +2746,6 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                         decoration: InputDecoration(
                           labelText:
                               context.tr('app_native.qq_bot.reply_msg_id'),
-                          isDense: true,
-                          border: const OutlineInputBorder(),
                         ),
                         onChanged: (_) => setState(_syncDraft),
                       );
@@ -2858,7 +2827,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: tokens.card,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(tokens.r(10)),
                         border: Border.all(color: tokens.border),
                       ),
                       child: Column(
@@ -2902,7 +2871,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: tokens.card,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(tokens.r(10)),
                         border: Border.all(color: tokens.border),
                       ),
                       child: SelectableText(

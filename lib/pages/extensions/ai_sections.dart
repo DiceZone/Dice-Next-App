@@ -6,7 +6,10 @@ import '../../l10n/app_localizations.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/secret_text_field.dart';
+import '../../widgets/adapter_sub_page.dart';
+import '../../widgets/studio_form_sheet.dart';
 import '../../widgets/v2_ui.dart';
+import '../data/account_picker.dart';
 import 'ai_config_codec.dart';
 import 'ai_settings_controls.dart';
 import 'modules_rules_decks_pages.dart';
@@ -240,7 +243,7 @@ class _AiProviderEditorSubPageState extends State<AiProviderEditorSubPage> {
                   _fieldLabel(context, context.tr('ai.base_url')),
                   TextField(
                     controller: _urlCtrl,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                    style: studioCompactInputStyle(),
                     decoration: const InputDecoration(
                       hintText: 'https://api.openai.com/v1',
                     ),
@@ -632,7 +635,7 @@ class _AiModelEditorSubPageState extends State<AiModelEditorSubPage> {
                   _fieldLabel(context, context.tr('ai.model_id')),
                   TextField(
                     controller: _modelCtrl,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                    style: studioCompactInputStyle(),
                     decoration: const InputDecoration(
                       hintText: 'deepseek-chat / gpt-4o-mini / BAAI/bge-m3',
                     ),
@@ -800,7 +803,7 @@ class _AiModelEditorSubPageState extends State<AiModelEditorSubPage> {
                     controller: _priceInCtrl,
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                    style: studioCompactInputStyle(),
                   ),
                   if (_kind == 'chat') ...[
                     const SizedBox(height: 12),
@@ -819,14 +822,14 @@ class _AiModelEditorSubPageState extends State<AiModelEditorSubPage> {
                     controller: _priceCachedCtrl,
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                    style: studioCompactInputStyle(),
                   ),
                   const SizedBox(height: 12),
                   _fieldLabel(context, context.tr('ai.token_limit')),
                   TextField(
                     controller: _tokenLimitCtrl,
                     keyboardType: TextInputType.number,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                    style: studioCompactInputStyle(),
                   ),
                   const SizedBox(height: 12),
                   _fieldLabel(context, context.tr('ai.cost_limit')),
@@ -834,7 +837,7 @@ class _AiModelEditorSubPageState extends State<AiModelEditorSubPage> {
                     controller: _costLimitCtrl,
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                    style: studioCompactInputStyle(),
                   ),
                 ],
               ),
@@ -866,8 +869,7 @@ class _AiModelEditorSubPageState extends State<AiModelEditorSubPage> {
                                   context, context.tr('ai.off_peak_start')),
                               TextField(
                                 controller: _offStartCtrl,
-                                style: const TextStyle(
-                                    fontFamily: 'monospace', fontSize: 13),
+                                style: studioCompactInputStyle(),
                                 decoration:
                                     const InputDecoration(hintText: '00:00'),
                               ),
@@ -883,8 +885,7 @@ class _AiModelEditorSubPageState extends State<AiModelEditorSubPage> {
                                   context, context.tr('ai.off_peak_end')),
                               TextField(
                                 controller: _offEndCtrl,
-                                style: const TextStyle(
-                                    fontFamily: 'monospace', fontSize: 13),
+                                style: studioCompactInputStyle(),
                                 decoration:
                                     const InputDecoration(hintText: '08:00'),
                               ),
@@ -920,8 +921,7 @@ class _AiModelEditorSubPageState extends State<AiModelEditorSubPage> {
                         controller: _offPriceOutCtrl,
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
-                        style: const TextStyle(
-                            fontFamily: 'monospace', fontSize: 13),
+                        style: studioCompactInputStyle(),
                       ),
                     ],
                     const SizedBox(height: 10),
@@ -1226,12 +1226,8 @@ class _AiUsageEditorSubPageState extends State<AiUsageEditorSubPage> {
                                 controller: _weightCtrls[e.id],
                                 keyboardType: TextInputType.number,
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontFamily: 'monospace',
-                                  fontSize: 13,
-                                ),
+                                style: studioCompactInputStyle(),
                                 decoration: InputDecoration(
-                                  isDense: true,
                                   hintText: context.tr('ai.weight'),
                                 ),
                                 onChanged: (v) => _updateWeight(i, v),
@@ -1521,7 +1517,7 @@ class _AiGlobalParamsSectionState extends State<AiGlobalParamsSection>
                   TextField(
                     controller: _maxTokensCtrl,
                     keyboardType: TextInputType.number,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                    style: studioCompactInputStyle(),
                     onChanged: _edited,
                   ),
                   const SizedBox(height: 12),
@@ -2464,7 +2460,7 @@ class _AiNpcEditorSubPageState extends State<AiNpcEditorSubPage> {
                   _fieldLabel(context, context.tr('ai.npc_group')),
                   TextField(
                     controller: _groupCtrl,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                    style: studioCompactInputStyle(),
                     decoration:
                         InputDecoration(hintText: context.tr('ai.npc_group_ph')),
                   ),
@@ -2561,7 +2557,6 @@ class AiToolsWhitelistSection extends StatefulWidget {
     required this.onToggleWhitelistEnabled,
     required this.onAddWhitelistItem,
     required this.onRemoveWhitelistItem,
-    required this.onFetchGroupsAndPlayers,
   });
 
   final String section;
@@ -2573,8 +2568,6 @@ class AiToolsWhitelistSection extends StatefulWidget {
   final Future<bool> Function(bool enabled) onToggleWhitelistEnabled;
   final Future<bool> Function(Map<String, dynamic> item) onAddWhitelistItem;
   final Future<bool> Function(Map<String, dynamic> item) onRemoveWhitelistItem;
-  final Future<({List<Map<String, dynamic>> groups, List<Map<String, dynamic>> players})>
-      Function() onFetchGroupsAndPlayers;
 
   @override
   State<AiToolsWhitelistSection> createState() =>
@@ -2583,16 +2576,6 @@ class AiToolsWhitelistSection extends StatefulWidget {
 
 class _AiToolsWhitelistSectionState extends State<AiToolsWhitelistSection> {
   late TextEditingController _maxRoundsCtrl;
-  final TextEditingController _pickSearchCtrl = TextEditingController();
-  final TextEditingController _manualPlatCtrl =
-      TextEditingController(text: 'onebot_v11');
-  final TextEditingController _manualIdCtrl = TextEditingController();
-  final TextEditingController _manualNameCtrl = TextEditingController();
-  bool _manualIsGroup = true;
-  bool _pickerOpen = false;
-  bool _loadingTargets = false;
-  List<Map<String, dynamic>> _groups = const [];
-  List<Map<String, dynamic>> _players = const [];
 
   @override
   void initState() {
@@ -2615,30 +2598,19 @@ class _AiToolsWhitelistSectionState extends State<AiToolsWhitelistSection> {
   @override
   void dispose() {
     _maxRoundsCtrl.dispose();
-    _pickSearchCtrl.dispose();
-    _manualPlatCtrl.dispose();
-    _manualIdCtrl.dispose();
-    _manualNameCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _openPicker() async {
-    setState(() {
-      _pickerOpen = !_pickerOpen;
-      if (_pickerOpen) _loadingTargets = true;
-    });
-    if (!_pickerOpen) return;
-    try {
-      final res = await widget.onFetchGroupsAndPlayers();
-      if (!mounted) return;
-      setState(() {
-        _groups = res.groups;
-        _players = res.players;
-      });
-    } finally {
-      if (mounted) setState(() => _loadingTargets = false);
-    }
-  }
+  // 新增表单 (DESIGN_GUIDELINES §6): wide split panel / narrow sub-page.
+  Future<void> _openAddForm() => showStudioFormSheet(
+        context,
+        title: context.tr('ai.wl_add'),
+        icon: LucideIcons.shieldCheck,
+        body: (key) => _AddWhitelistForm(
+          key: key,
+          onAdd: widget.onAddWhitelistItem,
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -2653,23 +2625,6 @@ class _AiToolsWhitelistSectionState extends State<AiToolsWhitelistSection> {
             .toList()
         : <Map<String, dynamic>>[];
 
-    final q = _pickSearchCtrl.text.trim().toLowerCase();
-    final matchedGroups = _groups
-        .where((g) =>
-            q.isEmpty ||
-            '${g['name'] ?? ''} ${g['groupId'] ?? g['id'] ?? ''} ${g['platform'] ?? ''}'
-                .toLowerCase()
-                .contains(q))
-        .take(20)
-        .toList();
-    final matchedPlayers = _players
-        .where((p) =>
-            q.isEmpty ||
-            '${p['nickname'] ?? p['name'] ?? ''} ${p['userId'] ?? p['id'] ?? ''} ${p['platform'] ?? ''}'
-                .toLowerCase()
-                .contains(q))
-        .take(20)
-        .toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2773,128 +2728,101 @@ class _AiToolsWhitelistSectionState extends State<AiToolsWhitelistSection> {
               title: context.tr('ai.wl_add'),
               titleColor: tokens.primary,
               showChevron: true,
-              onTap: _openPicker,
+              onTap: widget.saving ? null : _openAddForm,
             ),
-            if (_pickerOpen)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    StudioSearchField(
-                      controller: _pickSearchCtrl,
-                      hintText: context.tr('ai.wl_pick_ph'),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                    if (_loadingTargets)
-                      const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else ...[
-                      const SizedBox(height: 8),
-                      for (final g in matchedGroups)
-                        StudioGroupedRow(
-                          title: '${g['name'] ?? g['groupId'] ?? g['id']}',
-                          subtitle:
-                              '${context.tr('ai.wl_group')} · ${g['platform'] ?? ''}:${g['groupId'] ?? g['id'] ?? ''}',
-                          trailing: Icon(LucideIcons.plus,
-                              size: 16, color: tokens.primary),
-                          onTap: () => widget.onAddWhitelistItem({
-                            'platform': '${g['platform'] ?? ''}',
-                            'id': '${g['groupId'] ?? g['id'] ?? ''}',
-                            'is_group': true,
-                            'name': '${g['name'] ?? ''}',
-                          }),
-                        ),
-                      for (final p in matchedPlayers)
-                        StudioGroupedRow(
-                          title:
-                              '${p['nickname'] ?? p['name'] ?? p['userId'] ?? p['id']}',
-                          subtitle:
-                              '${context.tr('ai.wl_user')} · ${p['platform'] ?? ''}:${p['userId'] ?? p['id'] ?? ''}',
-                          trailing: Icon(LucideIcons.plus,
-                              size: 16, color: tokens.primary),
-                          onTap: () => widget.onAddWhitelistItem({
-                            'platform': '${p['platform'] ?? ''}',
-                            'id': '${p['userId'] ?? p['id'] ?? ''}',
-                            'is_group': false,
-                            'name': '${p['nickname'] ?? p['name'] ?? ''}',
-                          }),
-                        ),
-                      if (matchedGroups.isEmpty && matchedPlayers.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Text(
-                            context.tr('ai.wl_pick_none'),
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: tokens.mutedForeground,
-                            ),
-                          ),
-                        ),
-                    ],
-                    const SizedBox(height: 12),
-                    _fieldLabel(
-                        context, context.tr('app_native.ai_cfg.add_whitelist_manual')),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _manualPlatCtrl,
-                            decoration: InputDecoration(
-                              hintText: context.tr('app_native.ai_cfg.platform_label'),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: _manualIdCtrl,
-                            decoration: InputDecoration(
-                              hintText: context.tr('app_native.ai_cfg.target_id_label'),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _manualNameCtrl,
-                      decoration: InputDecoration(
-                        hintText: context.tr('app_native.ai_cfg.display_name_label'),
-                      ),
-                    ),
-                    StudioGroupedRow(
-                      title: context.tr('app_native.ai_cfg.is_group_label'),
-                      trailing: V2Switch(
-                        value: _manualIsGroup,
-                        onChanged: (v) => setState(() => _manualIsGroup = v),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    V2Button(
-                      size: V2ButtonSize.sm,
-                      label: context.tr('ai.wl_add'),
-                      onPressed: () async {
-                        final id = _manualIdCtrl.text.trim();
-                        if (id.isEmpty) return;
-                        final ok = await widget.onAddWhitelistItem({
-                          'platform': _manualPlatCtrl.text.trim(),
-                          'id': id,
-                          'is_group': _manualIsGroup,
-                          'name': _manualNameCtrl.text.trim(),
-                        });
-                        if (ok && mounted) {
-                          _manualIdCtrl.clear();
-                          _manualNameCtrl.clear();
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+/// 添加群 / 用户 for the AI whitelist: target kind, ID (typed or picked
+/// from known groups/users), platform and an optional display name.
+class _AddWhitelistForm extends StatefulWidget {
+  const _AddWhitelistForm({super.key, required this.onAdd});
+
+  final Future<bool> Function(Map<String, dynamic> item) onAdd;
+
+  @override
+  State<_AddWhitelistForm> createState() => _AddWhitelistFormState();
+}
+
+class _AddWhitelistFormState extends State<_AddWhitelistForm>
+    with StudioFormBodyState<_AddWhitelistForm> {
+  final _platCtrl = TextEditingController(text: 'onebot_v11');
+  final _idCtrl = TextEditingController();
+  final _nameCtrl = TextEditingController();
+  bool _isGroup = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _idCtrl.addListener(formChanged);
+  }
+
+  @override
+  void dispose() {
+    _platCtrl.dispose();
+    _idCtrl.dispose();
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  bool get canSubmit => _idCtrl.text.trim().isNotEmpty;
+
+  @override
+  Future<bool> submit() => widget.onAdd({
+        'platform': _platCtrl.text.trim(),
+        'id': _idCtrl.text.trim(),
+        'is_group': _isGroup,
+        'name': _nameCtrl.text.trim(),
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    return StudioGroupedSection(
+      footer: context.tr('ai.wl_note'),
+      children: [
+        AdapterChoice<bool>(
+          title: context.tr('banlist.target'),
+          value: _isGroup,
+          options: [
+            V2SelectOption(value: true, label: context.tr('ai.wl_group')),
+            V2SelectOption(value: false, label: context.tr('ai.wl_user')),
+          ],
+          onChanged: (v) => setState(() => _isGroup = v),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _fieldLabel(context, context.tr('app_native.ai_cfg.target_id_label')),
+              StudioAccountField(
+                controller: _idCtrl,
+                kind: _isGroup ? StudioAccountKind.group : StudioAccountKind.user,
+                autofocus: true,
+                onPicked: (a) {
+                  if (a.platform.isNotEmpty) _platCtrl.text = a.platform;
+                  if (a.name.isNotEmpty) _nameCtrl.text = a.name;
+                },
+              ),
+              const SizedBox(height: 16),
+              _fieldLabel(context, context.tr('app_native.ai_cfg.platform_label')),
+              TextField(
+                controller: _platCtrl,
+                style: studioCompactInputStyle(),
+              ),
+              const SizedBox(height: 16),
+              _fieldLabel(context, context.tr('app_native.ai_cfg.display_name_label')),
+              TextField(
+                controller: _nameCtrl,
+                style: studioCompactInputStyle(),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -3686,7 +3614,7 @@ class _AiKbSettingsSubPageState extends State<AiKbSettingsSubPage>
                     controller: _topKCtrl,
                     keyboardType: TextInputType.number,
                     onChanged: _edited,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                    style: studioCompactInputStyle(),
                   ),
                   const SizedBox(height: 12),
                   _fieldLabel(
@@ -3698,7 +3626,7 @@ class _AiKbSettingsSubPageState extends State<AiKbSettingsSubPage>
                     controller: _maxCharsCtrl,
                     keyboardType: TextInputType.number,
                     onChanged: _edited,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                    style: studioCompactInputStyle(),
                   ),
                   const SizedBox(height: 12),
                   AiSettingSlider(

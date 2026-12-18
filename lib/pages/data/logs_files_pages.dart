@@ -63,6 +63,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
   List<BotAdapter> _qqAdapters = const [];
   String _selectedQqAdapterId = '';
   int _qqRevision = 0;
+  final QqMaterialController _qqMaterials = QqMaterialController();
 
   @override
   void initState() {
@@ -73,6 +74,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
   @override
   void dispose() {
     _searchCtrl.dispose();
+    _qqMaterials.dispose();
     super.dispose();
   }
 
@@ -658,7 +660,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
     final bg = isDark ? const Color(0xFF1A1D26) : const Color(0xFFF6F7F9);
 
     return Container(
-      height: 38,
+      height: studioControlHeight,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: bg,
@@ -865,28 +867,28 @@ class _FilesPageState extends DataSectionState<FilesPage> {
     );
   }
 
-  List<Widget> _fileActions(BuildContext context) {
-    if (_tab == 'official') return const [];
+  /// Upload (filled, the page's main action) and "more", after the view
+  /// controls. Narrow screens show the upload icon only.
+  List<Widget> _fileActions(BuildContext context, {required bool compact}) {
+    if (_tab == 'official') {
+      return _qqAdapters.isEmpty
+          ? const []
+          : qqMaterialActions(context, _qqMaterials, compact: compact);
+    }
+    final uploadLabel = context.tr('app_native.ui.logs_files.s082');
     return [
-      if (!_trash) ...[
+      if (!_trash)
         V2Button(
-          size: V2ButtonSize.md,
+          size: compact ? V2ButtonSize.icon : V2ButtonSize.md,
           icon: LucideIcons.upload,
-          label: context.tr('app_native.ui.logs_files.s082'),
+          label: compact ? null : uploadLabel,
+          tooltip: compact ? uploadLabel : null,
           onPressed: _busy ? null : _uploadFile,
         ),
-        V2Button(
-          variant: V2ButtonVariant.outline,
-          size: V2ButtonSize.md,
-          icon: LucideIcons.folderPlus,
-          label: context.tr('app_native.ui.logs_files.s042'),
-          onPressed: _busy ? null : _createFolder,
-        ),
-      ],
       Builder(
         builder: (context) => V2Button(
-          variant: V2ButtonVariant.outline,
-          size: V2ButtonSize.md,
+          variant: V2ButtonVariant.secondary,
+          size: V2ButtonSize.icon,
           icon: LucideIcons.ellipsis,
           tooltip: context.tr('app_native.ui.logs_files.s083'),
           onPressed: _busy ? null : () => _showFileMenu(context),
@@ -901,6 +903,12 @@ class _FilesPageState extends DataSectionState<FilesPage> {
       alignRight: true,
       minWidth: 184,
       entries: [
+        if (!_trash)
+          StudioPopoverItem(
+            value: 'new_folder',
+            label: context.tr('app_native.ui.logs_files.s042'),
+            icon: LucideIcons.folderPlus,
+          ),
         if (!_trash)
           StudioPopoverItem(
             value: 'import_zip',
@@ -929,6 +937,8 @@ class _FilesPageState extends DataSectionState<FilesPage> {
     );
     if (!mounted) return;
     switch (action) {
+      case 'new_folder':
+        await _createFolder();
       case 'import_zip':
         await _importZip();
       case 'trash':
@@ -947,7 +957,6 @@ class _FilesPageState extends DataSectionState<FilesPage> {
         _items.map(_selectionKey).where((p) => p.isNotEmpty).toList();
     final allSelected = allSelectablePaths.isNotEmpty &&
         allSelectablePaths.every(_selectedPaths.contains);
-    final fileActions = _fileActions(context);
     final imageViewControls = Row(
       children: [
         Expanded(
@@ -1015,6 +1024,19 @@ class _FilesPageState extends DataSectionState<FilesPage> {
             w < 640 || MediaQuery.sizeOf(context).width < 860 ||
             MediaQuery.orientationOf(context) == Orientation.portrait;
         final hPad = w < 640 ? 16.0 : 28.0;
+        final fileActions = _fileActions(context, compact: stackActions);
+        Widget qqAccountSelect({double? width}) => V2Select<String>(
+              value: _selectedQqAdapterId,
+              width: width,
+              tonal: true,
+              options: [
+                for (final a in _qqAdapters)
+                  V2SelectOption(value: a.id, label: a.name),
+              ],
+              onChanged: (id) {
+                setState(() => _selectedQqAdapterId = id);
+              },
+            );
         final gridCols = w >= 980 ? 5 : (w >= 720 ? 4 : (w >= 480 ? 3 : 2));
 
         return RefreshIndicator(
@@ -1036,17 +1058,21 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                         label: '$_total',
                         variant: V2BadgeVariant.neutral,
                       ),
-                      actions: stackActions || fileActions.isEmpty
-                          ? null
-                          : Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: fileActions,
-                            ),
                     ),
                     const SizedBox(height: 16),
                     ],
-                    if (_tab == 'images' || _qqAdapters.isNotEmpty)
+                    if (stackActions && _tab == 'official') ...[
+                      if (_qqAdapters.isNotEmpty)
+                        Row(
+                          children: [
+                            Expanded(child: qqAccountSelect()),
+                            for (final action in fileActions) ...[
+                              const SizedBox(width: 8),
+                              action,
+                            ],
+                          ],
+                        ),
+                    ] else if (_tab == 'images' || _qqAdapters.isNotEmpty)
                     StudioFilterToolbar(
                       search: _tab == 'images'
                           ? StudioSearchField(
@@ -1056,6 +1082,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                               onClear: () => _load(page: 1),
                             )
                           : null,
+                      trailing: stackActions ? const [] : fileActions,
                       filters: _tab == 'images'
                           ? [
                               if (!stackActions)
@@ -1063,34 +1090,20 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                             ]
                           : (_qqAdapters.isNotEmpty
                               ? [
-                                  V2Select<String>(
-                                    value: _selectedQqAdapterId,
-                                    width: 210,
-                                    tonal: true,
-                                    options: [
-                                      for (final a in _qqAdapters)
-                                        V2SelectOption(
-                                          value: a.id,
-                                          label: a.name,
-                                        ),
-                                    ],
-                                    onChanged: (id) {
-                                      setState(() => _selectedQqAdapterId = id);
-                                    },
-                                  ),
+                                  qqAccountSelect(width: 210),
                                 ]
                               : const []),
                     ),
                     if (stackActions && _tab == 'images') ...[
                       const SizedBox(height: 10),
-                      imageViewControls,
-                    ],
-                    if (stackActions && fileActions.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: fileActions,
+                      Row(
+                        children: [
+                          Expanded(child: imageViewControls),
+                          for (final action in fileActions) ...[
+                            const SizedBox(width: 8),
+                            action,
+                          ],
+                        ],
                       ),
                     ],
 
@@ -1335,6 +1348,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                         QqMaterialLibrary(
                           key: ValueKey((_selectedQqAdapterId, _qqRevision)),
                           adapterId: _selectedQqAdapterId,
+                          controller: _qqMaterials,
                         ),
                     ] else if (_items.isEmpty)
                       V2EmptyState(
@@ -1386,7 +1400,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                                 height: 34,
                                 decoration: BoxDecoration(
                                   color: tokens.surface,
-                                  borderRadius: BorderRadius.circular(9),
+                                  borderRadius: BorderRadius.circular(tokens.r(9)),
                                 ),
                                 alignment: Alignment.center,
                                 child: Icon(
@@ -1463,7 +1477,7 @@ class _BreadcrumbChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     return InkWell(
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(tokens.r(6)),
       onTap: active ? null : onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -1560,7 +1574,7 @@ class _AuthenticatedFilePreviewBodyState
           height: 240,
           decoration: BoxDecoration(
             color: StudioGroupedStyleScope.cardColor(context),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(tokens.r(12)),
           ),
           clipBehavior: Clip.antiAlias,
           alignment: Alignment.center,

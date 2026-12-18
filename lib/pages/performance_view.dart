@@ -634,7 +634,7 @@ class _MetricRowState extends State<_MetricRow> {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(3),
+                borderRadius: BorderRadius.circular(colors.r(3)),
                 child: LinearProgressIndicator(
                   minHeight: 4,
                   value: ratio,
@@ -693,7 +693,7 @@ class _MetricRowState extends State<_MetricRow> {
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   color: colors.card.withValues(alpha: .95),
-                                  borderRadius: BorderRadius.circular(4),
+                                  borderRadius: BorderRadius.circular(colors.r(4)),
                                 ),
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(

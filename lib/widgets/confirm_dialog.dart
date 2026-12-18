@@ -20,7 +20,7 @@ Future<bool> showConfirmDialog(
     builder: (ctx) => Dialog(
       backgroundColor: tokens.card,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(tokens.r(14)),
+        borderRadius: BorderRadius.circular(tokens.radius2Xl),
         side: BorderSide(color: tokens.hairline),
       ),
       child: ConstrainedBox(

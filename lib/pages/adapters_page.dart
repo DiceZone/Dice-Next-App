@@ -595,53 +595,65 @@ class _AdaptersPageState extends State<AdaptersPage> {
       _InspectorMode.edit => l10n.t('adapters.edit_title'),
       _ => selected?.name ?? l10n.t('adapters.title'),
     };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioSubPageBar(
-          title: title,
-          onBack: _backFromInspector,
-          trailing: mode == _InspectorMode.detail && selected != null
-              ? AdapterAvatar(adapter: selected, size: 28)
-              : null,
-        ),
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-            child: mode == _InspectorMode.detail && selected != null
-                ? _buildDetailInspectorBody(selected, l10n, tokens)
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildFormFields(
-                        l10n,
-                        tokens,
-                        isEdit: mode == _InspectorMode.edit,
-                        editing: mode == _InspectorMode.edit ? selected : null,
-                        onUpdate: () => setState(() {}),
-                        onSubmit: () => _submitForm(
-                          existing: mode == _InspectorMode.edit
-                              ? selected
-                              : null,
+    return StudioCanvas(
+      // Grouped cards need the settings canvas behind them (§4).
+      color: tokens.canvasGrouped,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          StudioSubPageBar(
+            title: title,
+            onBack: _backFromInspector,
+            trailing: mode == _InspectorMode.detail
+                ? (selected == null
+                    ? null
+                    : AdapterAvatar(adapter: selected, size: 28))
+                : _savingForm
+                ? SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Center(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: tokens.primary,
                         ),
                       ),
-                      const SizedBox(height: 16),
-                      V2Button(
-                        fullWidth: true,
-                        label: l10n.t('common.save'),
-                        onPressed: _savingForm
-                            ? null
-                            : () => _submitForm(
-                                existing: mode == _InspectorMode.edit
-                                    ? selected
-                                    : null,
-                              ),
-                      ),
-                    ],
+                    ),
+                  )
+                // Narrow forms save from a text-less icon in the bar (§6).
+                : StudioBarIconButton(
+                    icon: LucideIcons.check,
+                    tooltip: l10n.t('common.save'),
+                    color: tokens.primary,
+                    onPressed: () => _submitForm(
+                      existing: mode == _InspectorMode.edit ? selected : null,
+                    ),
                   ),
           ),
-        ),
-      ],
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              child: mode == _InspectorMode.detail && selected != null
+                  ? _buildDetailInspectorBody(selected, l10n, tokens)
+                  : _buildFormFields(
+                      l10n,
+                      tokens,
+                      isEdit: mode == _InspectorMode.edit,
+                      editing: mode == _InspectorMode.edit ? selected : null,
+                      onUpdate: () => setState(() {}),
+                      onSubmit: () => _submitForm(
+                        existing: mode == _InspectorMode.edit
+                            ? selected
+                            : null,
+                      ),
+                    ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -715,11 +727,19 @@ class _AdaptersPageState extends State<AdaptersPage> {
                           mono: true,
                         )
                       : null,
+                  actionsInline: !isDesktop,
                   actions: _adapters.isEmpty
                       ? null
-                      : V2Button(
+                      : isDesktop
+                      ? V2Button(
                           icon: LucideIcons.plus,
                           label: l10n.t('adapters.add'),
+                          onPressed: () => _openCreate(isDesktop),
+                        )
+                      : StudioBarIconButton(
+                          icon: LucideIcons.plus,
+                          tooltip: l10n.t('adapters.add'),
+                          color: tokens.primary,
                           onPressed: () => _openCreate(isDesktop),
                         ),
                 ),
@@ -814,7 +834,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
               height: 56,
               decoration: BoxDecoration(
                 color: tokens.surface,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(tokens.r(16)),
                 border: Border.all(color: tokens.hairline),
               ),
               alignment: Alignment.center,
@@ -1002,33 +1022,22 @@ class _AdaptersPageState extends State<AdaptersPage> {
               ),
               StudioGroupedRow(
                 title: l10n.t('adapters.detail_platform'),
-                trailing: Text(
-                  _platformLabel(adapter.type),
-                  style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
-                ),
+                value: _platformLabel(adapter.type),
               ),
               StudioGroupedRow(
                 title: l10n.t('adapters.detail_mode'),
-                trailing: Text(
-                  _adapterTransportLabel(adapter, l10n),
-                  style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
-                ),
+                value: _adapterTransportLabel(adapter, l10n),
               ),
               StudioGroupedRow(
                 title: l10n.t('adapters.detail_endpoint'),
-                subtitle: adapter.endpoint.isNotEmpty ? adapter.endpoint : '—',
+                value: adapter.endpoint.isNotEmpty ? adapter.endpoint : '—',
+                valueMono: adapter.endpoint.isNotEmpty,
               ),
               if (adapter.loginId != null && adapter.loginId!.isNotEmpty)
                 StudioGroupedRow(
                   title: l10n.t('adapters.detail_bot_id'),
-                  trailing: Text(
-                    adapter.loginId!,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontFamily: 'monospace',
-                      color: tokens.mutedForeground,
-                    ),
-                  ),
+                  value: adapter.loginId!,
+                  valueMono: true,
                 ),
             ],
           ),
@@ -1170,158 +1179,102 @@ class _AdaptersPageState extends State<AdaptersPage> {
     final isOpenOpq = _formType == 'openopq';
     final isReverse = _formMode == 'reverse_ws';
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: l10n.t('adapters.title'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _FieldLabel(context.tr('app_native.ui.adapters.s011', {'p0': l10n.t('adapters.name')})),
-                  TextField(
-                    controller: _nameCtrl,
-                    decoration: InputDecoration(
-                      hintText: context.tr('app_native.ui.adapters.s012'),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  IgnorePointer(
-                    ignoring: isEdit,
-                    child: Opacity(
-                      opacity: isEdit ? 0.6 : 1.0,
-                      child: AdapterChoice<String>(
-                        title: l10n.t('adapters.type'),
-                        value: _formType,
-                        options: [
-                          for (final (code, label) in _adapterTypes)
-                            V2SelectOption(
-                              value: code,
-                              label: label,
-                              leading: PlatformBadgeIcon(platform: code),
-                            ),
-                        ],
-                        onChanged: isEdit ? null : (v) {
-                          _formType = v;
-                          _formError = null;
-                          if (v == 'milky') _formMode = 'forward_ws';
-                          onUpdate();
-                        },
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-
-        StudioGroupedSection(
-          title: _platformLabel(_formType),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-        // ── OneBot v11 ────────────────────────────────────────────────────
-        if (isOneBot) ...[
-          AdapterChoice<String>(
-            title: l10n.t('adapters.mode'),
-            value: _formMode,
-            options: [
-              for (final code in _onebotConnectionModes)
-                V2SelectOption(value: code, label: _modeLabel(code, l10n)),
-            ],
-            onChanged: (v) {
-              _formMode = v;
-              _formError = null;
-              onUpdate();
-            },
+    // Layout follows DESIGN_GUIDELINES.md §3 "示例 · 添加连接": choice rows
+    // and link rows span the card; inputs sit in padded blocks between them.
+    Widget fields(List<Widget> children) => Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
           ),
-          const SizedBox(height: 14),
+        );
+    const gap = SizedBox(height: 16);
+    Widget clearTokenRow() => _SwitchFormRow(
+          key: const ValueKey('adapter-clear-token-toggle'),
+          label: context.tr('app_native.nav_ext.clear_access_token'),
+          value: _clearAccessToken,
+          onChanged: (v) {
+            _clearAccessToken = v;
+            if (v) _tokenCtrl.clear();
+            onUpdate();
+          },
+        );
+
+    final platformRows = <Widget>[
+      // ── OneBot v11 ────────────────────────────────────────────────────
+      if (isOneBot) ...[
+        AdapterChoice<String>(
+          title: l10n.t('adapters.mode'),
+          value: _formMode,
+          options: [
+            for (final code in _onebotConnectionModes)
+              V2SelectOption(value: code, label: _modeLabel(code, l10n)),
+          ],
+          onChanged: (v) {
+            _formMode = v;
+            _formError = null;
+            onUpdate();
+          },
+        ),
+        fields([
           _FieldLabel(isReverse ? context.tr('app_native.ui.adapters.s013') : context.tr('adapters.address')),
           TextField(
             controller: _endpointCtrl,
             keyboardType: isReverse ? TextInputType.number : TextInputType.url,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+            style: studioCompactInputStyle(),
             decoration: InputDecoration(
               hintText: isReverse ? '8080' : 'ws://127.0.0.1:3001',
             ),
           ),
           if (isReverse) ...[
-            const SizedBox(height: 5),
+            const SizedBox(height: 6),
             Text(
               context.tr('app_native.ui.adapters.s014'),
-              style: TextStyle(fontSize: 11.5, color: tokens.mutedForeground),
+              style: TextStyle(fontSize: 12, color: tokens.mutedForeground),
             ),
           ],
-          const SizedBox(height: 14),
+          gap,
           _FieldLabel(l10n.t('adapters.token')),
           SecretTextField(
             controller: _tokenCtrl,
             asciiOnly: false,
             hintText: isEdit ? context.tr('adapters.token_keep') : context.tr('app_native.ui.adapters.s015'),
           ),
-          if (isEdit) ...[
-            const SizedBox(height: 8),
-            _SwitchFormRow(
-              key: const ValueKey('adapter-clear-token-toggle'),
-              label: context.tr('app_native.nav_ext.clear_access_token'),
-              value: _clearAccessToken,
-              onChanged: (v) {
-                _clearAccessToken = v;
-                if (v) _tokenCtrl.clear();
-                onUpdate();
-              },
-            ),
-          ],
-        ]
-        // ── Milky ─────────────────────────────────────────────────────────
-        else if (isMilky) ...[
+        ]),
+        if (isEdit) clearTokenRow(),
+      ]
+      // ── Milky ─────────────────────────────────────────────────────────
+      else if (isMilky) ...[
+        fields([
           _FieldLabel(context.tr('adapters.milky_endpoint')),
           TextField(
             controller: _endpointCtrl,
             keyboardType: TextInputType.url,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+            style: studioCompactInputStyle(),
             decoration: const InputDecoration(hintText: 'http://127.0.0.1:8080'),
           ),
-          const SizedBox(height: 14),
+          gap,
           _FieldLabel(context.tr('app_native.ui.adapters.s016')),
           TextField(
             controller: _eventEndpointCtrl,
             keyboardType: TextInputType.url,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+            style: studioCompactInputStyle(),
             decoration:
                 const InputDecoration(hintText: 'ws://127.0.0.1:8080/event'),
           ),
-          const SizedBox(height: 14),
+          gap,
           _FieldLabel(l10n.t('adapters.token')),
           SecretTextField(
             controller: _tokenCtrl,
             asciiOnly: false,
             hintText: isEdit ? context.tr('app_native.ui.adapters.s017') : context.tr('app_native.ui.adapters.s018'),
           ),
-          if (isEdit) ...[
-            const SizedBox(height: 8),
-            _SwitchFormRow(
-              key: const ValueKey('adapter-clear-token-toggle'),
-              label: context.tr('app_native.nav_ext.clear_access_token'),
-              value: _clearAccessToken,
-              onChanged: (v) {
-                _clearAccessToken = v;
-                if (v) _tokenCtrl.clear();
-                onUpdate();
-              },
-            ),
-          ],
-        ]
-        // ── Discord / KOOK ────────────────────────────────────────────────
-        else if (isTokenBot) ...[
+        ]),
+        if (isEdit) clearTokenRow(),
+      ]
+      // ── Discord / KOOK ────────────────────────────────────────────────
+      else if (isTokenBot) ...[
+        fields([
           Container(
             padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
@@ -1340,29 +1293,30 @@ class _AdaptersPageState extends State<AdaptersPage> {
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          gap,
           _FieldLabel(isEdit ? context.tr('app_native.ui.adapters.s021') : 'Bot Token'),
           SecretTextField(
             controller: _tokenCtrl,
             asciiOnly: false,
             hintText: isEdit ? context.tr('app_native.ui.adapters.s022') : context.tr('app_native.ui.adapters.s023'),
           ),
-        ]
-        // ── QQ 官方机器人 2.0 ─────────────────────────────────────────────
-        else if (isOfficial) ...[
-          AdapterChoice<String>(
-            title: context.tr('adapters.receive_mode'),
-            value: _qqReceiveMode,
-            options: const [
-              V2SelectOption(value: 'gateway', label: 'WebSocket'),
-              V2SelectOption(value: 'webhook', label: 'Webhook'),
-            ],
-            onChanged: (v) {
-              _qqReceiveMode = v;
-              onUpdate();
-            },
-          ),
-          const SizedBox(height: 14),
+        ]),
+      ]
+      // ── QQ 官方机器人 2.0 ─────────────────────────────────────────────
+      else if (isOfficial) ...[
+        AdapterChoice<String>(
+          title: context.tr('adapters.receive_mode'),
+          value: _qqReceiveMode,
+          options: const [
+            V2SelectOption(value: 'gateway', label: 'WebSocket'),
+            V2SelectOption(value: 'webhook', label: 'Webhook'),
+          ],
+          onChanged: (v) {
+            _qqReceiveMode = v;
+            onUpdate();
+          },
+        ),
+        fields([
           Center(
             child: OfficialQrLogin(
               manual: _officialManual,
@@ -1383,10 +1337,10 @@ class _AdaptersPageState extends State<AdaptersPage> {
             _FieldLabel(l10n.t('adapters.app_id')),
             TextField(
               controller: _appIdCtrl,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+              style: studioCompactInputStyle(),
               decoration: InputDecoration(hintText: context.tr('app_native.ui.adapters.s024')),
             ),
-            const SizedBox(height: 14),
+            gap,
             _FieldLabel(
               isEdit
                   ? context.tr('app_native.ui.adapters.s025', {'p0': l10n.t('adapters.app_secret')})
@@ -1398,116 +1352,37 @@ class _AdaptersPageState extends State<AdaptersPage> {
               hintText: isEdit ? context.tr('app_native.ui.adapters.s026') : context.tr('app_native.ui.adapters.s027'),
             ),
           ],
-          const SizedBox(height: 12),
-          InkWell(
-            borderRadius: BorderRadius.circular(tokens.radiusLg),
-            onTap: () {
-              _showOfficialAdvanced = !_showOfficialAdvanced;
-              onUpdate();
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-              child: Row(
-                children: [
-                  Text(
-                    context.tr('adapters.advanced_options'),
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: tokens.primary,
-                    ),
-                  ),
-                  const Spacer(),
-                  Icon(
-                    _showOfficialAdvanced
-                        ? LucideIcons.chevronUp
-                        : LucideIcons.chevronDown,
-                    size: 15,
-                    color: tokens.primary,
-                  ),
-                ],
-              ),
-            ),
+        ]),
+        StudioGroupedRow(
+          title: context.tr('adapters.advanced_options'),
+          trailing: Icon(
+            _showOfficialAdvanced
+                ? LucideIcons.chevronUp
+                : LucideIcons.chevronDown,
+            size: 18,
+            color: tokens.mutedForeground,
           ),
-          if (_showOfficialAdvanced) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: tokens.surface,
-                borderRadius: BorderRadius.circular(tokens.r(10)),
-                border: Border.all(color: tokens.hairline),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _SwitchFormRow(
-                    label: context.tr('app_native.ui.adapters.s028'),
-                    value: _qqForceVerifyImage,
-                    onChanged: (v) {
-                      _qqForceVerifyImage = v;
-                      onUpdate();
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  _SwitchFormRow(
-                    label: context.tr('app_native.ui.adapters.s029'),
-                    value: _qqSubscribeGroupMembers,
-                    onChanged: (v) {
-                      _qqSubscribeGroupMembers = v;
-                      onUpdate();
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  _SwitchFormRow(
-                    label: context.tr('app_native.ui.adapters.s030'),
-                    value: _qqAutoAckInteractions,
-                    onChanged: (v) {
-                      _qqAutoAckInteractions = v;
-                      onUpdate();
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  AdapterChoice<String>(
-                    title: context.tr('app_native.ui.adapters.s031'),
-                    value: _qqRichReplies,
-                    options: [
-                      V2SelectOption(value: 'off', label: context.tr('app_native.ui.adapters.s032')),
-                      V2SelectOption(value: 'markdown', label: 'Markdown'),
-                      V2SelectOption(value: 'math', label: context.tr('app_native.ui.adapters.s033')),
-                    ],
-                    onChanged: (v) {
-                      _qqRichReplies = v;
-                      onUpdate();
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  IgnorePointer(
-                    ignoring: _qqRichReplies == 'off',
-                    child: Opacity(
-                      opacity: _qqRichReplies == 'off' ? 0.5 : 1.0,
-                      child: AdapterChoice<String>(
-                        title: context.tr('app_native.ui.adapters.s034'),
-                        value: _qqInteractions,
-                        options: [
-                          V2SelectOption(value: 'off', label: context.tr('commands.v2_none')),
-                          V2SelectOption(value: 'links', label: context.tr('app_native.ui.adapters.s035')),
-                          V2SelectOption(value: 'buttons', label: context.tr('app_native.ui.adapters.s036')),
-                        ],
-                        onChanged: _qqRichReplies == 'off' ? null : (v) {
-                          _qqInteractions = v;
-                          onUpdate();
-                        },
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          onTap: () {
+            _showOfficialAdvanced = !_showOfficialAdvanced;
+            onUpdate();
+          },
+        ),
+      ]
+      // ── 内置登录（OpenOPQ 实验性） ───────────────────────────────────
+      else if (isOpenOpq) ...[
+        AdapterChoice<String>(
+          title: context.tr('app_native.ui.adapters.s039'),
+          value: _openopqTransport,
+          options: [
+            V2SelectOption(value: 'forward_ws', label: context.tr('adapters.mode_forward_ws')),
+            V2SelectOption(value: 'reverse_ws', label: context.tr('adapters.openopq_transport_reverse')),
           ],
-        ]
-        // ── 内置登录（OpenOPQ 实验性） ───────────────────────────────────
-        else if (isOpenOpq) ...[
+          onChanged: (v) {
+            _openopqTransport = v;
+            onUpdate();
+          },
+        ),
+        fields([
           Container(
             padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
@@ -1524,84 +1399,175 @@ class _AdaptersPageState extends State<AdaptersPage> {
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          gap,
           _FieldLabel(context.tr('app_native.ui.adapters.s038')),
           TextField(
             controller: _qqNumberCtrl,
             keyboardType: TextInputType.number,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+            style: studioCompactInputStyle(),
             decoration: const InputDecoration(hintText: '123456789'),
           ),
-          const SizedBox(height: 14),
-          AdapterChoice<String>(
-            title: context.tr('app_native.ui.adapters.s039'),
-            value: _openopqTransport,
-            options: [
-              V2SelectOption(value: 'forward_ws', label: context.tr('adapters.mode_forward_ws')),
-              V2SelectOption(value: 'reverse_ws', label: context.tr('adapters.openopq_transport_reverse')),
-            ],
-            onChanged: (v) {
-              _openopqTransport = v;
-              onUpdate();
-            },
-          ),
-        ],
-                ],
+        ]),
+      ],
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StudioGroupedSection(
+          title: l10n.t('adapters.title'),
+          children: [
+            IgnorePointer(
+              ignoring: isEdit,
+              child: Opacity(
+                opacity: isEdit ? 0.6 : 1.0,
+                child: AdapterChoice<String>(
+                  title: l10n.t('adapters.type'),
+                  value: _formType,
+                  options: [
+                    for (final (code, label) in _adapterTypes)
+                      V2SelectOption(
+                        value: code,
+                        label: label,
+                        leading: PlatformBadgeIcon(platform: code),
+                      ),
+                  ],
+                  onChanged: isEdit ? null : (v) {
+                    _formType = v;
+                    _formError = null;
+                    if (v == 'milky') _formMode = 'forward_ws';
+                    onUpdate();
+                  },
+                ),
               ),
             ),
+            fields([
+              _FieldLabel(context.tr('app_native.ui.adapters.s011', {'p0': l10n.t('adapters.name')})),
+              TextField(
+                controller: _nameCtrl,
+                decoration: InputDecoration(
+                  hintText: context.tr('app_native.ui.adapters.s012'),
+                ),
+              ),
+            ]),
           ],
         ),
-
-        // ── 骰子之间 API Key 与启用开关 ────
-        const SizedBox(height: 14),
+        gap,
         StudioGroupedSection(
-          title: context.tr('adapters.advanced_options'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _FieldLabel(
-                    context.tr(
-                      isOpenOpq && !isEdit
-                          ? 'app_native.ui.adapters.s040'
-                          : 'app_native.ui.adapters.s041',
-                      {'p0': botKeyLabel},
-                    ),
-                    suffix: const BotApiKeyHelp(),
-                  ),
-                  SecretTextField(
-                    controller: _heartKeyCtrl,
-                    asciiOnly: true,
-                    hintText: (editing?.heartApiKeyConfigured == true)
-                        ? context.tr('app_native.ui.adapters.s042', {'p0': editing?.heartApiKeyTail ?? '****'})
-                        : l10n.t('adapters.heart_api_key_unset'),
-                  ),
-                  const BotApiKeyLink(),
-                  if (isEdit && editing?.heartApiKeyConfigured == true && !isOpenOpq) ...[
-                    const SizedBox(height: 8),
-                    _SwitchFormRow(
-                      label: context.tr('app_native.ui.adapters.s043'),
-                      value: _clearHeartApiKey,
-                      onChanged: (v) {
-                        _clearHeartApiKey = v;
-                        onUpdate();
-                      },
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            StudioGroupedRow(
-              title: l10n.t('adapters.enabled'),
-              trailing: V2Switch(
-                value: _formEnabled,
+          title: _platformLabel(_formType),
+          children: platformRows,
+        ),
+        if (isOfficial && _showOfficialAdvanced) ...[
+          gap,
+          StudioGroupedSection(
+            children: [
+              _SwitchFormRow(
+                label: context.tr('app_native.ui.adapters.s028'),
+                value: _qqForceVerifyImage,
                 onChanged: (v) {
-                  _formEnabled = v;
+                  _qqForceVerifyImage = v;
                   onUpdate();
                 },
               ),
+              _SwitchFormRow(
+                label: context.tr('app_native.ui.adapters.s029'),
+                value: _qqSubscribeGroupMembers,
+                onChanged: (v) {
+                  _qqSubscribeGroupMembers = v;
+                  onUpdate();
+                },
+              ),
+              _SwitchFormRow(
+                label: context.tr('app_native.ui.adapters.s030'),
+                value: _qqAutoAckInteractions,
+                onChanged: (v) {
+                  _qqAutoAckInteractions = v;
+                  onUpdate();
+                },
+              ),
+              AdapterChoice<String>(
+                title: context.tr('app_native.ui.adapters.s031'),
+                value: _qqRichReplies,
+                options: [
+                  V2SelectOption(value: 'off', label: context.tr('app_native.ui.adapters.s032')),
+                  V2SelectOption(value: 'markdown', label: 'Markdown'),
+                  V2SelectOption(value: 'math', label: context.tr('app_native.ui.adapters.s033')),
+                ],
+                onChanged: (v) {
+                  _qqRichReplies = v;
+                  onUpdate();
+                },
+              ),
+              IgnorePointer(
+                ignoring: _qqRichReplies == 'off',
+                child: Opacity(
+                  opacity: _qqRichReplies == 'off' ? 0.5 : 1.0,
+                  child: AdapterChoice<String>(
+                    title: context.tr('app_native.ui.adapters.s034'),
+                    value: _qqInteractions,
+                    options: [
+                      V2SelectOption(value: 'off', label: context.tr('commands.v2_none')),
+                      V2SelectOption(value: 'links', label: context.tr('app_native.ui.adapters.s035')),
+                      V2SelectOption(value: 'buttons', label: context.tr('app_native.ui.adapters.s036')),
+                    ],
+                    onChanged: _qqRichReplies == 'off' ? null : (v) {
+                      _qqInteractions = v;
+                      onUpdate();
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+
+        // ── 骰子之间 API Key ────
+        gap,
+        StudioGroupedSection(
+          title: context.tr('adapters.advanced_options'),
+          children: [
+            fields([
+              _FieldLabel(
+                context.tr(
+                  isOpenOpq && !isEdit
+                      ? 'app_native.ui.adapters.s040'
+                      : 'app_native.ui.adapters.s041',
+                  {'p0': botKeyLabel},
+                ),
+                suffix: const BotApiKeyHelp(),
+              ),
+              SecretTextField(
+                controller: _heartKeyCtrl,
+                asciiOnly: true,
+                hintText: (editing?.heartApiKeyConfigured == true)
+                    ? context.tr('app_native.ui.adapters.s042', {'p0': editing?.heartApiKeyTail ?? '****'})
+                    : l10n.t('adapters.heart_api_key_unset'),
+              ),
+            ]),
+            if (isEdit && editing?.heartApiKeyConfigured == true && !isOpenOpq)
+              _SwitchFormRow(
+                label: context.tr('app_native.ui.adapters.s043'),
+                value: _clearHeartApiKey,
+                onChanged: (v) {
+                  _clearHeartApiKey = v;
+                  onUpdate();
+                },
+              ),
+            const BotApiKeyLink.row(),
+          ],
+        ),
+
+        // ── 启用状态 ────
+        gap,
+        StudioGroupedSection(
+          children: [
+            _SwitchFormRow(
+              label: l10n.t('adapters.enabled'),
+              value: _formEnabled,
+              onChanged: (v) {
+                _formEnabled = v;
+                onUpdate();
+              },
             ),
           ],
         ),
@@ -1841,7 +1807,7 @@ class _FieldLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 5),
+      padding: const EdgeInsets.only(bottom: 8),
       child: StudioFieldLabel(
         text,
         suffix: suffix,

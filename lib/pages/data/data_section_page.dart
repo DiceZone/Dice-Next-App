@@ -20,6 +20,10 @@ abstract class DataSectionState<T extends DataSectionPage> extends State<T> {
   late String selectedPart = (_linked ?? _parts.first).id;
   String get sectionTitle => context.tr(_parts.firstWhere((e) => e.id == selectedPart).labelKey);
   String? countFor(String part) => null;
+
+  /// Add / refresh actions of a part: after the filters on wide screens,
+  /// icons in the top-right corner on narrow ones.
+  List<StudioSettingsAction> actionsFor(String part) => const [];
   bool get detailOpen => false;
   void onPartChanged() {}
 
@@ -53,6 +57,7 @@ abstract class DataSectionState<T extends DataSectionPage> extends State<T> {
           icon: part.icon,
           title: context.tr(part.labelKey),
           value: countFor(part.id),
+          actions: actionsFor(part.id),
         ),
     ],
     activeCategoryId: selectedPart,

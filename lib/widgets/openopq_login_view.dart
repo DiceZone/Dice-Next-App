@@ -291,7 +291,7 @@ class _OpenOpqLoginPageState extends State<OpenOpqLoginPage> {
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: tokens.success.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(tokens.r(10)),
                     border: Border.all(
                         color: tokens.success.withValues(alpha: 0.35)),
                   ),
@@ -315,7 +315,7 @@ class _OpenOpqLoginPageState extends State<OpenOpqLoginPage> {
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
                       color: const Color(0xFFFFFFFF),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(tokens.r(12)),
                       border: Border.all(color: tokens.border),
                     ),
                     child: Image.memory(
@@ -612,7 +612,7 @@ Future<void> showOfficialWebhookInfoPage(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: tokens.warning.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(tokens.r(8)),
                     border: Border.all(
                         color: tokens.warning.withValues(alpha: 0.35)),
                   ),

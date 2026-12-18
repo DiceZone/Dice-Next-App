@@ -945,7 +945,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
       builder: (ctx) => Dialog(
         backgroundColor: tokens.card,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(tokens.radius2Xl),
           side: BorderSide(color: tokens.hairline),
         ),
         child: ConstrainedBox(
@@ -974,7 +974,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: tokens.surface,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(tokens.r(10)),
                   ),
                   child: SelectableText(
                     token,
@@ -1545,7 +1545,7 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
     return Dialog(
       backgroundColor: tokens.card,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(tokens.radius2Xl),
         side: BorderSide(color: tokens.hairline),
       ),
       child: ConstrainedBox(

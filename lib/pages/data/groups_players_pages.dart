@@ -157,14 +157,14 @@ class _ManagementAvatar extends StatelessWidget {
 // 1. Groups Management (/groups) — Full 2nd-Level Workspace + Uniform 36px Bar
 // ============================================================================
 
-class GroupsPage extends StatefulWidget {
-  const GroupsPage({super.key});
+class GroupsPage extends DataSectionPage {
+  const GroupsPage({super.key, super.initialPart}) : super('/groups');
 
   @override
   State<GroupsPage> createState() => _GroupsPageState();
 }
 
-class _GroupsPageState extends State<GroupsPage> {
+class _GroupsPageState extends DataSectionState<GroupsPage> {
   static const _pageSize = 15;
   final TextEditingController _searchCtrl = TextEditingController();
   List<Map<String, dynamic>> _groups = const [];
@@ -172,7 +172,24 @@ class _GroupsPageState extends State<GroupsPage> {
   bool _loading = true;
   int _page = 1;
 
-  String _statusTab = 'active'; // active | archived
+  /// Third-level menu: groups the bot is in, or groups it has left.
+  String get _statusTab => selectedPart; // active | archived
+
+  @override
+  String countFor(String part) => '${_groups.where(
+        (g) => (g['left'] == true) == (part == 'archived'),
+      ).length}';
+
+  @override
+  bool get detailOpen => _activeGroup != null;
+
+  @override
+  void onPartChanged() {
+    _page = 1;
+    _selectedKeys.clear();
+    _activeGroup = null;
+  }
+
   String _platformFilter = '';
   String _sortBy = 'activity'; // activity | name
 
@@ -488,8 +505,6 @@ class _GroupsPageState extends State<GroupsPage> {
     AppLocalizations l10n,
   ) {
     final hPad = constraints.maxWidth >= 640 ? 28.0 : 16.0;
-    final activeCount = _groups.where((g) => g['left'] != true).length;
-    final archivedCount = _groups.where((g) => g['left'] == true).length;
     final filtered = _matchingGroups.toList();
     if (_sortBy == 'name') {
       filtered.sort(
@@ -525,33 +540,17 @@ class _GroupsPageState extends State<GroupsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (MediaQuery.sizeOf(context).width >= 860) ...[
                 V2PageHeader(
-                  title: l10n.t('nav.groups'),
+                  title: sectionTitle,
                   badge: V2Badge(
                     label: '${filtered.length}',
                     variant: V2BadgeVariant.neutral,
                   ),
                 ),
                 const SizedBox(height: 16),
+                ],
                 StudioFilterToolbar(
-                  tabs: StudioSegmentedControl<String>(
-                    value: _statusTab,
-                    options: [
-                      V2SelectOption(
-                        value: 'active',
-                        label: context.tr('app_native.ui.groups_players.s009', {'p0': '$activeCount'}),
-                      ),
-                      V2SelectOption(
-                        value: 'archived',
-                        label: context.tr('app_native.ui.groups_players.s010', {'p0': '$archivedCount'}),
-                      ),
-                    ],
-                    onChanged: (v) => setState(() {
-                      _statusTab = v;
-                      _page = 1;
-                      _selectedKeys.clear();
-                    }),
-                  ),
                   search: StudioSearchField(
                     controller: _searchCtrl,
                     hintText: context.tr('app_native.ui.groups_players.s011'),
@@ -744,12 +743,19 @@ class _GroupsPageState extends State<GroupsPage> {
         ),
       ),
     );
-    return _ManagementListPagination(
+    final paged = _ManagementListPagination(
       page: _page,
       pageCount: _loading ? 1 : _pageCount(filtered.length, _pageSize),
       onPageChanged: (page) => setState(() => _page = page),
       child: list,
     );
+    // The group rows are grouped cards; give them the settings canvas.
+    return StudioGroupedStyleScope.isGroupedSheet(context)
+        ? StudioCanvas(
+            color: StudioGroupedStyleScope.areaColor(context),
+            child: paged,
+          )
+        : paged;
   }
 
   Widget _buildDetailPage(
@@ -855,7 +861,7 @@ class _GroupsPageState extends State<GroupsPage> {
       onSelectCategory: (id) => setState(() => _detailTab = id),
       sectionBuilder: (context, part) => LayoutBuilder(builder: (context, pane) {
         final hPad = pane.maxWidth >= 640 ? 28.0 : 16.0;
-    return ColoredBox(
+    return StudioCanvas(
       color: canvasBg,
       child: StudioGroupedStyleScope(
         groupedSheet: true,
@@ -1173,7 +1179,7 @@ class _GroupsPageState extends State<GroupsPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildSection(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final tokens = AppTokens.of(context);
 
@@ -1574,12 +1580,19 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
         ),
       ),
     );
-    return _ManagementListPagination(
+    final paged = _ManagementListPagination(
       page: _page,
       pageCount: _loading ? 1 : _pageCount(filtered.length, _pageSize),
       onPageChanged: (page) => setState(() => _page = page),
       child: list,
     );
+    // The player rows are grouped cards; give them the settings canvas.
+    return StudioGroupedStyleScope.isGroupedSheet(context)
+        ? StudioCanvas(
+            color: StudioGroupedStyleScope.areaColor(context),
+            child: paged,
+          )
+        : paged;
   }
 
   Widget _buildDetailPage(
@@ -1596,7 +1609,7 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
     final hPad = constraints.maxWidth >= 640 ? 28.0 : 16.0;
     final canvasBg = StudioGroupedStyleScope.canvasColor(context);
 
-    return ColoredBox(
+    return StudioCanvas(
       color: canvasBg,
       child: StudioGroupedStyleScope(
         groupedSheet: true,
