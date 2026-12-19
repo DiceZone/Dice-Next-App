@@ -1648,6 +1648,8 @@
     "trans_no_langs": "還沒有語言——點「新增」，如：名稱「德語」，關鍵詞「de, german, 德語」。",
     "trans_lang_name": "名稱（如 德語）",
     "trans_lang_kw": ".lang 切換關鍵詞，逗號分隔（如 de, german, 德語）",
+    "trans_name_label": "名稱",
+    "trans_kw_label": "切換關鍵詞",
     "trans_note": "失敗或逾時自動發原文。切回內建語言或 .lang clr 即停用翻譯。",
     "stage_note": "提示：可在「指令測試」頁發 .r 直接預覽潤色/翻譯效果，無需進群。",
     "master_off_hint": "AI 總開關未開啟，請先到「模型」頁開啟。",

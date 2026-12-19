@@ -274,6 +274,27 @@ class _AppShellState extends State<AppShell> {
     _locationIndex = _locations.length - 1;
   }
 
+  // Desktop caption Back / Alt+←: an open in-page layer (a group's detail,
+  // a settings level…) closes first, like a page the user drilled into.
+  bool get _canDesktopBack =>
+      _locationIndex > 0 || _hasLocalBack || studioRouteHasLocalBack();
+
+  void _desktopBack() {
+    for (var i = _localBackHandlers.length - 1; i >= 0; i--) {
+      final reg = _localBackHandlers[i];
+      if (reg.canBack()) {
+        reg.onBack();
+        _scheduleBackStateRefresh();
+        return;
+      }
+    }
+    if (studioRouteLocalBack()) {
+      _scheduleBackStateRefresh();
+      return;
+    }
+    _stepThroughHistory(-1);
+  }
+
   void _stepThroughHistory(int step) {
     final next = _locationIndex + step;
     if (next < 0 || next >= _locations.length ||
@@ -626,7 +647,7 @@ class _AppShellState extends State<AppShell> {
                       if (showHistory) ...[
                         SizedBox(width: (workspaceStart - switcherWidth).toDouble()),
                         WindowsCaptionNavigation(
-                          onBack: _locationIndex > 0 ? () => _stepThroughHistory(-1) : null,
+                          onBack: _canDesktopBack ? _desktopBack : null,
                           onForward: canGoForward ? () => _stepThroughHistory(1) : null,
                         ),
                       ],
@@ -731,7 +752,7 @@ class _AppShellState extends State<AppShell> {
               ),
               _HistoryBackIntent: CallbackAction<_HistoryBackIntent>(
                 onInvoke: (_) {
-                  if (isDesktop) _stepThroughHistory(-1);
+                  if (isDesktop) _desktopBack();
                   return null;
                 },
               ),

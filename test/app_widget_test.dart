@@ -49,6 +49,7 @@ import 'package:dice_next_app/widgets/chat_emoji_picker.dart';
 import 'package:dice_next_app/widgets/draggable_panel.dart';
 import 'package:dice_next_app/widgets/secret_text_field.dart';
 import 'package:dice_next_app/widgets/studio_drilldown.dart';
+import 'package:dice_next_app/widgets/studio_pagination.dart';
 import 'package:dice_next_app/widgets/v2_ui.dart';
 import 'package:dice_next_app/widgets/windows_caption_bar.dart';
 import 'package:dice_next_app/ws/ws_client.dart';
@@ -4639,7 +4640,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('调查员甲').first);
     await tester.pumpAndSettle();
-    expect(find.text('资料与权限'), findsOneWidget);
+    expect(find.text('个人信息'), findsWidgets);
     expect(find.text('信任等级'), findsOneWidget);
     await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
     await tester.pumpAndSettle();
@@ -4661,7 +4662,9 @@ void main() {
     state.dispose();
   });
 
+  // Desktop: page controls with a page input and a page size.
   testWidgets('Group and player management paginate filtered rows with round avatars',
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(1280, 820);
@@ -4677,7 +4680,7 @@ void main() {
       httpClient: _createFullP0MockClient(
         startAuthed: true,
         groups: [
-          for (var i = 1; i <= 16; i++)
+          for (var i = 1; i <= 26; i++)
             {
               'platform': 'onebot_v11',
               'groupId': '${88000000 + i}',
@@ -4718,31 +4721,54 @@ void main() {
         );
 
     final next = find.text('下一页');
+    final pageInput = find.byKey(const ValueKey('studio-pagination-input'));
+    final search = find.descendant(
+      of: find.byType(StudioSearchField),
+      matching: find.byType(TextField),
+    );
+    String pageText() => tester.widget<TextField>(pageInput).controller!.text;
     await tester.tap(find.text('数据管理').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('群组管理').first);
     await tester.pumpAndSettle();
-    expect(find.text('第 1 / 2 页'), findsOneWidget);
+    expect(find.text('/ 2 页'), findsOneWidget);
+    expect(pageText(), '1');
     expect(roundPhoto('https://p.qlogo.cn/gh/88000001/88000001/100'),
         findsOneWidget);
-    expect(find.text('分页群-16'), findsNothing);
+    expect(find.text('分页群-26'), findsNothing);
     await tester.tap(next);
     await tester.pumpAndSettle();
-    expect(find.text('第 2 / 2 页'), findsOneWidget);
-    expect(find.text('分页群-16'), findsOneWidget);
+    expect(pageText(), '2');
+    expect(find.text('分页群-26'), findsOneWidget);
     expect(find.text('分页群-1'), findsNothing);
-    await tester.enterText(find.byType(TextField), '分页群');
+    // Jump by typing a page number.
+    await tester.enterText(pageInput, '1');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(find.text('第 1 / 2 页'), findsOneWidget);
     expect(find.text('分页群-1'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '群-16');
+    expect(find.text('分页群-26'), findsNothing);
+    // Out of range clamps to the last page.
+    await tester.enterText(pageInput, '99');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(find.text('分页群-16'), findsOneWidget);
-    expect(next, findsNothing);
+    expect(pageText(), '2');
+    expect(find.text('分页群-26'), findsOneWidget);
+    // Page size.
+    await tester.tap(find.text('20 条/页'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('50 条/页').last);
+    await tester.pumpAndSettle();
+    expect(find.text('/ 1 页'), findsOneWidget);
+    expect(find.text('分页群-1'), findsOneWidget);
+    expect(find.text('分页群-26'), findsOneWidget);
+    await tester.enterText(search, '群-26');
+    await tester.pumpAndSettle();
+    expect(find.text('分页群-26'), findsOneWidget);
+    expect(find.text('分页群-1'), findsNothing);
 
     await tester.tap(find.text('玩家管理').first);
     await tester.pumpAndSettle();
-    expect(find.text('第 1 / 2 页'), findsOneWidget);
+    expect(find.text('/ 2 页'), findsOneWidget);
     expect(roundPhoto(playerAvatar), findsOneWidget);
     expect(find.text('分页玩家-21'), findsNothing);
     await tester.tap(next);
@@ -4751,8 +4777,124 @@ void main() {
     expect(find.text('分页玩家-1'), findsNothing);
     await tester.tap(find.text('上一页'));
     await tester.pumpAndSettle();
-    expect(find.text('第 1 / 2 页'), findsOneWidget);
+    expect(pageText(), '1');
     expect(find.text('分页玩家-1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The window's Back closes an open detail layer before leaving the page.
+  testWidgets('Desktop caption Back closes the group detail before the page',
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(startAuthed: true),
+    );
+    final state = AppState(
+      cookieJar: jar,
+      api: api,
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+    );
+    addTearDown(state.dispose);
+    await state.initialize(autoProbe: true);
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('数据统计').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('数据管理').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('群组管理').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CoC 跑团测试群').first);
+    await tester.pumpAndSettle();
+    expect(find.text('功能设置'), findsOneWidget);
+
+    // Alt+← runs the same Back as the caption bar's arrow (the caption bar
+    // itself is off under flutter test).
+    Future<void> back() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pumpAndSettle();
+    }
+
+    await back();
+    // Back on the group list, not on the page before it.
+    expect(find.text('功能设置'), findsNothing);
+    expect(find.text('CoC 跑团测试群'), findsWidgets);
+    expect(find.byType(StudioFilterToolbar), findsOneWidget);
+
+    await back();
+    expect(find.byType(StudioFilterToolbar), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // Phones: no page controls; the next page loads near the end of the list.
+  testWidgets('Phone management lists load more rows while scrolling',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(400, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: _createFullP0MockClient(
+        startAuthed: true,
+        players: [
+          for (var i = 1; i <= 45; i++)
+            {
+              'platform': 'milky',
+              'userId': '${10000 + i}',
+              'nickname': '滚动玩家-$i',
+              'cmdCount': 100 - i,
+            },
+        ],
+      ),
+    );
+    final state = AppState(
+      cookieJar: jar,
+      api: api,
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+    );
+    addTearDown(state.dispose);
+    await state.initialize(autoProbe: true);
+    await tester.pumpWidget(DiceNextApp(appState: state));
+    await tester.pumpAndSettle();
+    GoRouter.of(tester.element(find.byType(AppShell))).go('/players');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('玩家列表'));
+    await tester.pumpAndSettle();
+    expect(find.text('下一页'), findsNothing);
+    expect(find.byKey(const ValueKey('studio-pagination-input')), findsNothing);
+    expect(find.text('滚动玩家-1'), findsOneWidget);
+    expect(find.text('滚动玩家-45'), findsNothing);
+    final listScroll = find
+        .ancestor(of: find.text('滚动玩家-1'), matching: find.byType(Scrollable))
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('滚动玩家-45'),
+      400,
+      scrollable: listScroll,
+      maxScrolls: 60,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('滚动玩家-45'), findsOneWidget);
+    expect(find.byType(StudioLoadMoreIndicator), findsNothing); // all loaded
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -4892,8 +5034,8 @@ void main() {
     await tester.tap(find.byIcon(LucideIcons.ellipsis).first);
     await tester.pumpAndSettle();
     expect(find.text('玩家数据'), findsOneWidget);
-    expect(find.text('玩家偏好 (.nn / .set)'), findsOneWidget);
-    expect(find.text('资料与权限'), findsNothing);
+    expect(find.text('键值'), findsOneWidget);
+    expect(find.text('个人信息'), findsNothing);
     // Drill into 人物卡 sub-page
     await tester.tap(find.text('人物卡').first);
     await tester.pumpAndSettle();

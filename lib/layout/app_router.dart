@@ -64,14 +64,57 @@ class _StudioRouteShellProxy extends StatefulWidget {
   State<_StudioRouteShellProxy> createState() => _StudioRouteShellProxyState();
 }
 
+/// Proxies currently mounted, so the desktop caption Back can close the
+/// foreground page's own detail layer before leaving the page.
+final Set<_StudioRouteShellProxyState> _liveRouteProxies = {};
+
+_StudioRouteShellProxyState? _foregroundProxyWithBack() {
+  for (final p in _liveRouteProxies) {
+    if (!p.mounted || !p._hasLocalBack) continue;
+    if (ModalRoute.of(p.context)?.isCurrent ?? false) return p;
+  }
+  return null;
+}
+
+/// True when the foreground page has an in-page layer (e.g. a group's
+/// detail) that Back should close first.
+bool studioRouteHasLocalBack() => _foregroundProxyWithBack() != null;
+
+/// Closes the foreground page's topmost in-page layer; false when none.
+bool studioRouteLocalBack() {
+  final p = _foregroundProxyWithBack();
+  if (p == null) return false;
+  p._popLocal();
+  return true;
+}
+
 class _StudioRouteShellProxyState extends State<_StudioRouteShellProxy> {
   final List<StudioBackRegistration> _routeBackHandlers = [];
   final ValueNotifier<int> _routeBackRevision = ValueNotifier<int>(0);
 
   @override
+  void initState() {
+    super.initState();
+    _liveRouteProxies.add(this);
+  }
+
+  @override
   void dispose() {
+    _liveRouteProxies.remove(this);
     _routeBackRevision.dispose();
     super.dispose();
+  }
+
+  void _popLocal() {
+    for (var i = _routeBackHandlers.length - 1; i >= 0; i--) {
+      final reg = _routeBackHandlers[i];
+      if (reg.canBack()) {
+        reg.onBack();
+        _syncBackState();
+        StudioShellScope.maybeOf(context)?.notifyBackStateChanged();
+        return;
+      }
+    }
   }
 
   bool get _hasLocalBack {

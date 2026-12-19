@@ -2867,7 +2867,7 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection>
   @override
   List<TextEditingController> get _fields => widget.section == 'polish'
       ? [_polishPersonaCtrl, _polishPromptCtrl]
-      : [_transPromptCtrl, _newLangNameCtrl, _newLangKwCtrl];
+      : [_transPromptCtrl];
 
   // Polish
   late TextEditingController _polishPersonaCtrl;
@@ -2876,8 +2876,6 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection>
   // Translate
   final _transPromptCtrl = AiPromptController();
   late List<Map<String, dynamic>> _langs;
-  final TextEditingController _newLangNameCtrl = TextEditingController();
-  final TextEditingController _newLangKwCtrl = TextEditingController();
 
   static const _covKeys = ['roll', 'deck', 'fun', 'custom', 'plugin'];
 
@@ -2924,8 +2922,6 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection>
     _polishPersonaCtrl.dispose();
     _polishPromptCtrl.dispose();
     _transPromptCtrl.dispose();
-    _newLangNameCtrl.dispose();
-    _newLangKwCtrl.dispose();
     super.dispose();
   }
 
@@ -2953,6 +2949,44 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection>
       'langs': [for (final lang in _langs) aiDeepCopyMap(lang)],
     },
   };
+
+  // 新增表单 (DESIGN_GUIDELINES §6). The language joins the draft; the
+  // page's save button still writes it.
+  Future<void> _openAddLanguage() => showStudioFormSheet(
+        context,
+        title: context.tr('ai.trans_langs'),
+        icon: LucideIcons.languages,
+        body: (key) => StudioSettingsFormPage(
+          key: key,
+          fields: [
+            StudioFormFieldSpec(
+              key: 'name',
+              label: context.tr('ai.trans_name_label'),
+              hintText: context.tr('ai.trans_lang_name'),
+            ),
+            StudioFormFieldSpec(
+              key: 'keywords',
+              label: context.tr('ai.trans_kw_label'),
+              hintText: context.tr('ai.trans_lang_kw'),
+            ),
+          ],
+          saveLabel: context.tr('common.add'),
+          validator: (v) =>
+              (v['name'] ?? '').isEmpty ? context.tr('ai.trans_lang_name') : null,
+          onSave: (v) async {
+            if (!mounted) return;
+            setState(() {
+              _langs.add({
+                'name': v['name']!,
+                'keywords': aiSplitCommaList(v['keywords'] ?? ''),
+              });
+              _edited();
+            });
+          },
+          popOnSave: false,
+          showSaveButton: false,
+        ),
+      );
 
   String get _polishMode => widget.polish['mode'] == 'rp' ? 'rp' : 'text';
 
@@ -3074,71 +3108,48 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection>
                         }),
                 ),
               ),
-            if (_langs.isEmpty)
-              StudioGroupedRow(title: context.tr('ai.trans_no_langs'))
-            else
-              for (var i = 0; i < _langs.length; i++)
-                StudioGroupedRow(
-                  title: '${_langs[i]['name'] ?? ''}',
-                  subtitle: _langs[i]['keywords'] is List
-                      ? (_langs[i]['keywords'] as List).join(', ')
-                      : '',
-                  trailing: IconButton(
-                    icon: Icon(LucideIcons.trash2,
-                        size: 16, color: tokens.destructive),
-                    onPressed: () => setState(() {
-                      _langs.removeAt(i);
-                      _edited();
-                    }),
-                  ),
+          ],
+        ),
+        if (widget.section == 'translate')
+        StudioGroupedSection(
+          title: context.tr('ai.trans_langs'),
+          footer: _langs.isEmpty ? context.tr('ai.trans_no_langs') : null,
+          children: [
+            for (var i = 0; i < _langs.length; i++)
+              StudioGroupedRow(
+                title: '${_langs[i]['name'] ?? ''}',
+                subtitle: _langs[i]['keywords'] is List
+                    ? (_langs[i]['keywords'] as List).join(', ')
+                    : '',
+                trailing: IconButton(
+                  icon: Icon(LucideIcons.trash2,
+                      size: 16, color: tokens.destructive),
+                  tooltip: context.tr('common.delete'),
+                  onPressed: () => setState(() {
+                    _langs.removeAt(i);
+                    _edited();
+                  }),
                 ),
+              ),
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.plus, size: 18, color: tokens.primary),
+              title: context.tr('common.add'),
+              titleColor: tokens.primary,
+              showChevron: true,
+              onTap: _openAddLanguage,
+            ),
+          ],
+        ),
+        if (widget.section == 'translate')
+        StudioGroupedSection(
+          children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _fieldLabel(context, context.tr('ai.trans_langs')),
-                  TextField(
-                    controller: _newLangNameCtrl,
-                    onChanged: _edited,
-                    decoration: InputDecoration(
-                        hintText: context.tr('ai.trans_lang_name')),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _newLangKwCtrl,
-                    onChanged: _edited,
-                    decoration: InputDecoration(
-                        hintText: context.tr('ai.trans_lang_kw')),
-                  ),
-                  const SizedBox(height: 8),
-                  V2Button(
-                    variant: V2ButtonVariant.outline,
-                    size: V2ButtonSize.sm,
-                    icon: LucideIcons.plus,
-                    label: context.tr('common.add'),
-                    onPressed: () {
-                      final name = _newLangNameCtrl.text.trim();
-                      if (name.isEmpty) return;
-                      setState(() {
-                        _langs.add({
-                          'name': name,
-                          'keywords': aiSplitCommaList(_newLangKwCtrl.text),
-                        });
-                        _newLangNameCtrl.clear();
-                        _newLangKwCtrl.clear();
-                        _edited();
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 14),
-                  AiPromptField(
-                    id: 'translate',
-                    label: context.tr('ai.trans_prompt'),
-                    controller: _transPromptCtrl,
-                    onEdited: _edited,
-                  ),
-                ],
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: AiPromptField(
+                id: 'translate',
+                label: context.tr('ai.trans_prompt'),
+                controller: _transPromptCtrl,
+                onEdited: _edited,
               ),
             ),
           ],

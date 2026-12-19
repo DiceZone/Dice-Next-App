@@ -1676,8 +1676,13 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
           duration: const Duration(milliseconds: 130),
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
+            // Opaque even when selected: the card sits on the canvas, which
+            // may show the wallpaper.
             color: widget.selected
-                ? tokens.primary.withValues(alpha: 0.06)
+                ? Color.alphaBlend(
+                    tokens.primary.withValues(alpha: 0.06),
+                    tokens.surface,
+                  )
                 : (_hovered ? tokens.surfaceHover : tokens.surface),
             borderRadius: BorderRadius.circular(tokens.r(14)),
             border: Border.all(

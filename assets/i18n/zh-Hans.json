@@ -1615,6 +1615,8 @@
     "trans_no_langs": "还没有语言——点「添加」，如：名称「德语」，关键词「de, german, 德语」。",
     "trans_lang_name": "名称（如 德语）",
     "trans_lang_kw": ".lang 切换关键词，逗号分隔（如 de, german, 德语）",
+    "trans_name_label": "名称",
+    "trans_kw_label": "切换关键词",
     "trans_note": "失败或超时自动发原文。切回内建语言或 .lang clr 即停用翻译。",
     "stage_note": "提示：可在「指令测试」页发 .r 直接预览润色/翻译效果，无需进群。",
     "master_off_hint": "AI 总开关未开启，请先到「模型」页打开。",

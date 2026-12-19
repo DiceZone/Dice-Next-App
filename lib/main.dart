@@ -24,6 +24,7 @@ import 'platform/desktop_windows.dart';
 import 'platform/performance_sampler.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
+import 'theme/theme_crossfade.dart';
 import 'theme/app_tokens.dart';
 import 'update/app_updater.dart';
 import 'utils/client_error_logs.dart';
@@ -163,12 +164,14 @@ class _DesktopSettingsApp extends StatelessWidget {
   Widget build(BuildContext context) => ChangeNotifierProvider.value(
     value: appState,
     child: Consumer<AppState>(
-      builder: (context, app, _) => MaterialApp(
+      builder: (context, app, _) => ThemeModeCrossfade(
+        themeMode: app.themeMode,
+        builder: (context, themeMode, themeDuration) => MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(app.personalization),
         darkTheme: AppTheme.dark(app.personalization),
-        themeMode: app.themeMode,
-        themeAnimationDuration: AppTheme.transitionDuration,
+        themeMode: themeMode,
+        themeAnimationDuration: themeDuration,
         themeAnimationCurve: AppTheme.transitionCurve,
         locale: app.locale,
         supportedLocales: _supportedLocales,
@@ -198,6 +201,7 @@ class _DesktopSettingsApp extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     ),
   );
@@ -251,13 +255,15 @@ class _DiceNextAppState extends State<DiceNextApp> {
       child: Consumer<AppState>(
         builder: (context, app, _) {
           final pers = app.personalization;
-          return MaterialApp.router(
+          return ThemeModeCrossfade(
+            themeMode: app.themeMode,
+            builder: (context, themeMode, themeDuration) => MaterialApp.router(
             title: 'Dice!Next',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.light(pers),
             darkTheme: AppTheme.dark(pers),
-            themeMode: app.themeMode,
-            themeAnimationDuration: AppTheme.transitionDuration,
+            themeMode: themeMode,
+            themeAnimationDuration: themeDuration,
             themeAnimationCurve: AppTheme.transitionCurve,
             locale: app.locale,
             supportedLocales: _supportedLocales,
@@ -336,6 +342,7 @@ class _DiceNextAppState extends State<DiceNextApp> {
               );
             },
             routerConfig: _router,
+            ),
           );
         },
       ),

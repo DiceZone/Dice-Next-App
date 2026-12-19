@@ -542,6 +542,7 @@ void main() {
 
     testWidgets(
       'HelpDocsPage loads source groups, paginates, and resets customized override',
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         await tester.runAsync(AppLocalizations.preloadAll);
@@ -611,7 +612,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('coc7 (10)'), findsOneWidget);
-        expect(find.text('第 1 / 2 页（共 100 条）'), findsOneWidget);
+        expect(find.text('/ 2 页'), findsOneWidget);
+        expect(find.text('共 100 条'), findsOneWidget);
+        expect(find.byKey(const ValueKey('studio-pagination-input')), findsOneWidget);
 
         // Filter by source group
         await tester.tap(find.text('coc7 (10)'));

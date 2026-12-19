@@ -2,7 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../layout/app_nav_catalog.dart';
+import '../../theme/app_tokens.dart';
 import '../../widgets/studio_drilldown.dart';
+import '../../widgets/studio_snapshot_slide.dart';
+import '../../widgets/v2_ui.dart';
 
 /// A parent route owns the filters, pagination and results of its child views.
 abstract class DataSectionPage extends StatefulWidget {
@@ -27,6 +30,15 @@ abstract class DataSectionState<T extends DataSectionPage> extends State<T> {
   bool get detailOpen => false;
   void onPartChanged() {}
 
+  /// Names the open detail page. Opening or closing it slides the whole
+  /// page, category rail and top bar included, since both change with it.
+  Object? get pageTransitionKey => null;
+  bool get pageTransitionForward => true;
+  bool _skipPageTransition = false;
+
+  /// For a change that is already animated, such as a finished swipe back.
+  void skipNextPageTransition() => _skipPageTransition = true;
+
   @override
   void didUpdateWidget(T oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -43,7 +55,22 @@ abstract class DataSectionState<T extends DataSectionPage> extends State<T> {
   }
 
   @override
-  Widget build(BuildContext context) => StudioSettingsPageShell(
+  Widget build(BuildContext context) {
+    final animate = !_skipPageTransition;
+    _skipPageTransition = false;
+    final desktop = MediaQuery.sizeOf(context).width >= 860;
+    return StudioSnapshotSlide(
+      pageKey: pageTransitionKey,
+      forward: pageTransitionForward,
+      animate: animate,
+      surfaceColor: desktop
+          ? StudioGroupedStyleScope.areaColor(context)
+          : AppTokens.of(context).canvasGrouped.withValues(alpha: 1),
+      child: _buildShell(context),
+    );
+  }
+
+  Widget _buildShell(BuildContext context) => StudioSettingsPageShell(
     drillController: _drill,
     bodyOwnsScroll: true,
     hideDesktopSidebar: detailOpen,

@@ -16,6 +16,7 @@ import '../../widgets/draggable_panel.dart';
 import '../../widgets/v2_ui.dart';
 import 'groups_players_pages.dart';
 import '../../l10n/app_localizations.dart';
+import '../../layout/app_shell.dart';
 
 /// Opens a clean QQ NT / AppFlowy desktop modal dialog (soft neutral canvas,
 /// crisp white grouped cards, smooth fade+scale entry) for in-chat management
@@ -1721,6 +1722,99 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
     return const [];
   }
 
+  List<Map<String, dynamic>> _mapsOf(String key) {
+    final raw = _detail[key];
+    if (raw is List) {
+      return raw.whereType<Map>().map(Map<String, dynamic>.from).toList();
+    }
+    return const [];
+  }
+
+  /// 所在群: groups the player has spoken in or has settings for.
+  List<Widget> _buildGroupsSection(AppTokens tokens) {
+    final groups = _mapsOf('groups');
+    if (groups.isEmpty) {
+      return [
+        V2EmptyState(
+          icon: LucideIcons.users,
+          title: context.tr('players.detail_none'),
+        ),
+      ];
+    }
+    return [
+      StudioGroupedSection(
+        children: [
+          for (final g in groups)
+            Builder(builder: (context) {
+              final gid = '${g['id'] ?? ''}';
+              final name = '${g['name'] ?? ''}';
+              return StudioGroupedRow(
+                leading: ManagementAvatar(
+                  record: {'groupId': gid, 'platform': widget.platform},
+                  group: true,
+                ),
+                title: name.isNotEmpty ? name : gid,
+                subtitle: name.isNotEmpty && name != gid ? gid : null,
+                trailing: V2Button(
+                  variant: V2ButtonVariant.ghost,
+                  size: V2ButtonSize.icon,
+                  icon: LucideIcons.messageCircle,
+                  tooltip: context.tr('app_native.ui.groups_players.s023'),
+                  onPressed: () => StudioShellScope.navigate(
+                    context,
+                    '/chat?room=${Uri.encodeQueryComponent('group:${widget.platform}:$gid')}',
+                  ),
+                ),
+              );
+            }),
+        ],
+      ),
+    ];
+  }
+
+  /// 已绑定身份: the accounts on other adapters that belong to this player.
+  List<Widget> _buildBindingsSection(AppTokens tokens) {
+    final bindings = _mapsOf('bindings');
+    if (bindings.isEmpty) {
+      return [
+        V2EmptyState(
+          icon: LucideIcons.link,
+          title: context.tr('players.detail_none'),
+        ),
+      ];
+    }
+    return [
+      StudioGroupedSection(
+        children: [
+          for (final b in bindings)
+            Builder(builder: (context) {
+              final type = '${b['adapterType'] ?? ''}';
+              final account = '${b['adapterAccount'] ?? ''}';
+              final endpoint = '${b['endpointId'] ?? ''}';
+              return StudioGroupedRow(
+                leading: PlatformSvgIcon(platform: type, size: 18),
+                title: platformDisplayName(type),
+                subtitle: [
+                  if (account.isNotEmpty) account,
+                  endpoint,
+                ].join(' · '),
+                trailing: V2Button(
+                  variant: V2ButtonVariant.ghost,
+                  size: V2ButtonSize.icon,
+                  icon: LucideIcons.copy,
+                  tooltip: context.tr('app_native.ui.shared_detail.s083'),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: endpoint));
+                    showDataToast(context, context.tr('app_native.ui.shared_detail.s084', {'p0': endpoint}));
+                  },
+                ),
+              );
+            }),
+        ],
+      ),
+    ];
+  }
+
   Future<void> _updateMeta({int? trustLevel, int? favor}) async {
     setState(() => _saving = true);
     final api = context.read<AppState>().api;
@@ -2094,10 +2188,18 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
       return ListView(
         padding: widget.padding,
         children: [
-          if (widget.section == 'cards')
+          if (widget.section == 'overview') ...[
+            ..._buildOverviewSections(tokens, cmdCount),
+            const SizedBox(height: 14),
+            _buildActionSection(tokens),
+          ] else if (widget.section == 'cards')
             ..._buildCardsSection(tokens, cards)
           else if (widget.section == 'settings')
             ..._buildSettingsSection(settings)
+          else if (widget.section == 'groups')
+            ..._buildGroupsSection(tokens)
+          else if (widget.section == 'bindings')
+            ..._buildBindingsSection(tokens)
           else
             ..._buildLuaSection(luaVars, luaCards),
         ],
@@ -2116,24 +2218,14 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
           ),
           child: Row(
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: tokens.primary.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  _nickname.isNotEmpty
-                      ? _nickname.substring(0, 1).toUpperCase()
-                      : '?',
-                  style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
-                    color: tokens.primary,
-                  ),
-                ),
+              ManagementAvatar(
+                record: {
+                  ..._detail,
+                  'platform': widget.platform,
+                  'userId': widget.userId,
+                },
+                group: false,
+                size: 48,
               ),
               const SizedBox(width: 14),
               Expanded(

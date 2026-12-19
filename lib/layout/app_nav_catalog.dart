@@ -373,8 +373,8 @@ typedef DataDestination = ({String id, String labelKey, IconData icon});
 
 const dataDestinations = <String, List<DataDestination>>{
   '/groups': [
-    (id: 'active', labelKey: 'app_native.sections.groups_active', icon: LucideIcons.users),
-    (id: 'archived', labelKey: 'app_native.sections.groups_archived', icon: LucideIcons.archive),
+    (id: 'active', labelKey: 'groups.tab_active', icon: LucideIcons.users),
+    (id: 'archived', labelKey: 'groups.tab_archived', icon: LucideIcons.archive),
   ],
   '/players': [
     (id: 'players', labelKey: 'app_native.sections.players', icon: LucideIcons.users),

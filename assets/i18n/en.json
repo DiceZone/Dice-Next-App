@@ -1648,6 +1648,8 @@
     "trans_no_langs": "No languages yet — click Add. E.g. name \"German\", keywords \"de, german, 德语\".",
     "trans_lang_name": "Name (e.g. German)",
     "trans_lang_kw": ".lang keywords, comma-separated (e.g. de, german, 德语)",
+    "trans_name_label": "Name",
+    "trans_kw_label": "Keywords",
     "trans_note": "On failure or timeout the original is sent. Switching back to a built-in language or .lang clr disables translation.",
     "stage_note": "Tip: send .r on the Playground page to preview polish/translation without joining a group.",
     "master_off_hint": "AI master switch is off. Enable it on the Models page first.",

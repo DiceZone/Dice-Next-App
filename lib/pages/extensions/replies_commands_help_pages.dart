@@ -26,6 +26,7 @@ import '../data/qq_material_library.dart';
 import 'qq_official_editors.dart';
 import 'replies_config_codec.dart';
 import 'replies_editors.dart';
+import '../../widgets/studio_pagination.dart';
 
 // ============================================================================
 // 4. Replies, Causal Rules, Poke Reply, Broadcast & Counters (/replies)
@@ -2098,7 +2099,9 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
   String _selectedSource = '';
   int _page = 1;
   int _total = 0;
-  static const int _pageSize = 80;
+  int _pageSize = 80;
+  static const _helpPageSizes = [20, 50, 80, 100, 200];
+  bool _loadingMore = false;
   bool _loading = true;
   int _loadEpoch = 0;
 
@@ -2115,11 +2118,13 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
     super.dispose();
   }
 
-  Future<void> _load({int? page}) async {
+  /// [append] adds the page to the loaded entries (phones scroll to load).
+  Future<void> _load({int? page, bool append = false}) async {
     if (!mounted) return;
     final api = context.read<AppState>().api;
     final epoch = ++_loadEpoch;
-    final targetPage = page ?? _page;
+    final targetPage = page ?? (studioInfiniteScroll ? 1 : _page);
+    if (append) setState(() => _loadingMore = true);
     final lang = AppLocalizations.of(context).languageCode;
     final encLang = Uri.encodeQueryComponent(lang.isEmpty ? 'zh-Hans' : lang);
     try {
@@ -2161,7 +2166,8 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
           : parsedCatalog.length;
       final parsedGroups = extractExtMaps(res[2], ['groups']);
       setState(() {
-        _catalog = parsedCatalog;
+        _catalog = append ? [..._catalog, ...parsedCatalog] : parsedCatalog;
+        _loadingMore = false;
         _total = total;
         _page = targetPage;
         _groups = parsedGroups;
@@ -2169,9 +2175,17 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
         _loading = false;
       });
     } catch (_) {
-      if (mounted && epoch == _loadEpoch) setState(() => _loading = false);
+      if (mounted && epoch == _loadEpoch) {
+        setState(() {
+          _loading = false;
+          _loadingMore = false;
+        });
+      }
     }
   }
+
+  bool get _hasMoreHelp =>
+      studioInfiniteScroll && _catalog.length < _total;
 
   Future<void> _importHelpFile() async {
     final picked = await pickLocalFile(
@@ -2406,35 +2420,25 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
                           ),
                       ],
                     ),
-                    if (_total > _pageSize || _page > 1) ...[
+                    if (_hasMoreHelp)
+                      StudioLoadMoreIndicator(
+                        loading: _loading || _loadingMore,
+                        onLoadMore: () => _load(page: _page + 1, append: true),
+                      ),
+                    if (!studioInfiniteScroll &&
+                        _total > _helpPageSizes.first) ...[
                       const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          V2Button(
-                            label: context.tr('app_native.qq_bot.prev_page'),
-                            variant: V2ButtonVariant.secondary,
-                            onPressed:
-                                _page <= 1 ? null : () => _load(page: _page - 1),
-                          ),
-                          Text(
-                            context.tr('app_native.cmd_ext.help_page_info', {
-                              'page': '$_page',
-                              'pages': '$totalPages',
-                              'total': '$_total',
-                            }),
-                          ),
-                          V2Button(
-                            label: context.tr('app_native.qq_bot.next_page'),
-                            variant: V2ButtonVariant.secondary,
-                            onPressed: _page >= totalPages
-                                ? null
-                                : () => _load(page: _page + 1),
-                          ),
-                        ],
+                      StudioPaginationBar(
+                        page: _page,
+                        pageCount: totalPages,
+                        onPageChanged: (p) => _load(page: p),
+                        pageSize: _pageSize,
+                        pageSizes: _helpPageSizes,
+                        total: _total,
+                        onPageSizeChanged: (n) {
+                          _pageSize = n;
+                          _load(page: 1);
+                        },
                       ),
                     ],
                   ],
@@ -2481,7 +2485,11 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
         onPressed: _openCreateFileSubPage,
       ),
     ];
-    return StudioSettingsPageShell(
+    return StudioLoadMore(
+      hasMore: _hasMoreHelp && _tab == 'catalog',
+      loading: _loading || _loadingMore,
+      onLoadMore: () => _load(page: _page + 1, append: true),
+      child: StudioSettingsPageShell(
       pageTitle: context.tr('nav.help'),
       contentWidth: 1120,
       categories: [
@@ -2505,6 +2513,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
       drillController: _drill,
       sectionBuilder: _buildSection,
       onRefresh: _load,
+      ),
     );
   }
 }

@@ -11,6 +11,7 @@ import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/local_file_io.dart';
 import '../../widgets/v2_ui.dart';
+import '../../widgets/studio_pagination.dart';
 import 'data_section_page.dart';
 import 'groups_players_pages.dart';
 import 'qq_material_library.dart';
@@ -48,7 +49,9 @@ class _FilesPageState extends DataSectionState<FilesPage> {
   bool _descending = false;
   bool _gridView = false;
   int _page = 1;
-  static const int _pageSize = 60;
+  int _pageSize = 60;
+  static const _imagePageSizes = [30, 60, 120, 240];
+  bool _loadingMore = false;
   int _total = 0;
 
   bool _loading = true;
@@ -119,17 +122,28 @@ class _FilesPageState extends DataSectionState<FilesPage> {
   String _selectionKey(Map<String, dynamic> item) =>
       _trash ? _itemId(item) : _itemPath(item);
 
-  Future<void> _load({int? page, String? directory, bool? trash}) async {
+  /// [append] adds the page to the loaded items (phones scroll to load).
+  Future<void> _load({
+    int? page,
+    String? directory,
+    bool? trash,
+    bool append = false,
+  }) async {
     if (!mounted) return;
     final api = context.read<AppState>().api;
     final nextDir = directory ?? _directory;
     final nextTrash = trash ?? _trash;
-    final nextPage = page ?? _page;
+    // A phone reload starts again from the first page.
+    final nextPage = page ?? (studioInfiniteScroll ? 1 : _page);
     setState(() {
       _directory = nextDir;
       _trash = nextTrash;
       _page = nextPage;
-      _loading = true;
+      if (append) {
+        _loadingMore = true;
+      } else {
+        _loading = true;
+      }
     });
     try {
       final query = Uri(
@@ -173,11 +187,12 @@ class _FilesPageState extends DataSectionState<FilesPage> {
           : (adapters.isNotEmpty ? adapters.first.id : '');
 
       setState(() {
-        _items = [...dirs, ...files];
+        _items = append ? [..._items, ...dirs, ...files] : [...dirs, ...files];
+        _loadingMore = false;
         _total = total;
         _migration = mig;
         _recoveryWarnings = warns;
-        _selectedPaths.clear();
+        if (!append) _selectedPaths.clear();
         _qqAdapters = adapters;
         _qqRevision++;
         _selectedQqAdapterId = nextQqId;
@@ -185,9 +200,17 @@ class _FilesPageState extends DataSectionState<FilesPage> {
       });
 
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadingMore = false;
+        });
+      }
     }
   }
+
+  bool get _hasMoreImages =>
+      studioInfiniteScroll && _tab == 'images' && _items.length < _total;
 
   Future<bool> _confirmOverwrite(String title, String hint) async {
     final ok = await showDialog<bool>(
@@ -1042,6 +1065,10 @@ class _FilesPageState extends DataSectionState<FilesPage> {
         return RefreshIndicator(
           color: tokens.primary,
           onRefresh: () => _load(),
+          child: StudioLoadMore(
+          hasMore: _hasMoreImages,
+          loading: _loading || _loadingMore,
+          onLoadMore: () => _load(page: _page + 1, append: true),
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 32),
@@ -1421,40 +1448,32 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                         ],
                       ),
 
-                    if (_tab == 'images' && _total > _pageSize) ...[
+                    if (_hasMoreImages)
+                      StudioLoadMoreIndicator(
+                        loading: _loading || _loadingMore,
+                        onLoadMore: () => _load(page: _page + 1, append: true),
+                      ),
+                    if (_tab == 'images' &&
+                        !studioInfiniteScroll &&
+                        _total > _imagePageSizes.first) ...[
                       const SizedBox(height: 14),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          V2Button(
-                            variant: V2ButtonVariant.outline,
-                            size: V2ButtonSize.sm,
-                            label: context.tr('app_native.ui.logs_files.s027'),
-                            onPressed:
-                                _page > 1 ? () => _load(page: _page - 1) : null,
-                          ),
-                          Text(
-                            context.tr('app_native.ui.logs_files.s122', {'p0': '$_page', 'p1': '$_total'}),
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: tokens.mutedForeground,
-                            ),
-                          ),
-                          V2Button(
-                            variant: V2ButtonVariant.outline,
-                            size: V2ButtonSize.sm,
-                            label: context.tr('app_native.ui.logs_files.s029'),
-                            onPressed: _page * _pageSize < _total
-                                ? () => _load(page: _page + 1)
-                                : null,
-                          ),
-                        ],
+                      StudioPaginationBar(
+                        page: _page,
+                        pageCount: studioPageCount(_total, _pageSize),
+                        onPageChanged: (p) => _load(page: p),
+                        pageSize: _pageSize,
+                        pageSizes: _imagePageSizes,
+                        onPageSizeChanged: (n) {
+                          _pageSize = n;
+                          _load(page: 1);
+                        },
                       ),
                     ],
                   ],
                 ),
               ),
             ),
+          ),
           ),
         );
       },

@@ -333,6 +333,7 @@
       "s066": "Face {p0}: {p1} times"
     },
     "groups_players": {
+      "bindings": "Linked Identities",
       "s001": "Could not update group settings: {p0}",
       "s002": "Leave group",
       "s003": "Delete local group record",
@@ -539,15 +540,15 @@
       "s082": "{p0} · {p1} commands · favor {p2}",
       "s083": "Copy user ID",
       "s084": "Copied {p0}",
-      "s085": "Profile and permissions",
+      "s085": "Profile",
       "s086": "Character cards ({p0})",
-      "s087": "Settings ({p0})",
+      "s087": "Key Values ({p0})",
       "s088": "Plugin data ({p0})",
       "s089": "Player data",
       "s090": "{p0} cards",
-      "s091": "Player preferences (.nn / .set)",
+      "s091": "Key Values",
       "s092": "{p0} items",
-      "s093": "Plugin and Lua data",
+      "s093": "Plugin Data",
       "s094": "Permissions and relationship",
       "s095": "Change favor",
       "s096": "Favor value",
@@ -560,7 +561,7 @@
       "s103": "{p0} attributes",
       "s105": "Copy .st import command",
       "s106": ".st import command copied",
-      "s107": "No player preferences",
+      "s107": "No key values",
       "s108": "Nicknames and rule preferences set with .nn / .set appear here.",
       "s109": "Scope: {p0}",
       "s110": "No Lua extension data",
@@ -2058,8 +2059,6 @@
     "sessions": "Cross-group sessions",
     "players": "Players",
     "friends": "Friends",
-    "groups_active": "Joined",
-    "groups_archived": "Archived",
     "base": "General",
     "trusted": "Trusted users and masters",
     "all": "All entries"
@@ -2244,6 +2243,12 @@
     "search_ph": "Filter by name or ID",
     "none": "No matches",
     "empty": "No records yet"
+  },
+  "pagination": {
+    "total": "{p0} total",
+    "page_before": "Page",
+    "page_after": "of {p0}",
+    "per_page": "{p0} / page"
   },
   "platform_ext": {
     "openopq_login_title": "Built-in Login (OpenOPQ)",

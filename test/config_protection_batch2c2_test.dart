@@ -263,8 +263,8 @@ void main() {
         reason: 'removed attributes must send value:null to /card-attr',
       );
 
-      // Switch to Settings tab and verify groupId scope is shown
-      await tester.tap(find.textContaining('设置').first);
+      // Switch to Key Values tab and verify groupId scope is shown
+      await tester.tap(find.textContaining('键值').first);
       await tester.pumpAndSettle();
       expect(find.textContaining('grp_99'), findsOneWidget);
 

@@ -11,6 +11,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/brand_icons.dart';
 import '../../widgets/entity_avatar.dart';
 import '../../widgets/studio_drilldown.dart';
+import '../../widgets/studio_pagination.dart';
 import '../../widgets/v2_ui.dart';
 import 'data_section_page.dart';
 import 'shared_detail_views.dart';
@@ -53,24 +54,29 @@ void showDataToast(BuildContext context, String msg) {
 }
 
 int _pageCount(int itemCount, int pageSize) =>
-    itemCount == 0 ? 1 : (itemCount - 1) ~/ pageSize + 1;
+    studioPageCount(itemCount, pageSize);
 
+/// Page controls under a management list; phones scroll instead.
 class _ManagementListPagination extends StatelessWidget {
   const _ManagementListPagination({
     required this.page,
     required this.pageCount,
     required this.onPageChanged,
+    required this.pageSize,
+    required this.onPageSizeChanged,
     required this.child,
   });
 
   final int page;
   final int pageCount;
   final ValueChanged<int> onPageChanged;
+  final int pageSize;
+  final ValueChanged<int> onPageSizeChanged;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    if (pageCount <= 1) return child;
+    if (studioInfiniteScroll) return child;
     final tokens = AppTokens.of(context);
     return Column(
       children: [
@@ -78,32 +84,12 @@ class _ManagementListPagination extends StatelessWidget {
         Divider(height: 1, color: tokens.hairline),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              V2Button(
-                variant: V2ButtonVariant.outline,
-                size: V2ButtonSize.sm,
-                label: context.tr('app_native.ui.groups_players.previous_page'),
-                onPressed: page > 1 ? () => onPageChanged(page - 1) : null,
-              ),
-              Text(
-                context.tr('app_native.ui.groups_players.page_status', {
-                  'p0': '$page',
-                  'p1': '$pageCount',
-                }),
-                style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
-              ),
-              V2Button(
-                variant: V2ButtonVariant.outline,
-                size: V2ButtonSize.sm,
-                label: context.tr('app_native.ui.groups_players.next_page'),
-                onPressed: page < pageCount ? () => onPageChanged(page + 1) : null,
-              ),
-            ],
+          child: StudioPaginationBar(
+            page: page,
+            pageCount: pageCount,
+            onPageChanged: onPageChanged,
+            pageSize: pageSize,
+            onPageSizeChanged: onPageSizeChanged,
           ),
         ),
       ],
@@ -111,11 +97,18 @@ class _ManagementListPagination extends StatelessWidget {
   }
 }
 
-class _ManagementAvatar extends StatelessWidget {
-  const _ManagementAvatar({required this.record, required this.group});
+/// Group or player avatar (QQ / official avatar, platform icon fallback).
+class ManagementAvatar extends StatelessWidget {
+  const ManagementAvatar({
+    super.key,
+    required this.record,
+    required this.group,
+    this.size = 34,
+  });
 
   final Map<String, dynamic> record;
   final bool group;
+  final double size;
 
   static final _virtualId = RegExp(r'^[12]\d{12}$');
 
@@ -136,7 +129,7 @@ class _ManagementAvatar extends StatelessWidget {
       child: Center(child: PlatformSvgIcon(platform: platform, size: 18)),
     );
     return SizedBox.square(
-      dimension: 34,
+      dimension: size,
       child: ClipOval(
         child: url == null
             ? fallback
@@ -165,7 +158,7 @@ class GroupsPage extends DataSectionPage {
 }
 
 class _GroupsPageState extends DataSectionState<GroupsPage> {
-  static const _pageSize = 15;
+  int _pageSize = 20;
   final TextEditingController _searchCtrl = TextEditingController();
   List<Map<String, dynamic>> _groups = const [];
   List<BotAdapter> _adapters = const [];
@@ -182,6 +175,11 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
 
   @override
   bool get detailOpen => _activeGroup != null;
+  @override
+  Object? get pageTransitionKey =>
+      _activeGroup == null ? null : _groupKey(_activeGroup!);
+  @override
+  bool get pageTransitionForward => _navForward;
 
   @override
   void onPartChanged() {
@@ -525,13 +523,17 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
       for (final a in _adapters) a.chatPlatform,
     }.toList()
       ..sort();
-    final pageItems = filtered.skip((_page - 1) * _pageSize).take(_pageSize);
+    // Phones keep every loaded page and add the next near the end.
+    final pageItems = studioInfiniteScroll
+        ? filtered.take(_page * _pageSize)
+        : filtered.skip((_page - 1) * _pageSize).take(_pageSize);
+    final hasMore = studioInfiniteScroll && _page * _pageSize < filtered.length;
 
     final list = RefreshIndicator(
       color: tokens.primary,
       onRefresh: _load,
       child: SingleChildScrollView(
-        key: ValueKey(('groups-page', _page)),
+        key: studioInfiniteScroll ? null : ValueKey(('groups-page', _page)),
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 32),
         child: Center(
@@ -677,7 +679,7 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                                 }),
                               ),
                               const SizedBox(width: 10),
-                              _ManagementAvatar(record: g, group: true),
+                              ManagementAvatar(record: g, group: true),
                             ],
                           ),
                           title: (g['name']?.toString().trim().isNotEmpty ==
@@ -737,6 +739,10 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                         ),
                     ],
                   ),
+                if (hasMore)
+                  StudioLoadMoreIndicator(
+                    onLoadMore: () => setState(() => _page++),
+                  ),
               ],
             ),
           ),
@@ -747,7 +753,16 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
       page: _page,
       pageCount: _loading ? 1 : _pageCount(filtered.length, _pageSize),
       onPageChanged: (page) => setState(() => _page = page),
-      child: list,
+      pageSize: _pageSize,
+      onPageSizeChanged: (n) => setState(() {
+        _pageSize = n;
+        _page = 1;
+      }),
+      child: StudioLoadMore(
+        hasMore: hasMore,
+        onLoadMore: () => setState(() => _page++),
+        child: list,
+      ),
     );
     // The group rows are grouped cards; give them the settings canvas.
     return StudioGroupedStyleScope.isGroupedSheet(context)
@@ -798,7 +813,7 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
     ];
     Widget groupHeaderCard({required bool showBackButton}) => V2PageHeader(
           title: groupTitle,
-          leading: _ManagementAvatar(record: d, group: true),
+          leading: ManagementAvatar(record: d, group: true),
           description: '$gid · ${platformDisplayName(plat)}',
           showBack: showBackButton,
           onBack: _closeDetail,
@@ -1190,11 +1205,17 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
             ? null
             : _buildDetailPage(context, constraints, tokens);
 
+        // The page slides as a whole (DataSectionState); this switcher only
+        // follows a swipe back.
         return StudioDirectionalSwitcher(
           forward: _navForward,
+          duration: Duration.zero,
           canSwipeBack: _activeGroup != null && !(_shell?.hasLocalBack ?? false),
           underlyingChild: _activeGroup != null ? listView : null,
-          onSwipeBack: _closeDetail,
+          onSwipeBack: () {
+            skipNextPageTransition();
+            _closeDetail();
+          },
           child: detail != null
               ? KeyedSubtree(
                   key: ValueKey('group-detail-${_groupKey(_activeGroup!)}'),
@@ -1222,7 +1243,7 @@ class PlayersPage extends DataSectionPage {
 }
 
 class _PlayersPageState extends DataSectionState<PlayersPage> {
-  static const _pageSize = 20;
+  int _pageSize = 20;
   final TextEditingController _searchCtrl = TextEditingController();
   String get _tab => selectedPart;
 
@@ -1231,6 +1252,12 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
 
   @override
   bool get detailOpen => _activePlayer != null;
+  @override
+  Object? get pageTransitionKey => _activePlayer == null
+      ? null
+      : '${_activePlayer!['platform']}:${_activePlayer!['userId'] ?? _activePlayer!['id']}';
+  @override
+  bool get pageTransitionForward => _navForward;
 
   @override
   void onPartChanged() {
@@ -1250,6 +1277,7 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
   // Full 2nd-level Player detail page state
   Map<String, dynamic>? _activePlayer;
   String _playerDetailTab = 'overview';
+  final _playerDrill = StudioDrillController();
   bool _navForward = true;
 
   StudioShellScope? _shell;
@@ -1278,6 +1306,7 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
   @override
   void dispose() {
     _shell?.unregisterBackHandler(_backReg);
+    _playerDrill.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -1420,13 +1449,17 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
         if ('${p['platform'] ?? ''}'.isNotEmpty) '${p['platform']}',
     }.toList()
       ..sort();
-    final pageItems = filtered.skip((_page - 1) * _pageSize).take(_pageSize);
+    // Phones keep every loaded page and add the next near the end.
+    final pageItems = studioInfiniteScroll
+        ? filtered.take(_page * _pageSize)
+        : filtered.skip((_page - 1) * _pageSize).take(_pageSize);
+    final hasMore = studioInfiniteScroll && _page * _pageSize < filtered.length;
 
     final list = RefreshIndicator(
       color: tokens.primary,
       onRefresh: _load,
       child: SingleChildScrollView(
-        key: ValueKey(('players-page', _page)),
+        key: studioInfiniteScroll ? null : ValueKey(('players-page', _page)),
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 32),
         child: Center(
@@ -1524,7 +1557,7 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
                                 '${_activePlayer!['platform'] ?? 'onebot_v11'}:${_activePlayer!['userId'] ?? _activePlayer!['id'] ?? ''}' ==
                                     '$plat:$uid';
                             return StudioGroupedRow(
-                              leading: _ManagementAvatar(
+                              leading: ManagementAvatar(
                                 record: p,
                                 group: false,
                               ),
@@ -1574,6 +1607,10 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
                         ),
                     ],
                   ),
+                if (hasMore)
+                  StudioLoadMoreIndicator(
+                    onLoadMore: () => setState(() => _page++),
+                  ),
               ],
             ),
           ),
@@ -1584,7 +1621,16 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
       page: _page,
       pageCount: _loading ? 1 : _pageCount(filtered.length, _pageSize),
       onPageChanged: (page) => setState(() => _page = page),
-      child: list,
+      pageSize: _pageSize,
+      onPageSizeChanged: (n) => setState(() {
+        _pageSize = n;
+        _page = 1;
+      }),
+      child: StudioLoadMore(
+        hasMore: hasMore,
+        onLoadMore: () => setState(() => _page++),
+        child: list,
+      ),
     );
     // The player rows are grouped cards; give them the settings canvas.
     return StudioGroupedStyleScope.isGroupedSheet(context)
@@ -1595,6 +1641,8 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
         : paged;
   }
 
+  // Same layout as a group's detail: a full page whose left menu (narrow:
+  // index rows) opens each part of the player's data.
   Widget _buildDetailPage(
     BuildContext context,
     BoxConstraints constraints,
@@ -1606,72 +1654,108 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
     final nick = (p['nickname']?.toString().trim().isNotEmpty == true)
         ? p['nickname'].toString()
         : uid;
-    final hPad = constraints.maxWidth >= 640 ? 28.0 : 16.0;
+    final trust = (p['trustLevel'] as num?)?.toInt() ?? 0;
+    final desktop = MediaQuery.sizeOf(context).width >= 860;
     final canvasBg = StudioGroupedStyleScope.canvasColor(context);
+    final categories = [
+      StudioSettingsCategory(id: 'overview', icon: LucideIcons.userRound, title: context.tr('players.tab_info')),
+      StudioSettingsCategory(id: 'cards', icon: LucideIcons.idCard, title: context.tr('players.tab_cards')),
+      StudioSettingsCategory(id: 'settings', icon: LucideIcons.slidersHorizontal, title: context.tr('players.tab_settings')),
+      StudioSettingsCategory(id: 'lua', icon: LucideIcons.puzzle, title: context.tr('players.tab_plugins')),
+      StudioSettingsCategory(id: 'groups', icon: LucideIcons.users, title: context.tr('players.detail_groups')),
+      StudioSettingsCategory(id: 'bindings', icon: LucideIcons.link, title: context.tr('app_native.ui.groups_players.bindings')),
+    ];
+    Widget header({required bool showBackButton}) => V2PageHeader(
+          title: nick,
+          leading: ManagementAvatar(record: p, group: false),
+          description: '$uid · ${platformDisplayName(plat)}',
+          showBack: showBackButton,
+          onBack: _closeDetail,
+          badge: _masterKeys.contains('$plat:$uid') || trust >= 256
+              ? const V2Badge(label: 'Master', variant: V2BadgeVariant.info)
+              : (trust > 0
+                  ? V2Badge(label: 'T$trust', variant: V2BadgeVariant.success)
+                  : null),
+          actions: V2Button(
+            variant: V2ButtonVariant.outline,
+            size: V2ButtonSize.md,
+            icon: LucideIcons.copy,
+            label: context.tr('app_native.ui.shared_detail.s083'),
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: uid));
+              showDataToast(context, context.tr('app_native.ui.shared_detail.s084', {'p0': uid}));
+            },
+          ),
+        );
 
-    return StudioCanvas(
-      color: canvasBg,
-      child: StudioGroupedStyleScope(
-        groupedSheet: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              color: StudioGroupedStyleScope.cardColor(context),
-              padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 14),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 900),
-                  child: V2PageHeader(
-                    title: nick,
-                    leading: _ManagementAvatar(record: p, group: false),
-                    description: '$uid · ${platformDisplayName(plat)}',
-                    showBack: true,
-                    onBack: _closeDetail,
-                    actions: V2Button(
-                      size: V2ButtonSize.md,
-                      icon: LucideIcons.messageCircle,
-                      label: context.tr('app_native.ui.groups_players.s063'),
-                      onPressed: () => StudioShellScope.navigate(
-                        context,
-                        '/chat?room=${Uri.encodeQueryComponent('player:$plat:$uid')}',
+    return StudioSettingsPageShell(
+      drillController: _playerDrill,
+      bodyOwnsScroll: true,
+      fullBleedTop: false,
+      onIndexBack: _closeDetail,
+      pageTitle: nick,
+      mobileIndexTopBuilder: (_) => V2Card(
+        padding: const EdgeInsets.all(14),
+        child: header(showBackButton: false),
+      ),
+      categories: categories,
+      activeCategoryId: categories.any((c) => c.id == _playerDetailTab)
+          ? _playerDetailTab
+          : 'overview',
+      onSelectCategory: (id) => setState(() => _playerDetailTab = id),
+      sectionBuilder: (context, part) => LayoutBuilder(builder: (context, pane) {
+        final hPad = pane.maxWidth >= 640 ? 28.0 : 16.0;
+        return StudioCanvas(
+          color: canvasBg,
+          child: StudioGroupedStyleScope(
+            groupedSheet: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (desktop) ...[
+                  Container(
+                    color: StudioGroupedStyleScope.cardColor(context),
+                    padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 14),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 960),
+                        child: header(showBackButton: true),
+                      ),
+                    ),
+                  ),
+                  Divider(height: 1, color: tokens.hairline),
+                ],
+                Expanded(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 900),
+                      child: PlayerDetailView(
+                        key: ValueKey('player-detail-$plat-$uid-$part'),
+                        platform: plat,
+                        userId: uid,
+                        initialData: p,
+                        section: part,
+                        canDeleteFriend: _deleteFriendPlatforms.contains(plat),
+                        showOpenChatButton: true,
+                        padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 36),
+                        onOpenChat: () => StudioShellScope.navigate(
+                          context,
+                          '/chat?room=${Uri.encodeQueryComponent('player:$plat:$uid')}',
+                        ),
+                        onChanged: _load,
+                        onDeleted: () {
+                          _closeDetail();
+                          _load();
+                        },
                       ),
                     ),
                   ),
                 ),
-              ),
+              ],
             ),
-            Divider(height: 1, color: tokens.hairline),
-            Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 900),
-                  child: PlayerDetailView(
-                    key: ValueKey('player-detail-$plat-$uid'),
-                    platform: plat,
-                    userId: uid,
-                    initialData: p,
-                    initialTab: _playerDetailTab,
-                    onTabChanged: (tab) => _playerDetailTab = tab,
-                    canDeleteFriend: _deleteFriendPlatforms.contains(plat),
-                    showOpenChatButton: true,
-                    padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 36),
-                    onOpenChat: () => StudioShellScope.navigate(
-                      context,
-                      '/chat?room=${Uri.encodeQueryComponent('player:$plat:$uid')}',
-                    ),
-                    onChanged: _load,
-                    onDeleted: () {
-                      _closeDetail();
-                      _load();
-                    },
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      }),
     );
   }
 
@@ -1682,34 +1766,22 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (detailOpen && constraints.maxWidth >= 820) {
-          return Row(
-            key: const ValueKey('players-split-workspace'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                width: (constraints.maxWidth * .38).clamp(320.0, 440.0),
-                child: LayoutBuilder(builder: (context, size) =>
-                    _buildListView(context, size, tokens, l10n)),
-              ),
-              VerticalDivider(width: 1, color: tokens.hairline),
-              Expanded(
-                child: LayoutBuilder(builder: (context, size) =>
-                    _buildDetailPage(context, size, tokens)),
-              ),
-            ],
-          );
-        }
         final listView = _buildListView(context, constraints, tokens, l10n);
         final detail = _activePlayer == null
             ? null
             : _buildDetailPage(context, constraints, tokens);
 
+        // The page slides as a whole (DataSectionState); this switcher only
+        // follows a swipe back.
         return StudioDirectionalSwitcher(
           forward: _navForward,
-          canSwipeBack: _activePlayer != null,
+          duration: Duration.zero,
+          canSwipeBack: _activePlayer != null && !(_shell?.hasLocalBack ?? false),
           underlyingChild: _activePlayer != null ? listView : null,
-          onSwipeBack: _closeDetail,
+          onSwipeBack: () {
+            skipNextPageTransition();
+            _closeDetail();
+          },
           child: detail != null
               ? KeyedSubtree(
                   key: ValueKey(

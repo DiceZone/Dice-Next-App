@@ -173,6 +173,9 @@ MockClient _dataMockClient({
           'cmdCount': 18,
           'favor': 10,
           'trustLevel': 2,
+          'bindings': [
+            {'adapterType': 'qq_official', 'adapterAccount': '102030', 'endpointId': 'OPENID-A'},
+          ],
         },
         {
           'platform': 'onebot_v11',
@@ -191,6 +194,9 @@ MockClient _dataMockClient({
         'nickname': '调查员甲',
         'trustLevel': 2,
         'favor': 10,
+        'groups': [
+          {'id': '777001', 'name': '希亚的跑团群'},
+        ],
         'cards': [
           {
             'name': '探员卡',
@@ -477,13 +483,13 @@ void main() {
       expect(find.text('历史归档群'), findsNothing);
 
       // Switch Active -> Archived filter
-      await tester.tap(find.textContaining('已归档'));
+      await tester.tap(find.text('已退群').first);
       await tester.pumpAndSettle();
       expect(find.text('历史归档群'), findsOneWidget);
       expect(find.text('官机测试群'), findsNothing);
 
       // Back to Active and open QQ Official group detail -> 7 sections including QQ Official Group Admin
-      await tester.tap(find.textContaining('在群中'));
+      await tester.tap(find.text('活跃群组').first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('官机测试群'));
       await tester.pumpAndSettle();
@@ -501,7 +507,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('PlayersPage renders side-by-side list + detail on wide screens and retains detail across resize', (tester) async {
+    testWidgets('PlayersPage opens a full detail page with a category menu like a group', (tester) async {
       await tester.runAsync(AppLocalizations.preloadAll);
       tester.view.physicalSize = const Size(1280, 860);
       tester.view.devicePixelRatio = 1.0;
@@ -516,18 +522,42 @@ void main() {
       await tester.tap(find.text('调查员甲'));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('players-split-workspace')), findsOneWidget);
-      expect(find.text('调查员乙'), findsOneWidget); // list remains visible alongside detail
-      expect(find.text('资料与权限'), findsOneWidget);
-      await tester.tap(find.textContaining('人物卡').first);
-      await tester.pumpAndSettle();
-      expect(find.text('探员卡'), findsOneWidget); // character card visible in detail
+      // The list gives way to the detail page and its own menu.
+      expect(find.text('调查员乙'), findsNothing);
+      for (final id in ['overview', 'cards', 'settings', 'lua', 'groups', 'bindings']) {
+        expect(find.byKey(ValueKey('settings-category-$id')), findsOneWidget, reason: id);
+      }
+      expect(find.text('个人信息'), findsWidgets);
+      expect(find.text('键值'), findsOneWidget);
+      expect(find.text('已绑定身份'), findsOneWidget);
+      expect(find.text('资料与权限'), findsNothing);
+      // One identity header only (no second avatar + ID card).
+      expect(find.text('10001 · QQ / OneBot'), findsOneWidget);
 
-      // Resize across 860dp boundary -> retains selected player detail cleanly
+      await tester.tap(find.byKey(const ValueKey('settings-category-cards')));
+      await tester.pumpAndSettle();
+      expect(find.text('探员卡'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('settings-category-groups')));
+      await tester.pumpAndSettle();
+      expect(find.text('希亚的跑团群'), findsOneWidget);
+      expect(find.text('777001'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('settings-category-bindings')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('OPENID-A'), findsOneWidget);
+
+      // Resize across 860dp boundary -> keeps the player's detail
       tester.view.physicalSize = const Size(390, 844);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('players-split-workspace')), findsNothing);
-      expect(find.text('探员卡'), findsOneWidget);
+      expect(find.text('调查员乙'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      tester.view.physicalSize = const Size(1280, 860);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
+      await tester.pumpAndSettle();
+      expect(find.text('调查员乙'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
