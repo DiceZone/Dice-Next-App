@@ -81,9 +81,18 @@ void main() {
             {
               'platform': 'onebot_v11',
               'groupId': '9001',
-              'endpointId': '9001',
-              'adapterId': 'adp_ob_1',
               'name': 'Test Table',
+              // The core lists bot accounts here; the group has no adapterId.
+              'accounts': [
+                {
+                  'adapterId': 'adp_ob_1',
+                  'platform': 'onebot_v11',
+                  'endpointId': '9001',
+                  'connected': true,
+                  'canLeaveGroup': true,
+                  'left': false,
+                },
+              ],
               'enabled': true,
               'locked': false,
               'welcome': 'Hi',

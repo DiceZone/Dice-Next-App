@@ -397,6 +397,9 @@
       "s061": "{p0} · {p1} · {p2} 次指令 · 好感 {p3}",
       "s062": "私聊視窗",
       "s063": "開啟私聊",
+      "leave_ambiguous": "該群有多個骰娘帳號，無法確定由哪個帳號操作，請在網頁端按帳號篩選後處理",
+      "leave_unavailable": "沒有可以退出此群的線上骰娘帳號",
+      "batch_partial": "已處理 {done} 個群聊，{failed} 個未完成。{reason}",
       "previous_page": "上一頁",
       "next_page": "下一頁",
       "page_status": "第 {p0} / {p1} 頁"

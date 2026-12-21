@@ -282,13 +282,57 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
     _shell?.notifyBackStateChanged();
   }
 
+  // The core lists each bot account of a group under `accounts`; the group
+  // itself carries no adapterId. Settings go to the account shown on the card
+  // (a connected account that is still in the group), as in the WebUI.
   Map<String, dynamic> _groupAccountScope(Map<String, dynamic> g) {
     final adapterId = '${g['adapterId'] ?? g['adapter_id'] ?? ''}'.trim();
     final endpointId = '${g['endpointId'] ?? g['endpoint_id'] ?? ''}'.trim();
-    return {
-      if (adapterId.isNotEmpty) 'adapterId': adapterId,
-      if (endpointId.isNotEmpty) 'endpointId': endpointId,
-    };
+    if (adapterId.isNotEmpty) {
+      return {'adapterId': adapterId, if (endpointId.isNotEmpty) 'endpointId': endpointId};
+    }
+    final accounts = _groupAccounts(g);
+    final primary = accounts.where((a) => a['connected'] == true && a['left'] != true).firstOrNull ??
+        accounts.firstOrNull;
+    return primary == null ? const {} : _accountScope(primary);
+  }
+
+  List<Map<String, dynamic>> _groupAccounts(Map<String, dynamic> g) =>
+      extractDataMaps(g['accounts'])
+          .where((a) => '${a['adapterId'] ?? ''}'.trim().isNotEmpty)
+          .toList();
+
+  static Map<String, dynamic> _accountScope(Map<String, dynamic> account) => {
+        'adapterId': '${account['adapterId']}'.trim(),
+        if ('${account['endpointId'] ?? ''}'.trim().isNotEmpty)
+          'endpointId': '${account['endpointId']}'.trim(),
+      };
+
+  /// The account that should leave [g], or the reason none can. Never guess
+  /// which bot leaves a group that several of them are in.
+  ({Map<String, dynamic>? scope, String? reason}) _leaveScope(Map<String, dynamic> g) {
+    final joined = _groupAccounts(g).where((a) => a['left'] != true).toList();
+    if (joined.length > 1) {
+      return (scope: null, reason: context.tr('app_native.ui.groups_players.leave_ambiguous'));
+    }
+    final account = joined.firstOrNull;
+    if (account == null || account['connected'] != true || account['canLeaveGroup'] != true ||
+        '${account['endpointId'] ?? ''}'.trim().isEmpty) {
+      return (scope: null, reason: context.tr('app_native.ui.groups_players.leave_unavailable'));
+    }
+    return (scope: _accountScope(account), reason: null);
+  }
+
+  /// The departed account whose record is removed; old records without any
+  /// account binding are removed as a whole.
+  ({Map<String, dynamic>? scope, String? reason}) _recordScope(Map<String, dynamic> g) {
+    final accounts = _groupAccounts(g);
+    if (accounts.isEmpty) return (scope: const <String, dynamic>{}, reason: null);
+    final departed = accounts.where((a) => a['left'] == true).toList();
+    if (accounts.length == 1 && departed.length == 1) {
+      return (scope: _accountScope(departed.single), reason: null);
+    }
+    return (scope: null, reason: context.tr('app_native.ui.groups_players.leave_ambiguous'));
   }
 
   Future<void> _patchGroup(
@@ -323,7 +367,7 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
     final gid = g['groupId']?.toString() ?? g['id']?.toString() ?? '';
     if (gid.isEmpty) return;
     final api = context.read<AppState>().api;
-    final adapterId = '${g['adapterId'] ?? g['adapter_id'] ?? ''}'.trim();
+    final adapterId = '${_groupAccountScope(g)['adapterId'] ?? ''}';
     try {
       final res = await Future.wait<dynamic>([
         api.getJson('/api/personas').catchError((_) => const []),
@@ -415,7 +459,12 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
       ),
     );
     if (ok != true || !mounted) return;
-    final scope = _groupAccountScope(g);
+    final target = leave ? _leaveScope(g) : _recordScope(g);
+    final scope = target.scope;
+    if (scope == null) {
+      showDataToast(context, context.tr('app_native.ui.groups_players.s007', {'p0': target.reason ?? ''}));
+      return;
+    }
     try {
       if (leave) {
         await context.read<AppState>().api.postJson(
@@ -446,13 +495,25 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
     final targets =
         _groups.where((g) => _selectedKeys.contains(_groupKey(g))).toList();
     final api = context.read<AppState>().api;
+    var failed = 0;
+    String? firstError;
     for (final g in targets) {
       final plat =
           Uri.encodeComponent(g['platform']?.toString() ?? 'onebot_v11');
       final gid = Uri.encodeComponent(
         g['groupId']?.toString() ?? g['id']?.toString() ?? '',
       );
-      final scope = _groupAccountScope(g);
+      final target = action == 'leave'
+          ? _leaveScope(g)
+          : action == 'delete'
+              ? _recordScope(g)
+              : (scope: _groupAccountScope(g), reason: null);
+      final scope = target.scope;
+      if (scope == null) {
+        failed++;
+        firstError ??= '${g['name'] ?? g['groupId'] ?? ''}：${target.reason}';
+        continue;
+      }
       try {
         if (action == 'enable' || action == 'disable') {
           await api.putJson(
@@ -470,12 +531,25 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
             body: scope.isEmpty ? null : scope,
           );
         }
-      } catch (_) {}
+      } catch (e) {
+        failed++;
+        firstError ??= '${g['name'] ?? g['groupId'] ?? ''}：$e';
+      }
     }
     if (mounted) {
       setState(() => _selectedKeys.clear());
       await _load();
-      if (mounted) showDataToast(context, context.tr('app_native.ui.groups_players.s008', {'p0': '${targets.length}'}));
+      if (!mounted) return;
+      showDataToast(
+        context,
+        failed == 0
+            ? context.tr('app_native.ui.groups_players.s008', {'p0': '${targets.length}'})
+            : context.tr('app_native.ui.groups_players.batch_partial', {
+                'done': '${targets.length - failed}',
+                'failed': '$failed',
+                'reason': firstError ?? '',
+              }),
+      );
     }
   }
 
@@ -785,8 +859,9 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
         : d;
     final plat = g['platform']?.toString() ?? 'onebot_v11';
     final gid = g['groupId']?.toString() ?? g['id']?.toString() ?? '';
-    final adapterId = '${d['adapterId'] ?? g['adapterId'] ?? ''}';
-    final endpointId = '${d['endpointId'] ?? g['endpointId'] ?? ''}';
+    final scope = _groupAccountScope(d);
+    final adapterId = '${scope['adapterId'] ?? ''}';
+    final endpointId = '${scope['endpointId'] ?? ''}';
     final official = extractDataMaps(d['accounts']).where((a) =>
         a['platform'] == 'qq_official' && a['left'] != true &&
         '${a['adapterId'] ?? ''}'.isNotEmpty).toList();

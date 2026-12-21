@@ -397,6 +397,9 @@
       "s061": "{p0} · {p1} · {p2} commands · favor {p3}",
       "s062": "Private chat",
       "s063": "Open private chat",
+      "leave_ambiguous": "Several bot accounts are in this group. Filter by account in the WebUI to choose which one acts.",
+      "leave_unavailable": "No online bot account can leave this group",
+      "batch_partial": "Processed {done} groups; {failed} not completed. {reason}",
       "previous_page": "Previous",
       "next_page": "Next",
       "page_status": "Page {p0} of {p1}"

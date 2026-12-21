@@ -1785,8 +1785,9 @@ class _ChatPageState extends State<ChatPage> {
     final gid = room.groupId ?? '100001';
     final d = _roomDetail ?? room.rawData;
     final official = room.platform == 'qq_official';
-    final adapterId = official ? _activeBotId ?? '' : '${d['adapterId'] ?? _activeBotId ?? ''}';
-    final endpointId = official ? _outboundEndpoint(room, _activeBot) : '${d['endpointId'] ?? ''}';
+    final roomScope = _roomAccountScope(room);
+    final adapterId = official ? _activeBotId ?? '' : '${roomScope['adapterId'] ?? _activeBotId ?? ''}';
+    final endpointId = official ? _outboundEndpoint(room, _activeBot) : '${roomScope['endpointId'] ?? ''}';
     final features = d['features'] is Map<String, dynamic>
         ? d['features'] as Map<String, dynamic>
         : d;
@@ -1876,6 +1877,25 @@ class _ChatPageState extends State<ChatPage> {
 
   Map<String, dynamic> _roomAccountScope(_ChatRoom room) {
     final bot = _activeBot;
+    // Group records list their bot accounts under `accounts`: prefer the bot
+    // being chatted as when it is in the group, else the only one that is.
+    final accounts = room.rawData['accounts'] is List
+        ? (room.rawData['accounts'] as List)
+            .whereType<Map>()
+            .where((a) => a['left'] != true && '${a['adapterId'] ?? ''}'.trim().isNotEmpty)
+            .toList()
+        : const <Map>[];
+    if (accounts.isNotEmpty) {
+      final account = accounts.where((a) => bot != null && a['adapterId'] == bot.id).firstOrNull ??
+          (accounts.length == 1 ? accounts.single : null);
+      if (account != null) {
+        final endpoint = '${account['endpointId'] ?? ''}'.trim();
+        return {
+          'adapterId': '${account['adapterId']}'.trim(),
+          if (endpoint.isNotEmpty) 'endpointId': endpoint,
+        };
+      }
+    }
     final rawAdapter = '${room.rawData['adapterId'] ?? room.rawData['adapter_id'] ?? ''}'.trim();
     final adapterId = rawAdapter.isNotEmpty
         ? rawAdapter
