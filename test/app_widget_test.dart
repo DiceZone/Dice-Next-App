@@ -1861,6 +1861,113 @@ void main() {
     state.dispose();
   });
 
+  testWidgets('A slow platform confirmation shows confirming, then one bubble or the reason', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final history = <Map<String, dynamic>>[];
+    final outcomes = <String, List<String>>{
+      'ref-ok': ['pending', 'sent'],
+      'ref-lost': ['unconfirmed'],
+    };
+    var nextRef = 'ref-ok';
+    final jar = PersistentCookieJar();
+    final api = CoreApiClient(
+      baseUrl: 'http://127.0.0.1:18088',
+      cookieJar: jar,
+      httpClient: MockClient((request) async {
+        final path = request.url.path;
+        if (path == '/api/adapters') {
+          return _okJson([
+            {'id': 'a1', 'name': '测试 Bot', 'type': 'onebot_v11', 'status': 'connected'},
+          ]);
+        }
+        if (path == '/api/groups') {
+          return _okJson([
+            {'platform': 'onebot_v11', 'groupId': '88001234', 'name': '测试群'},
+          ]);
+        }
+        if (path == '/api/players' || path == '/api/chat/recent') return _okJson([]);
+        if (path == '/api/platform-caps') return _okJson({});
+        if (path == '/api/groups/onebot_v11/88001234/messages') {
+          if (request.method == 'POST') return _okJson({'pending': true, 'ref': nextRef});
+          return _okJson(history);
+        }
+        if (path.startsWith('/api/chat/outgoing/')) {
+          final ref = request.url.pathSegments.last;
+          final queue = outcomes[ref]!;
+          final state = queue.length > 1 ? queue.removeAt(0) : queue.first;
+          if (state == 'sent') {
+            // The core records the confirmed message (with its platform ID)
+            // just as it reports the outcome.
+            if (history.isEmpty) {
+              history.add({'id': 1, 'msgId': '9001', 'self': true, 'content': '希亞的慢訊息', 'time': 1764500101});
+            }
+            return _okJson({'state': 'sent', 'msgId': '9001', 'error': ''});
+          }
+          return _okJson({
+            'state': state,
+            'msgId': '',
+            'error': state == 'unconfirmed' ? '平台两分钟内没有确认这条消息，无法确定是否已送达' : '',
+          });
+        }
+        return http.Response('{}', 404);
+      }),
+    );
+    final state = AppState(
+      cookieJar: jar,
+      api: api,
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+    );
+    await state.initialize(autoProbe: false);
+    await tester.pumpWidget(
+      _wrapWithApp(
+        state,
+        const Scaffold(body: ChatPage(initialRoomId: 'group:onebot_v11:88001234')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final composer = find.byWidgetPredicate(
+      (widget) => widget is TextField && widget.decoration?.hintText == '输入消息发送到当前群聊 / 私聊…',
+    );
+    await tester.enterText(composer, '希亞的慢訊息');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('chat-message-confirming')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-message-retry')), findsNothing);
+
+    await tester.pump(const Duration(seconds: 3)); // still pending
+    await tester.pump();
+    expect(find.byKey(const ValueKey('chat-message-confirming')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3)); // sent
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-message-confirming')), findsNothing);
+    expect(_chatMessageText(find.text('希亞的慢訊息')), findsOneWidget);
+
+    nextRef = 'ref-lost';
+    await tester.enterText(composer, '沒有回音的訊息');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    final retry = find.byKey(const ValueKey('chat-message-retry'));
+    expect(retry, findsOneWidget);
+    final tip = tester.widget<Tooltip>(find.ancestor(of: retry, matching: find.byType(Tooltip)).first);
+    expect(tip.message, contains('无法确定是否已送达'));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    state.dispose();
+  });
+
   testWidgets('Group remarks update the room header and conversation list', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;

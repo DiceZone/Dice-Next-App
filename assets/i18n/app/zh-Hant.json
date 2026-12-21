@@ -1900,6 +1900,8 @@
     "history_load_failed": "無法載入聊天記錄。",
     "message_sending": "正在傳送",
     "message_retry": "傳送失敗，點擊重送",
+    "message_confirming": "已提交，正在等待平台確認送達",
+    "message_unconfirmed": "平台沒有確認這則訊息，無法確定是否已送達。請先查看對方是否已收到，再決定是否重送",
     "message_feature": "設為精華",
     "message_recall": "撤回",
     "message_delete": "刪除",

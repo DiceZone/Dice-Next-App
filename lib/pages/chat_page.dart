@@ -100,7 +100,9 @@ class _ChatBubble {
   final String senderId;
 }
 
-enum _ChatDelivery { sending, failed, sent }
+// confirming: the core accepted the send but the platform has not confirmed
+// it yet; the core keeps waiting and the client asks for the outcome.
+enum _ChatDelivery { sending, confirming, failed, sent }
 
 class _OutgoingChatMessage {
   _OutgoingChatMessage({
@@ -123,6 +125,9 @@ class _OutgoingChatMessage {
   _ChatDelivery delivery = _ChatDelivery.sending;
   String? wireText;
   String? error;
+  // The platform's message ID once confirmed: matches the history entry even
+  // when the core recorded the text differently from what was typed.
+  String platformMessageId = '';
 
   _ChatBubble bubble({bool local = true}) => _ChatBubble(
     id: id,
@@ -1148,10 +1153,15 @@ class _ChatPageState extends State<ChatPage> {
         if (outgoing != null) {
           for (final message in page.messages.where((message) => message.fromSelf)) {
             final body = (splitChatReply(message.text)?.body ?? message.text).trim();
-            final acknowledged = outgoing.indexWhere((item) =>
-                item.delivery == _ChatDelivery.sent &&
-                !item.knownMessageIds.contains(message.id) &&
-                item.wireText == body);
+            final byId = message.platformMessageId.isEmpty
+                ? -1
+                : outgoing.indexWhere((item) => item.platformMessageId == message.platformMessageId);
+            final acknowledged = byId >= 0
+                ? byId
+                : outgoing.indexWhere((item) =>
+                    (item.delivery == _ChatDelivery.sent || item.delivery == _ChatDelivery.confirming) &&
+                    !item.knownMessageIds.contains(message.id) &&
+                    item.wireText == body);
             if (acknowledged >= 0) outgoing.removeAt(acknowledged);
           }
         }
@@ -2134,7 +2144,9 @@ class _ChatPageState extends State<ChatPage> {
     });
   }
 
-  Future<void> _postChatText(
+  /// Sends [text]; returns the platform message ID, or the ref to ask about
+  /// when the platform had not confirmed it yet (`pending`).
+  Future<({String msgId, String? pendingRef})> _postChatText(
     CoreApiClient api,
     _ChatRoom room,
     String text,
@@ -2143,7 +2155,7 @@ class _ChatPageState extends State<ChatPage> {
   }) async {
     final account = bot?.chatPlatform == room.platform ? bot : null;
     final endpointId = _outboundEndpoint(room, account);
-    await api.postJson(
+    final data = await api.postJson(
       _chatHistoryPath(room),
       timeout: text.contains(chatImageBase64Prefix)
           ? const Duration(seconds: 60)
@@ -2155,6 +2167,60 @@ class _ChatPageState extends State<ChatPage> {
         'replyTo': ?replyTo,
       },
     );
+    // Older cores answer null once the message is out.
+    if (data is! Map) return (msgId: '', pendingRef: null);
+    final ref = '${data['ref'] ?? ''}';
+    return (
+      msgId: '${data['msgId'] ?? ''}',
+      pendingRef: data['pending'] == true && ref.isNotEmpty ? ref : null,
+    );
+  }
+
+  /// Asks the core how a send it answered as pending ended. The core gives up
+  /// after two minutes, so stop a little later.
+  Future<void> _awaitDeliveryConfirmation(
+    _ChatRoom room,
+    _OutgoingChatMessage outgoing,
+    String ref,
+  ) async {
+    final app = context.read<AppState>();
+    final api = app.api;
+    final coreUrl = app.coreUrl;
+    final chatAccount = _account;
+    final l10n = AppLocalizations.of(context);
+    final deadline = DateTime.now().add(const Duration(minutes: 3));
+    while (DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(seconds: 3));
+      if (!mounted || app.coreUrl != coreUrl || _account != chatAccount) return;
+      if (outgoing.delivery != _ChatDelivery.confirming) return;
+      dynamic data;
+      try {
+        data = await api.getJson('/api/chat/outgoing/${Uri.encodeComponent(ref)}');
+      } catch (_) {
+        continue;
+      }
+      final state = data is Map ? '${data['state'] ?? ''}' : '';
+      if (state == 'pending') continue;
+      if (!mounted) return;
+      setState(() {
+        if (state == 'sent') {
+          outgoing.delivery = _ChatDelivery.sent;
+          outgoing.platformMessageId = '${data['msgId'] ?? ''}';
+        } else {
+          outgoing.delivery = _ChatDelivery.failed;
+          final error = data is Map ? '${data['error'] ?? ''}' : '';
+          outgoing.error = error.isNotEmpty ? error : l10n.t('app_native.chat.message_unconfirmed');
+        }
+      });
+      if (state == 'sent') await _loadRoomHistory(room, preserveScroll: true);
+      return;
+    }
+    if (mounted && outgoing.delivery == _ChatDelivery.confirming) {
+      setState(() {
+        outgoing.delivery = _ChatDelivery.failed;
+        outgoing.error = l10n.t('app_native.chat.message_unconfirmed');
+      });
+    }
   }
 
   String _outboundEndpoint(_ChatRoom room, BotAdapter? account) {
@@ -2639,11 +2705,17 @@ class _ChatPageState extends State<ChatPage> {
       }
       final text = parts.join().trim();
       if (_isLiveRoom(room)) {
-        await _postChatText(
+        final posted = await _postChatText(
           api, room, text, bot, replyTo: outgoing.reply?.platformMessageId,
         );
         outgoing.wireText = text;
-        outgoing.delivery = _ChatDelivery.sent;
+        outgoing.platformMessageId = posted.msgId;
+        if (posted.pendingRef case final ref?) {
+          outgoing.delivery = _ChatDelivery.confirming;
+          unawaited(_awaitDeliveryConfirmation(room, outgoing, ref));
+        } else {
+          outgoing.delivery = _ChatDelivery.sent;
+        }
         if (mounted && app.coreUrl == coreUrl && _account == chatAccount) {
           await _loadRoomHistory(room);
         }
@@ -7115,22 +7187,28 @@ class _MessageBubbleWidget extends StatelessWidget {
     if (outgoing == null || outgoing.delivery == _ChatDelivery.sent) {
       return const SizedBox.shrink();
     }
-    if (outgoing.delivery == _ChatDelivery.sending) {
-      return SizedBox(
+    if (outgoing.delivery == _ChatDelivery.sending || outgoing.delivery == _ChatDelivery.confirming) {
+      final confirming = outgoing.delivery == _ChatDelivery.confirming;
+      final spinner = SizedBox(
         width: 30,
         height: 34,
         child: Center(
           child: SizedBox.square(
             dimension: 14,
             child: CircularProgressIndicator(
-              key: const ValueKey('chat-message-sending'),
+              key: ValueKey(confirming ? 'chat-message-confirming' : 'chat-message-sending'),
               strokeWidth: 2,
               color: tokens.mutedForeground,
-              semanticsLabel: context.tr('app_native.chat.message_sending'),
+              semanticsLabel: context.tr(confirming
+                  ? 'app_native.chat.message_confirming'
+                  : 'app_native.chat.message_sending'),
             ),
           ),
         ),
       );
+      return confirming
+          ? Tooltip(message: context.tr('app_native.chat.message_confirming'), child: spinner)
+          : spinner;
     }
     final label = context.tr('app_native.chat.message_retry');
     return Tooltip(

@@ -1900,6 +1900,8 @@
     "history_load_failed": "无法加载聊天记录。",
     "message_sending": "正在发送",
     "message_retry": "发送失败，点击重发",
+    "message_confirming": "已提交，正在等待平台确认送达",
+    "message_unconfirmed": "平台没有确认这条消息，无法确定是否已送达。请先查看对方是否已收到，再决定是否重发",
     "message_feature": "设为精华",
     "message_recall": "撤回",
     "message_delete": "删除",

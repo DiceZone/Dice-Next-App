@@ -1900,6 +1900,8 @@
     "history_load_failed": "チャット履歴を読み込めませんでした。",
     "message_sending": "送信中",
     "message_retry": "送信できませんでした。クリックして再送します。",
+    "message_confirming": "送信済みです。プラットフォームの配信確認を待っています",
+    "message_unconfirmed": "プラットフォームがこのメッセージを確認しなかったため、届いたかどうか分かりません。相手に届いているか確認してから再送してください",
     "message_feature": "重要メッセージに設定",
     "message_recall": "送信を取り消す",
     "message_delete": "削除",

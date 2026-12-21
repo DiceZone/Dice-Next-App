@@ -1900,6 +1900,8 @@
     "history_load_failed": "Couldn't load chat history.",
     "message_sending": "Sending",
     "message_retry": "Failed to send. Click to retry.",
+    "message_confirming": "Submitted. Waiting for the platform to confirm delivery.",
+    "message_unconfirmed": "The platform did not confirm this message, so it may or may not have been delivered. Check whether it arrived before sending it again.",
     "message_feature": "Mark as featured",
     "message_recall": "Recall",
     "message_delete": "Delete",
