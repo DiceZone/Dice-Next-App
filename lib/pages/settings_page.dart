@@ -28,6 +28,7 @@ import 'bot_basic_settings_view.dart';
 import 'client_error_logs_view.dart';
 import 'performance_view.dart';
 import 'storage_view.dart';
+import 'feedback_view.dart';
 import 'personalization_settings_view.dart';
 import 'system_sub_settings_views.dart';
 
@@ -46,6 +47,7 @@ enum _SysSection {
   performance,
   storage,
   errorLogs,
+  feedback,
   updates,
   about,
   quit,
@@ -447,6 +449,7 @@ class _SettingsPageState extends State<SettingsPage> {
         'android' => _SysSection.android,
         'performance' => _SysSection.performance,
         'storage' => _SysSection.storage,
+        'feedback' => _SysSection.feedback,
         'error-logs' => _SysSection.errorLogs,
         'updates' => _SysSection.updates,
         'about' => _SysSection.about,
@@ -796,6 +799,7 @@ class _SettingsPageState extends State<SettingsPage> {
         _SysSection.android => l10n.t('settings.android_keepalive_section'),
         _SysSection.performance => l10n.t('performance.title'),
         _SysSection.storage => l10n.t('app_native.storage.title'),
+        _SysSection.feedback => l10n.t('app_native.feedback.title'),
         _SysSection.errorLogs => l10n.t('app_native.error_logs.title'),
         _SysSection.updates => l10n.t('about.update_section'),
         _SysSection.about => l10n.t('nav.about'),
@@ -855,6 +859,7 @@ class _SettingsPageState extends State<SettingsPage> {
         LucideIcons.fileWarning,
         _sectionTitle(_SysSection.errorLogs, l10n),
       ),
+      (_SysSection.feedback, LucideIcons.messagesSquare, _sectionTitle(_SysSection.feedback, l10n)),
       (_SysSection.updates, LucideIcons.refreshCw, l10n.t('about.update_section')),
       (_SysSection.about, LucideIcons.info, l10n.t('nav.about')),
     ];
@@ -909,6 +914,7 @@ class _SettingsPageState extends State<SettingsPage> {
               bundled: app.isConnectedToBundledCore,
             ),
           _SysSection.storage => StorageView(key: ValueKey(app.coreUrl), api: app.api),
+          _SysSection.feedback => FeedbackView(key: ValueKey(app.coreUrl), api: app.api),
           _SysSection.errorLogs => ClientErrorLogsView(logs: ClientErrorLogs.instance),
           _SysSection.updates => const UpdateSettingsView(),
           _SysSection.about => const SizedBox.shrink(),

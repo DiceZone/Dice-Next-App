@@ -649,6 +649,12 @@ class CoreApiClient {
     );
   }
 
+  Future<Map<String, dynamic>> feedback(Map<String, dynamic> request) async {
+    final response = await postJson('/api/feedback', body: request);
+    if (response is! Map<String, dynamic>) throw const FormatException('feedback');
+    return response;
+  }
+
   Future<StorageUsageWire?> scanStorage() async {
     final response = await _send('GET', '/api/system/storage',
         timeout: const Duration(minutes: 1), notifyMissing: false);

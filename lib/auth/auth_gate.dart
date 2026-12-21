@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
+import '../pages/feedback_view.dart';
 import '../platform/core_discovery.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
@@ -1016,6 +1017,19 @@ class _AuthGateState extends State<AuthGate> {
         ),
         const SizedBox(height: 12),
         _buildCoreSwitcher(app, l10n, tokens),
+        const SizedBox(height: 12),
+        V2Button(
+          fullWidth: true,
+          variant: V2ButtonVariant.outline,
+          icon: LucideIcons.messagesSquare,
+          label: l10n.t('app_native.feedback.new'),
+          onPressed: () => showDialog<void>(context: context, builder: (context) =>
+            Dialog.fullscreen(child: Scaffold(
+              appBar: AppBar(title: Text(l10n.t('app_native.feedback.title'))),
+              body: const SafeArea(child: SingleChildScrollView(padding: EdgeInsets.all(18),
+                child: FeedbackView())),
+            ))),
+        ),
       ],
     );
   }

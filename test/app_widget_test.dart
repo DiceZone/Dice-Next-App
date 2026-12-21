@@ -160,6 +160,9 @@ MockClient _createFullP0MockClient({
         headers: {'content-type': 'application/json'},
       );
     }
+    if (path == '/api/feedback') {
+      return _okJson({'items': [], 'enabled': true, 'more': false});
+    }
     if (path == '/api/dashboard/stats') {
       return _okJson({
         'uptime_seconds': 3720,
@@ -605,6 +608,19 @@ List<String> _cardsOnSameColor(WidgetTester tester, Color card) {
     }
   }
   return out;
+}
+
+Future<void> _tapSettingsCategory(WidgetTester tester, String label, {bool upwards = false}) async {
+  final sidebar = find.byKey(const PageStorageKey<String>('settings-desktop-sidebar'));
+  final item = find.descendant(of: sidebar, matching: find.text(label));
+  await tester.scrollUntilVisible(
+    item,
+    upwards ? -160 : 160,
+    scrollable: find.descendant(of: sidebar, matching: find.byType(Scrollable)),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(item);
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -3121,15 +3137,10 @@ void main() {
     expect(find.text('Network & External WebUI'), findsWidgets);
 
     // Split Updates & About live inside System Settings modal
-    await tester.tap(find.text('Software Updates').first);
-    await tester.pumpAndSettle();
+    await _tapSettingsCategory(tester, 'Software Updates');
     expect(find.text('beta-3.0.0(992)'), findsWidgets);
 
-    // The additional storage section can put About below the fold.
-    await tester.drag(find.text('Software Updates').first, const Offset(0, -150));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('About').first);
-    await tester.pumpAndSettle();
+    await _tapSettingsCategory(tester, 'About');
     expect(find.text('Drogon (C++20)'), findsOneWidget);
 
     // Close Settings modal cleanly
@@ -3632,6 +3643,12 @@ void main() {
       await tapSidebarLabel(label);
     }
 
+    // Exercise the core inbox without opening the test machine's local ticket store.
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(paths, (call) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+
     // Open AppFlowy System Settings modal -> visit every category + split Updates/About
     await tester.tap(find.text('系统设置').first);
     await tester.pumpAndSettle();
@@ -3646,13 +3663,13 @@ void main() {
       '备份恢复',
       '外观与语言',
       '核心连接',
+      'WebUI 设置',
       '性能统计',
+      '意见反馈',
       '软件更新',
       '关于项目',
-      'WebUI 设置',
     ]) {
-      await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text(sec)).first);
-      await tester.pumpAndSettle();
+      await _tapSettingsCategory(tester, sec);
       if (sec == '云服务') {
         final account = find.descendant(
           of: find.byType(Dialog),
@@ -3673,8 +3690,6 @@ void main() {
       }
     }
 
-    await tester.tap(find.text('关于项目').first);
-    await tester.pumpAndSettle();
     await tester.tap(find.descendant(
       of: find.byType(AboutScrollHost),
       matching: find.text('软件更新'),
@@ -3687,11 +3702,7 @@ void main() {
     expect(find.byType(UpdateSettingsView), findsNothing);
 
     // Verify 基础设置 is pure global system config (NO 配置作用域, NO Master/Prefixes!) with selectable city timezone
-    await tester.tap(find.descendant(
-      of: find.byType(Dialog),
-      matching: find.text('基础设置'),
-    ).first);
-    await tester.pumpAndSettle();
+    await _tapSettingsCategory(tester, '基础设置', upwards: true);
     expect(find.text('开机自启动'), findsOneWidget);
     expect(find.text('配置作用域'), findsNothing);
     expect(find.text('Master（骰主）'), findsNothing);

@@ -119,6 +119,8 @@ class ClientErrorLogs {
     }
   }
 
+  static String redactForFeedback(String text) => _redact(text);
+
   static String _redact(String text) => text
       .replaceAllMapped(_header, (m) => '${m[1]}: [redacted]')
       .replaceAllMapped(_secret, (m) => '${m[1]}[redacted]')

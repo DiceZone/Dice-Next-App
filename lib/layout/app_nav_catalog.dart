@@ -538,6 +538,12 @@ List<AppNavItem> get appAllSearchableItems => [
             keywords: [entry.key.substring(1), leaf.id],
           ),
       const AppNavItem(
+        path: '/settings?section=feedback',
+        labelKey: 'app_native.feedback.title',
+        icon: LucideIcons.messagesSquare,
+        keywords: ['feedback', 'bug', '意见反馈', '回饋', 'フィードバック', '问题', '建议'],
+      ),
+      const AppNavItem(
         path: '/settings?section=storage',
         labelKey: 'app_native.storage.title',
         icon: LucideIcons.hardDrive,
