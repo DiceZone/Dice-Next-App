@@ -119,7 +119,20 @@
     "saved": "錯誤日誌已儲存",
     "download_failed": "無法下載錯誤日誌",
     "delete_title": "刪除這份錯誤日誌？",
-    "delete_failed": "無法刪除錯誤日誌"
+    "delete_failed": "無法刪除錯誤日誌",
+    "diag_title": "診斷包",
+    "diag_description": "將核心日誌、警告與錯誤、最近的協議端收發、執行環境和本機錯誤日誌打包成一個 zip，供排查問題。不含密碼、權杖和聊天記錄資料庫。",
+    "diag_export": "匯出診斷包",
+    "diag_hours": "收錄時間",
+    "diag_hours_1": "最近 1 小時",
+    "diag_hours_24": "最近 24 小時",
+    "diag_hours_72": "最近 3 天",
+    "diag_mask": "遮蔽 QQ 號與聊天內容",
+    "diag_mask_on": "QQ 號、群號換成記號，聊天文字只留字數",
+    "diag_mask_off": "QQ 號與聊天文字原樣收錄，請只發給信任的人",
+    "diag_saved": "診斷包已儲存",
+    "diag_failed": "無法產生診斷包：{reason}",
+    "diag_unreachable": "無法連線核心，不能產生診斷包。下方的錯誤日誌仍可單獨下載。"
   },
   "load_guard": {
     "banner": "部分設定讀取失敗，讀取成功前相關項目無法修改。",

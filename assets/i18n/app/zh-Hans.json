@@ -119,7 +119,20 @@
     "saved": "错误日志已保存",
     "download_failed": "无法下载错误日志",
     "delete_title": "删除这份错误日志？",
-    "delete_failed": "无法删除错误日志"
+    "delete_failed": "无法删除错误日志",
+    "diag_title": "诊断包",
+    "diag_description": "将核心日志、警告与错误、最近的协议端收发、运行环境和本机错误日志打包成一个 zip，供排查问题。不含密码、令牌和聊天记录数据库。",
+    "diag_export": "导出诊断包",
+    "diag_hours": "收录时间",
+    "diag_hours_1": "最近 1 小时",
+    "diag_hours_24": "最近 24 小时",
+    "diag_hours_72": "最近 3 天",
+    "diag_mask": "遮蔽 QQ 号与聊天内容",
+    "diag_mask_on": "QQ 号、群号换成记号，聊天文字只留字数",
+    "diag_mask_off": "QQ 号与聊天文字原样收录，请只发给信任的人",
+    "diag_saved": "诊断包已保存",
+    "diag_failed": "无法生成诊断包：{reason}",
+    "diag_unreachable": "无法连接核心，不能生成诊断包。下方的错误日志仍可单独下载。"
   },
   "load_guard": {
     "banner": "部分设置读取失败，读取成功前相关项目无法修改。",

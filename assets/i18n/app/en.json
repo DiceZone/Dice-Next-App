@@ -119,7 +119,20 @@
     "saved": "Error log saved",
     "download_failed": "Could not download the error log",
     "delete_title": "Delete this error log?",
-    "delete_failed": "Could not delete the error log"
+    "delete_failed": "Could not delete the error log",
+    "diag_title": "Diagnostics bundle",
+    "diag_description": "Packs core logs, warnings and errors, recent protocol traffic, the environment and this device's error logs into one zip for troubleshooting. No passwords, tokens or chat database.",
+    "diag_export": "Export bundle",
+    "diag_hours": "Time covered",
+    "diag_hours_1": "Last hour",
+    "diag_hours_24": "Last 24 hours",
+    "diag_hours_72": "Last 3 days",
+    "diag_mask": "Mask QQ numbers and chat text",
+    "diag_mask_on": "QQ and group numbers become tokens; chat text keeps only its length",
+    "diag_mask_off": "QQ numbers and chat text are included as is. Share it only with people you trust.",
+    "diag_saved": "Diagnostics bundle saved",
+    "diag_failed": "Could not create the diagnostics bundle: {reason}",
+    "diag_unreachable": "Cannot reach the core, so no bundle can be made. The error logs below can still be downloaded one by one."
   },
   "load_guard": {
     "banner": "Some settings could not be loaded. They cannot be changed until they load.",

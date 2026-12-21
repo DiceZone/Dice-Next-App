@@ -40,6 +40,25 @@ class CoreApiClient {
 
   final PersistentCookieJar cookieJar;
   final http.Client _client;
+
+  /// The last requests to the core (method, path, status, duration), for the
+  /// diagnostics bundle. Paths only: no query strings, bodies or cookies.
+  final _requestLog = <Map<String, Object>>[];
+  static const _requestLogLimit = 200;
+
+  List<Map<String, Object>> recentRequests() => List.unmodifiable(_requestLog);
+
+  void _logRequest(String method, Uri uri, int status, Stopwatch watch, [String? failure]) {
+    if (_requestLog.length >= _requestLogLimit) _requestLog.removeAt(0);
+    _requestLog.add({
+      'time': DateTime.now().toIso8601String(),
+      'method': method,
+      'path': uri.path,
+      'status': status,
+      'ms': watch.elapsedMilliseconds,
+      'failure': ?failure,
+    });
+  }
   final void Function()? onUnauthorized;
 
   /// Called when the core has no route for an `/api/` request: it answers
@@ -127,6 +146,7 @@ class CoreApiClient {
     }
 
     http.Response response;
+    final watch = Stopwatch()..start();
     try {
       final request = http.Request(method, uri)
         ..followRedirects = probeUri == null
@@ -137,12 +157,16 @@ class CoreApiClient {
       final streamed = await _client.send(request).timeout(timeout);
       response = await http.Response.fromStream(streamed).timeout(timeout);
     } on TimeoutException {
+      _logRequest(method, uri, 0, watch, 'timeout');
       throw const CoreUnreachableException('Request timed out');
     } on SocketException catch (e) {
+      _logRequest(method, uri, 0, watch, e.message);
       throw CoreUnreachableException(e.message);
     } on http.ClientException catch (e) {
+      _logRequest(method, uri, 0, watch, e.message);
       throw CoreUnreachableException(e.message);
     }
+    if (probeUri == null) _logRequest(method, uri, response.statusCode, watch);
 
     // A candidate check may read that origin's session without changing it.
     if (probeUri != null) return response;
