@@ -13,7 +13,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dice_next_app/api/cookie_jar.dart';
 import 'package:dice_next_app/api/core_api_client.dart';
 import 'package:dice_next_app/l10n/app_localizations.dart';
-import 'package:dice_next_app/main.dart';
 import 'package:dice_next_app/pages/data/groups_players_pages.dart';
 import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';

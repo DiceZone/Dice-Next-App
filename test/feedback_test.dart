@@ -79,6 +79,85 @@ void main() {
     await client().forget(saved['id']);
     expect(await client().list(), isEmpty);
   });
+  test('a failed submission keeps its content and is resent with the same number', () async {
+    final dir = await Directory.systemTemp.createTemp();
+    addTearDown(() => dir.delete(recursive: true));
+    final seen = <Map<String, dynamic>>[];
+    final tokens = <String?>[];
+    var fail = true;
+    final mock = MockClient((req) async {
+      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      seen.add(body);
+      tokens.add(req.headers['authorization']);
+      if (fail) return http.Response('<html>bad gateway</html>', 502);
+      return http.Response(
+        jsonEncode({'id': body['id'], 'title': 'demo', 'status': 'open',
+          'updated': 2, 'messages': [{'role': 'user', 'text': body['text'], 'time': 2}]}),
+        200,
+      );
+    });
+    final client = FeedbackClient(client: mock, directory: dir);
+    await expectLater(
+      client.send({'action': 'submit', 'title': 'demo', 'text': 'body'}),
+      throwsA(isA<FormatException>().having((e) => e.message, 'message', 'unavailable')),
+    );
+    final saved = (await client.list()).single;
+    expect(saved['undelivered'], isTrue);
+    expect(saved.containsKey('pending'), isFalse);
+    expect(saved.containsKey('token'), isFalse);
+    expect((await client.localView(saved['id']))['messages'].single['text'], 'body');
+    fail = false;
+    final sent = await FeedbackClient(client: mock, directory: dir).resend(saved['id']);
+    expect(sent['sync'], 'sent');
+    expect(seen.last['id'], seen.first['id']);
+    expect(seen.last['text'], 'body');
+    expect(tokens.last, tokens.first);
+    expect((await client.list()).single['undelivered'], isNull);
+  });
+
+  test('a final refusal is recorded as rejected, not retried as unavailable', () async {
+    final dir = await Directory.systemTemp.createTemp();
+    addTearDown(() => dir.delete(recursive: true));
+    final mock = MockClient((req) async => http.Response(jsonEncode({'error': 'limit'}), 413));
+    final client = FeedbackClient(client: mock, directory: dir);
+    await expectLater(
+      client.send({'action': 'submit', 'title': 'demo', 'text': 'body'}),
+      throwsA(isA<FormatException>().having((e) => e.message, 'message', 'size')),
+    );
+    final saved = (await client.list()).single;
+    expect(saved['sync'], 'rejected');
+    expect(saved['retryError'], 'size');
+  });
+
+  test('retrying the same reply reuses its nonce', () async {
+    final dir = await Directory.systemTemp.createTemp();
+    addTearDown(() => dir.delete(recursive: true));
+    final nonces = <String?>[];
+    var replies = 0;
+    final mock = MockClient((req) async {
+      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      final id = body['id'] ?? req.url.pathSegments.last;
+      if (body['action'] == 'reply') {
+        nonces.add(body['nonce'] as String?);
+        if (++replies == 1) throw http.ClientException('offline');
+      }
+      return http.Response(
+        jsonEncode({'id': id, 'title': 'demo', 'status': 'open', 'updated': 1, 'messages': []}),
+        200,
+      );
+    });
+    final client = FeedbackClient(client: mock, directory: dir);
+    final report = await client.send({'action': 'submit', 'title': 'demo', 'text': 'body'});
+    await expectLater(
+      client.send({'action': 'reply', 'text': 'more'}, id: report['id']),
+      throwsA(isA<http.ClientException>()),
+    );
+    await client.send({'action': 'reply', 'text': 'more'}, id: report['id']);
+    await client.send({'action': 'reply', 'text': 'another'}, id: report['id']);
+    expect(nonces[0], isNotNull);
+    expect(nonces[1], nonces[0]);
+    expect(nonces[2], isNot(nonces[0]));
+  });
   test('remove credentials, user folders and public IDs from diagnostics', () {
     final text = redactFeedback(
       'Authorization: Bearer abcdef\npassword=guess\n/Users/alice/foo 123456789 192.168.0.1',

@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -14,10 +14,13 @@ import '../l10n/app_localizations.dart';
 import '../platform/device_hardware.dart';
 import '../platform/performance_sampler.dart';
 import '../state/app_state.dart';
+import '../theme/app_tokens.dart';
 import '../update/app_updater.dart' show appVersion;
 import '../utils/client_error_logs.dart';
 import '../utils/hardware_fields.dart';
 import '../utils/performance_report.dart';
+import '../widgets/confirm_dialog.dart';
+import '../widgets/studio_drilldown.dart';
 import '../widgets/v2_ui.dart';
 
 String redactFeedback(String text) => ClientErrorLogs.redactForFeedback(text)
@@ -28,6 +31,35 @@ String redactFeedback(String text) => ClientErrorLogs.redactForFeedback(text)
       '[home]',
     )
     .replaceAll(RegExp(r'\b[A-Za-z0-9_-]{32,}\b'), '[redacted]');
+
+/// The service counts UTF-8 bytes, so input stops at the byte limit instead of
+/// failing on submit when the text holds many emoji or other wide characters.
+class _Utf8Limit extends TextInputFormatter {
+  const _Utf8Limit(this.max);
+  final int max;
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) => utf8.encode(newValue.text).length <= max ? newValue : oldValue;
+}
+
+/// Notices that report success; every other notice is an error.
+const _successNotices = {'sent', 'queued', 'done'};
+
+/// Error codes that have their own message.
+const _knownErrors = {
+  'size',
+  'noLogs',
+  'invalid',
+  'duplicate',
+  'limit',
+  'pending',
+  'rate',
+  'missing',
+  'disabled',
+  'closed',
+};
 
 class FeedbackView extends StatefulWidget {
   const FeedbackView({super.key, this.api, this.direct});
@@ -43,7 +75,8 @@ class _FeedbackViewState extends State<FeedbackView> {
   final title = TextEditingController(),
       text = TextEditingController(),
       contact = TextEditingController(),
-      response = TextEditingController();
+      response = TextEditingController(),
+      search = TextEditingController();
   final files = <Ticket>[];
   final records = <Ticket>[];
   bool confirming = false;
@@ -59,6 +92,9 @@ class _FeedbackViewState extends State<FeedbackView> {
   Ticket? selected, source;
   bool get current => mounted && target == widget.api?.baseUrl;
   String t(String k) => context.tr('app_native.feedback.$k');
+  String errorKey(Object? code) =>
+      _knownErrors.contains(code) ? code as String : 'unavailable';
+
   @override
   void initState() {
     super.initState();
@@ -68,7 +104,7 @@ class _FeedbackViewState extends State<FeedbackView> {
 
   @override
   void dispose() {
-    for (final c in [title, text, contact, response]) {
+    for (final c in [title, text, contact, response, search]) {
       c.dispose();
     }
     super.dispose();
@@ -83,26 +119,13 @@ class _FeedbackViewState extends State<FeedbackView> {
     try {
       await action();
     } catch (e) {
-      final key = e is ApiException
-          ? e.message
-          : e is FormatException
-          ? e.message
-          : 'unavailable';
-      notice =
-          const [
-            'size',
-            'noLogs',
-            'invalid',
-            'duplicate',
-            'limit',
-            'pending',
-            'rate',
-            'missing',
-            'disabled',
-            'closed',
-          ].contains(key)
-          ? key
-          : 'unavailable';
+      notice = errorKey(
+        e is ApiException
+            ? e.message
+            : e is FormatException
+            ? e.message
+            : null,
+      );
     } finally {
       if (current) setState(() => busy = false);
     }
@@ -139,25 +162,28 @@ class _FeedbackViewState extends State<FeedbackView> {
       }
     }
     try {
-      final personal = await direct.list();
+      var personal = await direct.list();
       if (syncDirect) {
         for (final item in personal) {
           if (!current) return;
           try {
-            final latest = await direct.send(
-              {'action': 'get'},
-              id: item['id'],
-              markRead: false,
-            );
+            // A report that never arrived is sent again; the others are read.
+            final latest = item['undelivered'] == true
+                ? await direct.resend(item['id'])
+                : await direct.send(
+                    {'action': 'get'},
+                    id: item['id'],
+                    markRead: false,
+                  );
             item.addAll(latest);
           } on FormatException catch (e) {
-            notice = 'unavailable';
-            if (e.message != 'missing') break;
+            notice = errorKey(e.message);
           } catch (_) {
             notice = 'unavailable';
             break;
           }
         }
+        personal = await direct.list();
       }
       next.addAll(personal);
     } catch (_) {
@@ -169,11 +195,22 @@ class _FeedbackViewState extends State<FeedbackView> {
       ..addAll(next);
   }
 
-  Future<void> open(Ticket item) async {
+  Future<void> show(Ticket item) async {
     final id = item['id'] as String;
-    final d = item['direct'] == true
-        ? await direct.send({'action': 'get'}, id: id)
-        : await core({'action': 'detail', 'id': id});
+    Ticket d;
+    if (item['direct'] == true && item['undelivered'] == true) {
+      // Try once more; if it still cannot be sent, show the local copy.
+      try {
+        d = await direct.resend(id);
+      } catch (e) {
+        d = await direct.localView(id);
+        notice = errorKey(e is FormatException ? e.message : null);
+      }
+    } else if (item['direct'] == true) {
+      d = await direct.send({'action': 'get'}, id: id);
+    } else {
+      d = await core({'action': 'detail', 'id': id});
+    }
     if (!current) return;
     selected = d;
     response.clear();
@@ -202,31 +239,19 @@ class _FeedbackViewState extends State<FeedbackView> {
     });
   }
 
-  Future<bool> confirm(Widget child, {bool remove = false}) async {
+  Future<bool> confirmSend(Widget content) async {
     if (!current) return false;
     setState(() => confirming = true);
     try {
-      return await showDialog<bool>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: Text(t(remove ? 'delete' : 'new')),
-              content: SizedBox(
-                width: 530,
-                child: SingleChildScrollView(child: child),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: Text(t('cancel')),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: Text(t(remove ? 'confirm' : 'send')),
-                ),
-              ],
-            ),
-          ) ??
-          false;
+      return await showConfirmDialog(
+        context,
+        title: t(source == null ? 'new' : 'forward'),
+        message: t('privacy'),
+        confirmLabel: t('send'),
+        cancelLabel: t('cancel'),
+        content: content,
+        maxWidth: 530,
+      );
     } finally {
       if (current) setState(() => confirming = false);
     }
@@ -254,13 +279,12 @@ class _FeedbackViewState extends State<FeedbackView> {
       'attachments': files,
       if (env) 'environment': environment,
     };
-    if (!await confirm(
+    if (!await confirmSend(
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(t('privacy')),
-              const Divider(),
               Text('${t(category)} · ${moduleLabel(module)}'),
+              const SizedBox(height: 6),
               SelectableText(
                 '${data['title']}\n${data['text']}\n${contact.text}',
               ),
@@ -294,6 +318,7 @@ class _FeedbackViewState extends State<FeedbackView> {
     screen = 'list';
     filter = 'all';
     query = '';
+    search.clear();
     source = null;
     files.clear();
     await refresh();
@@ -311,18 +336,23 @@ class _FeedbackViewState extends State<FeedbackView> {
       if (action == 'reply') 'text': response.text.trim(),
     };
     if (action == 'delete' &&
-        !await confirm(Text(t('deleteHint')), remove: true)) {
+        !await showDestructiveConfirm(
+          context,
+          title: t('delete'),
+          message: t('deleteHint'),
+          confirmLabel: t('confirm'),
+        )) {
       return;
     }
     if (!current) return;
     if (d['direct'] == true) {
       if (action == 'delete') {
         await direct.forget(id);
+      } else if (action == 'retry') {
+        selected = await direct.resend(id);
       } else {
-        selected = await direct.send({
-          ...payload,
-          'nonce': feedbackRandom(12),
-        }, id: id);
+        // The client keeps one nonce per pending reply or close.
+        selected = await direct.send(payload, id: id);
       }
     } else {
       final result = await core({...payload, 'id': id});
@@ -469,6 +499,7 @@ class _FeedbackViewState extends State<FeedbackView> {
     String key, {
     int lines = 1,
     int length = 80,
+    int bytes = 240,
   }) => Padding(
     padding: const EdgeInsets.all(12),
     child: TextField(
@@ -476,56 +507,64 @@ class _FeedbackViewState extends State<FeedbackView> {
       minLines: lines,
       maxLines: lines == 1 ? 1 : 12,
       maxLength: length,
+      inputFormatters: [_Utf8Limit(bytes)],
       enabled: !busy,
       onChanged: (_) => attemptId = null,
       decoration: InputDecoration(
         labelText: t(key),
         hintText: key == 'details' ? t('hint') : null,
         hintMaxLines: 4,
-        border: const OutlineInputBorder(),
         alignLabelWithHint: true,
       ),
     ),
   );
-  Widget choices(
-    List<String> values,
-    String active,
-    ValueChanged<String> change, {
+  List<V2SelectOption<String>> options(
+    List<String> values, {
     bool modules = false,
-  }) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-    child: Wrap(
-      spacing: 6,
-      children: [
-        for (final v in values)
-          ChoiceChip(
-            label: Text(modules ? moduleLabel(v) : t(v)),
-            selected: v == active,
-            showCheckmark: false,
-            onSelected: busy
-                ? null
-                : (_) => setState(() {
-                    attemptId = null;
-                    change(v);
-                  }),
-          ),
-      ],
-    ),
-  );
+  }) => [
+    for (final v in values)
+      V2SelectOption(value: v, label: modules ? moduleLabel(v) : t(v)),
+  ];
   List<Widget> form() => [
     StudioGroupedSection(
       title: t(source == null ? 'new' : 'forward'),
       footer: t(source == null ? 'direct' : 'forwardHint'),
       children: [
-        choices(['bug', 'idea', 'other'], category, (v) => category = v),
-        choices(
-          ['app', 'web', 'core', 'adapter', 'other'],
-          module,
-          (v) => module = v,
-          modules: true,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: StudioSegmentedControl<String>(
+            value: category,
+            options: options(['bug', 'idea', 'other']),
+            onChanged: (v) {
+              if (busy) return;
+              setState(() {
+                attemptId = null;
+                category = v;
+              });
+            },
+          ),
+        ),
+        StudioGroupedRow(
+          title: t('module'),
+          trailing: V2Select<String>(
+            value: module,
+            width: 148,
+            enabled: !busy,
+            options: options([
+              'app',
+              'web',
+              'core',
+              'adapter',
+              'other',
+            ], modules: true),
+            onChanged: (v) => setState(() {
+              attemptId = null;
+              module = v;
+            }),
+          ),
         ),
         field(title, 'subject'),
-        field(text, 'details', lines: 5, length: 2000),
+        field(text, 'details', lines: 5, length: 2000, bytes: 6000),
         field(contact, 'contact'),
       ],
     ),
@@ -536,7 +575,7 @@ class _FeedbackViewState extends State<FeedbackView> {
         StudioGroupedRow(
           title: t('env'),
           leading: const Icon(LucideIcons.monitor, size: 19),
-          trailing: Switch(
+          trailing: V2Switch(
             value: env,
             onChanged: busy
                 ? null
@@ -555,15 +594,14 @@ class _FeedbackViewState extends State<FeedbackView> {
           StudioGroupedRow(
             title: f['name'],
             leading: const Icon(LucideIcons.paperclip, size: 18),
-            trailing: IconButton(
-              tooltip: t('remove'),
-              icon: const Icon(LucideIcons.x, size: 18),
-              onPressed: busy
-                  ? null
-                  : () => setState(() {
-                      files.remove(f);
-                      attemptId = null;
-                    }),
+            trailing: V2Button(
+              variant: V2ButtonVariant.ghost,
+              size: V2ButtonSize.sm,
+              label: t('remove'),
+              onPressed: busy ? null : () => setState(() {
+                files.remove(f);
+                attemptId = null;
+              }),
             ),
           ),
       ],
@@ -580,11 +618,19 @@ class _FeedbackViewState extends State<FeedbackView> {
           .toLocal()
           .toString()
           .substring(0, 16);
-  String state(Ticket d) => t(
-    ['failed', 'queued', 'unavailable'].contains(d['sync'])
-        ? d['sync']
-        : d['status'],
-  );
+  String state(Ticket d) {
+    final sync = d['sync'];
+    if (sync == 'rejected') {
+      return t('rejected').replaceAll('{reason}', t(errorKey(d['retryError'])));
+    }
+    if (d['direct'] == true && d['undelivered'] == true) return t('undelivered');
+    return t(['failed', 'queued'].contains(sync) ? sync : d['status']);
+  }
+
+  /// Who wrote a message. In the user's own report "user" is themself, not a player.
+  String author(Ticket d, String role) =>
+      role == 'user' && !(d['id'] as String).startsWith('M') ? t('me') : t(role);
+
   List<Widget> list() {
     final candidates = records.where(
       (d) =>
@@ -606,7 +652,7 @@ class _FeedbackViewState extends State<FeedbackView> {
               title: t('allow'),
               subtitle: t('allowHint'),
               subtitleMaxLines: 4,
-              trailing: Switch(
+              trailing: V2Switch(
                 value: enabled,
                 onChanged: busy
                     ? null
@@ -623,68 +669,87 @@ class _FeedbackViewState extends State<FeedbackView> {
           ),
         ],
       ),
-      if (widget.api != null && !online && !busy) Text(t('offline')),
-      if (records.isNotEmpty) ...[
-        TextField(
-          decoration: InputDecoration(
-            hintText: t('search'),
-            prefixIcon: const Icon(LucideIcons.search),
+      if (widget.api != null && !online && !busy)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Text(
+            t('offline'),
+            style: TextStyle(color: AppTokens.of(context).mutedForeground),
           ),
-          onChanged: (s) => setState(() => query = s),
         ),
-        choices(
-          ['all', 'open', 'processing', 'closed', 'ignored'],
-          filter,
-          (v) => filter = v,
+      if (records.isEmpty && !busy)
+        V2EmptyState(icon: LucideIcons.messagesSquare, title: t('empty'))
+      else if (records.isNotEmpty) ...[
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: StudioSearchField(
+                  controller: search,
+                  hintText: t('search'),
+                  onChanged: (s) => setState(() => query = s),
+                  onClear: () => setState(() => query = ''),
+                ),
+              ),
+              const SizedBox(width: 8),
+              V2Select<String>(
+                value: filter,
+                width: 120,
+                options: options([
+                  'all',
+                  'open',
+                  'processing',
+                  'closed',
+                  'ignored',
+                ]),
+                onChanged: (v) => setState(() => filter = v),
+              ),
+            ],
+          ),
         ),
+        for (final kind in [if (online) 'inbox', 'mine'])
+          Builder(
+            builder: (context) {
+              final items = candidates
+                  .where(
+                    (d) => (d['id'] as String).startsWith(
+                      kind == 'inbox' ? 'M' : 'D',
+                    ),
+                  )
+                  .toList();
+              final unread = items.where((d) => d['unread'] == true).length;
+              return StudioGroupedSection(
+                title: t(kind) + (unread > 0 ? ' · $unread' : ''),
+                children: [
+                  if (items.isEmpty) StudioGroupedRow(title: t('none')),
+                  for (final d in items)
+                    StudioGroupedRow(
+                      title: d['title'],
+                      redDot: d['unread'] == true,
+                      subtitle:
+                          '#${d["id"]} · ${state(d)}\n${d["name"] ?? (d["direct"] == true ? "APP" : "WebUI")} · ${stamp(d["updated"])}',
+                      subtitleMaxLines: 3,
+                      showChevron: true,
+                      onTap: busy ? null : () => guard(() => show(d)),
+                    ),
+                ],
+              );
+            },
+          ),
       ],
-      for (final kind in [if (online) 'inbox', 'mine'])
-        Builder(
-          builder: (context) {
-            final items = candidates
-                .where(
-                  (d) => (d['id'] as String).startsWith(
-                    kind == 'inbox' ? 'M' : 'D',
-                  ),
-                )
-                .toList();
-            final unread = items.where((d) => d['unread'] == true).length;
-            return StudioGroupedSection(
-              title: t(kind) + (unread > 0 ? ' · $unread' : ''),
-              children: [
-                if (items.isEmpty) StudioGroupedRow(title: t('empty')),
-                for (final d in items)
-                  StudioGroupedRow(
-                    title: d['title'],
-                    redDot: d['unread'] == true,
-                    subtitle:
-                        '#${d["id"]} · ${state(d)}\n${d["name"] ?? (d["direct"] == true ? "APP" : "WebUI")} · ${stamp(d["updated"])}',
-                    subtitleMaxLines: 3,
-                    showChevron: true,
-                    onTap: busy ? null : () => guard(() => open(d)),
-                    trailing: d['direct'] == true && d['sync'] == 'unavailable'
-                        ? IconButton(
-                            tooltip: t('delete'),
-                            icon: const Icon(LucideIcons.trash2),
-                            onPressed: busy
-                                ? null
-                                : () {
-                                    selected = d;
-                                    guard(() => update('delete'));
-                                  },
-                          )
-                        : null,
-                  ),
-              ],
-            );
-          },
-        ),
     ];
   }
 
   List<Widget> detail() {
     final d = selected!, local = (d['id'] as String).startsWith('M');
-    final active = !['closed', 'ignored'].contains(d['status']);
+    final undelivered = d['direct'] == true && d['undelivered'] == true;
+    final active = !['closed', 'ignored'].contains(d['status']) && !undelivered;
+    final released = (d['messages'] as List).any(
+      (m) => m is Map && m['event'] == 'released',
+    );
+    final canRetry =
+        ['failed', 'rejected'].contains(d['sync']) || undelivered;
     return [
       StudioGroupedSection(
         title: '#${d["id"]} · ${state(d)}',
@@ -693,12 +758,17 @@ class _FeedbackViewState extends State<FeedbackView> {
             title: d['title'],
             subtitle: local
                 ? '${d["name"]} (${d["uid"]}) · ${d["platform"]} ${d["group"]}'
-                : d['module']?.toString(),
+                : d['module'] == null
+                ? null
+                : moduleLabel(d['module'].toString()),
           ),
           if (d['linked'] != null)
             StudioGroupedRow(title: t('team'), value: '#${d["linked"]}'),
           if ((d['version'] ?? '') != '')
-            StudioGroupedRow(title: t('version'), value: d['version']),
+            StudioGroupedRow(
+              title: t(released ? 'fixedIn' : 'version'),
+              value: d['version'],
+            ),
           if ((d['issue'] ?? '') != '')
             Padding(
               padding: const EdgeInsets.all(14),
@@ -713,25 +783,30 @@ class _FeedbackViewState extends State<FeedbackView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${t(m['role'])} · ${stamp(m['time'])}',
+                      '${author(d, m['role'])} · ${stamp(m['time'])}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 6),
-                    SelectableText(m['text']),
+                    SelectableText(
+                      m['event'] == 'released' && (d['version'] ?? '') != ''
+                          ? t('released').replaceAll('{version}', d['version'])
+                          : m['text'],
+                    ),
                   ],
                 ),
               ),
             ),
           if (active) ...[
-            field(response, 'reply', lines: 2, length: 2000),
+            field(response, 'reply', lines: 2, length: 2000, bytes: 6000),
             row('send', LucideIcons.send, () => guard(() => update('reply'))),
           ],
         ],
       ),
       StudioGroupedSection(
         children: [
-          row('refresh', LucideIcons.refreshCw, () => guard(() => open(d))),
-          if (d['sync'] == 'failed')
+          if (!undelivered)
+            row('refresh', LucideIcons.refreshCw, () => guard(() => show(d))),
+          if (canRetry)
             row(
               'retry',
               LucideIcons.rotateCcw,
@@ -746,7 +821,11 @@ class _FeedbackViewState extends State<FeedbackView> {
               () => guard(() => update('status', 'processing')),
             ),
           if (active)
-            row('close', LucideIcons.check, () => guard(() => update('close'))),
+            row(
+              local ? 'close' : 'closeOwn',
+              LucideIcons.check,
+              () => guard(() => update('close')),
+            ),
           if (local && !active)
             row(
               'reopen',
@@ -770,41 +849,47 @@ class _FeedbackViewState extends State<FeedbackView> {
     ];
   }
 
+  void back() => guard(() async {
+    screen = 'list';
+    query = '';
+    search.clear();
+    await refresh();
+  });
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (screen != 'list')
-        Align(
-          alignment: Alignment.centerLeft,
-          child: V2Button(
-            label: t(screen == 'new' && widget.api == null ? 'mine' : 'back'),
-            icon: LucideIcons.arrowLeft,
-            variant: V2ButtonVariant.ghost,
-            onPressed: busy
-                ? null
-                : () => guard(() async {
-                    screen = 'list';
-                    query = '';
-                    await refresh();
-                  }),
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (screen != 'list')
+          StudioSubPageBar(
+            title: screen == 'new'
+                ? t(source == null ? 'new' : 'forward')
+                : '#${selected?['id'] ?? ''}',
+            centered: false,
+            onBack: busy ? null : back,
           ),
-        ),
-      if (busy && !confirming) const LinearProgressIndicator(),
-      if (notice.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Text(
-            t(notice),
-            style: TextStyle(color: Theme.of(context).colorScheme.primary),
+        if (busy && !confirming) const LinearProgressIndicator(),
+        if (notice.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              t(notice),
+              style: TextStyle(
+                color: _successNotices.contains(notice)
+                    ? tokens.primary
+                    : tokens.destructive,
+              ),
+            ),
           ),
-        ),
-      ...switch (screen) {
-        'new' => form(),
-        'detail' => detail(),
-        _ => list(),
-      },
-      const SizedBox(height: 24),
-    ],
-  );
+        ...switch (screen) {
+          'new' => form(),
+          'detail' => detail(),
+          _ => list(),
+        },
+        const SizedBox(height: 24),
+      ],
+    );
+  }
 }

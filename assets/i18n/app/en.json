@@ -4,7 +4,7 @@
     "inbox": "Inbox",
     "mine": "My reports",
     "new": "Contact developers",
-    "help": "Players can use .fb for the bot owner and .fb dev for the team. Details are only shown privately or in the dashboard.",
+    "help": "Players send \".fb text\" to message the bot owner, or \".fb dev text\" to reach the developers.",
     "allow": "Allow developer feedback via this core",
     "allowHint": "Turning this off pauses developer sync for players and the web panel. Local feedback still works.",
     "all": "All",
@@ -12,7 +12,7 @@
     "sent": "Delivered",
     "reply": "Reply",
     "forward": "Forward to developers",
-    "forwardHint": "Remove personal and group details. Only the edited report is forwarded. Relay replies yourself. A fix release will notify the player automatically.",
+    "forwardHint": "Only the edited text below is sent; player and group details are not included. Developer replies appear here, and the player is notified when a fixed version is released.",
     "delete": "Delete local record",
     "deleteHint": "You will lose access here. This does not recall a submitted report.",
     "confirm": "Confirm",
@@ -73,7 +73,14 @@
     "missing": "Report not found",
     "unavailable": "Feedback is unavailable",
     "limit": "Thread limit reached",
-    "pending": "Wait for the last message to sync"
+    "pending": "Wait for the last message to sync",
+    "rejected": "Not delivered: {reason}",
+    "undelivered": "Not delivered yet",
+    "me": "Me",
+    "fixedIn": "Fixed in",
+    "closeOwn": "Close report",
+    "none": "No matching reports",
+    "released": "Fixed in Dice!Next v{version}. Thank you for the report."
   },
   "storage": {
     "title": "Storage management",

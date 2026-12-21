@@ -11,6 +11,9 @@ Future<bool> showConfirmDialog(
   String? confirmLabel,
   String? cancelLabel,
   bool destructive = false,
+  // Optional detail below the message, e.g. what is about to be sent.
+  Widget? content,
+  double maxWidth = 380,
 }) async {
   final tokens = AppTokens.of(context);
   final l10n = AppLocalizations.of(context);
@@ -24,7 +27,10 @@ Future<bool> showConfirmDialog(
         side: BorderSide(color: tokens.hairline),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 380),
+        constraints: BoxConstraints(
+          maxWidth: maxWidth,
+          maxHeight: MediaQuery.sizeOf(ctx).height * 0.85,
+        ),
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -48,6 +54,10 @@ Future<bool> showConfirmDialog(
                   color: tokens.mutedForeground,
                 ),
               ),
+              if (content != null) ...[
+                const SizedBox(height: 12),
+                Flexible(child: SingleChildScrollView(child: content)),
+              ],
               const SizedBox(height: 18),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
