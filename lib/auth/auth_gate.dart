@@ -14,28 +14,9 @@ import '../theme/dice_logo.dart';
 import '../widgets/brand_icons.dart';
 import '../widgets/secret_text_field.dart';
 import '../widgets/v2_ui.dart';
+import 'panel_password.dart';
 
-/// Strong password check mirroring Dice-Next core `WebAuth::isValidNewPassword`.
-bool isStrongPanelPassword(String pw) {
-  if (pw.length < 8 || pw.length > 64) return false;
-  var hasUpper = false;
-  var hasLower = false;
-  var hasDigit = false;
-  var hasSymbol = false;
-  for (final code in pw.codeUnits) {
-    if (code < 0x21 || code > 0x7E) return false;
-    if (code >= 0x41 && code <= 0x5A) {
-      hasUpper = true;
-    } else if (code >= 0x61 && code <= 0x7A) {
-      hasLower = true;
-    } else if (code >= 0x30 && code <= 0x39) {
-      hasDigit = true;
-    } else {
-      hasSymbol = true;
-    }
-  }
-  return hasUpper && hasLower && hasDigit && hasSymbol;
-}
+export 'panel_password.dart';
 
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key, required this.child});
@@ -58,6 +39,7 @@ class _AuthGateState extends State<AuthGate> {
   bool _showSavedCores = false;
   String? _error;
   String? _coreSwitchError;
+  String? _pendingOldPassword;
   Timer? _waitDeviceTimer;
 
   void _syncWaitDevicePolling(AppState app) {
@@ -145,7 +127,9 @@ class _AuthGateState extends State<AuthGate> {
     AppLocalizations l10n,
   ) async {
     if (_submitting || app.changingCoreConnection) return;
+    final oldPassword = _passwordController.text;
     final newPw = _newPasswordController.text;
+    if (oldPassword.isEmpty) return;
     final confirm = _confirmController.text;
     if (!isStrongPanelPassword(newPw)) {
       setState(() => _error = l10n.t('auth.setup_short'));
@@ -159,9 +143,6 @@ class _AuthGateState extends State<AuthGate> {
       _submitting = true;
       _error = null;
     });
-    final oldPassword = _passwordController.text.isNotEmpty
-        ? _passwordController.text
-        : (app.pendingChangePasswordOldPassword ?? '');
     final res = await app.login(
       password: oldPassword,
       trustDevice: _trustDevice,
@@ -178,6 +159,14 @@ class _AuthGateState extends State<AuthGate> {
         _confirmController.clear();
       }
     });
+  }
+
+  void _switchPasswordForm(VoidCallback open) {
+    _passwordController.clear();
+    _newPasswordController.clear();
+    _confirmController.clear();
+    setState(() => _error = null);
+    open();
   }
 
   Future<void> _applyCoreUrl(AppState app, AppLocalizations l10n) async {
@@ -231,6 +220,18 @@ class _AuthGateState extends State<AuthGate> {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     _syncWaitDevicePolling(app);
+    // The core refused the saved password as too weak: show it as the old one.
+    final pending = app.pendingChangePasswordOldPassword;
+    if (pending != _pendingOldPassword) {
+      _pendingOldPassword = pending;
+      if (pending != null && _passwordController.text.isEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _passwordController.text.isEmpty) {
+            _passwordController.text = pending;
+          }
+        });
+      }
+    }
     if (app.authPhase == AuthGatePhase.authenticated) {
       return widget.child;
     }
@@ -775,6 +776,17 @@ class _AuthGateState extends State<AuthGate> {
             );
           },
         ),
+        if (app.authStatus?.nonstandardPassword != 'no') ...[
+          const SizedBox(height: 8),
+          V2Button(
+            fullWidth: true,
+            variant: V2ButtonVariant.ghost,
+            label: l10n.t('auth.change_entry'),
+            onPressed: _submitting || app.changingCoreConnection
+                ? null
+                : () => _switchPasswordForm(app.openChangePassword),
+          ),
+        ],
       ],
     );
   }
@@ -876,10 +888,19 @@ class _AuthGateState extends State<AuthGate> {
           style: TextStyle(fontSize: 12.5, color: tokens.mutedForeground),
         ),
         const SizedBox(height: 20),
+        _fieldLabel(l10n.t('auth.change_old'), tokens),
+        SecretTextField(
+          key: const ValueKey('change-old-password'),
+          controller: _passwordController,
+          autofocus: _passwordController.text.isEmpty,
+          asciiOnly: false,
+          hintText: l10n.t('auth.change_old'),
+        ),
+        const SizedBox(height: 12),
         _fieldLabel(l10n.t('auth.password'), tokens),
         SecretTextField(
           controller: _newPasswordController,
-          autofocus: true,
+          autofocus: _passwordController.text.isNotEmpty,
           maxLength: 64,
           hintText: l10n.t('auth.setup_password'),
         ),
@@ -902,21 +923,17 @@ class _AuthGateState extends State<AuthGate> {
               ? null
               : () => _handleChangePassword(app, l10n),
         ),
-        const SizedBox(height: 8),
-        V2Button(
-          fullWidth: true,
-          variant: V2ButtonVariant.ghost,
-          label: l10n.t('common.back'),
-          onPressed: _submitting || app.changingCoreConnection
-              ? null
-              : () {
-                  _passwordController.clear();
-                  _newPasswordController.clear();
-                  _confirmController.clear();
-                  setState(() => _error = null);
-                  app.returnToLogin();
-                },
-        ),
+        if (app.authStatus?.nonstandardPassword != 'yes') ...[
+          const SizedBox(height: 8),
+          V2Button(
+            fullWidth: true,
+            variant: V2ButtonVariant.ghost,
+            label: l10n.t('common.back'),
+            onPressed: _submitting || app.changingCoreConnection
+                ? null
+                : () => _switchPasswordForm(app.returnToLogin),
+          ),
+        ],
       ],
     );
   }

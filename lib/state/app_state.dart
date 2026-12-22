@@ -9,6 +9,7 @@ import '../api/api_compat.dart';
 import '../api/api_models.dart';
 import '../api/cookie_jar.dart';
 import '../api/core_api_client.dart';
+import '../auth/panel_password.dart';
 import '../l10n/app_localizations.dart';
 import '../platform/android_bridge.dart';
 import '../platform/bundled_core_host.dart';
@@ -1013,11 +1014,11 @@ class AppState extends ChangeNotifier {
             return;
           } else {
             _pendingChangePasswordOldPassword = null;
-            _authPhase = AuthGatePhase.login;
+            _authPhase = _loginPhase(status);
           }
         } else {
           _pendingChangePasswordOldPassword = null;
-          _authPhase = AuthGatePhase.login;
+          _authPhase = _loginPhase(status);
         }
       } else {
         _pendingChangePasswordOldPassword = null;
@@ -1063,6 +1064,19 @@ class AppState extends ChangeNotifier {
   String? get pendingChangePasswordOldPassword =>
       _pendingChangePasswordOldPassword;
 
+  /// A password known to contain characters the login field refuses can only
+  /// be entered on the change page, which takes the place of the login page.
+  AuthGatePhase _loginPhase(AuthStatus status) =>
+      status.nonstandardPassword == 'yes'
+          ? AuthGatePhase.changePassword
+          : AuthGatePhase.login;
+
+  void openChangePassword() {
+    _pendingChangePasswordOldPassword = null;
+    _authPhase = AuthGatePhase.changePassword;
+    notifyListeners();
+  }
+
   void returnToLogin() {
     _pendingChangePasswordOldPassword = null;
     _authPhase = AuthGatePhase.login;
@@ -1101,6 +1115,17 @@ class AppState extends ChangeNotifier {
     } else if (result.ok) {
       _pendingChangePasswordOldPassword = null;
       if (newPassword != null) {
+        // Cores that do not report nonstandardPassword ignore new_password when
+        // the old one is acceptable, so it has to be set separately there.
+        if (_authStatus?.nonstandardPassword == null &&
+            isStrongPanelPassword(password)) {
+          try {
+            await api.updatePanelPassword(newPassword);
+            await api.login(password: newPassword, trustDevice: trustDevice);
+          } catch (_) {
+            return const LoginResult(ok: false);
+          }
+        }
         await syncActiveConnectionPassword(newPassword);
       }
       await probeCore();

@@ -68,7 +68,40 @@ class ObscuringTextEditingController extends TextEditingController {
   }
 }
 
+/// Passwords and keys use printable ASCII only. Anything else (Chinese or
+/// full-width characters, emoji, control characters) is not entered, whether
+/// it is typed, committed by an input method or pasted.
+class AsciiSecretFormatter extends TextInputFormatter {
+  const AsciiSecretFormatter({this.onChecked});
+
+  /// Called for every edit, with whether part of it was left out.
+  final ValueChanged<bool>? onChecked;
+  static final _other = RegExp(r'[^\x20-\x7E]');
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final rejected = _other.hasMatch(newValue.text);
+    onChecked?.call(rejected);
+    if (!rejected) return newValue;
+    int kept(int offset) => offset < 0
+        ? offset
+        : newValue.text.substring(0, offset).replaceAll(_other, '').length;
+    return TextEditingValue(
+      text: newValue.text.replaceAll(_other, ''),
+      selection: newValue.selection.copyWith(
+        baseOffset: kept(newValue.selection.baseOffset),
+        extentOffset: kept(newValue.selection.extentOffset),
+      ),
+    );
+  }
+}
+
 /// Cross-platform password / secret input field with:
+/// - Printable ASCII only ([AsciiSecretFormatter]), with a note when something
+///   else was refused
 /// - Desktop custom bullet masking (avoids macOS `obscureText` IME/AX bugs)
 /// - macOS temporary Roman/ASCII input source while focused
 /// - Reliable clipboard paste (`Cmd+V`, `Cmd+Shift+V`, right-click menu,
@@ -109,6 +142,7 @@ class SecretTextField extends StatefulWidget {
 class _SecretTextFieldState extends State<SecretTextField> {
   FocusNode? _ownedFocusNode;
   bool _obscure = true;
+  bool _rejected = false;
 
   FocusNode get _focusNode => widget.focusNode ?? _ownedFocusNode!;
 
@@ -170,6 +204,10 @@ class _SecretTextFieldState extends State<SecretTextField> {
     MacOsEditBridge.setAsciiOnlyInput(_focusNode.hasFocus);
   }
 
+  void _setRejected(bool value) {
+    if (mounted && _rejected != value) setState(() => _rejected = value);
+  }
+
   void _toggleVisibility() {
     setState(() {
       _obscure = !_obscure;
@@ -215,6 +253,7 @@ class _SecretTextFieldState extends State<SecretTextField> {
   List<TextInputFormatter> _buildFormatters() {
     return <TextInputFormatter>[
       FilteringTextInputFormatter.singleLineFormatter,
+      if (widget.asciiOnly) AsciiSecretFormatter(onChecked: _setRejected),
       ...?widget.inputFormatters,
       if (widget.maxLength != null)
         LengthLimitingTextInputFormatter(widget.maxLength),
@@ -285,6 +324,8 @@ class _SecretTextFieldState extends State<SecretTextField> {
           decoration: InputDecoration(
             hintText: widget.hintText,
             counterText: '',
+            errorText: _rejected ? l10n.t('app_native.secret_ascii_only') : null,
+            errorMaxLines: 2,
             suffixIcon: Focus(
               canRequestFocus: false,
               descendantsAreFocusable: false,

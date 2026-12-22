@@ -11,6 +11,7 @@ class AuthStatus {
     required this.role,
     this.setupOnDevice = false,
     this.hasPassword = true,
+    this.nonstandardPassword,
     this.identityLabel,
   });
 
@@ -21,6 +22,11 @@ class AuthStatus {
   final bool passwordless;
   final String role;
   final bool hasPassword;
+
+  /// Whether the panel password contains characters the login field refuses:
+  /// `yes`, `no`, or `unknown` when the core stores only a hash it has not seen
+  /// typed yet. Null from cores that do not report it (3.1.4 and earlier).
+  final String? nonstandardPassword;
   final String? identityLabel;
 
   factory AuthStatus.fromJson(Map<String, dynamic> json) {
@@ -36,6 +42,7 @@ class AuthStatus {
       role: w.role ?? 'none',
       // Prefer the core's explicit has_password flag; fall back for older cores.
       hasPassword: w.hasPassword ?? (!needSetup && !setupOnDevice),
+      nonstandardPassword: w.nonstandardPassword,
       identityLabel: w.identity?.label,
     );
   }
