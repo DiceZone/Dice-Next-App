@@ -43,6 +43,7 @@ import 'package:dice_next_app/theme/app_tokens.dart';
 import 'package:dice_next_app/theme/personalization.dart';
 import 'package:dice_next_app/theme/dice_logo.dart';
 import 'package:dice_next_app/widgets/adapter_sub_page.dart';
+import 'package:dice_next_app/widgets/badge_painter.dart';
 import 'package:dice_next_app/pages/dashboard_actions.dart';
 import 'package:dice_next_app/widgets/chat_message_content.dart';
 import 'package:dice_next_app/widgets/chat_emoji_picker.dart';
@@ -3690,6 +3691,23 @@ void main() {
       }
     }
 
+    final aboutLogo = find.descendant(
+      of: find.byType(AboutScrollHost),
+      matching: find.byType(DiceNextLogo),
+    );
+    await tester.runAsync(BadgeArt.load);
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(aboutLogo);
+      await tester.pump(const Duration(milliseconds: 80));
+    }
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final badgeOverlay = find.byKey(const ValueKey('about-badge-overlay'));
+    expect(tester.getRect(badgeOverlay), tester.getRect(find.byType(SettingsWindowSurface)));
+    await tester.tap(find.byKey(const ValueKey('about-badge-close')));
+    await tester.pumpAndSettle();
+    expect(badgeOverlay, findsNothing);
     await tester.tap(find.descendant(
       of: find.byType(AboutScrollHost),
       matching: find.text('软件更新'),
@@ -4358,6 +4376,22 @@ void main() {
     await tester.ensureVisible(find.text('关于项目').first);
     await tester.tap(find.text('关于项目').first);
     await tester.pumpAndSettle();
+    await tester.runAsync(BadgeArt.load);
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.descendant(
+        of: find.byType(AboutScrollHost),
+        matching: find.byType(DiceNextLogo),
+      ));
+      await tester.pump(const Duration(milliseconds: 80));
+    }
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byKey(const ValueKey('about-badge')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('about-badge')), findsNothing);
+    expect(find.byType(AboutScrollHost), findsOneWidget);
     // Scroll down to verify About header fades in (opacity == 1.0) and CatOfficial precedes Dice!
     await tester.drag(find.byType(SingleChildScrollView).last, const Offset(0, -320));
     await tester.pumpAndSettle();

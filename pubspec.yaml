@@ -30,6 +30,7 @@ dependencies:
   xue_hua_navite_clipboard: 1.0.9
   flutter_math_fork: ^0.7.4
   markdown: ^7.4.0
+  vector_math: ^2.4.3
 
 dev_dependencies:
   file_selector_platform_interface: ^2.7.0
@@ -39,7 +40,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  shaders:
+    - shaders/silver.frag
   assets:
+    - assets/medal/
     - assets/qq-faces.json
     - assets/update-mirrors.json
     - assets/i18n/

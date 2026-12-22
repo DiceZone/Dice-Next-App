@@ -19,6 +19,7 @@ import '../platform/desktop_windows.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../utils/client_error_logs.dart';
+import '../widgets/about_badge.dart';
 import '../widgets/draggable_panel.dart';
 import '../widgets/secret_text_field.dart';
 import '../widgets/v2_ui.dart';
@@ -185,7 +186,7 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
                 insetPadding: EdgeInsets.zero,
                 child: SettingsWindowSurface(
                   elevation: 20,
-                  child: _buildPage(onClose: _close),
+                  child: AboutBadgeHost(child: _buildPage(onClose: _close)),
                 ),
               ),
             ),

@@ -13,10 +13,10 @@ import '../api/core_api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
-import '../theme/dice_logo.dart';
 import '../update/app_update_section.dart';
 import '../update/app_updater.dart';
 import '../update/release_feed.dart';
+import '../widgets/about_badge.dart';
 import '../widgets/draggable_panel.dart';
 import '../widgets/v2_ui.dart';
 
@@ -1770,7 +1770,7 @@ class _AboutSettingsViewState extends State<AboutSettingsView>
             ),
             child: Column(
               children: [
-                const DiceNextLogo(size: 66),
+                const AboutBadgeTrigger(),
                 const SizedBox(height: 12),
                 const BrandWordmark(fontSize: 26),
                 const SizedBox(height: 4),
