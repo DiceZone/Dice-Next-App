@@ -18,11 +18,11 @@ String platformDisplayName(String? raw) {
   return switch (normalizePlatformKey(raw)) {
     'onebot_v11' => 'QQ / OneBot',
     'milky' => 'Milky',
-    'qq_official' => appTr('app_native.ui.brand_icons.s001'),
+    'qq_official' => appTr('platforms.qq_official'),
     'discord' => 'Discord',
     'kook' => 'KOOK',
-    'openopq' => appTr('app_native.ui.brand_icons.s002'),
-    _ => (raw != null && raw.isNotEmpty) ? raw : appTr('app_native.ui.brand_icons.s003'),
+    'openopq' => appTr('platforms.openopq'),
+    _ => (raw != null && raw.isNotEmpty) ? raw : appTr('platforms.unknown'),
   };
 }
 

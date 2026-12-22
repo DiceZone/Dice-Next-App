@@ -121,7 +121,13 @@ void main() {
     await tester.pumpAndSettle();
 
     final l10n = AppLocalizations.of(tester.element(find.byType(GroupsPage)));
-    await tester.tap(find.text(l10n.t('app_native.ui.groups_players.s017')).first);
+    await tester.tap(find.text(l10n.t('group_management.batch')).first);
+    await tester.pumpAndSettle();
+
+    // Nothing is sent before the accounts have been reviewed.
+    expect(actions, isEmpty);
+    expect(find.textContaining('单骰娘群 (1001)\nopq-1'), findsOneWidget);
+    await tester.tap(find.text(l10n.t('group_management.submit')));
     await tester.pumpAndSettle();
 
     // Only the single-bot group is submitted, with its account and endpoint.

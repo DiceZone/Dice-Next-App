@@ -221,11 +221,11 @@ class _FilesPageState extends DataSectionState<FilesPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(context.tr('app_native.ui.logs_files.s010')),
+            child: Text(context.tr('common.cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(context.tr('broadcast.replace')),
+            child: Text(context.tr('common.replace')),
           ),
         ],
       ),
@@ -258,8 +258,8 @@ class _FilesPageState extends DataSectionState<FilesPage> {
     } on ApiException catch (e) {
       if (e.code == 409 && !overwrite && mounted) {
         final replace = await _confirmOverwrite(
-          context.tr('app_native.ui.logs_files.s030'),
-          context.tr('app_native.ui.logs_files.s031'),
+          context.tr('image_resources.overwriteTitle'),
+          context.tr('image_resources.overwriteHint'),
         );
         if (replace && mounted) {
           setState(() => _busy = false);
@@ -300,11 +300,11 @@ class _FilesPageState extends DataSectionState<FilesPage> {
             timeout: const Duration(seconds: 90),
           );
       await _load();
-      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s034', {'p0': picked.name}));
+      if (mounted) showDataToast(context, context.tr('common.uploaded_name', {'name': picked.name}));
     } on ApiException catch (e) {
       if (e.code == 409 && !overwrite && mounted) {
         final replace = await _confirmOverwrite(
-          context.tr('app_native.ui.logs_files.s030'),
+          context.tr('image_resources.overwriteTitle'),
           context.tr('app_native.ui.logs_files.s035', {'p0': picked.name}),
         );
         if (replace && mounted) {
@@ -349,7 +349,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
     } on ApiException catch (e) {
       if (e.code == 409 && !overwrite && mounted) {
         final replace = await _confirmOverwrite(
-          context.tr('app_native.ui.logs_files.s030'),
+          context.tr('image_resources.overwriteTitle'),
           context.tr('app_native.ui.logs_files.s038'),
         );
         if (replace && mounted) {
@@ -409,11 +409,11 @@ class _FilesPageState extends DataSectionState<FilesPage> {
   Future<void> _createFolder() async {
     final name = await showStudioInputDialog(
       context,
-      title: context.tr('app_native.ui.logs_files.s042'),
-      fieldLabel: context.tr('app_native.ui.logs_files.s043'),
+      title: context.tr('image_resources.folder'),
+      fieldLabel: context.tr('image_resources.folderName'),
       hintText: context.tr('app_native.ui.logs_files.s044'),
-      cancelLabel: context.tr('app_native.ui.logs_files.s010'),
-      confirmLabel: context.tr('persona.create'),
+      cancelLabel: context.tr('common.cancel'),
+      confirmLabel: context.tr('common.create'),
     );
     if (name == null || name.trim().isEmpty || !mounted) return;
     setState(() => _busy = true);
@@ -436,9 +436,9 @@ class _FilesPageState extends DataSectionState<FilesPage> {
     final nextName = await showStudioInputDialog(
       context,
       title: _isDir(item) ? context.tr('app_native.ui.logs_files.s046') : context.tr('app_native.ui.logs_files.s047'),
-      fieldLabel: context.tr('app_native.ui.logs_files.s048'),
+      fieldLabel: context.tr('image_resources.renameName'),
       initialValue: currentName,
-      cancelLabel: context.tr('app_native.ui.logs_files.s010'),
+      cancelLabel: context.tr('common.cancel'),
       confirmLabel: context.tr('common.save'),
     );
     if (nextName == null ||
@@ -463,17 +463,17 @@ class _FilesPageState extends DataSectionState<FilesPage> {
         title: Text(purge ? context.tr('app_native.ui.logs_files.s049', {'p0': '${paths.length}'}) : context.tr('app_native.ui.logs_files.s050', {'p0': '${paths.length}'})),
         content: Text(
           purge
-              ? context.tr('app_native.ui.logs_files.s051')
+              ? context.tr('image_resources.purgeHint')
               : context.tr('app_native.ui.logs_files.s052'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(context.tr('app_native.ui.logs_files.s010')),
+            child: Text(context.tr('common.cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(purge ? context.tr('app_native.ui.logs_files.s053') : context.tr('app_native.ui.logs_files.s054')),
+            child: Text(purge ? context.tr('image_resources.purge') : context.tr('app_native.ui.logs_files.s054')),
           ),
         ],
       ),
@@ -488,7 +488,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
     try {
       await context.read<AppState>().api.postJson('/api/resources/images/scan');
       await _load();
-      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s055'));
+      if (mounted) showDataToast(context, context.tr('image_resources.scanComplete'));
     } catch (e) {
       if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s056', {'p0': '$e'}));
     } finally {
@@ -504,7 +504,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
           .api
           .postJson('/api/resources/images/migration');
       await _load();
-      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s057'));
+      if (mounted) showDataToast(context, context.tr('image_resources.migrationStarted'));
     } catch (e) {
       if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s058', {'p0': '$e'}));
     } finally {
@@ -520,7 +520,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
       fieldLabel: context.tr('app_native.ui.logs_files.s061'),
       initialValue: _directory,
       monospace: true,
-      cancelLabel: context.tr('app_native.ui.logs_files.s010'),
+      cancelLabel: context.tr('common.cancel'),
       confirmLabel: context.tr('app_native.ui.logs_files.s062'),
     );
     if (next == null || !mounted) return;
@@ -578,7 +578,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
               ),
               StudioPopoverItem(
                 value: 'purge',
-                label: context.tr('app_native.ui.logs_files.s053'),
+                label: context.tr('image_resources.purge'),
                 icon: LucideIcons.trash2,
                 destructive: true,
               ),
@@ -598,7 +598,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                 ),
                 StudioPopoverItem(
                   value: 'copy_code',
-                  label: context.tr('app_native.ui.logs_files.s066'),
+                  label: context.tr('image_resources.copyCode'),
                   icon: LucideIcons.code,
                 ),
                 StudioPopoverItem(
@@ -609,29 +609,29 @@ class _FilesPageState extends DataSectionState<FilesPage> {
               ],
               StudioPopoverItem(
                 value: 'copy_path',
-                label: context.tr('app_native.ui.logs_files.s068'),
+                label: context.tr('common.copy_path'),
                 icon: LucideIcons.link2,
               ),
               StudioPopoverItem(
                 value: 'zip',
-                label: context.tr('app_native.ui.logs_files.s069'),
+                label: context.tr('resource_transfer.archive'),
                 icon: LucideIcons.archive,
               ),
               const StudioPopoverDivider(),
               StudioPopoverItem(
                 value: 'copy',
-                label: context.tr('about.update_error_copy'),
+                label: context.tr('common.copy'),
                 icon: LucideIcons.copy,
               ),
               StudioPopoverItem(
                 value: 'cut',
-                label: context.tr('app_native.ui.logs_files.s070'),
+                label: context.tr('common.cut'),
                 icon: LucideIcons.scissors,
               ),
               if (item['protected'] != true) ...[
                 StudioPopoverItem(
                   value: 'rename',
-                  label: context.tr('app_native.ui.logs_files.s071'),
+                  label: context.tr('image_resources.rename'),
                   icon: LucideIcons.pencil,
                 ),
                 const StudioPopoverDivider(),
@@ -704,7 +704,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
               child: Row(
                 children: [
                   _BreadcrumbChip(
-                    label: _trash ? context.tr('app_native.ui.logs_files.s076') : 'data/images',
+                    label: _trash ? context.tr('image_resources.trash') : 'data/images',
                     active: segments.isEmpty,
                     onTap: () => _load(directory: '', page: 1),
                   ),
@@ -765,7 +765,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
     final subtitleParts = <String>[
       if (isDir) context.tr('app_native.ui.logs_files.s079') else formatByteSize(item['size'] as num?),
       if (item['modified'] != null) _formatModified(item['modified']),
-      if (!isDir && refs != null && refs > 0) context.tr('app_native.ui.logs_files.s080', {'p0': '$refs'}),
+      if (!isDir && refs != null && refs > 0) context.tr('image_resources.usesCount', {'n': '$refs'}),
       if (item['protected'] == true) context.tr('app_native.ui.logs_files.s081'),
     ].where((e) => e.isNotEmpty).join(' · ');
 
@@ -813,7 +813,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                 variant: V2ButtonVariant.ghost,
                 size: V2ButtonSize.icon,
                 icon: LucideIcons.copy,
-                tooltip: context.tr('app_native.ui.logs_files.s066'),
+                tooltip: context.tr('image_resources.copyCode'),
                 onPressed: () {
                   final code = '${item['code'] ?? ''}'.isNotEmpty
                       ? '${item['code']}'
@@ -929,7 +929,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
         if (!_trash)
           StudioPopoverItem(
             value: 'new_folder',
-            label: context.tr('app_native.ui.logs_files.s042'),
+            label: context.tr('image_resources.folder'),
             icon: LucideIcons.folderPlus,
           ),
         if (!_trash)
@@ -953,7 +953,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
         ),
         StudioPopoverItem(
           value: 'migrate',
-          label: context.tr('app_native.ui.logs_files.s088'),
+          label: context.tr('image_resources.migrate'),
           icon: LucideIcons.arrowRightLeft,
         ),
       ],
@@ -1018,7 +1018,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
               ? LucideIcons.arrowDownWideNarrow
               : LucideIcons.arrowUpNarrowWide,
           tooltip: context.tr(
-            _descending ? 'workspace.descending' : 'workspace.ascending',
+            _descending ? 'common.descending' : 'common.ascending',
           ),
           onPressed: () {
             setState(() => _descending = !_descending);
@@ -1104,7 +1104,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                       search: _tab == 'images'
                           ? StudioSearchField(
                               controller: _searchCtrl,
-                              hintText: context.tr('app_native.ui.logs_files.s090'),
+                              hintText: context.tr('image_resources.search'),
                               onSubmitted: (_) => _load(page: 1),
                               onClear: () => _load(page: 1),
                             )
@@ -1205,7 +1205,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                                 color: tokens.primary,
                               ),
                               Text(
-                                context.tr('app_native.ui.logs_files.s097', {'p0': _clipboard!.action == 'move' ? context.tr('app_native.ui.logs_files.f01') : context.tr('app_native.ui.logs_files.f02'), 'p1': '${_clipboard!.paths.length}'}),
+                                context.tr('image_resources.clipboard', {'action': _clipboard!.action == 'move' ? context.tr('common.cut') : context.tr('app_native.ui.logs_files.f02'), 'n': '${_clipboard!.paths.length}'}),
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
@@ -1227,7 +1227,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                               V2Button(
                                 variant: V2ButtonVariant.ghost,
                                 size: V2ButtonSize.sm,
-                                label: context.tr('app_native.ui.logs_files.s010'),
+                                label: context.tr('common.cancel'),
                                 onPressed: () =>
                                     setState(() => _clipboard = null),
                               ),
@@ -1251,7 +1251,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
-                                context.tr('app_native.ui.logs_files.s099', {'p0': '${_selectedPaths.length}'}),
+                                context.tr('image_resources.picked', {'n': '${_selectedPaths.length}'}),
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
@@ -1263,7 +1263,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                                   variant: V2ButtonVariant.outline,
                                   size: V2ButtonSize.sm,
                                   icon: LucideIcons.copy,
-                                  label: context.tr('about.update_error_copy'),
+                                  label: context.tr('common.copy'),
                                   onPressed: () => setState(() {
                                     _clipboard = _FileClipboard(
                                       action: 'copy',
@@ -1276,7 +1276,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                                   variant: V2ButtonVariant.outline,
                                   size: V2ButtonSize.sm,
                                   icon: LucideIcons.scissors,
-                                  label: context.tr('app_native.ui.logs_files.s070'),
+                                  label: context.tr('common.cut'),
                                   onPressed: () => setState(() {
                                     _clipboard = _FileClipboard(
                                       action: 'move',
@@ -1289,7 +1289,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                                   variant: V2ButtonVariant.outline,
                                   size: V2ButtonSize.sm,
                                   icon: LucideIcons.archive,
-                                  label: context.tr('app_native.ui.logs_files.s100'),
+                                  label: context.tr('resource_transfer.archive'),
                                   onPressed: _busy
                                       ? null
                                       : () =>
@@ -1324,7 +1324,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                                   variant: V2ButtonVariant.destructive,
                                   size: V2ButtonSize.sm,
                                   icon: LucideIcons.trash2,
-                                  label: context.tr('app_native.ui.logs_files.s102'),
+                                  label: context.tr('image_resources.purge'),
                                   onPressed: _busy
                                       ? null
                                       : () => _confirmDeleteOrPurge(
@@ -1336,7 +1336,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                               V2Button(
                                 variant: V2ButtonVariant.ghost,
                                 size: V2ButtonSize.sm,
-                                label: allSelected ? context.tr('app_native.ui.logs_files.s103') : context.tr('app_native.ui.logs_files.s104'),
+                                label: allSelected ? context.tr('app_native.ui.logs_files.s103') : context.tr('image_resources.selectAll'),
                                 onPressed: () => setState(() {
                                   if (allSelected) {
                                     _selectedPaths.clear();
@@ -1367,7 +1367,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                       if (_qqAdapters.isEmpty)
                         V2EmptyState(
                           icon: LucideIcons.cloud,
-                          title: context.tr('app_native.ui.logs_files.s105'),
+                          title: context.tr('image_resources.officialHostNoAccount'),
                           description:
                               context.tr('app_native.ui.logs_files.s106'),
                         )
@@ -1385,8 +1385,8 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                         title: _trash
                             ? context.tr('app_native.ui.logs_files.s117')
                             : (_searchCtrl.text.trim().isNotEmpty
-                                ? context.tr('app_native.ui.logs_files.s118')
-                                : context.tr('app_native.ui.logs_files.s119')),
+                                ? context.tr('image_resources.noMatch')
+                                : context.tr('image_resources.empty')),
                         description: _trash
                             ? context.tr('app_native.ui.logs_files.s120')
                             : context.tr('app_native.ui.logs_files.s121'),
@@ -1621,7 +1621,7 @@ class _AuthenticatedFilePreviewBodyState
                 variant: V2ButtonVariant.outline,
                 size: V2ButtonSize.sm,
                 icon: LucideIcons.copy,
-                label: context.tr('about.update_error_copy'),
+                label: context.tr('common.copy'),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: widget.code));
                   showDataToast(context, context.tr('app_native.ui.logs_files.s072'));
@@ -1645,7 +1645,7 @@ class _AuthenticatedFilePreviewBodyState
         StudioGroupedSection(
           title: context.tr('app_native.ui.logs_files.s126', {'p0': '${_usages.length}'}),
           footer: _dynamicUncertain
-              ? context.tr('app_native.ui.logs_files.s127')
+              ? context.tr('image_resources.dynamicHint')
               : null,
           children: [
             if (_loadingUsages)
@@ -1654,7 +1654,7 @@ class _AuthenticatedFilePreviewBodyState
                 child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
               )
             else if (_usages.isEmpty)
-              StudioGroupedRow(title: context.tr('app_native.ui.logs_files.s128'))
+              StudioGroupedRow(title: context.tr('image_resources.noUsages'))
             else
               for (final u in _usages)
                 StudioGroupedRow(

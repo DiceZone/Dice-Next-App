@@ -32,10 +32,10 @@ enum _LogTab {
   List<(String, String)> get sortFields => switch (this) {
     logs => const [
       ('lastAt', 'logs.col_last'),
-      ('createdAt', 'logs.col_created'),
+      ('createdAt', 'common.created_at'),
       ('name', 'logs.col_name'),
       ('group', 'logs.col_group'),
-      ('status', 'logs.col_status'),
+      ('status', 'common.status'),
       ('count', 'logs.col_count'),
       ('storage', 'logs.col_storage'),
       ('game', 'logs.col_game'),
@@ -43,7 +43,7 @@ enum _LogTab {
     ],
     sessions => const [
       ('status', 'logs.session_status'),
-      ('createdAt', 'logs.col_created'),
+      ('createdAt', 'common.created_at'),
       ('name', 'logs.session_name'),
       ('code', 'logs.session_code'),
       ('logCount', 'logs.log_stats'),
@@ -112,7 +112,7 @@ class _LogRecord {
                   names[id] is String &&
                   (names[id] as String).trim().isNotEmpty
               ? names[id] as String
-              : '${l10n.t('logs.group')} $id',
+              : '${l10n.t('common.group')} $id',
     };
   }
 
@@ -396,7 +396,7 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
     await _runAction(
       record,
       _LogAction.upload,
-      l10n.t('groups.log_upload_fail'),
+      l10n.t('common.upload_fail'),
       () async {
         final response = await context.read<AppState>().api.postJson(
           '${record.path}/upload',
@@ -576,7 +576,7 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
                   width: 84,
                   child: Text(
                     l10n.t(
-                      isSessions ? 'logs.session_status' : 'logs.col_status',
+                      isSessions ? 'logs.session_status' : 'common.status',
                     ),
                     style: headerStyle,
                   ),
@@ -595,7 +595,7 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
                 SizedBox(
                   width: 140,
                   child: Text(
-                    l10n.t(isSessions ? 'logs.col_created' : 'logs.col_last'),
+                    l10n.t(isSessions ? 'common.created_at' : 'logs.col_last'),
                     style: headerStyle,
                   ),
                 ),
@@ -793,7 +793,7 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
                     variant: V2ButtonVariant.ghost,
                     size: V2ButtonSize.icon,
                     icon: LucideIcons.eye,
-                    tooltip: l10n.t('app_native.ui.game_logs.preview'),
+                    tooltip: l10n.t('common.preview'),
                     onPressed: canExport ? () => _preview(record) : null,
                   ),
                   Builder(
@@ -852,7 +852,7 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
     final storageText = _storageLabel(record, l10n);
     final facts = record.isSession
         ? [
-            ('logs.col_created', record.text('createdAt')),
+            ('common.created_at', record.text('createdAt')),
             ('GM', record.joined('gms')),
             ('logs.players', record.joined('players')),
             (
@@ -910,7 +910,7 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
           variant: V2ButtonVariant.outline,
           size: V2ButtonSize.sm,
           icon: LucideIcons.eye,
-          label: l10n.t('app_native.ui.game_logs.preview'),
+          label: l10n.t('common.preview'),
           onPressed: canExport ? () => _preview(record) : null,
         ),
         if (record.isSession && record.active)
@@ -1000,8 +1000,8 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
                               : LucideIcons.arrowUp,
                           label: l10n.t(
                             list.descending
-                                ? 'logs.sort_desc'
-                                : 'logs.sort_asc',
+                                ? 'common.descending'
+                                : 'common.ascending',
                           ),
                           onPressed: () {
                             list.descending = !list.descending;
@@ -1076,7 +1076,7 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
           variant: V2ButtonVariant.outline,
           size: V2ButtonSize.icon,
           icon: LucideIcons.chevronLeft,
-          tooltip: l10n.t('app_native.ui.logs_files.s027'),
+          tooltip: l10n.t('common.previous_page'),
           onPressed: !list.loading && list.page > 1
               ? () => _load(_tab, page: list.page - 1)
               : null,
@@ -1092,7 +1092,7 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
           variant: V2ButtonVariant.outline,
           size: V2ButtonSize.icon,
           icon: LucideIcons.chevronRight,
-          tooltip: l10n.t('app_native.ui.logs_files.s029'),
+          tooltip: l10n.t('common.next_page'),
           onPressed: !list.loading && list.page * _pageSize < list.total
               ? () => _load(_tab, page: list.page + 1)
               : null,

@@ -285,7 +285,7 @@ class _AppUpdateSectionState extends State<AppUpdateSection> {
                 if (asset != null || staged != null)
                   StudioGroupedRow(
                     leading: Icon(LucideIcons.package, size: 19, color: iconInk),
-                    title: l10n.t('about.package'),
+                    title: l10n.t('about.update_asset'),
                     badge: stagedForUpdate
                         ? V2Badge(
                             label: l10n.t('about.phase_staged'),
@@ -758,7 +758,7 @@ class _AppPackageDetailPageState extends State<_AppPackageDetailPage> {
                                 );
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
-                                    content: Text(l10n.t('common.copied')),
+                                    content: Text(l10n.t('common.copy_success')),
                                   ),
                                 );
                               },
@@ -854,7 +854,7 @@ class _AppPackageDetailPageState extends State<_AppPackageDetailPage> {
                                 );
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
-                                    content: Text(l10n.t('common.copied')),
+                                    content: Text(l10n.t('common.copy_success')),
                                   ),
                                 );
                               },

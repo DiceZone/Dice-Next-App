@@ -257,7 +257,7 @@ void main() {
       await tester.tap(find.descendant(of: drawer, matching: find.text('高级回复')));
       await tester.pumpAndSettle();
       expect(find.text('因果规则'), findsOneWidget);
-      expect(find.text('全局菜单'), findsOneWidget);
+      expect(find.text('全局自定义菜单'), findsOneWidget);
       expect(find.text('消息与图文卡片'), findsOneWidget);
       expect(find.text('回复规则'), findsNothing);
     });
@@ -327,7 +327,7 @@ void main() {
       expect(find.byKey(const ValueKey('desk-cat:retrieval')), findsOneWidget);
 
       // ZERO duplicate inner category column (each AI child title appears ONLY ONCE in the main sidebar!)
-      expect(find.text('NPC 角色'), findsOneWidget);
+      expect(find.text('NPC 扮演'), findsOneWidget);
       expect(find.text('记忆管理'), findsOneWidget);
       expect(find.text('润色与翻译'), findsOneWidget);
 
@@ -344,7 +344,7 @@ void main() {
       expect(find.text('自定义回复'), findsOneWidget);
       expect(find.text('卡片与按钮'), findsOneWidget);
       expect(find.text('因果规则'), findsNothing);
-      expect(find.text('全局菜单'), findsNothing);
+      expect(find.text('全局自定义菜单'), findsNothing);
       await tester.tap(find.text('自定义回复'));
       await tester.pumpAndSettle();
       StudioSettingsPageShell page() => tester.widget<StudioSettingsPageShell>(
@@ -366,7 +366,7 @@ void main() {
       expect(page().activeCategoryId, 'causal');
       expect(find.text('新建规则'), findsWidgets);
       expect(find.text('匹配测试'), findsOneWidget);
-      expect(find.text('全局菜单'), findsNothing);
+      expect(find.text('全局自定义菜单'), findsNothing);
       await tester.tap(find.text('卡片与按钮'));
       await tester.pumpAndSettle();
       expect(find.text('因果规则'), findsNothing);

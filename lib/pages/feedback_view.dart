@@ -100,7 +100,13 @@ class _FeedbackViewState extends State<FeedbackView> {
   bool get viaCore => online && enabled && bots != null;
   Ticket? selected, source;
   bool get current => mounted && target == widget.api?.baseUrl;
-  String t(String k) => context.tr('app_native.feedback.$k');
+  /// The WebUI feedback page's copy, except where this page has its own.
+  String t(String k) {
+    final own = 'app_native.feedback.$k';
+    final text = context.tr(own);
+    return text == own ? context.tr('feedbackCenter.$k') : text;
+  }
+
   String errorKey(Object? code) =>
       _knownErrors.contains(code) ? code as String : 'unavailable';
 

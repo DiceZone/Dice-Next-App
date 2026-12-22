@@ -130,7 +130,12 @@ Map<String, String> templateVariables(
   bool customReply = false,
   int captures = 0,
 }) {
-  String help(String key) => l10n.t('app_native.template_tools.$key');
+  // The App also lists local variables and text references.
+  String help(String key) => l10n.t(
+        const {'local', 'reference'}.contains(key)
+            ? 'app_native.template_tools.$key'
+            : 'visual_editor.variables.$key',
+      );
   final fields = <String, String>{};
   final vars = meta['vars'];
   if (vars is List) {
@@ -247,7 +252,7 @@ class InsertVariableButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => V2Button(
-    label: context.tr('app_native.template_tools.insert'),
+    label: context.tr('visual_editor.insert_variable'),
     icon: LucideIcons.braces,
     size: V2ButtonSize.sm,
     variant: V2ButtonVariant.outline,
@@ -285,7 +290,7 @@ class _VariablePickerState extends State<_VariablePicker> {
                 children: [
                   Expanded(
                     child: Text(
-                      context.tr('app_native.template_tools.insert'),
+                      context.tr('visual_editor.insert_variable'),
                       style: const TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 17,
@@ -310,7 +315,7 @@ class _VariablePickerState extends State<_VariablePicker> {
               const SizedBox(height: 8),
               Expanded(
                 child: matches.isEmpty
-                    ? Center(child: Text(context.tr('common.none')))
+                    ? Center(child: Text(context.tr('common.empty')))
                     : ListView.builder(
                         itemCount: matches.length,
                         itemBuilder: (context, index) {

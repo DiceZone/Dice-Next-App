@@ -58,7 +58,7 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
     'trusted' => [
       StudioSettingsAction(
         icon: LucideIcons.userPlus,
-        label: context.tr('app_native.ui.permissions_stats.s010'),
+        label: context.tr('banlist.perm_add'),
         onPressed: _addTrustedUserDialog,
       ),
     ],
@@ -158,7 +158,7 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
   Future<void> _addTrustedUserDialog() async {
     final saved = await showStudioFormSheet(
       context,
-      title: context.tr('app_native.ui.permissions_stats.s003'),
+      title: context.tr('banlist.perm_add'),
       icon: LucideIcons.userPlus,
       body: (key) => _AddTrustedUserForm(key: key),
     );
@@ -246,7 +246,7 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
                         else
                           StudioGroupedRow(
                             title: context.tr('banlist.whitelist_only'),
-                            subtitle: context.tr('app_native.ui.permissions_stats.s011'),
+                            subtitle: context.tr('banlist.whitelist_only_desc'),
                             trailing: V2Switch(
                               value: _whitelistOnly,
                               onChanged: _updatingWhitelist ? null : _setWhitelistOnly,
@@ -257,7 +257,7 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
                     StudioFilterToolbar(
                       search: StudioSearchField(
                         controller: _searchCtrl,
-                        hintText: context.tr('app_native.ui.permissions_stats.s014'),
+                        hintText: context.tr('banlist.black_search_ph'),
                         onChanged: (_) => setState(() {}),
                       ),
                     ),
@@ -277,7 +277,7 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
                     title: context.tr('app_native.ui.permissions_stats.s015', {'p0': '${filteredMasters.length}'}),
                     children: [
                       if (filteredMasters.isEmpty)
-                        StudioGroupedRow(title: l10n.t('common.none'))
+                        StudioGroupedRow(title: l10n.t('common.empty'))
                       else
                         for (final m in filteredMasters)
                           StudioGroupedRow(
@@ -288,8 +288,8 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
                             title: '${m['nickname'] ?? ''}'.isNotEmpty
                                 ? '${m['nickname']} (${m['id']})'
                                 : '${m['id'] ?? ''}',
-                            badge: const V2Badge(
-                              label: 'Master',
+                            badge: V2Badge(
+                              label: context.tr('banlist.perm_master'),
                               variant: V2BadgeVariant.info,
                             ),
                             trailing: V2Button(
@@ -310,7 +310,7 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
                                           : '${m['id'] ?? ''}',
                                     },
                                   ),
-                                  confirmLabel: l10n.t('app_native.master.remove'),
+                                  confirmLabel: l10n.t('common.remove'),
                                 );
                                 if (!ok || !context.mounted) return;
                                 final rawPlat =
@@ -350,7 +350,7 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
                     title: context.tr('app_native.ui.permissions_stats.s016', {'p0': '${filteredTrusted.length}'}),
                     children: [
                       if (filteredTrusted.isEmpty)
-                        StudioGroupedRow(title: l10n.t('common.none'))
+                        StudioGroupedRow(title: l10n.t('common.empty'))
                       else
                         for (final p in filteredTrusted)
                           StudioGroupedRow(
@@ -361,7 +361,7 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
                             title: '${p['nickname'] ?? p['userId'] ?? ''}',
                             subtitle: '${p['userId'] ?? ''}',
                             badge: V2Badge(
-                              label: context.tr('app_native.ui.permissions_stats.s017', {'p0': '${p['trustLevel'] ?? p['trust'] ?? 0}'}),
+                              label: context.tr('banlist.perm_trust_n', {'n': '${p['trustLevel'] ?? p['trust'] ?? 0}'}),
                               variant: V2BadgeVariant.success,
                             ),
                             trailing: V2Button(
@@ -397,7 +397,7 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
                 ] else if (filtered.isEmpty)
                   V2EmptyState(
                     icon: LucideIcons.shieldBan,
-                    title: l10n.t('common.none'),
+                    title: l10n.t('common.empty'),
                   )
                 else
                   StudioGroupedSection(
@@ -408,7 +408,7 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
                               ? '${e['targetName']} (${e['targetId']})'
                               : '${e['targetId'] ?? '—'}',
                           subtitle: [
-                            e['targetType'] == 1 ? context.tr('playground.group') : context.tr('decks.user'),
+                            e['targetType'] == 1 ? context.tr('common.group_chat') : context.tr('common.custom'),
                             if ('${e['reason'] ?? ''}'.isNotEmpty)
                               '${e['reason']}',
                             if ('${e['createdAt'] ?? ''}'.isNotEmpty)
@@ -455,10 +455,16 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
                                 confirmLabel: l10n.t('common.delete'),
                               );
                               if (!ok || !context.mounted) return;
-                              await context
-                                  .read<AppState>()
-                                  .api
-                                  .deleteJson('/api/banlist/${e['id']}');
+                              try {
+                                await context
+                                    .read<AppState>()
+                                    .api
+                                    .deleteJson('/api/banlist/${e['id']}');
+                              } catch (err) {
+                                if (context.mounted) {
+                                  showDataToast(context, '$err');
+                                }
+                              }
                               await _load();
                             },
                           ),
@@ -545,11 +551,11 @@ class _AddBanlistEntryFormState extends State<_AddBanlistEntryForm>
     return StudioGroupedSection(
       children: [
         AdapterChoice<int>(
-          title: context.tr('banlist.target'),
+          title: context.tr('common.target'),
           value: _targetType,
           options: [
-            V2SelectOption(value: 0, label: context.tr('banlist.user')),
-            V2SelectOption(value: 1, label: context.tr('banlist.group')),
+            V2SelectOption(value: 0, label: context.tr('common.user')),
+            V2SelectOption(value: 1, label: context.tr('common.group')),
           ],
           onChanged: (v) => setState(() => _targetType = v),
         ),
@@ -568,7 +574,7 @@ class _AddBanlistEntryFormState extends State<_AddBanlistEntryForm>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _formLabel(context, context.tr('app_native.ui.permissions_stats.s020')),
+              _formLabel(context, context.tr('schedules.target_id')),
               StudioAccountField(
                 controller: _idCtrl,
                 kind: _targetType == 1
@@ -578,7 +584,7 @@ class _AddBanlistEntryFormState extends State<_AddBanlistEntryForm>
                 hintText: context.tr('banlist.id_ph'),
               ),
               const SizedBox(height: 16),
-              _formLabel(context, context.tr('app_native.ui.permissions_stats.s021')),
+              _formLabel(context, context.tr('banlist.reason')),
               TextField(
                 controller: _reasonCtrl,
                 style: studioCompactInputStyle(),
@@ -675,7 +681,7 @@ class _AddTrustedUserFormState extends State<_AddTrustedUserForm>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _formLabel(context, context.tr('players.col_id')),
+              _formLabel(context, context.tr('common.user_id')),
               StudioAccountField(
                 controller: _userCtrl,
                 kind: StudioAccountKind.user,
@@ -686,19 +692,20 @@ class _AddTrustedUserFormState extends State<_AddTrustedUserForm>
                 },
               ),
               const SizedBox(height: 16),
-              _formLabel(context, context.tr('app_native.ui.permissions_stats.s005')),
+              _formLabel(context, context.tr('common.platform')),
               TextField(
                 controller: _platformCtrl,
                 style: studioCompactInputStyle(),
               ),
               if (_trust >= 256) ...[
                 const SizedBox(height: 16),
-                _formLabel(context, 'Adapter ID'),
+                _formLabel(context, context.tr('app_native.permissions.adapter_id')),
                 TextField(
                   controller: _adapterCtrl,
                   style: studioCompactInputStyle(),
                   decoration: InputDecoration(
-                    hintText: 'QQ Official Master',
+                    hintText:
+                        context.tr('app_native.permissions.adapter_id_hint'),
                     hintStyle: TextStyle(color: tokens.mutedForeground),
                   ),
                 ),

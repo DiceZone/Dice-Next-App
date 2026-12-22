@@ -10,6 +10,7 @@ import '../api/api_models.dart';
 import '../api/cookie_jar.dart';
 import '../api/core_api_client.dart';
 import '../auth/panel_password.dart';
+import '../auth/sso_login.dart';
 import '../l10n/app_localizations.dart';
 import '../platform/android_bridge.dart';
 import '../platform/bundled_core_host.dart';
@@ -1131,6 +1132,18 @@ class AppState extends ChangeNotifier {
       await probeCore();
     }
     return result;
+  }
+
+  /// Signs in with [provider]. False when cancelled or when the App moved on
+  /// to another core meanwhile.
+  Future<bool> loginWithSso(String provider, SsoAttempt attempt) async {
+    final core = api.baseUrl;
+    final params = await attempt
+        .run((port, challenge) async => api.ssoLoginUrl(provider, port, challenge));
+    if (params == null || api.baseUrl != core) return false;
+    await api.exchangeSsoCode(params['code'] ?? '', attempt.verifier);
+    await _probeCore(allowAutoLogin: false);
+    return true;
   }
 
   Future<void> logout() async {

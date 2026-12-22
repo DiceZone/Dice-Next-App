@@ -163,6 +163,11 @@ void main() {
       await tester.tap(lockSwitch);
       await tester.pumpAndSettle();
 
+      // Locking a group asks first.
+      expect(putBodies, isEmpty);
+      await tester.tap(find.text('彻底禁用').last);
+      await tester.pumpAndSettle();
+
       expect(putBodies, isNotEmpty);
       expect(putBodies.last['locked'], isTrue);
       expect(putBodies.last['adapterId'], 'adp_ob_1');

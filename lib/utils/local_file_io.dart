@@ -101,7 +101,7 @@ Future<PickedLocalFile?> pickLocalFile(
           autofocus: true,
         ),
       ],
-      cancelLabel: appTr('app_native.ui.local_file_io.s003'),
+      cancelLabel: appTr('common.cancel'),
       confirmLabel: appTr('app_native.ui.local_file_io.s004'),
       validator: (v) {
         final p = (v['path'] ?? '').trim();
@@ -193,7 +193,7 @@ void _showSavedNotice(BuildContext context, String path) {
       persist: false,
       duration: const Duration(seconds: 4),
       action: SnackBarAction(
-        label: appTr('app_native.ui.local_file_io.s009'),
+        label: appTr('common.copy_path'),
         onPressed: () => Clipboard.setData(ClipboardData(text: path)),
       ),
     ),

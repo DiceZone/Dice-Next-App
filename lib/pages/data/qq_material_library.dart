@@ -199,7 +199,7 @@ class _QqMaterialLibraryState extends State<QqMaterialLibrary> {
       );
       if (!mounted) return;
       await _loadQqMaterials(_selectedQqAdapterId, cursors: _qqCursors);
-      if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s034', {'p0': picked.name}));
+      if (mounted) showDataToast(context, context.tr('common.uploaded_name', {'name': picked.name}));
     } catch (e) {
       if (mounted) showDataToast(context, context.tr('app_native.ui.logs_files.s004', {'p0': '$e'}));
     } finally {
@@ -258,7 +258,7 @@ class _QqMaterialLibraryState extends State<QqMaterialLibrary> {
                       else if (_qqMaterials.isEmpty)
                         V2EmptyState(
                           icon: LucideIcons.image,
-                          title: context.tr('app_native.ui.logs_files.s107'),
+                          title: context.tr('image_resources.officialHostEmpty'),
                           description: context.tr('app_native.ui.logs_files.s108'),
                         )
                       else ...[
@@ -283,7 +283,7 @@ class _QqMaterialLibraryState extends State<QqMaterialLibrary> {
                                   ),
                                 ),
                                 title:
-                                    '${m['file_name'] ?? m['name'] ?? m['image_id'] ?? context.tr('app_native.ui.logs_files.f03')}',
+                                    '${m['file_name'] ?? m['name'] ?? m['image_id'] ?? context.tr('common.unnamed')}',
                                 subtitle: [
                                   m['source'] == 'manual'
                                       ? context.tr('app_native.ui.logs_files.s111')
@@ -339,7 +339,7 @@ class _QqMaterialLibraryState extends State<QqMaterialLibrary> {
                               V2Button(
                                 variant: V2ButtonVariant.outline,
                                 size: V2ButtonSize.sm,
-                                label: context.tr('app_native.ui.logs_files.s027'),
+                                label: context.tr('common.previous_page'),
                                 onPressed: !_busy && _qqCursors.length > 1
                                     ? () => _loadQqMaterials(
                                           _selectedQqAdapterId,
@@ -354,7 +354,7 @@ class _QqMaterialLibraryState extends State<QqMaterialLibrary> {
                               V2Button(
                                 variant: V2ButtonVariant.outline,
                                 size: V2ButtonSize.sm,
-                                label: context.tr('app_native.ui.logs_files.s029'),
+                                label: context.tr('common.next_page'),
                                 onPressed: !_busy && _qqNextCursor.isNotEmpty
                                     ? () => _loadQqMaterials(
                                           _selectedQqAdapterId,

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -13,12 +15,20 @@ import '../widgets/load_failure_banner.dart';
 import '../widgets/studio_form_sheet.dart';
 import '../widgets/v2_ui.dart';
 import 'data/account_picker.dart';
+import 'image_host_settings_page.dart';
+import 'sn_banner_settings_page.dart';
+
+const _groupLicenseKeys = [
+  'group_license_command',
+  'group_license_inviter',
+  'group_license_admin',
+];
 
 List<(String, String)> get _scopePlatforms =>
     [
   ('onebot_v11', 'QQ / OneBot'),
   ('milky', 'Milky'),
-  ('qq_official', appTr('app_native.ui.bot_basic_settings.s001')),
+  ('qq_official', appTr('platforms.qq_official')),
   ('discord', 'Discord'),
   ('kook', 'KOOK'),
 ];
@@ -75,12 +85,12 @@ String _formatTimezoneShort(int? minutes) {
 
 List<(int, String)> get _censorLevels =>
     [
-  (0, appTr('app_native.ui.bot_basic_settings.s033')),
-  (1, appTr('app_native.ui.bot_basic_settings.s034')),
-  (2, appTr('app_native.ui.bot_basic_settings.s035')),
-  (3, appTr('app_native.ui.bot_basic_settings.s036')),
-  (4, appTr('app_native.ui.bot_basic_settings.s037')),
-  (5, appTr('app_native.ui.bot_basic_settings.s038')),
+  (0, appTr('settings.censor_level_0')),
+  (1, appTr('settings.censor_level_1')),
+  (2, appTr('settings.censor_level_2')),
+  (3, appTr('settings.censor_level_3')),
+  (4, appTr('settings.censor_level_4')),
+  (5, appTr('settings.censor_level_5')),
 ];
 
 String _censorLevelLabel(int level) {
@@ -351,9 +361,9 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
   }
 
   String _randomSourceLabel(String src) => switch (src) {
-        'openssl' => context.tr('app_native.ui.bot_basic_settings.s040'),
-        'hardware' => context.tr('app_native.ui.bot_basic_settings.s041'),
-        _ => context.tr('app_native.ui.bot_basic_settings.s042'),
+        'openssl' => context.tr('dice.random_provider_openssl'),
+        'hardware' => context.tr('dice.random_provider_hardware'),
+        _ => context.tr('dice.random_provider_system'),
       };
 
   void _openCensorPage(BuildContext ctx, AppLocalizations l10n) {
@@ -371,8 +381,8 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               StudioGroupedSection(
-                title: context.tr('app_native.ui.bot_basic_settings.s043'),
-                footer: context.tr('app_native.ui.bot_basic_settings.s044'),
+                title: context.tr('settings.censor_title'),
+                footer: context.tr('settings.censor_desc'),
                 children: [
                   StudioGroupedRow(
                     leading:
@@ -386,19 +396,19 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                   StudioGroupedRow(
                     leading:
                         Icon(LucideIcons.flaskConical, size: 19, color: iconInk),
-                    title: context.tr('app_native.ui.bot_basic_settings.s046'),
+                    title: context.tr('settings.censor_test_title'),
                     subtitle: _censorTestResult,
                     showChevron: true,
                     onTap: () => nav.openFormEditor(
                       c,
-                      title: context.tr('app_native.ui.bot_basic_settings.s046'),
-                      saveLabel: context.tr('app_native.ui.bot_basic_settings.s047'),
+                      title: context.tr('settings.censor_test_title'),
+                      saveLabel: context.tr('common.test'),
                       cancelLabel: loc.t('common.cancel'),
                       fields: [
                         StudioFormFieldSpec(
                           key: 'text',
-                          label: context.tr('app_native.ui.bot_basic_settings.s048'),
-                          hintText: context.tr('app_native.ui.bot_basic_settings.s049'),
+                          label: context.tr('settings.censor_test_title'),
+                          hintText: context.tr('settings.censor_test_placeholder'),
                           maxLines: 3,
                           autofocus: true,
                         ),
@@ -413,30 +423,13 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                           );
                           if (!mounted) return;
                           if (r is Map<String, dynamic>) {
-                            final lv = r['level'] ?? r['max_level'] ?? 0;
-                            final rawMatched = r['matched'];
-                            String detail;
-                            if (rawMatched is bool) {
-                              if (rawMatched) {
-                                final word = '${r['word'] ?? r['keyword'] ?? r['term'] ?? ''}'.trim();
-                                detail = word.isNotEmpty
-                                    ? word
-                                    : appTr('common.yes');
-                              } else {
-                                detail = appTr('app_native.ui.bot_basic_settings.f01');
-                              }
-                            } else if (rawMatched is List && rawMatched.isNotEmpty) {
-                              detail = rawMatched.join('、');
-                            } else if (r['words'] is List && (r['words'] as List).isNotEmpty) {
-                              detail = (r['words'] as List).join('、');
-                            } else {
-                              detail = appTr('app_native.ui.bot_basic_settings.f01');
-                            }
                             _bump(() {
-                              _censorTestResult = appTr(
-                                'app_native.ui.bot_basic_settings.s050',
-                                {'p0': '$lv', 'p1': detail},
-                              );
+                              _censorTestResult = r['matched'] == true
+                                  ? appTr('settings.censor_test_hit', {
+                                      'count': '${r['count'] ?? 1}',
+                                      'level': '${r['level_name'] ?? r['level']}',
+                                    })
+                                  : appTr('settings.censor_test_clear');
                             });
                           } else {
                             _bump(() => _censorTestResult = '$r');
@@ -454,7 +447,7 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                 title: context.tr('app_native.ui.bot_basic_settings.s051', {'p0': '${_censorRules.length}'}),
                 children: [
                   if (_censorRules.isEmpty)
-                    StudioGroupedRow(title: loc.t('common.none'))
+                    StudioGroupedRow(title: loc.t('common.empty'))
                   else
                     for (var i = 0; i < _censorRules.length; i++)
                       StudioGroupedRow(
@@ -464,6 +457,12 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                         subtitle: _censorLevelLabel(
                           (_censorRules[i]['level'] as num?)?.toInt() ?? 3,
                         ),
+                        onTap: _saving
+                            ? null
+                            : () => _openCensorLevelPage(
+                                  nav,
+                                  '${_censorRules[i]['word']}',
+                                ),
                         trailing: V2Button(
                           variant: V2ButtonVariant.ghost,
                           size: V2ButtonSize.icon,
@@ -482,49 +481,37 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                   StudioGroupedRow(
                     leading:
                         Icon(LucideIcons.plus, size: 19, color: tokens.primary),
-                    title: context.tr('app_native.ui.bot_basic_settings.s052'),
+                    title: context.tr('settings.censor_add'),
                     titleColor: tokens.primary,
                     showChevron: true,
                     onTap: _saving
                         ? null
                         : () => nav.openFormEditor(
                               c,
-                              title: context.tr('app_native.ui.bot_basic_settings.s052'),
+                              title: context.tr('settings.censor_add'),
                               description:
-                                  context.tr('app_native.ui.bot_basic_settings.s053'),
+                                  context.tr('settings.censor_behavior'),
                               saveLabel: loc.t('common.add'),
                               cancelLabel: loc.t('common.cancel'),
                               fields: [
                                 StudioFormFieldSpec(
                                   key: 'word',
                                   label: context.tr('app_native.ui.bot_basic_settings.s054'),
-                                  hintText: context.tr('app_native.ui.bot_basic_settings.s055'),
+                                  hintText: context.tr('settings.censor_word_placeholder'),
                                   autofocus: true,
-                                ),
-                                StudioFormFieldSpec(
-                                  key: 'level',
-                                  label: context.tr('app_native.ui.bot_basic_settings.s056'),
-                                  initialValue: '3',
-                                  keyboardType: TextInputType.number,
-                                  monospace: true,
                                 ),
                               ],
                               validator: (v) {
                                 final w = (v['word'] ?? '').trim();
-                                if (w.isEmpty) return context.tr('app_native.ui.bot_basic_settings.s057');
-                                final lv = int.tryParse((v['level'] ?? '').trim());
-                                if (lv == null || lv < 0 || lv > 5) {
-                                  return context.tr('app_native.ui.bot_basic_settings.s058');
-                                }
+                                if (w.isEmpty) return context.tr('settings.censor_word_placeholder');
                                 return null;
                               },
                               onSave: (v) async {
                                 final w = v['word']!.trim();
-                                final lv = int.parse(v['level']!.trim());
                                 final next = [
                                   ..._censorRules
                                       .where((r) => r['word'] != w),
-                                  {'word': w, 'level': lv},
+                                  {'word': w, 'level': 3},
                                 ];
                                 await _saveCensor(rules: next);
                               },
@@ -539,11 +526,38 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
     );
   }
 
+  void _openCensorLevelPage(StudioSettingsNavScope nav, String word) {
+    nav.pushPage(
+      title: word,
+      builder: (_) => ListenableBuilder(
+        listenable: _rev,
+        builder: (c, _) => StudioSettingsChoicePage<int>(
+          footer: c.tr('settings.censor_behavior'),
+          selectedValue: _censorRules
+                  .where((r) => r['word'] == word)
+                  .map((r) => (r['level'] as num?)?.toInt() ?? 3)
+                  .firstOrNull ??
+              3,
+          options: [
+            for (final (level, label) in _censorLevels)
+              StudioChoiceOption<int>(value: level, label: label),
+          ],
+          onSelected: (level) => _saveCensor(
+            rules: [
+              for (final r in _censorRules)
+                r['word'] == word ? {...r, 'level': level} : r,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _openIdentityEmailPage(BuildContext ctx, AppLocalizations l10n) {
     final nav = StudioSettingsNavScope.maybeOf(ctx);
     if (nav == null) return;
     nav.pushPage(
-      title: context.tr('app_native.ui.bot_basic_settings.s059'),
+      title: context.tr('identitymail.title'),
       builder: (pageCtx) => ListenableBuilder(
         listenable: _rev,
         builder: (c, _) {
@@ -551,13 +565,13 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
           final loc = AppLocalizations.of(c);
           final iconInk = tokens.foreground.withValues(alpha: 0.82);
           return StudioGroupedSection(
-            title: context.tr('app_native.ui.bot_basic_settings.s060'),
+            title: context.tr('identitymail.title'),
             footer:
-                context.tr('app_native.ui.bot_basic_settings.s061'),
+                context.tr('identitymail.desc'),
             children: [
               StudioGroupedRow(
                 leading: Icon(LucideIcons.mail, size: 19, color: iconInk),
-                title: context.tr('app_native.ui.bot_basic_settings.s062'),
+                title: context.tr('identitymail.enabled'),
                 trailing: V2Switch(
                   value: _smtpEnabled,
                   onChanged: (v) => _saveIdentityEmail(enabled: v),
@@ -565,7 +579,7 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
               ),
               StudioGroupedRow(
                 leading: Icon(LucideIcons.lock, size: 19, color: iconInk),
-                title: context.tr('app_native.ui.bot_basic_settings.s063'),
+                title: context.tr('identitymail.ssl'),
                 trailing: V2Switch(
                   value: _smtpSsl,
                   onChanged: (v) => _saveIdentityEmail(ssl: v),
@@ -573,24 +587,24 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
               ),
               StudioGroupedRow(
                 leading: Icon(LucideIcons.server, size: 19, color: iconInk),
-                title: context.tr('app_native.ui.bot_basic_settings.s064'),
+                title: context.tr('identitymail.host'),
                 value: _smtpHost.isEmpty
-                    ? context.tr('banlist.cloudban_token_unset_ph')
+                    ? context.tr('common.not_configured')
                     : '$_smtpHost:$_smtpPort',
                 valueMono: _smtpHost.isNotEmpty,
                 showChevron: true,
                 onTap: () => nav.openFormEditor(
                   c,
-                  title: context.tr('app_native.ui.bot_basic_settings.s065'),
+                  title: context.tr('identitymail.host'),
                   description: _smtpPassConfigured
-                      ? context.tr('app_native.ui.bot_basic_settings.s066')
-                      : context.tr('app_native.ui.bot_basic_settings.s067'),
+                      ? context.tr('identitymail.password_saved')
+                      : context.tr('identitymail.tls_hint'),
                   saveLabel: loc.t('common.save'),
                   cancelLabel: loc.t('common.cancel'),
                   fields: [
                     StudioFormFieldSpec(
                       key: 'host',
-                      label: context.tr('app_native.ui.bot_basic_settings.s068'),
+                      label: context.tr('identitymail.host'),
                       initialValue: _smtpHost,
                       hintText: 'smtp.qq.com',
                       monospace: true,
@@ -598,26 +612,26 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                     ),
                     StudioFormFieldSpec(
                       key: 'port',
-                      label: context.tr('identitymail.port'),
+                      label: context.tr('common.port'),
                       initialValue: '$_smtpPort',
                       keyboardType: TextInputType.number,
                       monospace: true,
                     ),
                     StudioFormFieldSpec(
                       key: 'user',
-                      label: context.tr('app_native.ui.bot_basic_settings.s069'),
+                      label: context.tr('identitymail.user'),
                       initialValue: _smtpUser,
                       hintText: 'dice@example.com',
                     ),
                     StudioFormFieldSpec(
                       key: 'pass',
                       label: context.tr('identitymail.password'),
-                      hintText: _smtpPassConfigured ? context.tr('app_native.ui.bot_basic_settings.s070') : context.tr('app_native.ui.bot_basic_settings.s071'),
+                      hintText: _smtpPassConfigured ? context.tr('identitymail.password_saved') : context.tr('app_native.ui.bot_basic_settings.s071'),
                       isSecret: true,
                     ),
                     StudioFormFieldSpec(
                       key: 'from',
-                      label: context.tr('app_native.ui.bot_basic_settings.s072'),
+                      label: context.tr('identitymail.from'),
                       initialValue: _smtpFrom,
                       hintText: 'dice@example.com',
                     ),
@@ -667,12 +681,12 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
         StudioGroupedSection(
           title: l10n.t('settings.sec_runtime_maint'),
           footer: rngFellBack
-              ? context.tr('app_native.ui.bot_basic_settings.s074', {'p0': _randomSourceLabel(_randomActive!)})
+              ? context.tr('dice.random_fallback_active', {'provider': _randomSourceLabel(_randomActive!)})
               : null,
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.power, size: 19, color: iconInk),
-              title: l10n.t('settings.autostart_title'),
+              title: l10n.t('settings.autostart'),
               trailing: V2Switch(
                 value: _autostart,
                 onChanged: (v) async {
@@ -696,8 +710,8 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                           options: [
                             StudioChoiceOption<int?>(
                               value: null,
-                              label: context.tr('app_native.ui.bot_basic_settings.s075'),
-                              subtitle: context.tr('app_native.ui.bot_basic_settings.s076'),
+                              label: context.tr('settings.timezone_auto'),
+                              subtitle: context.tr('settings.timezone_hint'),
                             ),
                             for (final (offset, utc, cities)
                                 in _timezoneCatalog)
@@ -718,40 +732,40 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.dices, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s077'),
+              title: context.tr('dice.random_title'),
               value: _randomSourceLabel(_randomSource),
               showChevron: true,
               onTap: _saving || nav == null
                   ? null
                   : () => nav.pushPage(
-                        title: context.tr('app_native.ui.bot_basic_settings.s077'),
+                        title: context.tr('dice.random_title'),
                         builder: (_) => StudioSettingsChoicePage<String>(
-                          sectionTitle: context.tr('app_native.ui.bot_basic_settings.s078'),
+                          sectionTitle: context.tr('dice.random_title'),
                           footer:
-                              context.tr('app_native.ui.bot_basic_settings.s079'),
+                              context.tr('dice.random_hint'),
                           selectedValue: _randomSource,
                           options: [
                             StudioChoiceOption<String>(
                               value: 'system',
-                              label: context.tr('app_native.ui.bot_basic_settings.s042'),
-                              subtitle: context.tr('app_native.ui.bot_basic_settings.s080'),
+                              label: context.tr('dice.random_system'),
+                              subtitle: context.tr('dice.random_system_desc'),
                             ),
                             StudioChoiceOption<String>(
                               value: 'openssl',
-                              label: context.tr('app_native.ui.bot_basic_settings.s040'),
-                              subtitle: context.tr('app_native.ui.bot_basic_settings.s081'),
+                              label: context.tr('dice.random_openssl'),
+                              subtitle: context.tr('dice.random_openssl_desc'),
                             ),
                             StudioChoiceOption<String>(
                               value: 'hardware',
-                              label: _randomHardwareAvail
-                                  ? context.tr('app_native.ui.bot_basic_settings.s041')
-                                  : context.tr('app_native.ui.bot_basic_settings.s082'),
-                              subtitle: context.tr('app_native.ui.bot_basic_settings.s083'),
+                              label: context.tr('dice.random_hardware'),
+                              subtitle: _randomHardwareAvail
+                                  ? context.tr('dice.random_hardware_desc')
+                                  : context.tr('dice.random_hardware_unavailable'),
                             ),
                           ],
                           onSelected: (src) async {
                             if (src == 'hardware' && !_randomHardwareAvail) {
-                              _errorToast(context.tr('app_native.ui.bot_basic_settings.s084'));
+                              _errorToast(context.tr('dice.random_hardware_unavailable'));
                               return;
                             }
                             final res = await _savePut(
@@ -774,22 +788,22 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
             if (_traySupported)
               StudioGroupedRow(
                 leading: Icon(LucideIcons.panelTop, size: 19, color: iconInk),
-                title: context.tr('app_native.ui.bot_basic_settings.s085'),
+                title: context.tr('settings.tray_title'),
                 value: _trayText.isEmpty ? 'Dice!Next($_trayPort)' : _trayText,
                 showChevron: true,
                 onTap: _saving || nav == null
                     ? null
                     : () => nav.openFormEditor(
                           context,
-                          title: context.tr('app_native.ui.bot_basic_settings.s085'),
+                          title: context.tr('settings.tray_title'),
                           description:
-                              context.tr('app_native.ui.bot_basic_settings.s086', {'p0': '$_trayPort'}),
+                              context.tr('settings.tray_hint', {'p0': '$_trayPort'}),
                           saveLabel: l10n.t('common.save'),
                           cancelLabel: l10n.t('common.cancel'),
                           fields: [
                             StudioFormFieldSpec(
                               key: 'text',
-                              label: context.tr('app_native.ui.bot_basic_settings.s087'),
+                              label: context.tr('common.display_name'),
                               initialValue: _trayText,
                               hintText: 'Dice!Next',
                               autofocus: true,
@@ -816,11 +830,12 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
         // 2. Global Network, Security & Identity Verification
         StudioGroupedSection(
           title: l10n.t('settings.sec_network_security'),
-          footer: l10n.t('settings.js_fetch_desc'),
+          footer: '${l10n.t('settings.js_fetch_desc')}'
+              '${l10n.t('settings.js_fetch_strict_desc')}',
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.globe, size: 19, color: iconInk),
-              title: l10n.t('settings.js_fetch_title'),
+              title: l10n.t('app_native.ui.bot_basic_settings.js_strict'),
               trailing: V2Switch(
                 value: _jsFetchStrict,
                 onChanged: (v) async {
@@ -834,16 +849,16 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
               title: l10n.t('settings.censor_title'),
               value: _censorEnabled
                   ? context.tr('app_native.ui.bot_basic_settings.s088', {'p0': '${_censorRules.length}'})
-                  : context.tr('app_native.ui.bot_basic_settings.s089'),
+                  : context.tr('common.not_enabled'),
               showChevron: true,
               onTap: () => _openCensorPage(context, l10n),
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.mail, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s059'),
+              title: context.tr('identitymail.title'),
               value: _smtpEnabled
                   ? (_smtpHost.isEmpty ? context.tr('common.enabled') : _smtpHost)
-                  : context.tr('app_native.ui.bot_basic_settings.s089'),
+                  : context.tr('common.not_enabled'),
               showChevron: true,
               onTap: () => _openIdentityEmailPage(context, l10n),
             ),
@@ -851,7 +866,7 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
               leading: Icon(LucideIcons.keyRound, size: 19, color: iconInk),
               title: l10n.t('settings.plugin_verify_title'),
               value: _pluginKey.trim().isEmpty
-                  ? l10n.t('common.none')
+                  ? l10n.t('common.empty')
                   : _pluginKey.trim(),
               valueMono: _pluginKey.trim().isNotEmpty,
               showChevron: true,
@@ -886,18 +901,22 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
           const SizedBox(height: 16),
           StudioGroupedSection(
             title: l10n.t('settings.log_title'),
-            footer: l10n.t('settings.log_raw_desc'),
+            footer: [
+              l10n.t('runtime_logs.recording_note'),
+              if (const {'debug', 'trace'}.contains(_logMode!.level))
+                l10n.t('runtime_logs.debug_content_note'),
+            ].join('\n'),
             children: [
               StudioGroupedRow(
                 leading: Icon(LucideIcons.terminal, size: 19, color: iconInk),
-                title: l10n.t('settings.log_level'),
+                title: l10n.t('runtime_logs.recording_level'),
                 value: _logMode!.level.toUpperCase(),
                 valueMono: true,
                 showChevron: true,
                 onTap: (_savingLogMode || nav == null)
                     ? null
                     : () => nav.pushPage(
-                          title: l10n.t('settings.log_level'),
+                          title: l10n.t('runtime_logs.recording_level'),
                           builder: (_) => ListenableBuilder(
                             listenable: _rev,
                             builder: (c, _) => StudioSettingsChoicePage<String>(
@@ -936,7 +955,7 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
               ),
               StudioGroupedRow(
                 leading: Icon(LucideIcons.fileCode2, size: 19, color: iconInk),
-                title: l10n.t('settings.log_raw'),
+                title: l10n.t('runtime_logs.protocol'),
                 trailing: V2Switch(
                   value: _logMode!.raw,
                   onChanged:
@@ -993,6 +1012,9 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
   String _groupInvitePolicy = 'manual';
   bool _groupRejectBlacklist = true;
   bool _groupRejectNonfriend = false;
+
+  /// `group_license_*`; null on a core without group licences.
+  Map<String, bool>? _groupLicenses;
   String _groupLeaveKeyword = '';
   String _welcomeDelay = '0';
   String _welcomeCooldown = '0';
@@ -1032,6 +1054,8 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
   bool _loading = true;
   final LoadTracker _loads = LoadTracker();
   bool _saving = false;
+
+  static const _snKeys = ['qq_sn_banner', 'qq_sn_template', 'qq_sn_color'];
 
   static const Set<String> _userGroupKeys = {
     'user_group',
@@ -1208,6 +1232,11 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
         _groupInvitePolicy = ev['group_invite_policy']?.toString() ?? 'manual';
         _groupRejectBlacklist = ev['group_invite_reject_blacklist'] != false;
         _groupRejectNonfriend = ev['group_invite_reject_nonfriend'] == true;
+        _groupLicenses = ev.containsKey('group_license_command')
+            ? {
+                for (final key in _groupLicenseKeys) key: ev[key] == true,
+              }
+            : null;
         _groupLeaveKeyword = ev['group_name_keyword_leave']?.toString() ?? '';
         _welcomeDelay = '${ev['welcome_min_delay'] ?? 0}';
         _welcomeCooldown = '${ev['welcome_min_cooldown'] ?? 0}';
@@ -1294,6 +1323,13 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     if (mounted) _revision.value++;
   }
 
+  /// An account inherits the adapter type first, then the global value.
+  String _scopeResetLabel(BuildContext context) => context.tr(
+        _scope == 'account'
+            ? 'settings.scope_reset_account'
+            : 'settings.scope_reset',
+      );
+
   bool _hasAnyOverride(Map<String, dynamic> map, Iterable<String> keys) {
     if (_scope == 'global') return false;
     return keys.any(map.containsKey);
@@ -1328,7 +1364,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
       context,
       title: l10n.t('app_native.master.remove_title'),
       message: l10n.t('app_native.master.remove_confirm', {'name': shown}),
-      confirmLabel: l10n.t('app_native.master.remove'),
+      confirmLabel: l10n.t('common.remove'),
     );
     if (!confirmed || !mounted) return;
     final app = context.read<AppState>();
@@ -1365,7 +1401,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     // saved from the bar icon (DESIGN_GUIDELINES §6 新增表单).
     await showStudioSettingsForm(
       ctx,
-      title: '${l10n.t('common.add')} Master',
+      title: l10n.t('app_native.ui.bot_basic_settings.add_master'),
       saveLabel: l10n.t('common.add'),
       body: (key) => _AddMasterSubPage(
         key: key,
@@ -1476,7 +1512,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                   builder: (_) => _adapters.isEmpty
                       ? StudioGroupedSection(
                           children: [
-                            StudioGroupedRow(title: loc.t('common.none')),
+                            StudioGroupedRow(title: loc.t('common.empty')),
                           ],
                         )
                       : StudioSettingsChoicePage<String>(
@@ -1571,7 +1607,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
       (
         'approval',
         LucideIcons.userCheck,
-        l10n.t('settings.sec_approval'),
+        l10n.t('settings.sec_approval_events'),
         null,
         false,
       ),
@@ -1702,7 +1738,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
           ),
         StudioGroupedRow(
           leading: Icon(LucideIcons.userPlus, size: 19, color: tokens.primary),
-          title: '${l10n.t('common.add')} Master',
+          title: l10n.t('app_native.ui.bot_basic_settings.add_master'),
           tintColor: tokens.primary,
           showChevron: true,
           onTap: () => _openAddMasterEditor(ctx, l10n),
@@ -1723,7 +1759,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
 
     return StudioGroupedSection(
       title: l10n.t('settings.prefix_title'),
-      footer: context.tr('app_native.ui.bot_basic_settings.s095'),
+      footer: context.tr('settings.prefix_desc'),
       children: [
         for (var i = 0; i < _prefixes.length; i++)
           StudioGroupedRow(
@@ -1761,14 +1797,14 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                       StudioFormFieldSpec(
                         key: 'prefix',
                         label: l10n.t('settings.prefix_title'),
-                        hintText: l10n.t('settings.prefix_hint'),
+                        hintText: l10n.t('app_native.ui.bot_basic_settings.prefix_ph'),
                         monospace: true,
                         autofocus: true,
                       ),
                     ],
                     validator: (v) {
                       final p = v['prefix']?.trim() ?? '';
-                      if (p.isEmpty) return l10n.t('settings.prefix_hint');
+                      if (p.isEmpty) return l10n.t('app_native.ui.bot_basic_settings.prefix_ph');
                       if (_prefixes.contains(p)) return context.tr('app_native.ui.bot_basic_settings.s096');
                       return null;
                     },
@@ -1792,7 +1828,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
   }
 
   String _keywordSummary(List<String> items, AppLocalizations l10n) {
-    if (items.isEmpty) return l10n.t('common.none');
+    if (items.isEmpty) return l10n.t('common.empty');
     if (items.length <= 2) return items.join(' · ');
     return context.tr('app_native.ui.bot_basic_settings.s097', {'p0': '${items.length}'});
   }
@@ -1888,6 +1924,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
           'group_invite_policy': _groupInvitePolicy,
           'group_invite_reject_blacklist': _groupRejectBlacklist,
           'group_invite_reject_nonfriend': _groupRejectNonfriend,
+          ...?_groupLicenses,
           'group_name_keyword_leave': _groupLeaveKeyword.trim(),
         },
       }),
@@ -1937,23 +1974,23 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     final nav = StudioSettingsNavScope.maybeOf(ctx);
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
 
-    String friendPolicyLabel(String val) => switch (val) {
-          'all' || 'auto_accept' => l10n.t('settings.policy_accept'),
-          'keyword' => l10n.t('settings.policy_keyword'),
-          'whitelist' => context.tr('app_native.ui.bot_basic_settings.s100'),
-          'group_used' => context.tr('app_native.ui.bot_basic_settings.s101'),
-          'nonblacklist' => context.tr('app_native.ui.bot_basic_settings.s102'),
-          'reject' || 'auto_reject' => l10n.t('settings.policy_reject'),
-          _ => l10n.t('settings.policy_manual'),
-        };
+    String friendPolicyLabel(String val) => l10n.t(switch (val) {
+          'all' || 'auto_accept' => 'settings.approval_friend_all',
+          'keyword' => 'settings.approval_friend_keyword',
+          'whitelist' => 'settings.approval_friend_whitelist',
+          'group_used' => 'settings.approval_friend_group_used',
+          'nonblacklist' => 'settings.approval_friend_nonblacklist',
+          'reject' || 'auto_reject' => 'settings.approval_friend_reject',
+          _ => 'settings.approval_friend_manual',
+        });
 
-    String groupPolicyLabel(String val) => switch (val) {
-          'all' || 'auto_accept' => l10n.t('settings.policy_accept'),
-          'whitelist' => context.tr('app_native.ui.bot_basic_settings.s100'),
-          'ignore' => context.tr('app_native.ui.bot_basic_settings.s103'),
-          'reject' || 'auto_reject' => l10n.t('settings.policy_reject'),
-          _ => l10n.t('settings.policy_manual'),
-        };
+    String groupPolicyLabel(String val) => l10n.t(switch (val) {
+          'all' || 'auto_accept' => 'settings.approval_group_all',
+          'whitelist' => 'settings.approval_group_whitelist',
+          'ignore' => 'settings.approval_group_ignore',
+          'reject' || 'auto_reject' => 'settings.approval_group_reject',
+          _ => 'settings.approval_group_manual',
+        });
 
     final friendKwList = _parseKeywordList(_friendKeyword);
     final groupLeaveKwList = _parseKeywordList(_groupLeaveKeyword);
@@ -1966,6 +2003,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
       'group_invite_policy',
       'group_invite_reject_blacklist',
       'group_invite_reject_nonfriend',
+      ..._groupLicenseKeys,
       'group_name_keyword_leave',
     ]);
     final hasUserGroupOverride =
@@ -1975,11 +2013,11 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: l10n.t('settings.sec_approval'),
+          title: l10n.t('settings.sec_approval_events'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.userCheck, size: 19, color: iconInk),
-              title: l10n.t('settings.friend_policy'),
+              title: l10n.t('settings.approval_friend'),
               value: friendPolicyLabel(_friendPolicy),
               valueColor: _scope != 'global' &&
                       _eventOverrides.containsKey('friend_policy')
@@ -1989,9 +2027,9 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
               onTap: nav == null
                   ? null
                   : () => nav.pushPage(
-                        title: l10n.t('settings.friend_policy'),
+                        title: l10n.t('settings.approval_friend'),
                         builder: (_) => StudioSettingsChoicePage<String>(
-                          sectionTitle: l10n.t('settings.sec_approval'),
+                          sectionTitle: l10n.t('settings.sec_approval_events'),
                           selectedValue: _friendPolicy,
                           options: [
                             for (final p in const [
@@ -2018,12 +2056,12 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             if (_friendPolicy == 'keyword')
               StudioGroupedRow(
                 leading: Icon(LucideIcons.keyRound, size: 19, color: iconInk),
-                title: context.tr('app_native.ui.bot_basic_settings.s104'),
+                title: context.tr('settings.approval_keyword_ph'),
                 value: _keywordSummary(friendKwList, l10n),
                 showChevron: true,
                 onTap: () => _openKeywordListPage(
                   ctx,
-                  title: context.tr('app_native.ui.bot_basic_settings.s104'),
+                  title: context.tr('settings.approval_keyword_ph'),
                   footer: context.tr('app_native.ui.bot_basic_settings.s105'),
                   addLabel: context.tr('app_native.ui.bot_basic_settings.s106'),
                   hintText: context.tr('app_native.ui.bot_basic_settings.s107'),
@@ -2036,7 +2074,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
               ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.users, size: 19, color: iconInk),
-              title: l10n.t('settings.group_invite_policy'),
+              title: l10n.t('settings.approval_group'),
               value: groupPolicyLabel(_groupInvitePolicy),
               valueColor: _scope != 'global' &&
                       _eventOverrides.containsKey('group_invite_policy')
@@ -2046,9 +2084,9 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
               onTap: nav == null
                   ? null
                   : () => nav.pushPage(
-                        title: l10n.t('settings.group_invite_policy'),
+                        title: l10n.t('settings.approval_group'),
                         builder: (_) => StudioSettingsChoicePage<String>(
-                          sectionTitle: l10n.t('settings.sec_approval'),
+                          sectionTitle: l10n.t('settings.sec_approval_events'),
                           selectedValue: _groupInvitePolicy,
                           options: [
                             for (final p in const [
@@ -2072,7 +2110,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.ban, size: 19, color: iconInk),
-              title: l10n.t('settings.group_reject_blacklist'),
+              title: l10n.t('settings.approval_group_reject_blacklist'),
               trailing: V2Switch(
                 value: _groupRejectBlacklist,
                 onChanged: (v) async {
@@ -2083,7 +2121,8 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.userX, size: 19, color: iconInk),
-              title: l10n.t('settings.group_reject_nonfriend'),
+              title: l10n.t('settings.approval_group_reject_nonfriend'),
+              subtitle: l10n.t('settings.approval_group_reject_nonfriend_hint'),
               trailing: V2Switch(
                 value: _groupRejectNonfriend,
                 onChanged: (v) async {
@@ -2094,13 +2133,13 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.logOut, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s108'),
+              title: context.tr('settings.approval_group_name_keyword'),
               value: _keywordSummary(groupLeaveKwList, l10n),
               showChevron: true,
               onTap: () => _openKeywordListPage(
                 ctx,
-                title: context.tr('app_native.ui.bot_basic_settings.s108'),
-                footer: context.tr('app_native.ui.bot_basic_settings.s109'),
+                title: context.tr('settings.approval_group_name_keyword'),
+                footer: context.tr('settings.approval_group_name_keyword_hint'),
                 addLabel: context.tr('app_native.ui.bot_basic_settings.s110'),
                 hintText: context.tr('app_native.ui.bot_basic_settings.s111'),
                 readItems: () => _parseKeywordList(_groupLeaveKeyword),
@@ -2112,29 +2151,61 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
           ],
         ),
+        if (_groupLicenses case final licenses?) ...[
+          const SizedBox(height: 16),
+          StudioGroupedSection(
+            title: context.tr('settings.group_license'),
+            children: [
+              for (final key in _groupLicenseKeys)
+                StudioGroupedRow(
+                  key: ValueKey(key),
+                  leading: Icon(
+                    switch (key) {
+                      'group_license_command' => LucideIcons.terminal,
+                      'group_license_inviter' => LucideIcons.userPlus,
+                      _ => LucideIcons.shieldCheck,
+                    },
+                    size: 19,
+                    color: iconInk,
+                  ),
+                  title: context.tr('settings.$key'),
+                  titleColor: _scope != 'global' && _eventOverrides.containsKey(key)
+                      ? tokens.destructive
+                      : null,
+                  trailing: V2Switch(
+                    value: licenses[key] ?? false,
+                    onChanged: (v) async {
+                      _bump(() => _groupLicenses = {...licenses, key: v});
+                      await _saveApprovalEvents();
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 16),
 
         // Public Service / User Group
         StudioGroupedSection(
-          title: context.tr('app_native.ui.bot_basic_settings.s112'),
+          title: context.tr('usergroup.title'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.usersRound, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s113'),
-              value: userGroup.isEmpty ? l10n.t('common.none') : userGroup,
+              title: context.tr('usergroup.group'),
+              value: userGroup.isEmpty ? l10n.t('common.empty') : userGroup,
               valueMono: userGroup.isNotEmpty,
               showChevron: true,
               onTap: _saving || nav == null
                   ? null
                   : () => nav.openFormEditor(
                         ctx,
-                        title: context.tr('app_native.ui.bot_basic_settings.s113'),
+                        title: context.tr('usergroup.group'),
                         saveLabel: l10n.t('common.save'),
                         cancelLabel: l10n.t('common.cancel'),
                         fields: [
                           StudioFormFieldSpec(
                             key: 'group',
-                            label: context.tr('app_native.ui.bot_basic_settings.s113'),
+                            label: context.tr('usergroup.group'),
                             initialValue: userGroup,
                             monospace: true,
                             autofocus: true,
@@ -2147,7 +2218,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.shieldCheck, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s114'),
+              title: context.tr('usergroup.enforce'),
               trailing: V2Switch(
                 value: userGroupEnforce,
                 onChanged: (v) =>
@@ -2156,7 +2227,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.userPlus, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s115'),
+              title: context.tr('usergroup.invite'),
               trailing: V2Switch(
                 value: userGroupInvite,
                 onChanged: (v) =>
@@ -2170,7 +2241,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                   size: 18,
                   color: tokens.destructive,
                 ),
-                title: context.tr('app_native.ui.bot_basic_settings.s116'),
+                title: _scopeResetLabel(context),
                 destructive: true,
                 onTap: () => _resetScopedKeys(
                   '/api/system/global',
@@ -2189,7 +2260,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                   size: 18,
                   color: tokens.destructive,
                 ),
-                title: context.tr('app_native.ui.bot_basic_settings.s117'),
+                title: _scopeResetLabel(context),
                 destructive: true,
                 onTap: () => _resetScopedKeys('/api/system/events', const [
                   'friend_policy',
@@ -2197,6 +2268,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                   'group_invite_policy',
                   'group_invite_reject_blacklist',
                   'group_invite_reject_nonfriend',
+                  ..._groupLicenseKeys,
                   'group_name_keyword_leave',
                 ]),
               ),
@@ -2225,11 +2297,11 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: context.tr('app_native.ui.bot_basic_settings.s118'),
+          title: context.tr('global_opts.event_response'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.userPlus, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s119'),
+              title: context.tr('global_opts.listen_group_request'),
               trailing: V2Switch(
                 value: gBool('listen_group_request', defaultVal: true),
                 onChanged: (v) =>
@@ -2238,7 +2310,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.sparkles, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s120'),
+              title: context.tr('global_opts.listen_group_add'),
               trailing: V2Switch(
                 value: gBool('listen_group_add', defaultVal: true),
                 onChanged: (v) =>
@@ -2247,7 +2319,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.userCheck, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s121'),
+              title: context.tr('global_opts.listen_friend_request'),
               trailing: V2Switch(
                 value: gBool('listen_friend_request', defaultVal: true),
                 onChanged: (v) =>
@@ -2256,7 +2328,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.heartHandshake, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s122'),
+              title: context.tr('global_opts.listen_friend_add'),
               trailing: V2Switch(
                 value: gBool('listen_friend_add', defaultVal: true),
                 onChanged: (v) =>
@@ -2274,7 +2346,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.logOut, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s125'),
+              title: context.tr('global_opts.leave_black_qq'),
               trailing: V2Switch(
                 value: gBool('leave_black_qq'),
                 onChanged: (v) =>
@@ -2283,7 +2355,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.shieldAlert, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s126'),
+              title: context.tr('global_opts.listen_group_kick'),
               trailing: V2Switch(
                 value: gBool('listen_group_kick'),
                 onChanged: (v) =>
@@ -2292,7 +2364,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.ban, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s127'),
+              title: context.tr('global_opts.listen_group_ban'),
               trailing: V2Switch(
                 value: gBool('listen_group_ban'),
                 onChanged: (v) =>
@@ -2301,7 +2373,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.userMinus, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s128'),
+              title: context.tr('global_opts.kicked_ban_inviter'),
               trailing: V2Switch(
                 value: gBool('kicked_ban_inviter'),
                 onChanged: (v) =>
@@ -2310,7 +2382,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.userX, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s129'),
+              title: context.tr('global_opts.banned_ban_inviter'),
               trailing: V2Switch(
                 value: gBool('banned_ban_inviter'),
                 onChanged: (v) =>
@@ -2465,17 +2537,17 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: context.tr('app_native.ui.bot_basic_settings.s134'),
-          footer: context.tr('app_native.ui.bot_basic_settings.s135'),
+          title: context.tr('friendclean.records'),
+          footer: context.tr('friendclean.records_hint'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.clock, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s136'),
+              title: context.tr('friendclean.user_record_days'),
               value: fmtDays(_cleanupUserRecordDays),
               showChevron: true,
               onTap: () => editIntField(
-                title: context.tr('app_native.ui.bot_basic_settings.s137'),
-                desc: context.tr('app_native.ui.bot_basic_settings.s138'),
+                title: context.tr('friendclean.user_record_days'),
+                desc: context.tr('friendclean.user_record_hint'),
                 current: _cleanupUserRecordDays,
                 max: 3650,
                 onCommit: (v) => _saveCleanup(userRecordDays: v),
@@ -2483,12 +2555,12 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.database, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s139'),
+              title: context.tr('friendclean.group_record_days'),
               value: fmtDays(_cleanupGroupRecordDays),
               showChevron: true,
               onTap: () => editIntField(
-                title: context.tr('app_native.ui.bot_basic_settings.s140'),
-                desc: context.tr('app_native.ui.bot_basic_settings.s141'),
+                title: context.tr('friendclean.group_record_days'),
+                desc: context.tr('friendclean.group_record_hint'),
                 current: _cleanupGroupRecordDays,
                 max: 3650,
                 onCommit: (v) => _saveCleanup(groupRecordDays: v),
@@ -2499,17 +2571,17 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
         const SizedBox(height: 16),
 
         StudioGroupedSection(
-          title: context.tr('app_native.ui.bot_basic_settings.s142'),
-          footer: context.tr('app_native.ui.bot_basic_settings.s143'),
+          title: context.tr('friendclean.platform_actions'),
+          footer: '${context.tr('friendclean.actions_hint')}\n${context.tr('friendclean.hint')}',
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.userMinus, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s144'),
+              title: context.tr('friendclean.days'),
               value: fmtDays(_cleanupDays),
               showChevron: true,
               onTap: () => editIntField(
-                title: context.tr('app_native.ui.bot_basic_settings.s145'),
-                desc: context.tr('app_native.ui.bot_basic_settings.s146'),
+                title: context.tr('friendclean.days'),
+                desc: context.tr('friendclean.days_hint'),
                 current: _cleanupDays,
                 max: 3650,
                 onCommit: (v) => _saveCleanup(days: v),
@@ -2517,12 +2589,12 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.logOut, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s147'),
+              title: context.tr('friendclean.group_days'),
               value: fmtDays(_cleanupGroupDays),
               showChevron: true,
               onTap: () => editIntField(
-                title: context.tr('app_native.ui.bot_basic_settings.s148'),
-                desc: context.tr('app_native.ui.bot_basic_settings.s149'),
+                title: context.tr('friendclean.group_days'),
+                desc: context.tr('friendclean.group_days_hint'),
                 current: _cleanupGroupDays,
                 max: 3650,
                 onCommit: (v) => _saveCleanup(groupDays: v),
@@ -2530,12 +2602,12 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.users, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s150'),
-              value: fmtCount(_cleanupMaxGroupSize, unit: context.tr('app_native.ui.bot_basic_settings.s151')),
+              title: context.tr('friendclean.max_group_size'),
+              value: fmtCount(_cleanupMaxGroupSize, unit: context.tr('common.people_unit')),
               showChevron: true,
               onTap: () => editIntField(
-                title: context.tr('app_native.ui.bot_basic_settings.s150'),
-                desc: context.tr('app_native.ui.bot_basic_settings.s152'),
+                title: context.tr('friendclean.max_group_size'),
+                desc: context.tr('friendclean.max_size_hint'),
                 current: _cleanupMaxGroupSize,
                 max: 1000000,
                 onCommit: (v) => _saveCleanup(maxGroupSize: v),
@@ -2543,7 +2615,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.gauge, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s153'),
+              title: context.tr('friendclean.group_limit'),
               value: fmtCount(
                 _cleanupGroupLimit,
                 zeroLabel: context.tr('app_native.ui.bot_basic_settings.s132'),
@@ -2551,8 +2623,8 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
               ),
               showChevron: true,
               onTap: () => editIntField(
-                title: context.tr('app_native.ui.bot_basic_settings.s153'),
-                desc: context.tr('app_native.ui.bot_basic_settings.s155'),
+                title: context.tr('friendclean.group_limit'),
+                desc: context.tr('friendclean.group_limit_hint'),
                 current: _cleanupGroupLimit,
                 max: 10000,
                 onCommit: (v) => _saveCleanup(groupLimit: v),
@@ -2573,10 +2645,10 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
 
     final exprModes = [
-      ('enhanced', context.tr('app_native.ui.bot_basic_settings.s156')),
-      ('compatible', context.tr('app_native.ui.bot_basic_settings.s157')),
-      ('original', context.tr('app_native.ui.bot_basic_settings.s158')),
-      ('custom', context.tr('app_native.ui.bot_basic_settings.s159')),
+      ('enhanced', context.tr('settings.expression_enhanced')),
+      ('compatible', context.tr('settings.expression_compatible')),
+      ('original', context.tr('settings.expression_original')),
+      ('custom', context.tr('settings.expression_custom')),
     ];
     String exprLabel(String m) {
       for (final (k, v) in exprModes) {
@@ -2586,9 +2658,9 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     }
 
     final msgFormats = [
-      ('traditional', context.tr('app_native.ui.bot_basic_settings.s160')),
-      ('standard', context.tr('app_native.ui.bot_basic_settings.s161')),
-      ('visual', context.tr('app_native.ui.bot_basic_settings.s162')),
+      ('traditional', context.tr('settings.message_style_traditional')),
+      ('standard', context.tr('settings.message_style_standard')),
+      ('visual', context.tr('settings.message_style_visual')),
     ];
     final currentFmt = _globals['message_format']?.toString() ?? 'standard';
     String msgFmtLabel(String m) {
@@ -2603,27 +2675,21 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
 
     final botMsg = (_globals['bot_msg'] ?? '').toString();
     final botHeader = (_globals['bot_header'] ?? '').toString();
-    String normalizeSnBanner(dynamic raw) {
-      if (raw is bool) return raw ? 'small_red' : 'off';
-      final s = '${raw ?? 'small_red'}'.trim();
-      const valid = {'small_red', 'quote', 'plain', 'custom', 'off'};
-      return valid.contains(s) ? s : 'small_red';
-    }
-    final snBanner = normalizeSnBanner(_globals['qq_sn_banner']);
+    final snBanner = normalizeSnStyle(_globals['qq_sn_banner']);
     final deckHideUnderscore = gBool('deck_hide_underscore');
     final apiEnabled = gBool('api_enabled');
     final apiTimeout = '${_globals['api_timeout'] ?? 10}';
     final directBind = gBool('allow_official_direct_bind');
 
     final responseSwitchDefs = <(String, String, String)>[
-      ('silent_global', context.tr('app_native.ui.bot_basic_settings.s163'), context.tr('app_native.ui.bot_basic_settings.s164')),
-      ('disabled_jrrp', context.tr('app_native.ui.bot_basic_settings.s165'), ''),
-      ('disabled_me', context.tr('app_native.ui.bot_basic_settings.s166'), ''),
-      ('disabled_deck', context.tr('app_native.ui.bot_basic_settings.s167'), ''),
-      ('disabled_draw', context.tr('app_native.ui.bot_basic_settings.s168'), ''),
-      ('disabled_send', context.tr('app_native.ui.bot_basic_settings.s169'), ''),
-      ('disabled_help', context.tr('app_native.ui.bot_basic_settings.s170'), ''),
-      ('listen_at_when_off', context.tr('app_native.ui.bot_basic_settings.s171'), ''),
+      ('silent_global', context.tr('global_opts.silent_global'), context.tr('global_opts.silent_global_hint')),
+      ('disabled_jrrp', context.tr('global_opts.disabled_jrrp'), ''),
+      ('disabled_me', context.tr('global_opts.disabled_me'), ''),
+      ('disabled_deck', context.tr('global_opts.disabled_deck'), ''),
+      ('disabled_draw', context.tr('global_opts.disabled_draw'), ''),
+      ('disabled_send', context.tr('global_opts.disabled_send'), ''),
+      ('disabled_help', context.tr('global_opts.disabled_help'), ''),
+      ('listen_at_when_off', context.tr('global_opts.listen_at_when_off'), context.tr('global_opts.listen_at_when_off_hint')),
     ];
     final activeSwitchCount =
         responseSwitchDefs.where((d) => gBool(d.$1)).length;
@@ -2672,15 +2738,15 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                           builder: (c, _) {
                             final tok = AppTokens.of(c);
                             final allEngines = [
-                              ('dicenext', context.tr('app_native.ui.bot_basic_settings.s173')),
-                              ('onedice', context.tr('app_native.ui.bot_basic_settings.s174')),
-                              ('dicescript', context.tr('app_native.ui.bot_basic_settings.s175')),
+                              ('dicenext', context.tr('settings.expression_engine_dicenext')),
+                              ('onedice', context.tr('settings.expression_engine_onedice')),
+                              ('dicescript', context.tr('settings.expression_engine_dicescript')),
                             ];
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 StudioGroupedSection(
-                                  title: context.tr('app_native.ui.bot_basic_settings.s176'),
+                                  title: context.tr('settings.expression_mode'),
                                   children: [
                                     for (final (k, v) in exprModes)
                                       StudioGroupedRow(
@@ -2699,7 +2765,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                 if (_exprMode == 'custom') ...[
                                   const SizedBox(height: 16),
                                   StudioGroupedSection(
-                                    title: context.tr('app_native.ui.bot_basic_settings.s177'),
+                                    title: context.tr('settings.expression_order'),
                                     footer: context.tr('app_native.ui.bot_basic_settings.s178'),
                                     children: [
                                       for (var i = 0; i < _exprOrder.length; i++)
@@ -2768,7 +2834,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                           size: 18,
                                           color: tok.destructive,
                                         ),
-                                        title: context.tr('app_native.ui.bot_basic_settings.s179'),
+                                        title: _scopeResetLabel(context),
                                         destructive: true,
                                         onTap: () => _resetScopedKeys(
                                           '/api/system/expression-engine',
@@ -2789,7 +2855,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.layoutTemplate, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s180'),
+              title: context.tr('settings.message_format_title'),
               value: msgFmtLabel(currentFmt),
               valueColor: _hasAnyOverride(_globalOverrides, ['message_format'])
                   ? tokens.destructive
@@ -2798,13 +2864,23 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
               onTap: nav == null
                   ? null
                   : () => nav.pushPage(
-                        title: context.tr('app_native.ui.bot_basic_settings.s180'),
+                        title: context.tr('settings.message_format_title'),
                         builder: (_) => StudioSettingsChoicePage<String>(
-                          sectionTitle: context.tr('app_native.ui.bot_basic_settings.s181'),
+                          sectionTitle: context.tr('settings.message_style_label'),
+                          footer: [
+                            context.tr(_scope == 'global'
+                                ? 'settings.message_format_desc_global'
+                                : 'settings.message_format_desc_scoped'),
+                            context.tr('settings.message_style_fallback'),
+                          ].join('\n\n'),
                           selectedValue: currentFmt,
                           options: [
                             for (final (k, v) in msgFormats)
-                              StudioChoiceOption<String>(value: k, label: v),
+                              StudioChoiceOption<String>(
+                                value: k,
+                                label: v,
+                                subtitle: context.tr('settings.message_style_${k}_desc'),
+                              ),
                           ],
                           onSelected: (chosen) => _saveScopedGlobalValues({
                             'message_format': chosen,
@@ -2814,32 +2890,36 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.bot, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s182'),
-              value: botMsg.isEmpty ? context.tr('app_native.ui.bot_basic_settings.s183') : botMsg,
+              title: context.tr('bot_message.title'),
+              value: botMsg.isEmpty ? context.tr('visual_editor.default_text') : botMsg,
               showChevron: true,
               onTap: nav == null
                   ? null
                   : () => nav.openFormEditor(
                         ctx,
-                        title: context.tr('app_native.ui.bot_basic_settings.s184'),
-                        description: context.tr('app_native.ui.bot_basic_settings.s185'),
+                        title: context.tr('bot_message.title'),
+                        description: '${context.tr('bot_message.description')}\n${context.tr('bot_message.migration_help')}',
                         saveLabel: l10n.t('common.save'),
                         cancelLabel: l10n.t('common.cancel'),
                         fields: [
                           StudioFormFieldSpec(
                             key: 'bot_header',
-                            label: context.tr('app_native.ui.bot_basic_settings.s186'),
+                            label: context.tr('bot_message.header'),
                             initialValue: botHeader,
-                            hintText: context.tr('app_native.ui.bot_basic_settings.s187'),
                           ),
                           StudioFormFieldSpec(
                             key: 'bot_msg',
-                            label: context.tr('app_native.ui.bot_basic_settings.s188'),
+                            label: context.tr('bot_message.message'),
                             initialValue: botMsg,
                             maxLines: 4,
                             autofocus: true,
                           ),
                         ],
+                        validator: (v) => v.values.any(
+                          (text) => utf8.encode(text).length > 65536,
+                        )
+                            ? context.tr('bot_message.too_long')
+                            : null,
                         onSave: (v) => _saveScopedGlobalValues({
                           'bot_header': (v['bot_header'] ?? '').trim(),
                           'bot_msg': (v['bot_msg'] ?? '').trim(),
@@ -2848,7 +2928,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.code, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s189'),
+              title: context.tr('settings.nick_wrap'),
               value: context.tr('app_native.ui.bot_basic_settings.s190', {'p0': _nickPre, 'p1': _nickSuf}),
               valueMono: true,
               showChevron: true,
@@ -2856,7 +2936,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                   ? null
                   : () => nav.openFormEditor(
                         ctx,
-                        title: context.tr('app_native.ui.bot_basic_settings.s189'),
+                        title: context.tr('settings.nick_wrap'),
                         saveLabel: l10n.t('common.save'),
                         cancelLabel: l10n.t('common.cancel'),
                         fields: [
@@ -2887,87 +2967,26 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             StudioGroupedRow(
               key: const ValueKey('bot-sn-banner-row'),
               leading: Icon(LucideIcons.creditCard, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s193'),
-              value: snBanner == 'off'
-                  ? context.tr('app_native.ui.bot_basic_settings.s194')
-                  : snBanner,
+              title: context.tr('qq_sn.title'),
+              value: context.tr('qq_sn.$snBanner'),
               showChevron: true,
               onTap: nav == null
                   ? null
                   : () => nav.pushPage(
-                        title: context.tr('app_native.ui.bot_basic_settings.s193'),
+                        title: context.tr('qq_sn.title'),
                         builder: (_) => ListenableBuilder(
                           listenable: _revision,
-                          builder: (c, _) {
-                            final curStyle = normalizeSnBanner(_globals['qq_sn_banner']);
-                            final curColor =
-                                (_globals['qq_sn_color'] ?? '#E5484D')
-                                    .toString();
-                            final curTpl =
-                                (_globals['qq_sn_template'] ?? '> {sn}').toString();
-                            return StudioGroupedSection(
-                              title: context.tr('app_native.ui.bot_basic_settings.s195'),
-                              footer: context.tr('app_native.ui.bot_basic_settings.s196'),
-                              children: [
-                                for (final (styleCode, styleLabel) in const [
-                                  ('small_red', 'small_red'),
-                                  ('quote', 'quote'),
-                                  ('plain', 'plain'),
-                                  ('custom', 'custom'),
-                                  ('off', 'off'),
-                                ])
-                                  StudioGroupedRow(
-                                    key: ValueKey('sn-banner-style-$styleCode'),
-                                    title: styleLabel,
-                                    trailing: curStyle == styleCode
-                                        ? Icon(
-                                            LucideIcons.check,
-                                            size: 18,
-                                            color: AppTokens.of(c).primary,
-                                          )
-                                        : const SizedBox(width: 18),
-                                    onTap: () => _saveScopedGlobalValues({
-                                      'qq_sn_banner': styleCode,
-                                    }),
-                                  ),
-                                StudioGroupedRow(
-                                  title: context.tr('app_native.ui.bot_basic_settings.s198'),
-                                  value: curColor,
-                                  valueMono: true,
-                                  showChevron: true,
-                                  onTap: () => nav.openFormEditor(
-                                    c,
-                                    title: context.tr('app_native.ui.bot_basic_settings.s199'),
-                                    saveLabel: l10n.t('common.save'),
-                                    cancelLabel: l10n.t('common.cancel'),
-                                    fields: [
-                                      StudioFormFieldSpec(
-                                        key: 'color',
-                                        label: context.tr('app_native.ui.bot_basic_settings.s200'),
-                                        initialValue: curColor,
-                                        hintText: '#5865F2',
-                                        monospace: true,
-                                      ),
-                                      StudioFormFieldSpec(
-                                        key: 'tpl',
-                                        label: context.tr('app_native.ui.bot_basic_settings.s201'),
-                                        initialValue: curTpl,
-                                        hintText:
-                                            '{name} HP:{hp}/{hpmax} SAN:{san}',
-                                        maxLines: 2,
-                                      ),
-                                    ],
-                                    onSave: (v) => _saveScopedGlobalValues({
-                                      'qq_sn_color':
-                                          (v['color'] ?? '#5865F2').trim(),
-                                      'qq_sn_template':
-                                          (v['tpl'] ?? '').trim(),
-                                    }),
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
+                          builder: (_, _) => SnBannerSettingsPage(
+                            resetLabel: _scopeResetLabel(context),
+                            values: _globals,
+                            onSave: _saveScopedGlobalValues,
+                            onReset: _hasAnyOverride(_globalOverrides, _snKeys)
+                                ? () => _resetScopedKeys(
+                                      '/api/system/global',
+                                      _snKeys,
+                                    )
+                                : null,
+                          ),
                         ),
                       ),
             ),
@@ -2981,7 +3000,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.reply, size: 19, color: iconInk),
-              title: l10n.t('settings.quote_reply_title'),
+              title: l10n.t('settings.quote_reply'),
               trailing: V2Switch(
                 value: _quoteReply,
                 onChanged: (v) async {
@@ -2992,7 +3011,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.idCard, size: 19, color: iconInk),
-              title: l10n.t('settings.auto_card_title'),
+              title: l10n.t('settings.auto_card'),
               trailing: V2Switch(
                 value: _autoCard,
                 onChanged: (v) async {
@@ -3019,7 +3038,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.repeat, size: 19, color: iconInk),
-              title: l10n.t('settings.respond_self_title'),
+              title: l10n.t('settings.respond_self'),
               trailing: V2Switch(
                 value: _respondSelf,
                 onChanged: (v) async {
@@ -3030,7 +3049,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.eyeOff, size: 19, color: iconInk),
-              title: l10n.t('settings.roll_reason_off_title'),
+              title: l10n.t('settings.roll_reason_off'),
               trailing: V2Switch(
                 value: _rollReasonOff,
                 onChanged: (v) async {
@@ -3041,7 +3060,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.forward, size: 19, color: iconInk),
-              title: l10n.t('settings.forward_long_title'),
+              title: l10n.t('settings.forward_long'),
               trailing: V2Switch(
                 value: _forwardLong,
                 onChanged: (v) async {
@@ -3056,7 +3075,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             if (_forwardLong)
               StudioGroupedRow(
                 leading: Icon(LucideIcons.ruler, size: 19, color: iconInk),
-                title: context.tr('app_native.ui.bot_basic_settings.s203'),
+                title: context.tr('settings.forward_threshold'),
                 value: context.tr('app_native.ui.bot_basic_settings.s204', {'p0': _forwardThreshold}),
                 valueMono: true,
                 showChevron: true,
@@ -3064,13 +3083,13 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                     ? null
                     : () => nav.openFormEditor(
                           ctx,
-                          title: context.tr('app_native.ui.bot_basic_settings.s205'),
+                          title: context.tr('settings.forward_threshold'),
                           saveLabel: l10n.t('common.save'),
                           cancelLabel: l10n.t('common.cancel'),
                           fields: [
                             StudioFormFieldSpec(
                               key: 'threshold',
-                              label: context.tr('app_native.ui.bot_basic_settings.s206'),
+                              label: context.tr('settings.forward_threshold'),
                               initialValue: _forwardThreshold,
                               keyboardType: TextInputType.number,
                               monospace: true,
@@ -3089,7 +3108,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
               ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.scissors, size: 19, color: iconInk),
-              title: l10n.t('settings.reply_segment_title'),
+              title: l10n.t('settings.seg_enabled'),
               trailing: V2Switch(
                 value: _segEnabled,
                 onChanged: (v) async {
@@ -3104,7 +3123,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             if (_segEnabled)
               StudioGroupedRow(
                 leading: Icon(LucideIcons.alignLeft, size: 19, color: iconInk),
-                title: context.tr('app_native.ui.bot_basic_settings.s207'),
+                title: context.tr('settings.seg_len'),
                 value: context.tr('app_native.ui.bot_basic_settings.s204', {'p0': _segLen}),
                 valueMono: true,
                 showChevron: true,
@@ -3118,7 +3137,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                           fields: [
                             StudioFormFieldSpec(
                               key: 'len',
-                              label: context.tr('app_native.ui.bot_basic_settings.s208'),
+                              label: context.tr('settings.seg_len'),
                               initialValue: _segLen,
                               keyboardType: TextInputType.number,
                               monospace: true,
@@ -3145,7 +3164,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.toggleRight, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s210'),
+              title: context.tr('global_opts.response_switches'),
               value: activeSwitchCount > 0
                   ? context.tr('app_native.ui.bot_basic_settings.s211', {'p0': '$activeSwitchCount'})
                   : context.tr('app_native.ui.bot_basic_settings.s212'),
@@ -3153,11 +3172,11 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
               onTap: nav == null
                   ? null
                   : () => nav.pushPage(
-                        title: context.tr('app_native.ui.bot_basic_settings.s210'),
+                        title: context.tr('global_opts.response_switches'),
                         builder: (_) => ListenableBuilder(
                           listenable: _revision,
                           builder: (c, _) => StudioGroupedSection(
-                            title: context.tr('app_native.ui.bot_basic_settings.s213'),
+                            title: context.tr('global_opts.response_switches'),
                             children: [
                               for (final (key, label, sub)
                                   in responseSwitchDefs)
@@ -3177,7 +3196,8 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.layers, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s214'),
+              title: context.tr('global_opts.deck_hide_underscore'),
+              subtitle: context.tr('global_opts.deck_hide_underscore_hint'),
               trailing: V2Switch(
                 value: deckHideUnderscore,
                 onChanged: (v) =>
@@ -3186,7 +3206,8 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.webhook, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s215'),
+              title: context.tr('global_opts.api_enabled'),
+              subtitle: context.tr('global_opts.api_enabled_hint'),
               trailing: V2Switch(
                 value: apiEnabled,
                 onChanged: (v) => _saveScopedGlobalValues({'api_enabled': v}),
@@ -3203,7 +3224,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                     ? null
                     : () => nav.openFormEditor(
                           ctx,
-                          title: context.tr('app_native.ui.bot_basic_settings.s217'),
+                          title: context.tr('global_opts.api_timeout'),
                           saveLabel: l10n.t('common.save'),
                           cancelLabel: l10n.t('common.cancel'),
                           fields: [
@@ -3235,7 +3256,8 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                 size: 19,
                 color: directBind ? tokens.destructive : iconInk,
               ),
-              title: context.tr('app_native.ui.bot_basic_settings.s220'),
+              title: context.tr('global_opts.official_direct_bind'),
+              subtitle: context.tr('global_opts.official_direct_bind_hint'),
               trailing: V2Switch(
                 value: directBind,
                 onChanged: (v) async {
@@ -3257,7 +3279,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text(
-                                  context.tr('app_native.ui.bot_basic_settings.s221'),
+                                  context.tr('global_opts.high_risk'),
                                   style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
@@ -3266,7 +3288,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                 ),
                                 const SizedBox(height: 10),
                                 Text(
-                                  context.tr('app_native.ui.bot_basic_settings.s222'),
+                                  context.tr('global_opts.official_direct_bind_confirm'),
                                   style: TextStyle(
                                     fontSize: 13.5,
                                     height: 1.5,
@@ -3280,7 +3302,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                     V2Button(
                                       variant: V2ButtonVariant.ghost,
                                       size: V2ButtonSize.md,
-                                      label: context.tr('app_native.ui.bot_basic_settings.s223'),
+                                      label: context.tr('common.cancel'),
                                       onPressed: () =>
                                           Navigator.of(dCtx).pop(false),
                                     ),
@@ -3288,7 +3310,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                     V2Button(
                                       variant: V2ButtonVariant.destructive,
                                       size: V2ButtonSize.md,
-                                      label: context.tr('app_native.ui.bot_basic_settings.s224'),
+                                      label: context.tr('global_opts.enable_anyway'),
                                       onPressed: () =>
                                           Navigator.of(dCtx).pop(true),
                                     ),
@@ -3331,9 +3353,6 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     final imgHost = _globals['image_host'] is Map
         ? Map<String, dynamic>.from(_globals['image_host'] as Map)
         : <String, dynamic>{};
-    final imgHostMode = (imgHost['mode'] ?? 'qq').toString();
-    final imgHostPreset = (imgHost['preset'] ?? 'custom').toString();
-    final imgHostUrl = (imgHost['url'] ?? '').toString();
 
     final chatPersist = _globals['chat_persist'] == true;
     final chatKeepDays = '${_globals['chat_retention_days'] ?? 7}';
@@ -3341,15 +3360,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     final perfKeep = '${_globals['performance_keep_days'] ?? 30}';
 
     String imgSendLabel(String m) =>
-        m == 'httpurl' ? context.tr('app_native.ui.bot_basic_settings.s225') : context.tr('app_native.ui.bot_basic_settings.s226');
-    String imgHostLabel(String m) => switch (m) {
-          'qq' => context.tr('app_native.ui.bot_basic_settings.s227'),
-          'local' => context.tr('app_native.ui.bot_basic_settings.s228'),
-          'generic' => context.tr('app_native.ui.bot_basic_settings.s229', {'p0': imgHostPreset}),
-          'none' => context.tr('app_native.ui.bot_basic_settings.s230'),
-          _ => m,
-        };
-
+        m == 'httpurl' ? context.tr('settings.imgsend_httpurl') : context.tr('settings.imgsend_base64');
     final hasDataOverrides = _hasAnyOverride(_globalOverrides, const [
       'save_log_images',
       'image_send',
@@ -3366,7 +3377,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.image, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s232'),
+              title: context.tr('settings.save_images'),
               trailing: V2Switch(
                 value: saveLogImages,
                 onChanged: (v) =>
@@ -3399,8 +3410,8 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                   title: context.tr('app_native.ui.bot_basic_settings.s233'),
                                   children: [
                                     for (final (k, lbl) in [
-                                      ('base64', context.tr('app_native.ui.bot_basic_settings.s226')),
-                                      ('httpurl', context.tr('app_native.ui.bot_basic_settings.s225')),
+                                      ('base64', context.tr('settings.imgsend_base64')),
+                                      ('httpurl', context.tr('settings.imgsend_httpurl')),
                                     ])
                                       StudioGroupedRow(
                                         title: lbl,
@@ -3420,25 +3431,26 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                 if (mode == 'httpurl') ...[
                                   const SizedBox(height: 16),
                                   StudioGroupedSection(
-                                    title: context.tr('app_native.ui.bot_basic_settings.s234'),
+                                    title: context.tr('settings.imgsend_host'),
                                     children: [
                                       StudioGroupedRow(
-                                        title: context.tr('app_native.ui.bot_basic_settings.s235'),
-                                        value: host.isEmpty ? context.tr('app_native.ui.bot_basic_settings.s236') : host,
+                                        title: context.tr('settings.imgsend_host'),
+                                        value: host.isEmpty ? 'localhost' : host,
                                         valueMono: host.isNotEmpty,
                                         showChevron: true,
                                         onTap: () => nav.openFormEditor(
                                           c,
-                                          title: context.tr('app_native.ui.bot_basic_settings.s237'),
+                                          title: context.tr('settings.imgsend_host'),
+                                          description: context.tr('settings.imgsend_host_hint'),
                                           saveLabel: l10n.t('common.save'),
                                           cancelLabel: l10n.t('common.cancel'),
                                           fields: [
                                             StudioFormFieldSpec(
                                               key: 'host',
-                                              label: context.tr('app_native.ui.bot_basic_settings.s238'),
+                                              label: context.tr('settings.imgsend_host'),
                                               initialValue: host,
                                               hintText:
-                                                  'http://192.168.1.10:18088',
+                                                  '192.168.1.5:18088',
                                               monospace: true,
                                               autofocus: true,
                                             ),
@@ -3464,137 +3476,34 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.cloudUpload, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s239'),
-              value: imgHostLabel(imgHostMode),
+              title: context.tr('settings.imghost_title'),
+              value: imageHostModeLabel(context, imgHost),
               showChevron: true,
               onTap: nav == null
                   ? null
                   : () => nav.pushPage(
-                        title: context.tr('app_native.ui.bot_basic_settings.s239'),
+                        title: context.tr('settings.imghost_title'),
                         builder: (_) => ListenableBuilder(
                           listenable: _revision,
-                          builder: (c, _) {
-                            final cur = _globals['image_host'] is Map
+                          builder: (c, _) => ImageHostSettingsPage(
+                            resetLabel: _scopeResetLabel(context),
+                            host: _globals['image_host'] is Map
                                 ? Map<String, dynamic>.from(
                                     _globals['image_host'] as Map,
                                   )
-                                : <String, dynamic>{};
-                            final mode = (cur['mode'] ?? 'qq').toString();
-                            final provider =
-                                (cur['provider'] ?? cur['preset'] ?? 'custom')
-                                    .toString();
-                            final url = (cur['url'] ?? '').toString();
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                StudioGroupedSection(
-                                  title: context.tr('app_native.ui.bot_basic_settings.s240'),
-                                  children: [
-                                    for (final (k, lbl) in [
-                                      ('qq', context.tr('app_native.ui.bot_basic_settings.s227')),
-                                      ('local', context.tr('app_native.ui.bot_basic_settings.s228')),
-                                      ('generic', context.tr('app_native.ui.bot_basic_settings.s241')),
-                                      ('none', context.tr('app_native.ui.bot_basic_settings.s230')),
-                                    ])
-                                      StudioGroupedRow(
-                                        title: lbl,
-                                        trailing: mode == k
-                                            ? Icon(
-                                                LucideIcons.check,
-                                                size: 18,
-                                                color: AppTokens.of(c).primary,
-                                              )
-                                            : const SizedBox(width: 18),
-                                        onTap: () => _saveScopedGlobalValues({
-                                          'image_host': {...cur, 'mode': k},
-                                        }),
-                                      ),
-                                  ],
-                                ),
-                                if (mode == 'generic') ...[
-                                  const SizedBox(height: 16),
-                                  StudioGroupedSection(
-                                    title: context.tr('app_native.ui.bot_basic_settings.s242'),
-                                    children: [
-                                      StudioGroupedRow(
-                                        title: context.tr('app_native.ui.bot_basic_settings.s243'),
-                                        value: url.isEmpty ? provider : url,
-                                        valueMono: url.isNotEmpty,
-                                        showChevron: true,
-                                        onTap: () => nav.openFormEditor(
-                                          c,
-                                          title: context.tr('app_native.ui.bot_basic_settings.s244'),
-                                          saveLabel: l10n.t('common.save'),
-                                          cancelLabel: l10n.t('common.cancel'),
-                                          fields: [
-                                            StudioFormFieldSpec(
-                                              key: 'provider',
-                                              label:
-                                                  context.tr('app_native.ui.bot_basic_settings.s245'),
-                                              initialValue: provider,
-                                              monospace: true,
-                                            ),
-                                            StudioFormFieldSpec(
-                                              key: 'url',
-                                              label: context.tr('app_native.ui.bot_basic_settings.s246'),
-                                              initialValue: imgHostUrl,
-                                              hintText:
-                                                  'https://img.example.com/api/v1/upload',
-                                              monospace: true,
-                                              autofocus: true,
-                                            ),
-                                            StudioFormFieldSpec(
-                                              key: 'api_key',
-                                              label: context.tr('app_native.ui.bot_basic_settings.s247'),
-                                              initialValue:
-                                                  '${cur['api_key'] ?? ''}',
-                                              isSecret: true,
-                                            ),
-                                            StudioFormFieldSpec(
-                                              key: 'file_field',
-                                              label: context.tr('app_native.ui.bot_basic_settings.s248'),
-                                              initialValue:
-                                                  '${cur['file_field'] ?? 'file'}',
-                                              monospace: true,
-                                            ),
-                                            StudioFormFieldSpec(
-                                              key: 'result_path',
-                                              label: context.tr('app_native.ui.bot_basic_settings.s249'),
-                                              initialValue:
-                                                  '${cur['result_path'] ?? 'data.url'}',
-                                              monospace: true,
-                                            ),
-                                          ],
-                                          onSave: (v) {
-                                            final nextHost = <String, dynamic>{
-                                              ...cur,
-                                              'mode': 'generic',
-                                              'provider':
-                                                  (v['provider'] ?? 'custom')
-                                                      .trim(),
-                                              'url': (v['url'] ?? '').trim(),
-                                              if ((v['api_key'] ?? '')
-                                                  .isNotEmpty)
-                                                'api_key': v['api_key'],
-                                              'file_field':
-                                                  (v['file_field'] ?? 'file')
-                                                      .trim(),
-                                              'result_path': (v['result_path'] ??
-                                                      'data.url')
-                                                  .trim(),
-                                            }..remove('preset');
-                                            return _saveScopedGlobalValues({
-                                              'image_host': nextHost,
-                                            });
-                                          },
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ],
-                            );
-                          },
+                                : const {},
+                            onSave: (host) =>
+                                _saveScopedGlobalValues({'image_host': host}),
+                            onReset: _hasAnyOverride(
+                              _globalOverrides,
+                              const ['image_host'],
+                            )
+                                ? () => _resetScopedKeys(
+                                      '/api/system/global',
+                                      const ['image_host'],
+                                    )
+                                : null,
+                          ),
                         ),
                       ),
             ),
@@ -3608,7 +3517,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.messageSquare, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s252'),
+              title: context.tr('chatcfg.persist'),
               trailing: V2Switch(
                 value: chatPersist,
                 onChanged: (v) => _saveScopedGlobalValues({'chat_persist': v}),
@@ -3616,14 +3525,14 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.calendarClock, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.bot_basic_settings.s253'),
+              title: context.tr('chatcfg.days'),
               value: chatKeepDays == '0' ? context.tr('app_native.ui.bot_basic_settings.s254') : context.tr('app_native.ui.bot_basic_settings.s131', {'p0': chatKeepDays}),
               showChevron: true,
               onTap: nav == null
                   ? null
                   : () => nav.openFormEditor(
                         ctx,
-                        title: context.tr('app_native.ui.bot_basic_settings.s253'),
+                        title: context.tr('chatcfg.days'),
                         saveLabel: l10n.t('common.save'),
                         cancelLabel: l10n.t('common.cancel'),
                         fields: [
@@ -3645,14 +3554,14 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
             if (_scope == 'global') ...[
               StudioGroupedRow(
                 leading: Icon(LucideIcons.barChart3, size: 19, color: iconInk),
-                title: context.tr('app_native.ui.bot_basic_settings.s256'),
+                title: context.tr('statistics.roll_retention'),
                 value: rollStatsKeep == '0' ? context.tr('app_native.ui.bot_basic_settings.s254') : context.tr('app_native.ui.bot_basic_settings.s131', {'p0': rollStatsKeep}),
                 showChevron: true,
                 onTap: nav == null
                     ? null
                     : () => nav.openFormEditor(
                           ctx,
-                          title: context.tr('app_native.ui.bot_basic_settings.s256'),
+                          title: context.tr('statistics.roll_retention'),
                           saveLabel: l10n.t('common.save'),
                           cancelLabel: l10n.t('common.cancel'),
                           fields: [
@@ -3673,14 +3582,14 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
               ),
               StudioGroupedRow(
                 leading: Icon(LucideIcons.activity, size: 19, color: iconInk),
-                title: context.tr('app_native.ui.bot_basic_settings.s257'),
+                title: context.tr('statistics.perf_retention'),
                 value: perfKeep == '0' ? context.tr('app_native.ui.bot_basic_settings.s254') : context.tr('app_native.ui.bot_basic_settings.s131', {'p0': perfKeep}),
                 showChevron: true,
                 onTap: nav == null
                     ? null
                     : () => nav.openFormEditor(
                           ctx,
-                          title: context.tr('app_native.ui.bot_basic_settings.s257'),
+                          title: context.tr('statistics.perf_retention'),
                           saveLabel: l10n.t('common.save'),
                           cancelLabel: l10n.t('common.cancel'),
                           fields: [
@@ -3707,7 +3616,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                   size: 18,
                   color: tokens.destructive,
                 ),
-                title: context.tr('app_native.ui.bot_basic_settings.s258'),
+                title: _scopeResetLabel(context),
                 destructive: true,
                 onTap: () => _resetScopedKeys('/api/system/global', const [
                   'save_log_images',
@@ -3826,7 +3735,7 @@ class _AddMasterSubPageState extends State<_AddMasterSubPage>
         ],
         const SizedBox(height: 16),
         StudioGroupedSection(
-          title: 'Master ID',
+          title: context.tr('settings.heartbeat_master_qq'),
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

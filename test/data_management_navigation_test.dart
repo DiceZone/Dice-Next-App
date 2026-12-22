@@ -418,8 +418,8 @@ void main() {
 
       expect(find.byType(DataHubPage), findsOneWidget);
       expect(find.text('好友列表'), findsOneWidget);
-      expect(find.text('跨群会话'), findsOneWidget);
-      expect(find.text('官机图床'), findsOneWidget);
+      expect(find.text('跨群团务'), findsOneWidget);
+      expect(find.text('官方机器人图床'), findsOneWidget);
 
       // Direct entry to Friends list (skips extra Players category index)
       await tester.tap(find.text('好友列表'));
@@ -432,16 +432,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(DataHubPage), findsOneWidget);
 
-      await tester.scrollUntilVisible(find.text('官机图床'), 200);
-      await tester.tap(find.text('官机图床'));
+      await tester.scrollUntilVisible(find.text('官方机器人图床'), 200);
+      await tester.tap(find.text('官方机器人图床'));
       await tester.pumpAndSettle();
       expect(find.byType(QqMaterialLibrary), findsOneWidget);
       expect(find.text('banner.png'), findsOneWidget);
       // Upload/refresh sit beside the account select, icons only, not in
       // a bar of their own.
-      expect(find.text('上传到官机图床'), findsNothing);
+      expect(find.text('上传到官方机器人图床'), findsNothing);
       final upload = find.ancestor(
-        of: find.byTooltip('上传到官机图床'),
+        of: find.byTooltip('上传到官方机器人图床'),
         matching: find.byType(V2Button),
       );
       final refresh = find.ancestor(

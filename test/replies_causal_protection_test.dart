@@ -448,7 +448,7 @@ void main() {
       expect(sentPoke['resultWeights'], [4, 6]);
 
       // 2. Broadcast
-      await tester.tap(find.text('全局维护广播').first);
+      await tester.tap(find.text('触发式广播').first);
       await tester.pumpAndSettle();
       expect(find.textContaining('今晚八点准时开团'), findsWidgets);
 
@@ -476,7 +476,7 @@ void main() {
       final failCore = _FakeRepliesCore(failEventsGet: true, failBroadcastGet: true);
       await _pumpRepliesPage(tester, failCore);
 
-      await tester.tap(find.text('全局维护广播').first);
+      await tester.tap(find.text('触发式广播').first);
       await tester.pumpAndSettle();
       final bcField = find.byType(TextField).first;
       await tester.enterText(bcField, '不应覆盖');

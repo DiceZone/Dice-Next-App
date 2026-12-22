@@ -537,7 +537,9 @@ class AuthStatusWire {
         nonstandardPassword = _string(json['nonstandard_password']),
         passwordless = _bool(json['passwordless']),
         role = _string(json['role']),
-        identity = _model(json['identity'], AuthIdentityWire.fromJson);
+        identity = _model(json['identity'], AuthIdentityWire.fromJson),
+        sso = _list(json['sso'], (e) => _model(e, SsoProviderWire.fromJson)),
+        ssoApp = _bool(json['sso_app']);
 
   /// `required`
   final bool? required;
@@ -557,6 +559,120 @@ class AuthStatusWire {
   final String? role;
   /// `identity`
   final AuthIdentityWire? identity;
+  /// `sso`
+  final List<SsoProviderWire>? sso;
+  /// `sso_app`
+  final bool? ssoApp;
+}
+
+/// Response fields of `SsoProvider`. A field is null when the core
+/// leaves it out or sends a value of another type.
+class SsoProviderWire {
+  SsoProviderWire.fromJson(Map<String, dynamic> json)
+      : id = _string(json['id']),
+        kind = _string(json['kind']),
+        name = _string(json['name']),
+        logo = _string(json['logo']);
+
+  /// `id`
+  final String? id;
+  /// `kind`
+  final String? kind;
+  /// `name`
+  final String? name;
+  /// `logo`
+  final String? logo;
+}
+
+/// Response fields of `SsoConfig`. A field is null when the core
+/// leaves it out or sends a value of another type.
+class SsoConfigWire {
+  SsoConfigWire.fromJson(Map<String, dynamic> json)
+      : bdc = _model(json['bdc'], SsoBdcConfigWire.fromJson),
+        providers = _list(json['providers'], (e) => _model(e, SsoCustomProviderWire.fromJson)),
+        callbackPath = _string(json['callback_path']),
+        sessionHours = _int(json['session_hours']);
+
+  /// `bdc`
+  final SsoBdcConfigWire? bdc;
+  /// `providers`
+  final List<SsoCustomProviderWire>? providers;
+  /// `callback_path`
+  final String? callbackPath;
+  /// `session_hours`
+  final int? sessionHours;
+}
+
+/// Response fields of `SsoBdcConfig`. A field is null when the core
+/// leaves it out or sends a value of another type.
+class SsoBdcConfigWire {
+  SsoBdcConfigWire.fromJson(Map<String, dynamic> json)
+      : enabled = _bool(json['enabled']),
+        redirectUris = _list(json['redirect_uris'], (e) => _string(e)),
+        hasKey = _bool(json['has_key']);
+
+  /// `enabled`
+  final bool? enabled;
+  /// `redirect_uris`
+  final List<String>? redirectUris;
+  /// `has_key`
+  final bool? hasKey;
+}
+
+/// Response fields of `SsoCustomProvider`. A field is null when the core
+/// leaves it out or sends a value of another type.
+class SsoCustomProviderWire {
+  SsoCustomProviderWire.fromJson(Map<String, dynamic> json)
+      : id = _string(json['id']),
+        name = _string(json['name']),
+        issuer = _string(json['issuer']),
+        clientId = _string(json['client_id']),
+        hasSecret = _bool(json['has_secret']),
+        scopes = _string(json['scopes']),
+        enabled = _bool(json['enabled']),
+        logo = _string(json['logo']),
+        logoUrl = _string(json['logo_url']),
+        hasLogoFile = _bool(json['has_logo_file']),
+        bindings = _list(json['bindings'], (e) => _model(e, SsoBindingWire.fromJson));
+
+  /// `id`
+  final String? id;
+  /// `name`
+  final String? name;
+  /// `issuer`
+  final String? issuer;
+  /// `client_id`
+  final String? clientId;
+  /// `has_secret`
+  final bool? hasSecret;
+  /// `scopes`
+  final String? scopes;
+  /// `enabled`
+  final bool? enabled;
+  /// `logo`
+  final String? logo;
+  /// `logo_url`
+  final String? logoUrl;
+  /// `has_logo_file`
+  final bool? hasLogoFile;
+  /// `bindings`
+  final List<SsoBindingWire>? bindings;
+}
+
+/// Response fields of `SsoBinding`. A field is null when the core
+/// leaves it out or sends a value of another type.
+class SsoBindingWire {
+  SsoBindingWire.fromJson(Map<String, dynamic> json)
+      : sub = _string(json['sub']),
+        label = _string(json['label']),
+        boundAt = _string(json['bound_at']);
+
+  /// `sub`
+  final String? sub;
+  /// `label`
+  final String? label;
+  /// `bound_at`
+  final String? boundAt;
 }
 
 /// Response fields of `AuthIdentity`. A field is null when the core

@@ -114,10 +114,8 @@ Map<String, dynamic> buildNoticeWindowPayload({
   required List<String> senderAdapterIds,
   required bool senderModified,
   required String emailTo,
-  required String webhookUrl,
-  required String webhookProfile,
-  Map<String, dynamic>? webhookBodyTemplate,
-  Map<String, dynamic>? webhookHeaders,
+  String emailTransport = 'shared',
+  Map<String, dynamic>? webhookChannel,
   required List<Map<String, dynamic>> subscriptions,
 }) {
   final existingCh = existing?['channel'] is Map
@@ -131,30 +129,10 @@ Map<String, dynamic> buildNoticeWindowPayload({
       if (sameKind) ...existingCh,
       'kind': 'smtp',
       'to': emailTo.trim(),
-      'transport': sameKind && existingCh['transport'] != null
-          ? existingCh['transport']
-          : 'shared',
+      'transport': emailTransport,
     };
   } else if (kind == 'webhook') {
-    channel = {
-      if (sameKind) ...existingCh,
-      'kind': 'webhook',
-      'url': webhookUrl.trim(),
-      'profile': webhookProfile,
-      'method': sameKind && existingCh['method'] != null
-          ? existingCh['method']
-          : 'POST',
-    };
-    if (webhookHeaders != null) {
-      channel['headers'] = webhookHeaders;
-    }
-    if (webhookProfile == 'custom') {
-      if (webhookBodyTemplate != null) {
-        channel['body_template'] = webhookBodyTemplate;
-      }
-    } else {
-      channel.remove('body_template');
-    }
+    channel = webhookChannel!;
   } else {
     final normPlatform = normalizeNoticePlatform(platform);
     final preserveLegacySender =

@@ -415,10 +415,10 @@ class _PerformanceViewState extends State<PerformanceView> {
                   size: 19,
                   color: colors.foreground,
                 ),
-                title: context.tr('app_native.hardware.title'),
+                title: context.tr('hardware.title'),
                 showChevron: true,
                 onTap: () => nav.pushPage(
-                  title: context.tr('app_native.hardware.title'),
+                  title: context.tr('hardware.title'),
                   builder: (_) => HardwareView(
                     key: ValueKey(widget.api.baseUrl),
                     api: widget.api,

@@ -80,7 +80,7 @@ class DashboardActions extends StatelessWidget {
             const SizedBox(width: 7),
             Expanded(
               child: Text(
-                context.tr('app_native.overview.actions'),
+                context.tr('dashboard_shortcuts.title'),
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
@@ -94,7 +94,7 @@ class DashboardActions extends StatelessWidget {
               label: context.tr('app_native.overview.customize'),
               size: V2ButtonSize.sm,
               variant: V2ButtonVariant.ghost,
-              tooltip: context.tr('app_native.overview.edit'),
+              tooltip: context.tr('dashboard_shortcuts.customize'),
               onPressed: () => _edit(context),
             ),
           ],
@@ -162,14 +162,14 @@ class _ActionPickerState extends State<_ActionPicker> {
             V2Button(
               variant: V2ButtonVariant.ghost,
               size: V2ButtonSize.icon,
-              tooltip: context.tr('app_native.overview.up'),
+              tooltip: context.tr('common.move_up'),
               icon: LucideIcons.chevronUp,
               onPressed: index == 0 ? null : () => move(-1),
             ),
             V2Button(
               variant: V2ButtonVariant.ghost,
               size: V2ButtonSize.icon,
-              tooltip: context.tr('app_native.overview.down'),
+              tooltip: context.tr('common.move_down'),
               icon: LucideIcons.chevronDown,
               onPressed: index == selected.length - 1 ? null : () => move(1),
             ),
@@ -179,7 +179,7 @@ class _ActionPickerState extends State<_ActionPicker> {
             size: V2ButtonSize.icon,
             tooltip: context.tr(
               index >= 0
-                  ? 'app_native.overview.remove'
+                  ? 'common.remove'
                   : full
                   ? 'app_native.overview.full'
                   : 'common.add',
@@ -218,7 +218,7 @@ class _ActionPickerState extends State<_ActionPicker> {
                   children: [
                     Expanded(
                       child: Text(
-                        context.tr('app_native.overview.edit'),
+                        context.tr('dashboard_shortcuts.customize'),
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
@@ -270,7 +270,7 @@ class _ActionPickerState extends State<_ActionPicker> {
                   V2Button(
                     variant: V2ButtonVariant.ghost,
                     size: V2ButtonSize.sm,
-                    label: context.tr('app_native.overview.reset'),
+                    label: context.tr('dashboard_shortcuts.restore'),
                     onPressed: () => setState(
                       () => selected
                         ..clear()

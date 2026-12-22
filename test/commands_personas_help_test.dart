@@ -525,7 +525,7 @@ void main() {
 
         await tester.tap(find.byKey(const ValueKey('persona-policy-selection-selector')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('仅允许勾选人设').last);
+        await tester.tap(find.text('仅允许勾选人格').last);
         await tester.pumpAndSettle();
         await tester.tap(find.text('克苏鲁守密人'));
         await tester.pumpAndSettle();
@@ -564,7 +564,7 @@ void main() {
               return _okJson({
                 'groups': [
                   {'source': 'builtin', 'kind': 'builtin', 'count': 90},
-                  {'source': 'coc7', 'kind': 'rule', 'count': 10},
+                  {'source': 'rule:coc7', 'kind': 'rule', 'count': 10},
                 ],
                 'total': 100,
               });
@@ -611,21 +611,24 @@ void main() {
         await tester.pumpWidget(_wrapApp(state, const HelpDocsPage()));
         await tester.pumpAndSettle();
 
-        expect(find.text('coc7 (10)'), findsOneWidget);
+        expect(find.text('规则包 · coc7 (10)'), findsOneWidget);
         expect(find.text('/ 2 页'), findsOneWidget);
         expect(find.text('共 100 条'), findsOneWidget);
         expect(find.byKey(const ValueKey('studio-pagination-input')), findsOneWidget);
 
         // Filter by source group
-        await tester.tap(find.text('coc7 (10)'));
+        await tester.tap(find.text('规则包 · coc7 (10)'));
         await tester.pumpAndSettle();
-        expect(requestedSources.contains('coc7'), isTrue);
+        expect(requestedSources.contains('rule:coc7'), isTrue);
 
         // Open item & reset override
         await tester.tap(find.text('roll'));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('editor-preview-split')), findsOneWidget);
-        await tester.tap(find.text('恢复默认帮助文本'));
+        await tester.tap(find.text('还原为默认'));
+        await tester.pumpAndSettle();
+        expect(deletedPath, isNot('/api/templates/zh-Hans/help.roll'));
+        await tester.tap(find.text('还原为默认').last);
         await tester.pumpAndSettle();
         expect(deletedPath, '/api/templates/zh-Hans/help.roll');
       },

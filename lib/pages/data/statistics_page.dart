@@ -72,7 +72,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
         '1' => context.tr('statistics.today'),
         'yesterday' => context.tr('statistics.yesterday'),
         'custom' => '${_fmtYmd(_customFrom)} ~ ${_fmtYmd(_customTo)}',
-        _ => context.tr('app_native.ui.statistics.s001', {'p0': '$_effectiveDays'}),
+        _ => context.tr('statistics.days', {'count': '$_effectiveDays'}),
       };
 
   String get _tzLabel {
@@ -475,7 +475,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
             crossAxisAlignment: WrapCrossAlignment.end,
             children: [
               _FilterField(
-                label: context.tr('app_native.ui.statistics.s007'),
+                label: context.tr('statistics.date_range'),
                 child: V2Select<String>(
                   value: _rangeKey,
                   width: 168,
@@ -491,7 +491,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                     V2SelectOption(value: '90', label: context.tr('app_native.ui.statistics.s013')),
                     V2SelectOption(value: '180', label: context.tr('app_native.ui.statistics.s014')),
                     V2SelectOption(value: '365', label: context.tr('app_native.ui.statistics.s015')),
-                    V2SelectOption(value: 'custom', label: context.tr('app_native.ui.statistics.s016')),
+                    V2SelectOption(value: 'custom', label: context.tr('statistics.custom_range')),
                   ],
                   onChanged: (v) {
                     setState(() => _rangeKey = v);
@@ -506,7 +506,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   width: 162,
                   tonal: true,
                   options: [
-                    V2SelectOption(value: '', label: context.tr('statistics.all_platforms')),
+                    V2SelectOption(value: '', label: context.tr('common.all_platforms')),
                     for (final p in platforms)
                       V2SelectOption(
                         value: p,
@@ -524,13 +524,13 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 ),
               ),
               _FilterField(
-                label: context.tr('app_native.ui.statistics.s017'),
+                label: context.tr('statistics.adapter_filter'),
                 child: V2Select<String>(
                   value: selectedAdapter,
                   width: 184,
                   tonal: true,
                   options: [
-                    V2SelectOption(value: '', label: context.tr('app_native.ui.statistics.s018')),
+                    V2SelectOption(value: '', label: context.tr('statistics.all_adapters')),
                     for (final a in adapters)
                       V2SelectOption(
                         value: a.id,
@@ -625,31 +625,31 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
     final metrics = [
       (
-        label: context.tr('app_native.ui.statistics.s020'),
+        label: context.tr('statistics.commands'),
         value: _formatCount(totalCmds),
         sub: _rangeSubtitle,
         accent: tokens.primary,
       ),
       (
-        label: context.tr('app_native.ui.statistics.s021'),
+        label: context.tr('statistics.rolls'),
         value: _formatCount(totalRolls),
         sub: context.tr('app_native.ui.statistics.s022', {'p0': rollPct.toStringAsFixed(1)}),
         accent: const Color(0xFF06B6D4),
       ),
       (
-        label: context.tr('app_native.ui.statistics.s023'),
+        label: context.tr('statistics.players'),
         value: _formatCount(activeUsers),
-        sub: context.tr('app_native.ui.statistics.s024'),
+        sub: context.tr('statistics.active_in_period'),
         accent: const Color(0xFF8B5CF6),
       ),
       (
-        label: context.tr('app_native.ui.statistics.s025'),
+        label: context.tr('statistics.active_groups'),
         value: _formatCount(activeGroups),
-        sub: context.tr('app_native.ui.statistics.s024'),
+        sub: context.tr('statistics.active_in_period'),
         accent: const Color(0xFFF59E0B),
       ),
       (
-        label: context.tr('app_native.ui.statistics.s026'),
+        label: context.tr('statistics.availability'),
         value: '${uptime.toStringAsFixed(1)}%',
         sub: context.tr('app_native.ui.statistics.s027', {'p0': '$onlineAdapters', 'p1': '$totalAdapters'}),
         accent: uptime >= 99
@@ -789,7 +789,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 ),
               ),
               const SizedBox(width: 10),
-              _LegendDot(color: tokens.primary, label: context.tr('players.col_count')),
+              _LegendDot(color: tokens.primary, label: context.tr('common.command_count')),
               const SizedBox(width: 12),
               _LegendDot(color: cyanColor, label: context.tr('app_native.ui.statistics.s030')),
             ],
@@ -887,7 +887,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            context.tr('app_native.ui.statistics.s032'),
+            context.tr('statistics.usage_hours'),
             style: TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w600,
@@ -1163,7 +1163,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      context.tr('app_native.ui.statistics.s037'),
+                      context.tr('statistics.online_history'),
                       style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,
@@ -1212,7 +1212,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 borderRadius: BorderRadius.circular(tokens.r(10)),
               ),
               child: Text(
-                context.tr('app_native.ui.statistics.s043'),
+                context.tr('statistics.collecting'),
                 style: TextStyle(
                   fontSize: 12.5,
                   color: tokens.mutedForeground,
@@ -1545,7 +1545,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            context.tr('app_native.ui.statistics.s047'),
+            context.tr('statistics.adapter_comparison'),
             style: TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w600,
@@ -1611,7 +1611,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            context.tr('app_native.ui.statistics.s050'),
+            context.tr('statistics.command_distribution'),
             style: TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w600,
@@ -1658,7 +1658,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            context.tr('app_native.ui.statistics.s052'),
+            context.tr('statistics.adapter_availability'),
             style: TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w600,
@@ -1667,7 +1667,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
           ),
           const SizedBox(height: 14),
           if (items.isEmpty)
-            _emptyBlock(tokens, context.tr('app_native.ui.statistics.s053'))
+            _emptyBlock(tokens, context.tr('statistics.collecting'))
           else
             for (var i = 0; i < items.take(8).length; i++) ...[
               if (i > 0) const SizedBox(height: 11),
@@ -1724,7 +1724,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
       ('crit', context.tr('statistics.result_crit'), Color(0xFF10B981)),
       ('extreme', context.tr('statistics.result_extreme'), Color(0xFF14B8A6)),
       ('hard', context.tr('statistics.result_hard'), Color(0xFF3B82F6)),
-      ('regular', context.tr('app_native.ui.statistics.s055'), Color(0xFF6366F1)),
+      ('regular', context.tr('statistics.result_regular'), Color(0xFF6366F1)),
       ('fail', context.tr('statistics.result_fail'), Color(0xFFF59E0B)),
       ('fumble', context.tr('statistics.result_fumble'), Color(0xFFF43F5E)),
     ];
@@ -1805,7 +1805,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            context.tr('app_native.ui.statistics.s058'),
+            context.tr('statistics.face_distribution'),
             style: TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w600,
@@ -1862,7 +1862,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
             child: Row(
               children: [
                 Text(
-                  context.tr('app_native.ui.statistics.s060'),
+                  context.tr('statistics.top_groups'),
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
@@ -1894,19 +1894,19 @@ class _StatisticsPageState extends State<StatisticsPage> {
               child: Row(
                 children: [
                   SizedBox(width: 24, child: _th('#', tokens)),
-                  Expanded(flex: 4, child: _th(context.tr('playground.group'), tokens)),
-                  SizedBox(width: 68, child: _th(context.tr('playground.platform'), tokens)),
+                  Expanded(flex: 4, child: _th(context.tr('common.group_chat'), tokens)),
+                  SizedBox(width: 68, child: _th(context.tr('common.platform'), tokens)),
                   SizedBox(
                     width: 44,
                     child: _th(context.tr('statistics.user'), tokens, align: TextAlign.right),
                   ),
                   SizedBox(
                     width: 58,
-                    child: _th(context.tr('luamod.kind_cmd'), tokens, align: TextAlign.right),
+                    child: _th(context.tr('common.command'), tokens, align: TextAlign.right),
                   ),
                   SizedBox(
                     width: 58,
-                    child: _th(context.tr('app_native.ui.statistics.s062'), tokens, align: TextAlign.right),
+                    child: _th(context.tr('statistics.last_used'), tokens, align: TextAlign.right),
                   ),
                 ],
               ),
@@ -2059,7 +2059,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
             child: Row(
               children: [
                 Text(
-                  context.tr('app_native.ui.statistics.s063'),
+                  context.tr('statistics.top_users'),
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
@@ -2092,14 +2092,14 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 children: [
                   SizedBox(width: 24, child: _th('#', tokens)),
                   Expanded(flex: 4, child: _th(context.tr('statistics.user'), tokens)),
-                  SizedBox(width: 68, child: _th(context.tr('playground.platform'), tokens)),
+                  SizedBox(width: 68, child: _th(context.tr('common.platform'), tokens)),
                   SizedBox(
                     width: 56,
-                    child: _th(context.tr('luamod.kind_cmd'), tokens, align: TextAlign.right),
+                    child: _th(context.tr('common.command'), tokens, align: TextAlign.right),
                   ),
                   SizedBox(
                     width: 58,
-                    child: _th(context.tr('app_native.ui.statistics.s062'), tokens, align: TextAlign.right),
+                    child: _th(context.tr('statistics.last_used'), tokens, align: TextAlign.right),
                   ),
                 ],
               ),

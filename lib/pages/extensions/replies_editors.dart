@@ -65,12 +65,21 @@ Widget _replyVariables(
       if (counters != null)
         for (final name in {'名字', ...counters()})
           if (name.isNotEmpty)
-            '{counter:$name}': context.tr('app_native.template_tools.counter'),
+            '{counter:$name}': context.tr('visual_editor.variables.counter'),
     },
   ),
 );
 
-const List<String> _kReplyShortcuts = ['[[action:按钮|指令]]', '[[bar:状态|50|100]]'];
+List<String> _replyShortcuts(BuildContext context) => [
+      '[[action:${context.tr('app_native.replies.shortcut_action')}]]',
+      '[[bar:${context.tr('common.status')}|50|100]]',
+    ];
+
+/// `name: old → new`, one entry per changed counter.
+String _counterChangesText(dynamic changes) => [
+      for (final c in changes as List)
+        c is Map ? '${c['name']}: ${c['oldValue']} → ${c['newValue']}' : '$c',
+    ].join('\n');
 
 void _insertAtCursor(TextEditingController ctrl, String snippet) {
   final sel = ctrl.selection;
@@ -306,7 +315,7 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
     final confirmed = await showConfirmDialog(
       context,
       title: context.tr('app_native.ui.replies_commands_help.s060'),
-      message: context.tr('common.delete_confirm'),
+      message: context.tr('common.confirm_delete'),
       destructive: true,
     );
     if (!confirmed || !mounted) return;
@@ -442,7 +451,7 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
                             textAlign: TextAlign.center,
                             style: studioCompactInputStyle(),
                             decoration: InputDecoration(
-                              hintText: context.tr('ai.weight'),
+                              hintText: context.tr('common.weight'),
                             ),
                           ),
                         ),
@@ -477,7 +486,7 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
                       spacing: 6,
                       runSpacing: 4,
                       children: [
-                        for (final v in _kReplyShortcuts)
+                        for (final v in _replyShortcuts(context))
                           InkWell(
                             onTap: () =>
                                 _insertAtCursor(_results[i].textCtrl, v),
@@ -652,8 +661,9 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
                         child: V2Button(
                           size: V2ButtonSize.sm,
                           variant: V2ButtonVariant.outline,
-                          label:
-                              'Group: ${_scopeMode.isEmpty ? 'all' : _scopeMode}',
+                          label: context.tr(
+                            'replies.scope_${_scopeMode.isEmpty ? 'all' : _scopeMode}',
+                          ),
                           onPressed: () {
                             const modes = ['', 'allow', 'deny'];
                             setState(() {
@@ -669,8 +679,9 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
                         child: V2Button(
                           size: V2ButtonSize.sm,
                           variant: V2ButtonVariant.outline,
-                          label:
-                              'User: ${_scopeUsersMode.isEmpty ? 'all' : _scopeUsersMode}',
+                          label: context.tr(
+                            'replies.scope_users_${_scopeUsersMode.isEmpty ? 'all' : _scopeUsersMode}',
+                          ),
                           onPressed: () {
                             const modes = ['', 'allow', 'deny'];
                             setState(() {
@@ -710,7 +721,7 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
         const SizedBox(height: 16),
         V2Button(
           label: _saving
-              ? context.tr('app_native.ui.replies_commands_help.s058')
+              ? context.tr('common.saving')
               : context.tr('app_native.ui.replies_commands_help.s059'),
           icon: LucideIcons.check,
           fullWidth: true,
@@ -893,6 +904,11 @@ class _CausalRuleEditorSubPageState extends State<CausalRuleEditorSubPage> {
           'rule': _buildPayload(),
         },
       );
+      if (mounted && !(res is Map && res['draftTested'] == true)) {
+        // This core tested the saved rules, not the draft.
+        showExtToast(context, context.tr('ui_audit.draft_requires_server'));
+        return;
+      }
       if (mounted) {
         setState(() {
           _testResult = res is Map ? Map<String, dynamic>.from(res) : {};
@@ -909,7 +925,7 @@ class _CausalRuleEditorSubPageState extends State<CausalRuleEditorSubPage> {
     final confirmed = await showConfirmDialog(
       context,
       title: context.tr('app_native.ui.replies_commands_help.s074'),
-      message: context.tr('common.delete_confirm'),
+      message: context.tr('common.confirm_delete'),
       destructive: true,
     );
     if (!confirmed || !mounted) return;
@@ -1104,7 +1120,7 @@ class _CausalRuleEditorSubPageState extends State<CausalRuleEditorSubPage> {
                       const SizedBox(width: 8),
                       V2Button(
                         size: V2ButtonSize.sm,
-                        label: context.tr('causal.ed.test_btn'),
+                        label: context.tr('common.test'),
                         loading: _testing,
                         onPressed: _testing ? null : _runDraftTest,
                       ),
@@ -1127,7 +1143,7 @@ class _CausalRuleEditorSubPageState extends State<CausalRuleEditorSubPage> {
                     if (_testResult!['counterChanges'] is List &&
                         (_testResult!['counterChanges'] as List).isNotEmpty)
                       Text(
-                        'Counters: ${_testResult!['counterChanges']}',
+                        _counterChangesText(_testResult!['counterChanges']),
                         style: TextStyle(
                           fontSize: 12,
                           fontFamily: 'monospace',
@@ -1143,7 +1159,7 @@ class _CausalRuleEditorSubPageState extends State<CausalRuleEditorSubPage> {
         const SizedBox(height: 16),
         V2Button(
           label: _saving
-              ? context.tr('app_native.ui.replies_commands_help.s058')
+              ? context.tr('common.saving')
               : context.tr('app_native.ui.replies_commands_help.s073'),
           icon: LucideIcons.check,
           fullWidth: true,
@@ -1376,7 +1392,7 @@ class _CausalRuleEditorSubPageState extends State<CausalRuleEditorSubPage> {
                           keyboardType: TextInputType.number,
                           style: const TextStyle(fontFamily: 'monospace'),
                           decoration: InputDecoration(
-                            hintText: context.tr('causal.ed.value'),
+                            hintText: context.tr('common.value'),
                           ),
                           onChanged: (v) {
                             a['counterDelta'] = int.tryParse(v.trim()) ?? 0;
@@ -1627,7 +1643,7 @@ class _PokeReplySectionState extends State<PokeReplySection> {
                             keyboardType: TextInputType.number,
                             textAlign: TextAlign.center,
                             decoration: InputDecoration(
-                              hintText: context.tr('ai.weight'),
+                              hintText: context.tr('common.weight'),
                             ),
                             onChanged: _markEdited,
                           ),
@@ -1755,8 +1771,8 @@ class _PokeReplySectionState extends State<PokeReplySection> {
           const SizedBox(height: 16),
           V2Button(
             label: _saving
-                ? context.tr('app_native.ui.replies_commands_help.s058')
-                : context.tr('app_native.ui.replies_commands_help.s022'),
+                ? context.tr('common.saving')
+                : context.tr('common.save'),
             icon: LucideIcons.check,
             fullWidth: true,
             loading: _saving,
@@ -1826,11 +1842,11 @@ class _BroadcastSectionState extends State<BroadcastSection> {
       children: [
         StudioGroupedSection(
           title: context.tr('app_native.ui.replies_commands_help.s024'),
-          footer: context.tr('app_native.ui.replies_commands_help.s025'),
+          footer: context.tr('broadcast.rules'),
           children: [
             if (widget.active)
               StudioGroupedRow(
-                title: context.tr('app_native.ui.replies_commands_help.s038'),
+                title: context.tr('broadcast.pending'),
                 value: '${widget.pushed} / ${widget.total}',
                 valueMono: true,
               ),
@@ -1845,7 +1861,7 @@ class _BroadcastSectionState extends State<BroadcastSection> {
                     maxLines: 8,
                     decoration: InputDecoration(
                       hintText:
-                          context.tr('app_native.ui.replies_commands_help.s026'),
+                          context.tr('broadcast.placeholder'),
                     ),
                     onChanged: (_) => setState(() => _dirty = true),
                   ),
@@ -1871,8 +1887,8 @@ class _BroadcastSectionState extends State<BroadcastSection> {
         const SizedBox(height: 16),
         V2Button(
           label: _saving
-              ? context.tr('app_native.ui.replies_commands_help.s058')
-              : context.tr('app_native.ui.replies_commands_help.s027'),
+              ? context.tr('common.saving')
+              : context.tr('broadcast.new'),
           icon: LucideIcons.send,
           fullWidth: true,
           loading: _saving,
@@ -1892,7 +1908,7 @@ class _BroadcastSectionState extends State<BroadcastSection> {
           const SizedBox(height: 12),
           V2Button(
             variant: V2ButtonVariant.destructive,
-            label: context.tr('app_native.ui.replies_commands_help.s028'),
+            label: context.tr('broadcast.cancel'),
             fullWidth: true,
             onPressed: _saving
                 ? null
@@ -1900,8 +1916,8 @@ class _BroadcastSectionState extends State<BroadcastSection> {
                     final ok = await showConfirmDialog(
                       context,
                       title: context
-                          .tr('app_native.ui.replies_commands_help.s028'),
-                      message: context.tr('common.delete_confirm'),
+                          .tr('broadcast.cancel'),
+                      message: context.tr('common.confirm_delete'),
                       destructive: true,
                     );
                     if (!ok || !mounted) return;
@@ -2054,7 +2070,7 @@ class _StructuredReplyMatchTesterState
                     controller: _userCtrl,
                     kind: StudioAccountKind.user,
                     compactStyle: false,
-                    hintText: 'userId',
+                    hintText: context.tr('common.user_id'),
                     // Picking a user also fills the nickname to test with.
                     onPicked: (a) {
                       if (a.name.isNotEmpty) _nickCtrl.text = a.name;
@@ -2062,7 +2078,9 @@ class _StructuredReplyMatchTesterState
                   );
                   final nickField = TextField(
                     controller: _nickCtrl,
-                    decoration: const InputDecoration(hintText: 'nickname'),
+                    decoration: InputDecoration(
+                      hintText: context.tr('common.nickname'),
+                    ),
                   );
                   if (box.maxWidth < 380) {
                     return Column(
@@ -2094,7 +2112,7 @@ class _StructuredReplyMatchTesterState
               const SizedBox(height: 10),
               V2Button(
                 icon: LucideIcons.play,
-                label: context.tr('causal.ed.test_btn'),
+                label: context.tr('common.test'),
                 loading: _running,
                 onPressed: _running ? null : _run,
               ),
@@ -2106,7 +2124,7 @@ class _StructuredReplyMatchTesterState
 
     final resultSection = res == null
         ? StudioGroupedSection(
-            title: context.tr('app_native.nav_ext.tester'),
+            title: context.tr('replies.preview_title'),
             children: [
               Padding(
                 padding: const EdgeInsets.all(16),
@@ -2125,38 +2143,59 @@ class _StructuredReplyMatchTesterState
                 ? context.tr('causal.ed.matched')
                 : context.tr('causal.ed.unmatched'),
             children: [
-              if (res['ruleId'] != null)
+              if (res['ruleId'] != null && res['matched'] == true)
                 StudioGroupedRow(
                   title:
                       '${context.tr('causal.ed.rule_label')}#${res['ruleId']} ${res['ruleName'] ?? ''}',
                   subtitle: '${res['reply'] ?? context.tr('causal.ed.no_reply')}',
                 ),
-              if ('${res['notice'] ?? ''}'.isNotEmpty)
+              if (res['notice'] == true)
                 StudioGroupedRow(
                   title: context.tr('replies.preview_notice', {
                     'id': '${res['noticeRuleId'] ?? ''}',
                   }),
-                  subtitle: '${res['notice']}',
+                  subtitle: '${res['reply'] ?? ''}',
                 ),
               if (res['candidates'] is List &&
                   (res['candidates'] as List).isNotEmpty)
                 for (final c in (res['candidates'] as List).whereType<Map>())
                   StudioGroupedRow(
-                    title:
-                        '#${c['ruleId'] ?? c['id'] ?? ''} (${c['prob'] ?? 100}%)',
-                    subtitle: '${c['reply'] ?? c['matchContent'] ?? ''}',
+                    title: '#${c['ruleId'] ?? c['id'] ?? ''} ${c['matchContent'] ?? ''}',
+                    subtitle: [
+                      if (c['matchType'] != null)
+                        context.tr('replies.mt_${c['matchType']}'),
+                      if (c['priority'] != null)
+                        '${context.tr('replies.priority')} ${c['priority']}',
+                      if (c['prob'] is num && c['prob'] < 100) '${c['prob']}%',
+                      if (c['cooldownSec'] is num && c['cooldownSec'] > 0)
+                        'CD ${c['cooldownSec']}s',
+                    ].join(' · '),
+                    badge: switch (_skipReason(res, c)) {
+                      final String reason => V2Badge(
+                          label: context.tr('replies.skip_$reason'),
+                          variant: V2BadgeVariant.warning,
+                        ),
+                      null when res['matched'] == true &&
+                            res['ruleId'] == (c['ruleId'] ?? c['id']) =>
+                        V2Badge(
+                          label: context.tr('replies.preview_win_badge'),
+                          variant: V2BadgeVariant.success,
+                        ),
+                      null => null,
+                    },
                   ),
               if (res['counterChanges'] is List &&
                   (res['counterChanges'] as List).isNotEmpty)
                 StudioGroupedRow(
-                  title: 'Counters',
-                  subtitle: '${res['counterChanges']}',
+                  title: context.tr('replies.tab_counters'),
+                  subtitle: _counterChangesText(res['counterChanges']),
                 ),
-              if (res['matched'] != true && '${res['notice'] ?? ''}'.isEmpty)
+              if (res['matched'] != true &&
+                  res['notice'] != true &&
+                  (res['candidates'] is! List ||
+                      (res['candidates'] as List).isEmpty))
                 StudioGroupedRow(
                   title: context.tr('replies.no_match'),
-                  subtitle:
-                      res['skipped'] != null ? '${res['skipped']}' : null,
                 ),
             ],
           );
@@ -2168,6 +2207,18 @@ class _StructuredReplyMatchTesterState
       compactPreview: res == null ? null : resultSection,
     );
   }
+}
+
+/// Why the match test passed a candidate over, or null.
+String? _skipReason(Map<dynamic, dynamic> result, Map<dynamic, dynamic> rule) {
+  final skipped = result['skipped'];
+  if (skipped is! List) return null;
+  for (final entry in skipped) {
+    if (entry is Map && entry['id'] == (rule['ruleId'] ?? rule['id'])) {
+      return '${entry['reason']}';
+    }
+  }
+  return null;
 }
 
 class _CausalText extends StatefulWidget {

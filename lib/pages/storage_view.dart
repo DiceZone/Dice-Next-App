@@ -30,7 +30,7 @@ class _StorageViewState extends State<StorageView> {
   String? _notice;
 
   String _t(String key, [Map<String, String>? params]) =>
-      context.tr('app_native.storage.$key', params);
+      context.tr('storage.$key', params);
 
   @override
   void initState() {

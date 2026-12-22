@@ -224,7 +224,7 @@ class ChatMessageContent extends StatelessWidget {
             ),
           );
         case 'reply':
-          addText(context.tr('app_native.chat.message_quote'));
+          addText(context.tr('common.quote'));
         case 'record':
           addText(context.tr('app_native.chat.preview_voice'));
         default:

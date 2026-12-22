@@ -13,6 +13,8 @@ class AuthStatus {
     this.hasPassword = true,
     this.nonstandardPassword,
     this.identityLabel,
+    this.ssoProviders = const [],
+    this.ssoApp = false,
   });
 
   final bool required;
@@ -29,6 +31,12 @@ class AuthStatus {
   final String? nonstandardPassword;
   final String? identityLabel;
 
+  /// Third-party accounts the login page offers.
+  final List<SsoProviderWire> ssoProviders;
+
+  /// Whether the core can hand a third-party sign-in to an App.
+  final bool ssoApp;
+
   factory AuthStatus.fromJson(Map<String, dynamic> json) {
     final w = AuthStatusWire.fromJson(json);
     final needSetup = w.needSetup ?? false;
@@ -44,6 +52,11 @@ class AuthStatus {
       hasPassword: w.hasPassword ?? (!needSetup && !setupOnDevice),
       nonstandardPassword: w.nonstandardPassword,
       identityLabel: w.identity?.label,
+      ssoProviders: [
+        for (final p in w.sso ?? const <SsoProviderWire>[])
+          if ((p.id ?? '').isNotEmpty) p,
+      ],
+      ssoApp: w.ssoApp ?? false,
     );
   }
 }

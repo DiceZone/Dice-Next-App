@@ -15,6 +15,8 @@ import '../widgets/brand_icons.dart';
 import '../widgets/secret_text_field.dart';
 import '../widgets/v2_ui.dart';
 import 'panel_password.dart';
+import 'sso_login.dart';
+import 'sso_widgets.dart';
 
 export 'panel_password.dart';
 
@@ -41,6 +43,7 @@ class _AuthGateState extends State<AuthGate> {
   String? _coreSwitchError;
   String? _pendingOldPassword;
   Timer? _waitDeviceTimer;
+  SsoAttempt? _sso;
 
   void _syncWaitDevicePolling(AppState app) {
     if (app.authPhase == AuthGatePhase.waitDevice) {
@@ -56,6 +59,7 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   void dispose() {
+    _sso?.cancel();
     _waitDeviceTimer?.cancel();
     _passwordController.dispose();
     _newPasswordController.dispose();
@@ -161,6 +165,100 @@ class _AuthGateState extends State<AuthGate> {
     });
   }
 
+  Future<void> _handleSso(AppState app, String provider) async {
+    if (_submitting || _sso != null || app.changingCoreConnection) return;
+    final attempt = SsoAttempt();
+    setState(() {
+      _sso = attempt;
+      _error = null;
+    });
+    String? error;
+    try {
+      await app.loginWithSso(provider, attempt);
+    } catch (e) {
+      error = '$e';
+    }
+    if (!mounted) return;
+    setState(() {
+      _sso = null;
+      _error = error;
+    });
+  }
+
+  Widget _ssoLogin(AppState app, AppLocalizations l10n, AppTokens tokens) {
+    final status = app.authStatus;
+    final providers = status?.ssoProviders ?? const [];
+    if (providers.isEmpty) return const SizedBox.shrink();
+    final unavailable = !app.api.supportsSso
+        ? l10n.t('sso.https_required')
+        : status!.ssoApp
+            ? null
+            : l10n.t('app_native.compat.feature_needs_newer_core');
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Divider(color: tokens.hairline)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Text(
+                  l10n.t('sso.login_divider'),
+                  style:
+                      TextStyle(fontSize: 12, color: tokens.mutedForeground),
+                ),
+              ),
+              Expanded(child: Divider(color: tokens.hairline)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (_sso != null)
+            SsoWaiting(onCancel: _sso!.cancel)
+          else
+            for (final p in providers)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: V2Button(
+                  key: ValueKey('sso-login-${p.id}'),
+                  fullWidth: true,
+                  variant: V2ButtonVariant.outline,
+                  onPressed: unavailable != null ||
+                          _submitting ||
+                          app.changingCoreConnection
+                      ? null
+                      : () => _handleSso(app, p.id!),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SsoProviderLogo(kind: p.kind ?? '', logo: p.logo ?? ''),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          l10n.t('sso.login_with', {
+                            'name': p.kind == 'bdc'
+                                ? l10n.t('sso.bdc_name')
+                                : p.name ?? p.id!,
+                          }),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          if (unavailable != null)
+            Text(
+              unavailable,
+              style: TextStyle(fontSize: 12, color: tokens.mutedForeground),
+            ),
+        ],
+      ),
+    );
+  }
+
   void _switchPasswordForm(VoidCallback open) {
     _passwordController.clear();
     _newPasswordController.clear();
@@ -193,6 +291,7 @@ class _AuthGateState extends State<AuthGate> {
     try {
       await connect();
       if (mounted && app.activeConnectionId != previousConnection) {
+        _sso?.cancel();
         _passwordController.clear();
         _newPasswordController.clear();
         _confirmController.clear();
@@ -787,6 +886,7 @@ class _AuthGateState extends State<AuthGate> {
                 : () => _switchPasswordForm(app.openChangePassword),
           ),
         ],
+        _ssoLogin(app, l10n, tokens),
       ],
     );
   }
@@ -1040,11 +1140,11 @@ class _AuthGateState extends State<AuthGate> {
           fullWidth: true,
           variant: V2ButtonVariant.outline,
           icon: LucideIcons.messagesSquare,
-          label: l10n.t('app_native.feedback.new'),
+          label: l10n.t('feedbackCenter.new'),
           onPressed: () => pushAdapterPage<void>(
             context,
             builder: (context) => AdapterSubPage(
-              title: l10n.t('app_native.feedback.title'),
+              title: l10n.t('feedbackCenter.title'),
               content: const FeedbackView(),
             ),
           ),

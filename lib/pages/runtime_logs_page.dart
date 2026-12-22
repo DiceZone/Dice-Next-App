@@ -252,7 +252,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
       ClipboardData(text: const JsonEncoder.withIndent('  ').convert(payload)),
     );
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.t('common.copied'))),
+      SnackBar(content: Text(l10n.t('common.copy_success'))),
     );
   }
 
@@ -279,7 +279,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
         StudioPopoverItem<String>(
           value: '',
           icon: _selectedModule.isEmpty ? LucideIcons.check : LucideIcons.layers,
-          label: l10n.t('app.chat_all'),
+          label: l10n.t('common.all'),
         ),
         const StudioPopoverDivider<String>(),
         for (final m in modules)
@@ -470,7 +470,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                           constraints: const BoxConstraints(maxWidth: 96),
                           child: Text(
                             _selectedModule.isEmpty
-                                ? l10n.t('app.chat_all')
+                                ? l10n.t('common.all')
                                 : _selectedModule,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

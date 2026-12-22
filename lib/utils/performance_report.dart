@@ -178,7 +178,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px}dd{text-align:right;
         p.procCompressedMb,
   });
   out.write(
-    '<h2>${_escape(tr('app_native.hardware.title'))}</h2><div class="grid">',
+    '<h2>${_escape(tr('hardware.title'))}</h2><div class="grid">',
   );
   for (final (title, fields) in hardware) {
     if (fields.isEmpty) continue;

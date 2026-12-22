@@ -11,6 +11,10 @@ import '../../utils/local_file_io.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/studio_drilldown.dart';
 import '../../widgets/v2_ui.dart';
+import 'ai_sections.dart' show confirmDiscardAiChanges;
+import 'deck_editor.dart';
+import 'module_details.dart';
+import 'rule_pack_form.dart';
 
 List<Map<String, dynamic>> extractExtMaps(
   dynamic raw, [
@@ -122,7 +126,7 @@ class _ModulesPageState extends State<ModulesPage> {
       if (mounted) {
         showExtToast(
           context,
-          context.tr('app_native.ui.modules_rules_decks.s001', {'p0': isJs ? context.tr('app_native.ui.modules_rules_decks.f01') : context.tr('app_native.ui.modules_rules_decks.f02')}),
+          context.tr('app_native.ui.modules_rules_decks.s001', {'p0': isJs ? context.tr('modules.tab_js') : context.tr('modules.tab_lua')}),
         );
       }
     } catch (e) {
@@ -178,7 +182,7 @@ class _ModulesPageState extends State<ModulesPage> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(ctx).pop(false),
-                  child: Text(context.tr('app_native.ui.modules_rules_decks.s007')),
+                  child: Text(context.tr('common.cancel')),
                 ),
                 TextButton(
                   onPressed: () => Navigator.of(ctx).pop(true),
@@ -323,7 +327,7 @@ class _ModulesPageState extends State<ModulesPage> {
     final itemKey =
         '${initialItem['filename'] ?? initialItem['file'] ?? initialItem['name'] ?? ''}';
     final title =
-        initialItem['name']?.toString() ?? initialItem['filename']?.toString() ?? context.tr('app_native.ui.modules_rules_decks.s021');
+        moduleTitle(initialItem);
 
     _drill.replaceRoot(
       context,
@@ -341,7 +345,7 @@ class _ModulesPageState extends State<ModulesPage> {
           );
           final file =
               item['filename']?.toString() ?? item['file']?.toString() ?? '';
-          final desc = '${item['desc'] ?? item['description'] ?? ''}'.trim();
+          final desc = '${item['desc'] ?? item['description'] ?? item['brief'] ?? ''}'.trim();
           final version = '${item['version'] ?? ''}'.trim();
           final author = '${item['author'] ?? ''}'.trim();
           final enabled = item['enabled'] != false;
@@ -360,17 +364,13 @@ class _ModulesPageState extends State<ModulesPage> {
                       size: 19,
                       color: tokens.primary,
                     ),
-                    title: '${item['name'] ?? file}',
+                    title: moduleTitle(item),
                     subtitle: file.isNotEmpty ? file : null,
-                    badge: builtin
-                        ? V2Badge(
-                            label: context.tr('decks.builtin'),
-                            variant: V2BadgeVariant.info,
-                          )
-                        : V2Badge(
-                            label: isJs ? context.tr('modules.tab_js') : context.tr('modules.tab_lua'),
-                            variant: V2BadgeVariant.neutral,
-                          ),
+                    badge: moduleBadge(c, item) ??
+                        V2Badge(
+                          label: isJs ? context.tr('modules.tab_js') : context.tr('modules.tab_lua'),
+                          variant: V2BadgeVariant.neutral,
+                        ),
                   ),
                   if (version.isNotEmpty)
                     StudioGroupedRow(
@@ -383,9 +383,9 @@ class _ModulesPageState extends State<ModulesPage> {
                       title: context.tr('ruleed.author'),
                       value: author,
                     ),
-                  StudioGroupedRow(
-                    title: context.tr('adapters.detail_enabled'),
-                    subtitle: enabled ? context.tr('app_native.ui.modules_rules_decks.s023') : context.tr('replies.filter_disabled'),
+                  if (!moduleSuperseded(item)) StudioGroupedRow(
+                    title: context.tr('common.enabled_state'),
+                    subtitle: enabled ? context.tr('app_native.ui.modules_rules_decks.s023') : context.tr('common.inactive'),
                     trailing: V2Switch(
                       value: enabled,
                       onChanged: (v) => _togglePlugin(item, v, isJs: isJs),
@@ -393,19 +393,22 @@ class _ModulesPageState extends State<ModulesPage> {
                   ),
                 ],
               ),
+              ModuleInfoSections(item: item, isJs: isJs),
               if (isJs && file.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 StudioGroupedSection(
-                  title: context.tr('app_native.ui.modules_rules_decks.s024'),
+                  title: context.tr('modules.config'),
                   children: [
-                    StudioGroupedRow(
+                    if (!moduleSuperseded(item) &&
+                        item['configs'] is List &&
+                        (item['configs'] as List).isNotEmpty) StudioGroupedRow(
                       leading: Icon(
                         LucideIcons.slidersHorizontal,
                         size: 18,
                         color: iconInk,
                       ),
-                      title: context.tr('app_native.ui.modules_rules_decks.s025'),
-                      subtitle: context.tr('app_native.ui.modules_rules_decks.s026'),
+                      title: context.tr('modules.config'),
+                      subtitle: context.tr('modules.config_desc'),
                       showChevron: true,
                       onTap: () => _openJsConfigSubPage(item, file),
                     ),
@@ -415,21 +418,18 @@ class _ModulesPageState extends State<ModulesPage> {
                         size: 18,
                         color: iconInk,
                       ),
-                      title: context.tr('app_native.ui.modules_rules_decks.s027'),
-                      subtitle: context.tr('app_native.ui.modules_rules_decks.s028'),
+                      title: context.tr('modules.storage_title'),
                       showChevron: true,
                       onTap: () => _openJsStorageSubPage(item, file),
                     ),
-                    if (item['updateUrl'] != null ||
-                        item['repo'] != null ||
-                        !builtin)
+                    if ('${item['updateUrl'] ?? ''}'.trim().isNotEmpty)
                       StudioGroupedRow(
                         leading: Icon(
                           LucideIcons.arrowUpCircle,
                           size: 18,
                           color: iconInk,
                         ),
-                        title: context.tr('app_native.ui.modules_rules_decks.s029'),
+                        title: context.tr('modules.check_update'),
                         showChevron: true,
                         onTap: () => _checkJsUpdate(item),
                       ),
@@ -463,65 +463,29 @@ class _ModulesPageState extends State<ModulesPage> {
     );
   }
 
-  static Object _decodeTemplate(String value) {
-    try {
-      final parsed = jsonDecode(value);
-      if (parsed is List) return parsed;
-    } catch (_) {}
-    return value;
-  }
-
   void _openJsConfigSubPage(Map<String, dynamic> item, String file) {
-    var configs = <Map>[];
     _drill.push(
-      title: context.tr('app_native.ui.modules_rules_decks.s032', {'p0': '${item['name'] ?? file}'}),
-      // Config items come with the plugin list; saving sends {ext, key, value}
-      // per item, the same as the WebUI. The core stores non-string values as
-      // JSON text, so template lists round-trip as arrays.
-      builder: (_) => _JsonRemoteEditorSubPage(
-        loadFn: () async {
-          final list = await context.read<AppState>().api.getJson('/api/plugins/js');
-          final plugin = (list is List ? list : const [])
-              .whereType<Map>()
-              .firstWhere((p) => p['file'] == file, orElse: () => const {});
-          configs = (plugin['configs'] as List? ?? const []).whereType<Map>().toList();
-          final values = <String, dynamic>{};
-          for (final c in configs) {
-            final value = '${c['value'] ?? ''}';
-            values['${c['key']}'] =
-                c['type'] == 'template' ? _decodeTemplate(value) : value;
-          }
-          return const JsonEncoder.withIndent('  ').convert(values);
-        },
-        saveFn: (text) async {
-          final decoded = jsonDecode(text);
-          if (decoded is! Map) throw const FormatException('{}');
+      title: context.tr('modules.config_title', {'name': moduleTitle(item)}),
+      builder: (_) => PluginConfigPage(
+        configs: [
+          for (final c in item['configs'] as List)
+            if (c is Map) Map<String, dynamic>.from(c),
+        ],
+        onSave: (items) async {
           await context.read<AppState>().api.postJson(
             '/api/plugins/js/config',
-            body: {
-              'items': [
-                for (final c in configs)
-                  if (decoded.containsKey(c['key']))
-                    {'ext': c['ext'], 'key': c['key'], 'value': decoded[c['key']]},
-              ],
-            },
+            body: {'items': items},
           );
+          await _load();
         },
-        validateJson: true,
-        saveLabel: context.tr('app_native.ui.modules_rules_decks.s033'),
       ),
     );
   }
 
   void _openJsStorageSubPage(Map<String, dynamic> item, String file) {
     _drill.push(
-      title: context.tr('app_native.ui.modules_rules_decks.s034', {'p0': '${item['name'] ?? file}'}),
-      builder: (_) => _JsStorageSubPage(
-        file: file,
-        onCleared: () {
-          showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s035'));
-        },
-      ),
+      title: context.tr('modules.storage_title'),
+      builder: (_) => PluginStoragePage(name: moduleTitle(item), file: file),
     );
   }
 
@@ -534,7 +498,7 @@ class _ModulesPageState extends State<ModulesPage> {
     final filtered = q.isEmpty
         ? source
         : source.where((p) {
-            return '${p['name'] ?? ''} ${p['author'] ?? ''} ${p['brief'] ?? ''} ${p['desc'] ?? ''} ${p['description'] ?? ''}'
+            return '${p['name'] ?? ''} ${p['title'] ?? ''} ${p['author'] ?? ''} ${p['brief'] ?? ''} ${p['desc'] ?? ''} ${p['description'] ?? ''}'
                 .toLowerCase()
                 .contains(q);
           }).toList();
@@ -555,7 +519,7 @@ class _ModulesPageState extends State<ModulesPage> {
         else if (filtered.isEmpty)
           V2EmptyState(
             icon: LucideIcons.puzzle,
-            title: l10n.t('common.none'),
+            title: l10n.t('common.empty'),
             description: isJs ? 'data/plugins/js' : 'data/mod/lua',
           )
         else
@@ -577,23 +541,17 @@ class _ModulesPageState extends State<ModulesPage> {
                   size: 19,
                   color: selected ? AppTokens.of(context).primary : iconInk,
                 ),
-                title:
-                    item['name']?.toString() ??
-                    item['filename']?.toString() ??
-                    '—',
+                title: moduleTitle(item),
                 titleColor: selected ? AppTokens.of(context).primary : null,
                 subtitle: subtitle.isEmpty ? null : subtitle,
                 subtitleMaxLines: 1,
-                badge: item['builtin'] == true
-                    ? V2Badge(
-                        label: context.tr('decks.builtin'),
-                        variant: V2BadgeVariant.info,
-                      )
-                    : null,
-                trailing: V2Switch(
-                  value: item['enabled'] != false,
-                  onChanged: (v) => _togglePlugin(item, v, isJs: isJs),
-                ),
+                badge: moduleBadge(context, item),
+                trailing: moduleSuperseded(item)
+                    ? null
+                    : V2Switch(
+                        value: item['enabled'] != false,
+                        onChanged: (v) => _togglePlugin(item, v, isJs: isJs),
+                      ),
                 showChevron: true,
                 onTap: () => _openModuleDetail(item, isJs: isJs),
               );
@@ -631,14 +589,14 @@ class _ModulesPageState extends State<ModulesPage> {
         StudioSettingsCategory(
           id: 'js',
           icon: LucideIcons.fileCode2,
-          title: context.tr('app_native.ui.modules_rules_decks.s038'),
+          title: context.tr('modules.tab_js'),
           value: '${_jsPlugins.length}',
           actions: actionsFor(isJs: true),
         ),
         StudioSettingsCategory(
           id: 'lua',
           icon: LucideIcons.sparkles,
-          title: context.tr('app_native.ui.modules_rules_decks.s039'),
+          title: context.tr('modules.tab_lua'),
           value: '${_luaMods.length}',
           actions: actionsFor(isJs: false),
         ),
@@ -670,6 +628,9 @@ class _RulesPageState extends State<RulesPage> {
   String _tab = 'packs'; // packs | bundles
   List<Map<String, dynamic>> _packs = const [];
   List<Map<String, dynamic>> _bundles = const [];
+
+  /// Rule systems that JS plugins and Lua modules provide, with their kind.
+  List<(bool, Map<String, dynamic>)> _compat = const [];
   bool _loading = true;
 
   @override
@@ -693,10 +654,20 @@ class _RulesPageState extends State<RulesPage> {
       final res = await Future.wait<dynamic>([
         api.getJson('/api/rules').catchError((_) => const {}),
         api.getJson('/api/rulepacks').catchError((_) => const []),
+        api.getJson('/api/plugins/js').catchError((_) => const []),
+        api.getJson('/api/mod/lua').catchError((_) => const []),
       ]);
       if (!mounted) return;
+      // A bundle manages what is inside it.
+      bool standalone(Map<String, dynamic> x) =>
+          '${x['ownerBundle'] ?? ''}'.isEmpty;
       setState(() {
-        _packs = extractExtMaps(res[0], ['packs']);
+        _packs = extractExtMaps(res[0], ['packs']).where(standalone).toList();
+        _compat = [
+          for (final (isJs, raw) in [(true, res[2]), (false, res[3])])
+            for (final p in extractExtMaps(raw))
+              if (p['ruleCompat'] == true && standalone(p)) (isJs, p),
+        ];
         _bundles = extractExtMaps(res[1], ['bundles', 'rulepacks']);
         _loading = false;
       });
@@ -719,10 +690,48 @@ class _RulesPageState extends State<RulesPage> {
     }
   }
 
+  Future<void> _toggleCompat(
+    bool isJs,
+    Map<String, dynamic> rule,
+    bool enabled,
+  ) async {
+    try {
+      await context.read<AppState>().api.postJson(
+        isJs ? '/api/plugins/js/toggle' : '/api/mod/lua/toggle',
+        body: {
+          'name': rule['name'],
+          'file': rule['file'] ?? rule['name'],
+          'filename': rule['file'] ?? rule['name'],
+          'enabled': enabled,
+        },
+      );
+      await _load();
+    } catch (e) {
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s011', {'p0': '$e'}));
+    }
+  }
+
+  Future<void> _exportPack(String file) async {
+    try {
+      final raw = await context
+          .read<AppState>()
+          .api
+          .getJson('/api/rules/file?file=${Uri.encodeQueryComponent(file)}');
+      if (!mounted) return;
+      await saveDownloadedBytes(
+        context,
+        filename: file,
+        bytes: utf8.encode(raw is Map ? '${raw['content'] ?? ''}' : ''),
+      );
+    } catch (e) {
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s074', {'p0': '$e'}));
+    }
+  }
+
   Future<void> _uploadRuleJson() async {
     final picked = await pickLocalFile(
       context,
-      title: context.tr('app_native.ui.modules_rules_decks.s040'),
+      title: context.tr('rules.import'),
       extensions: const ['json'],
     );
     if (picked == null || !mounted) return;
@@ -742,7 +751,7 @@ class _RulesPageState extends State<RulesPage> {
   Future<void> _uploadBundle() async {
     final picked = await pickLocalFile(
       context,
-      title: context.tr('app_native.ui.modules_rules_decks.s043'),
+      title: context.tr('rules.import_bundle'),
       extensions: const ['zip', 'dnpkg'],
     );
     if (picked == null || !mounted) return;
@@ -762,9 +771,17 @@ class _RulesPageState extends State<RulesPage> {
     }
   }
 
+  static String _packTitle(Map<String, dynamic> pack) {
+    for (final key in const ['fullName', 'name', 'file']) {
+      final text = '${pack[key] ?? ''}'.trim();
+      if (text.isNotEmpty) return text;
+    }
+    return '—';
+  }
+
   void _openPackDetail(Map<String, dynamic> initialPack) {
     final fileKey = '${initialPack['file'] ?? initialPack['name'] ?? ''}';
-    final title = '${initialPack['name'] ?? initialPack['file'] ?? context.tr('app_native.ui.modules_rules_decks.f04')}';
+    final title = _packTitle(initialPack);
 
     _drill.replaceRoot(
       context,
@@ -795,29 +812,72 @@ class _RulesPageState extends State<RulesPage> {
                       size: 18,
                       color: tokens.primary,
                     ),
-                    title: '${p['name'] ?? file}',
+                    title: _packTitle(p),
                     subtitle: file.isNotEmpty ? file : null,
                     badge: builtin
                         ? V2Badge(
-                            label: context.tr('decks.builtin'),
+                            label: context.tr('common.builtin'),
                             variant: V2BadgeVariant.info,
                           )
                         : null,
                   ),
-                  if (p['helpCount'] != null)
+                  if ('${p['version'] ?? ''}'.isNotEmpty)
                     StudioGroupedRow(
-                      title: context.tr('app_native.ui.modules_rules_decks.s048'),
-                      value: context.tr('app_native.ui.modules_rules_decks.s049', {'p0': '${p['helpCount']}'}),
+                      title: context.tr('ruleed.version'),
+                      value: '${p['version']}',
                       valueMono: true,
                     ),
-                  if (p['aliasGroups'] != null)
+                  if ('${p['author'] ?? ''}'.isNotEmpty)
                     StudioGroupedRow(
-                      title: context.tr('app_native.ui.modules_rules_decks.s050'),
-                      value: context.tr('app_native.ui.modules_rules_decks.s051', {'p0': '${p['aliasGroups']}'}),
+                      title: context.tr('ruleed.author'),
+                      value: '${p['author']}',
+                    ),
+                  if (p['setKeys'] is List && (p['setKeys'] as List).isNotEmpty)
+                    StudioGroupedRow(
+                      title: '.set',
+                      value: (p['setKeys'] as List).join(', '),
                       valueMono: true,
                     ),
+                  if (p['diceSides'] is num && p['diceSides'] != 0)
+                    StudioGroupedRow(
+                      title: context.tr('ruleed.dice_sides'),
+                      value: 'd${p['diceSides']}',
+                      valueMono: true,
+                    ),
+                  for (final (key, label) in const [
+                    ('aliasGroups', 'ruleed.alias'),
+                    ('computedCount', 'ruleed.computed'),
+                    ('manualCount', 'ruleed.entries'),
+                    ('helpCount', 'rules.bundle_helpdocs'),
+                  ])
+                    if (p[key] is num)
+                      StudioGroupedRow(
+                        title: context.tr(label),
+                        value: '${p[key]}',
+                        valueMono: true,
+                      ),
+                  for (final (label, commands) in [
+                    ('ruleed.custom', [
+                      if (p['customCmds'] is List)
+                        for (final x in p['customCmds'] as List) '.$x',
+                    ]),
+                    ('ruleed.cmd_alias', [
+                      if (p['cmdAlias'] is List)
+                        for (final x in p['cmdAlias'] as List)
+                          if (x is Map) '.${x['from']} → .${x['to']}',
+                    ]),
+                    ('ruleed.disable', [
+                      if (p['disableCmds'] is List)
+                        for (final x in p['disableCmds'] as List) '.$x',
+                    ]),
+                  ])
+                    if (commands.isNotEmpty)
+                      StudioGroupedRow(
+                        title: context.tr(label),
+                        subtitle: commands.join('  '),
+                      ),
                   StudioGroupedRow(
-                    title: context.tr('adapters.detail_enabled'),
+                    title: context.tr('common.enabled_state'),
                     trailing: V2Switch(
                       value: enabled,
                       onChanged: (v) => _togglePack(p, v),
@@ -836,10 +896,9 @@ class _RulesPageState extends State<RulesPage> {
                         size: 18,
                         color: iconInk,
                       ),
-                      title: context.tr('app_native.ui.modules_rules_decks.s053'),
-                      subtitle: context.tr('app_native.ui.modules_rules_decks.s054'),
+                      title: context.tr('rules.edit'),
                       showChevron: true,
-                      onTap: () => _openRuleJsonEditor(file),
+                      onTap: () => _openRuleEditor(file),
                     ),
                     StudioGroupedRow(
                       leading: Icon(
@@ -851,6 +910,15 @@ class _RulesPageState extends State<RulesPage> {
                       subtitle: context.tr('app_native.ui.modules_rules_decks.s056'),
                       showChevron: true,
                       onTap: () => _openRuleTester(file),
+                    ),
+                    StudioGroupedRow(
+                      leading: Icon(
+                        LucideIcons.download,
+                        size: 18,
+                        color: iconInk,
+                      ),
+                      title: context.tr('common.export'),
+                      onTap: () => _exportPack(file),
                     ),
                   ],
                 ),
@@ -893,32 +961,32 @@ class _RulesPageState extends State<RulesPage> {
     );
   }
 
-  void _openRuleJsonEditor(String file) {
-    _drill.push(
-      title: file,
-      builder: (_) => _JsonRemoteEditorSubPage(
-        loadFn: () async {
-          final raw = await context
-              .read<AppState>()
-              .api
-              .getJson('/api/rules/file?file=${Uri.encodeQueryComponent(file)}');
-          return raw is Map<String, dynamic>
-              ? (raw['content']?.toString() ??
-                  const JsonEncoder.withIndent('  ').convert(raw))
-              : raw.toString();
-        },
-        saveFn: (text) async {
-          jsonDecode(text);
-          await context.read<AppState>().api.putJson('/api/rules/save', body: {
-            'file': file,
-            'content': text,
-          });
-          await _load();
-        },
-        validateJson: true,
-        saveLabel: context.tr('app_native.ui.modules_rules_decks.s058'),
-      ),
-    );
+  void _openRuleEditor(String? file) {
+    final title = file == null
+        ? context.tr('ruleed.new')
+        : context.tr('ruleed.edit', {'file': file});
+    final dirty = ValueNotifier<bool Function()>(() => false);
+    Widget page(BuildContext _) => RulePackEditorPage(
+          file: file,
+          dirty: dirty,
+          onSaved: () async {
+            if (file == null) _drill.pop();
+            await _load();
+          },
+        );
+    Future<bool> confirmPop(BuildContext ctx) =>
+        confirmDiscardAiChanges(ctx, ValueNotifier(dirty.value()));
+    if (file == null) {
+      _drill.replaceRoot(
+        context,
+        tag: 'pack:new',
+        title: title,
+        confirmPop: confirmPop,
+        builder: page,
+      );
+    } else {
+      _drill.push(title: title, confirmPop: confirmPop, builder: page);
+    }
   }
 
   void _openRuleTester(String file) {
@@ -948,7 +1016,7 @@ class _RulesPageState extends State<RulesPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               StudioGroupedSection(
-                title: context.tr('app_native.ui.modules_rules_decks.s060'),
+                title: context.tr('rules.bundle_contents'),
                 footer: desc.isEmpty ? null : desc,
                 children: [
                   StudioGroupedRow(
@@ -986,6 +1054,21 @@ class _RulesPageState extends State<RulesPage> {
                   ),
                 ],
               ),
+              for (final (label, names) in [
+                (context.tr('rules.bundle_rules'), b['ruleNames']),
+                (context.tr('rules.bundle_helpdocs'), b['helpdocFiles']),
+                ('Lua', b['luaNames']),
+                ('JavaScript', b['jsNames']),
+              ])
+                if (names is List && names.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  StudioGroupedSection(
+                    title: '$label (${names.length})',
+                    children: [
+                      for (final name in names) StudioGroupedRow(title: '$name'),
+                    ],
+                  ),
+                ],
               const SizedBox(height: 16),
               StudioGroupedSection(
                 children: [
@@ -1030,7 +1113,7 @@ class _RulesPageState extends State<RulesPage> {
     final filteredPacks = q.isEmpty || isBundle
         ? _packs
         : _packs.where(
-            (p) => '${p['name'] ?? ''} ${p['file'] ?? ''}'
+            (p) => '${p['fullName'] ?? ''} ${p['name'] ?? ''} ${p['file'] ?? ''}'
                 .toLowerCase()
                 .contains(q),
           );
@@ -1060,7 +1143,7 @@ class _RulesPageState extends State<RulesPage> {
           filteredBundles.isEmpty
               ? V2EmptyState(
                   icon: LucideIcons.package,
-                  title: context.tr('app_native.ui.modules_rules_decks.s068'),
+                  title: context.tr('rules.empty'),
                 )
               : StudioGroupedSection(
                   children: [
@@ -1098,28 +1181,30 @@ class _RulesPageState extends State<RulesPage> {
                   ],
                 )
         else if (filteredPacks.isEmpty)
-          V2EmptyState(icon: LucideIcons.scroll, title: l10n.t('common.none'))
+          V2EmptyState(icon: LucideIcons.scroll, title: l10n.t('common.empty'))
         else
           StudioGroupedSection(
             children: [
               for (final p in filteredPacks)
                 StudioGroupedRow(
                   leading: Icon(LucideIcons.scroll, size: 17, color: iconInk),
-                  title: p['name']?.toString() ?? p['file']?.toString() ?? '—',
+                  title: _packTitle(p),
                   subtitle: [
                     if (p['file'] != null) p['file'].toString(),
                     if (p['helpCount'] != null)
-                      context.tr('app_native.ui.modules_rules_decks.s069', {
-                        'p0': '${p['helpCount']}',
+                      context.tr('rules.help_count', {
+                        'n': '${p['helpCount']}',
                       }),
                     if (p['aliasGroups'] != null)
-                      context.tr('app_native.ui.modules_rules_decks.s070', {
-                        'p0': '${p['aliasGroups']}',
+                      context.tr('rules.stat', {
+                        'alias': '${p['aliasGroups']}',
+                        'computed': '${p['computedCount'] ?? 0}',
+                        'manual': '${p['manualCount'] ?? 0}',
                       }),
                   ].join(' · '),
                   badge: p['builtin'] == true
                       ? V2Badge(
-                          label: context.tr('decks.builtin'),
+                          label: context.tr('common.builtin'),
                           variant: V2BadgeVariant.info,
                         )
                       : null,
@@ -1132,6 +1217,39 @@ class _RulesPageState extends State<RulesPage> {
                 ),
             ],
           ),
+        if (!_loading && !isBundle)
+          for (final (isJs, label, hint) in const [
+            (true, 'rules.js_compat_title', 'rules.js_compat_desc'),
+            (false, 'rules.lua_compat_title', 'rules.lua_compat_desc'),
+          ])
+            if (_compat.any((r) => r.$1 == isJs)) ...[
+              const SizedBox(height: 16),
+              StudioGroupedSection(
+                title: context.tr(label),
+                footer: context.tr(hint),
+                children: [
+                  for (final (_, rule) in _compat.where((r) => r.$1 == isJs))
+                    StudioGroupedRow(
+                      leading: Icon(
+                        isJs ? LucideIcons.fileCode2 : LucideIcons.sparkles,
+                        size: 17,
+                        color: iconInk,
+                      ),
+                      title: moduleTitle(rule),
+                      subtitle: [
+                        if ('${rule['version'] ?? ''}'.isNotEmpty)
+                          'v${rule['version']}',
+                        if ('${rule['author'] ?? ''}'.isNotEmpty)
+                          '${rule['author']}',
+                      ].join(' · '),
+                      trailing: V2Switch(
+                        value: rule['enabled'] != false,
+                        onChanged: (v) => _toggleCompat(isJs, rule, v),
+                      ),
+                    ),
+                ],
+              ),
+            ],
       ],
     );
   }
@@ -1158,12 +1276,18 @@ class _RulesPageState extends State<RulesPage> {
         StudioSettingsCategory(
           id: 'packs',
           icon: LucideIcons.scroll,
-          title: context.tr('app_native.ui.modules_rules_decks.s065'),
+          title: context.tr('rules.bundle_rules'),
           value: '${_packs.length}',
           actions: [
             StudioSettingsAction(
+              icon: LucideIcons.plus,
+              label: context.tr('ruleed.new'),
+              onPressed: () => _openRuleEditor(null),
+            ),
+            StudioSettingsAction(
+              variant: V2ButtonVariant.outline,
               icon: LucideIcons.upload,
-              label: context.tr('app_native.ui.modules_rules_decks.s063'),
+              label: context.tr('rules.import'),
               onPressed: _uploadRuleJson,
             ),
           ],
@@ -1171,12 +1295,12 @@ class _RulesPageState extends State<RulesPage> {
         StudioSettingsCategory(
           id: 'bundles',
           icon: LucideIcons.package,
-          title: context.tr('app_native.ui.modules_rules_decks.s066'),
+          title: context.tr('rules.bundles_title'),
           value: '${_bundles.length}',
           actions: [
             StudioSettingsAction(
               icon: LucideIcons.upload,
-              label: context.tr('app_native.ui.modules_rules_decks.s064'),
+              label: context.tr('rules.import_bundle'),
               onPressed: _uploadBundle,
             ),
           ],
@@ -1243,9 +1367,17 @@ class _DecksPageState extends State<DecksPage> {
   Future<void> _reloadDecks() async {
     setState(() => _busy = true);
     try {
-      await context.read<AppState>().api.postJson('/api/decks/reload');
+      final result =
+          await context.read<AppState>().api.postJson('/api/decks/reload');
       await _load();
-      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s071'));
+      if (mounted) {
+        showExtToast(
+          context,
+          result is Map && result['total_decks'] is num
+              ? context.tr('decks.reloaded', {'n': '${result['total_decks']}'})
+              : context.tr('app_native.ui.modules_rules_decks.s071'),
+        );
+      }
     } catch (e) {
       if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s002', {'p0': '$e'}));
     } finally {
@@ -1256,10 +1388,15 @@ class _DecksPageState extends State<DecksPage> {
   Future<void> _importDeckFile() async {
     final picked = await pickLocalFile(
       context,
-      title: context.tr('app_native.ui.modules_rules_decks.s072'),
+      title: context.tr('decks.upload'),
       extensions: const ['json', 'deck', 'zip'],
     );
     if (picked == null || !mounted) return;
+    if (picked.name.toLowerCase().endsWith('.json') &&
+        !await _confirmDeckOverwrite(context, _decks, picked.name)) {
+      return;
+    }
+    if (!mounted) return;
     final api = context.read<AppState>().api;
     setState(() => _busy = true);
     try {
@@ -1276,7 +1413,7 @@ class _DecksPageState extends State<DecksPage> {
         );
       }
       await _load();
-      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s073', {'p0': picked.name}));
+      if (mounted) showExtToast(context, context.tr('decks.uploaded', {'name': picked.name}));
     } catch (e) {
       if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s042', {'p0': '$e'}));
     } finally {
@@ -1340,28 +1477,28 @@ class _DecksPageState extends State<DecksPage> {
     final baseName = filename.replaceAll(RegExp(r'\.json$'), '');
     final vals = await showStudioFormDialog(
       context,
-      title: context.tr('decks.copy'),
+      title: context.tr('decks.copy_entry'),
       fields: [
         StudioFormFieldSpec(
           key: 'entry',
-          label: context.tr('decks.entry'),
+          label: context.tr('ui_refresh.group_name'),
           initialValue: entries.isNotEmpty ? entries.first : (deck['name']?.toString() ?? ''),
           autofocus: true,
         ),
         StudioFormFieldSpec(
           key: 'targetFilename',
-          label: context.tr('decks.filename'),
+          label: context.tr('app_native.deck_copy.filename'),
           initialValue: 'custom_$baseName.json',
           monospace: true,
         ),
       ],
       validator: (v) {
-        if ((v['entry'] ?? '').trim().isEmpty) return context.tr('common.required');
-        if ((v['targetFilename'] ?? '').trim().isEmpty) return context.tr('common.required');
+        if ((v['entry'] ?? '').trim().isEmpty) return context.tr('app_native.form.required');
+        if ((v['targetFilename'] ?? '').trim().isEmpty) return context.tr('app_native.form.required');
         return null;
       },
       cancelLabel: context.tr('common.cancel'),
-      confirmLabel: context.tr('common.confirm'),
+      confirmLabel: context.tr('common.ok'),
     );
     if (vals == null || !mounted) return;
     final entry = vals['entry']!.trim();
@@ -1374,9 +1511,9 @@ class _DecksPageState extends State<DecksPage> {
         'targetFilename': target,
       });
       await _load();
-      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s075'));
+      if (mounted) showExtToast(context, context.tr('decks.copy_success', {'name': target}));
     } catch (e) {
-      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s076', {'p0': '$e'}));
+      if (mounted) showExtToast(context, '${context.tr('common.copy_fail')} · $e');
     }
   }
 
@@ -1384,8 +1521,9 @@ class _DecksPageState extends State<DecksPage> {
     _drill.replaceRoot(
       context,
       tag: 'deck:new',
-      title: context.tr('app_native.ui.modules_rules_decks.s077'),
+      title: context.tr('app_native.ui.modules_rules_decks.s082'),
       builder: (_) => _NewDeckSubPage(
+        decks: () => _decks,
         onCreated: () async {
           await _load();
           if (mounted) _drill.pop();
@@ -1418,12 +1556,22 @@ class _DecksPageState extends State<DecksPage> {
                   if (source.isNotEmpty)
                     'source=${Uri.encodeQueryComponent(source)}',
                 ].join('&');
+                if (!readonly) {
+                  final dirty = ValueNotifier<bool>(false);
+                  _drill.push(
+                    title: context.tr('decks.edit_title', {'title': title}),
+                    confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
+                    builder: (_) => DeckEditorPage(
+                      filename: filename,
+                      dirty: dirty,
+                      onSaved: _load,
+                    ),
+                  );
+                  return;
+                }
                 _drill.push(
                   title: filename,
-                  builder: (_) => _JsonRemoteEditorSubPage(
-                    readOnly: readonly,
-                    validateJson: true,
-                    saveLabel: context.tr('app_native.ui.modules_rules_decks.s079'),
+                  builder: (_) => _DeckSourceSubPage(
                     loadFn: () async {
                       final raw = await context
                           .read<AppState>()
@@ -1433,20 +1581,6 @@ class _DecksPageState extends State<DecksPage> {
                           ? raw['content'] as String
                           : const JsonEncoder.withIndent('  ').convert(raw);
                     },
-                    saveFn: readonly
-                        ? null
-                        : (text) async {
-                            jsonDecode(text);
-                            await context
-                                .read<AppState>()
-                                .api
-                                .putJson('/api/decks/file', body: {
-                              'name': filename,
-                              'filename': filename,
-                              'content': text,
-                            });
-                            await _load();
-                          },
                   ),
                 );
               },
@@ -1462,17 +1596,25 @@ class _DecksPageState extends State<DecksPage> {
                   confirmLabel: context.tr('common.delete'),
                 );
                 if (!ok || !mounted) return;
+                final api = context.read<AppState>().api;
                 final fn = deck['filename']?.toString();
                 final id = deck['id']?.toString();
-                if (fn != null && fn.isNotEmpty) {
-                  await context.read<AppState>().api.deleteJson(
-                        '/api/decks/file/${Uri.encodeComponent(fn)}',
-                      );
-                } else if (id != null && id.isNotEmpty) {
-                  await context
-                      .read<AppState>()
-                      .api
-                      .deleteJson('/api/decks/$id');
+                try {
+                  if (fn != null && fn.isNotEmpty) {
+                    await api.deleteJson(
+                      '/api/decks/file/${Uri.encodeComponent(fn)}',
+                    );
+                  } else if (id != null && id.isNotEmpty) {
+                    await api.deleteJson('/api/decks/$id');
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    showExtToast(
+                      context,
+                      '${context.tr('common.delete_fail')} · $e',
+                    );
+                  }
+                  return;
                 }
                 await _load();
                 if (mounted) _drill.pop();
@@ -1500,7 +1642,7 @@ class _DecksPageState extends State<DecksPage> {
       if (categoryId == 'custom' && d['readonly'] == true) return false;
       if (categoryId == 'builtin' && d['readonly'] != true) return false;
       if (q.isEmpty) return true;
-      return '${d['title'] ?? ''} ${d['name'] ?? ''} ${d['filename'] ?? ''} ${d['entries'] ?? ''}'
+      return '${d['title'] ?? ''} ${d['name'] ?? ''} ${d['filename'] ?? ''} ${d['entries'] ?? ''} ${d['hidden_entries'] ?? ''}'
           .toLowerCase()
           .contains(q);
     }).toList();
@@ -1511,7 +1653,7 @@ class _DecksPageState extends State<DecksPage> {
         StudioFilterToolbar(
           search: StudioSearchField(
             controller: _searchCtrl,
-            hintText: context.tr('app_native.ui.modules_rules_decks.s087'),
+            hintText: context.tr('ui_refresh.search'),
             onChanged: (_) => setState(() {}),
           ),
         ),
@@ -1519,7 +1661,7 @@ class _DecksPageState extends State<DecksPage> {
         if (_loading)
           const StudioDelayedSpinner()
         else if (filtered.isEmpty)
-          V2EmptyState(icon: LucideIcons.layers, title: l10n.t('common.none'))
+          V2EmptyState(icon: LucideIcons.layers, title: l10n.t('common.empty'))
         else
           StudioGroupedSection(
             children: [
@@ -1534,11 +1676,11 @@ class _DecksPageState extends State<DecksPage> {
                   subtitle: _deckSubtitle(deck),
                   badge: deck['readonly'] == true
                       ? V2Badge(
-                          label: context.tr('decks.builtin'),
+                          label: context.tr('common.builtin'),
                           variant: V2BadgeVariant.neutral,
                         )
                       : V2Badge(
-                          label: context.tr('settings.imghost_custom'),
+                          label: context.tr('common.custom'),
                           variant: V2BadgeVariant.primary,
                         ),
                   showChevron: true,
@@ -1562,14 +1704,14 @@ class _DecksPageState extends State<DecksPage> {
       StudioSettingsAction(
         variant: V2ButtonVariant.outline,
         icon: LucideIcons.upload,
-        label: context.tr('luamod.import'),
+        label: context.tr('common.import'),
         onPressed: _busy ? null : _importDeckFile,
       ),
       StudioSettingsAction(
         variant: V2ButtonVariant.outline,
         icon: LucideIcons.refreshCw,
         iconOnly: true,
-        label: context.tr('app_native.ui.modules_rules_decks.s083'),
+        label: context.tr('common.reload'),
         onPressed: _busy ? null : _reloadDecks,
       ),
     ];
@@ -1580,21 +1722,21 @@ class _DecksPageState extends State<DecksPage> {
         StudioSettingsCategory(
           id: 'all',
           icon: LucideIcons.layers,
-          title: context.tr('app_native.ui.modules_rules_decks.s084'),
+          title: context.tr('ui_refresh.all'),
           value: '${_decks.length}',
           actions: actions,
         ),
         StudioSettingsCategory(
           id: 'custom',
           icon: LucideIcons.folderOpen,
-          title: context.tr('app_native.ui.modules_rules_decks.s085'),
+          title: context.tr('common.custom'),
           value: '${_decks.length - builtinCount}',
           actions: actions,
         ),
         StudioSettingsCategory(
           id: 'builtin',
           icon: LucideIcons.lock,
-          title: context.tr('app_native.ui.modules_rules_decks.s086'),
+          title: context.tr('common.builtin'),
           value: '$builtinCount',
           actions: actions,
         ),
@@ -1612,229 +1754,51 @@ class _DecksPageState extends State<DecksPage> {
 // Shared Drill-Down Sub-Page Views for Modules, Rules & Decks
 // ============================================================================
 
-class _JsonRemoteEditorSubPage extends StatefulWidget {
-  const _JsonRemoteEditorSubPage({
-    required this.loadFn,
-    this.saveFn,
-    this.readOnly = false,
-    this.validateJson = false,
-    this.saveLabel,
-  });
+class _DeckSourceSubPage extends StatefulWidget {
+  const _DeckSourceSubPage({required this.loadFn});
 
   final Future<String> Function() loadFn;
-  final Future<void> Function(String text)? saveFn;
-  final bool readOnly;
-  final bool validateJson;
-  final String? saveLabel;
 
   @override
-  State<_JsonRemoteEditorSubPage> createState() =>
-      _JsonRemoteEditorSubPageState();
+  State<_DeckSourceSubPage> createState() => _DeckSourceSubPageState();
 }
 
-class _JsonRemoteEditorSubPageState extends State<_JsonRemoteEditorSubPage> {
-  final TextEditingController _ctrl = TextEditingController();
-  bool _loading = true;
-  bool _saving = false;
-  String? _error;
+class _DeckSourceSubPageState extends State<_DeckSourceSubPage> {
+  late final Future<String> _content = widget.loadFn();
 
   @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    try {
-      final content = await widget.loadFn();
-      if (!mounted) return;
-      _ctrl.text = content;
-      setState(() {
-        _loading = false;
-        _error = null;
-      });
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = context.tr('app_native.ui.modules_rules_decks.s088', {'p0': '$e'});
-        });
-      }
-    }
-  }
-
-  Future<void> _save() async {
-    if (widget.saveFn == null || widget.readOnly) return;
-    if (widget.validateJson) {
-      try {
-        jsonDecode(_ctrl.text);
-      } catch (e) {
-        showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s089', {'p0': '$e'}));
-        return;
-      }
-    }
-    setState(() => _saving = true);
-    try {
-      await widget.saveFn!(_ctrl.text);
-      if (mounted) showExtToast(context, context.tr('common.save_success'));
-    } catch (e) {
-      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s090', {'p0': '$e'}));
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    if (_loading) return const StudioDelayedSpinner();
-    if (_error != null) {
-      return V2EmptyState(
-        icon: LucideIcons.circleAlert,
-        title: _error!,
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: widget.readOnly ? context.tr('app_native.ui.modules_rules_decks.s091') : context.tr('app_native.ui.modules_rules_decks.s092'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: TextField(
-                controller: _ctrl,
-                readOnly: widget.readOnly,
-                minLines: 14,
-                maxLines: 28,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontFamily: 'monospace',
-                  height: 1.5,
-                  color: tokens.foreground,
+  Widget build(BuildContext context) => FutureBuilder(
+        future: _content,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return V2EmptyState(
+              icon: LucideIcons.circleAlert,
+              title: context.tr(
+                'app_native.ui.modules_rules_decks.s088',
+                {'p0': '${snapshot.error}'},
+              ),
+            );
+          }
+          if (!snapshot.hasData) return const StudioDelayedSpinner();
+          return StudioGroupedSection(
+            title: context.tr('app_native.ui.modules_rules_decks.s091'),
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: SelectableText(
+                  snapshot.data!,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontFamily: 'monospace',
+                    height: 1.5,
+                    color: AppTokens.of(context).foreground,
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
-        if (!widget.readOnly && widget.saveFn != null) ...[
-          const SizedBox(height: 16),
-          V2Button(
-            label: _saving ? context.tr('app_native.ui.modules_rules_decks.s093') : (widget.saveLabel ?? context.tr('common.save')),
-            icon: LucideIcons.save,
-            fullWidth: true,
-            loading: _saving,
-            onPressed: _saving ? null : _save,
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _JsStorageSubPage extends StatefulWidget {
-  const _JsStorageSubPage({required this.file, required this.onCleared});
-
-  final String file;
-  final VoidCallback onCleared;
-
-  @override
-  State<_JsStorageSubPage> createState() => _JsStorageSubPageState();
-}
-
-class _JsStorageSubPageState extends State<_JsStorageSubPage> {
-  String _pretty = '{}';
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final raw = await context.read<AppState>().api.getJson(
-            '/api/plugins/js/storage?file=${Uri.encodeQueryComponent(widget.file)}',
+            ],
           );
-      if (!mounted) return;
-      setState(() {
-        _pretty = const JsonEncoder.withIndent('  ').convert(raw ?? const {});
-        _loading = false;
-      });
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _pretty = context.tr('app_native.ui.modules_rules_decks.s094', {'p0': '$e'});
-          _loading = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    if (_loading) return const StudioDelayedSpinner();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.modules_rules_decks.s095'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: SelectableText(
-                _pretty,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontFamily: 'monospace',
-                  height: 1.5,
-                  color: tokens.foreground,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        StudioGroupedSection(
-          children: [
-            StudioGroupedRow(
-              leading: Icon(
-                LucideIcons.trash2,
-                size: 18,
-                color: tokens.destructive,
-              ),
-              title: context.tr('app_native.ui.modules_rules_decks.s096'),
-              destructive: true,
-              onTap: () async {
-                final ok = await showDestructiveConfirm(
-                  context,
-                  title: context.tr('app_native.ui.modules_rules_decks.s096'),
-                  message: widget.file,
-                  confirmLabel: context.tr('common.delete'),
-                );
-                if (!ok || !mounted) return;
-                await this.context.read<AppState>().api.postJson(
-                  '/api/plugins/js/storage/clear',
-                  body: {'file': widget.file, 'filename': widget.file},
-                );
-                await _load();
-                widget.onCleared();
-              },
-            ),
-          ],
-        ),
-      ],
-    );
-  }
+        },
+      );
 }
 
 class _RuleTesterSubPage extends StatefulWidget {
@@ -1848,7 +1812,7 @@ class _RuleTesterSubPage extends StatefulWidget {
 
 class _RuleTesterSubPageState extends State<_RuleTesterSubPage> {
   late final TextEditingController _ctrl = TextEditingController(
-    text: appTr('app_native.ui.modules_rules_decks.s097'),
+    text: appTr('shortcuts.example_command'),
   );
   String? _ruleContent;
   String? _output;
@@ -1935,7 +1899,7 @@ class _RuleTesterSubPageState extends State<_RuleTesterSubPage> {
                   V2Button(
                     size: V2ButtonSize.sm,
                     icon: LucideIcons.play,
-                    label: _running ? context.tr('app_native.ui.modules_rules_decks.s101') : context.tr('onboarding.action_labels.test'),
+                    label: _running ? context.tr('app_native.ui.modules_rules_decks.s101') : context.tr('app_native.ui.modules_rules_decks.run_test'),
                     loading: _running,
                     onPressed: _running ? null : _run,
                   ),
@@ -2035,14 +1999,20 @@ class _DeckDetailSubPageState extends State<_DeckDetailSubPage> {
               title: '${d['title'] ?? d['name'] ?? d['filename'] ?? '—'}',
               subtitle: d['filename']?.toString(),
               badge: readonly
-                  ? V2Badge(label: context.tr('decks.builtin'), variant: V2BadgeVariant.neutral)
-                  : V2Badge(label: context.tr('settings.imghost_custom'), variant: V2BadgeVariant.primary),
+                  ? V2Badge(label: context.tr('common.builtin'), variant: V2BadgeVariant.neutral)
+                  : V2Badge(label: context.tr('common.custom'), variant: V2BadgeVariant.primary),
             ),
             StudioGroupedRow(
               title: context.tr('app_native.ui.modules_rules_decks.s105'),
-              value: context.tr('app_native.ui.modules_rules_decks.s106', {'p0': '${entries.length}'}),
+              value: context.tr('decks.entries_count', {'count': '${entries.length}'}),
               valueMono: true,
             ),
+            if (d['hidden_entries'] is List &&
+                (d['hidden_entries'] as List).isNotEmpty)
+              StudioGroupedRow(
+                title: context.tr('ui_refresh.hidden'),
+                subtitle: (d['hidden_entries'] as List).join(' · '),
+              ),
           ],
         ),
         if (entries.isNotEmpty) ...[
@@ -2098,13 +2068,13 @@ class _DeckDetailSubPageState extends State<_DeckDetailSubPage> {
               StudioGroupedRow(
                 leading:
                     Icon(LucideIcons.fileCode2, size: 18, color: iconInk),
-                title: readonly ? context.tr('app_native.ui.modules_rules_decks.s110') : context.tr('app_native.ui.modules_rules_decks.s111'),
+                title: readonly ? context.tr('app_native.ui.modules_rules_decks.s110') : context.tr('app_native.ui.modules_rules_decks.edit_deck_json'),
                 showChevron: true,
                 onTap: widget.onOpenJson,
               ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.download, size: 18, color: iconInk),
-              title: context.tr('app_native.ui.modules_rules_decks.s112'),
+              title: context.tr('ui_refresh.export_title'),
               showChevron: true,
               onTap: widget.onExport,
             ),
@@ -2115,7 +2085,7 @@ class _DeckDetailSubPageState extends State<_DeckDetailSubPage> {
                   size: 18,
                   color: tokens.primary,
                 ),
-                title: context.tr('app_native.ui.modules_rules_decks.s113'),
+                title: context.tr('decks.copy_entry'),
                 titleColor: tokens.primary,
                 showChevron: true,
                 onTap: widget.onCopyBuiltin,
@@ -2144,9 +2114,28 @@ class _DeckDetailSubPageState extends State<_DeckDetailSubPage> {
   }
 }
 
-class _NewDeckSubPage extends StatefulWidget {
-  const _NewDeckSubPage({required this.onCreated});
+/// Writing a deck file replaces a user file of the same name.
+Future<bool> _confirmDeckOverwrite(
+  BuildContext context,
+  List<Map<String, dynamic>> decks,
+  String filename,
+) async =>
+    !decks.any(
+      (d) =>
+          d['readonly'] != true &&
+          '${d['filename']}'.toLowerCase() == filename.toLowerCase(),
+    ) ||
+    await showDestructiveConfirm(
+      context,
+      title: context.tr('ui_refresh.overwrite'),
+      message: context.tr('ui_refresh.overwrite_hint', {'name': filename}),
+      confirmLabel: context.tr('common.ok'),
+    );
 
+class _NewDeckSubPage extends StatefulWidget {
+  const _NewDeckSubPage({required this.decks, required this.onCreated});
+
+  final List<Map<String, dynamic>> Function() decks;
   final Future<void> Function() onCreated;
 
   @override
@@ -2176,9 +2165,11 @@ class _NewDeckSubPageState extends State<_NewDeckSubPage> {
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
         .toList();
+    final fn = name.endsWith('.json') ? name : '$name.json';
+    if (!await _confirmDeckOverwrite(context, widget.decks(), fn)) return;
+    if (!mounted) return;
     setState(() => _saving = true);
     try {
-      final fn = name.endsWith('.json') ? name : '$name.json';
       await context.read<AppState>().api.putJson('/api/decks/file', body: {
         'name': fn,
         'filename': fn,
@@ -2208,7 +2199,7 @@ class _NewDeckSubPageState extends State<_NewDeckSubPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    context.tr('app_native.ui.modules_rules_decks.s119'),
+                    context.tr('ui_refresh.group_name'),
                     style: TextStyle(
                       fontSize: 12.5,
                       color: tokens.mutedForeground,
@@ -2243,7 +2234,7 @@ class _NewDeckSubPageState extends State<_NewDeckSubPage> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? context.tr('app_native.ui.modules_rules_decks.s123') : context.tr('app_native.ui.modules_rules_decks.s124'),
+          label: _saving ? context.tr('common.creating') : context.tr('app_native.ui.modules_rules_decks.s124'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,

@@ -162,9 +162,9 @@ class _OpenOpqLoginPageState extends State<OpenOpqLoginPage> {
     if (action == 'disconnect') {
       final confirmed = await confirmAdapterAction(
         context,
-        title: context.tr('app_native.platform_ext.openopq_disconnect'),
+        title: context.tr('adapters.openopq_disconnect'),
         message: context.tr(
-          'app_native.platform_ext.openopq_disconnect_confirm',
+          'adapters.openopq_disconnect_confirm',
         ),
       );
       if (!confirmed || !mounted) return;
@@ -193,15 +193,15 @@ class _OpenOpqLoginPageState extends State<OpenOpqLoginPage> {
 
   String _stageLabel(BuildContext context, String stage, bool hasConsole) {
     if (stage == 'running' && !hasConsole) {
-      return context.tr('app_native.platform_ext.openopq_stage_starting');
+      return context.tr('adapters.openopq_stage_starting');
     }
     return switch (stage) {
-      'idle' => context.tr('app_native.platform_ext.openopq_stage_idle'),
+      'idle' => context.tr('adapters.openopq_stage_idle'),
       'preparing' =>
-        context.tr('app_native.platform_ext.openopq_stage_preparing'),
+        context.tr('adapters.openopq_stage_idle'),
       'downloading' =>
-        context.tr('app_native.platform_ext.openopq_stage_downloading'),
-      'running' => context.tr('app_native.platform_ext.openopq_stage_running'),
+        context.tr('adapters.openopq_stage_downloading'),
+      'running' => context.tr('adapters.openopq_stage_running'),
       'backoff' => context.tr('app_native.platform_ext.openopq_stage_backoff'),
       'key_rejected' =>
         context.tr('app_native.platform_ext.openopq_stage_key_rejected'),
@@ -237,7 +237,7 @@ class _OpenOpqLoginPageState extends State<OpenOpqLoginPage> {
 
     return AdapterSubPage(
       title:
-          '${context.tr('app_native.platform_ext.openopq_login_title')} · ${widget.adapterName}',
+          '${context.tr('adapters.openopq_title')} · ${widget.adapterName}',
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -336,14 +336,14 @@ class _OpenOpqLoginPageState extends State<OpenOpqLoginPage> {
                   scanned
                       ? context
                           .tr('app_native.platform_ext.openopq_scanned_hint')
-                      : context.tr('app_native.platform_ext.openopq_scan_hint'),
+                      : context.tr('adapters.openopq_phase_waiting'),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12.5, color: tokens.mutedForeground),
                 ),
               ] else if (qrExpired) ...[
                 const SizedBox(height: 14),
                 Text(
-                  context.tr('app_native.platform_ext.openopq_qr_expired'),
+                  context.tr('adapters.openopq_qr_expired'),
                   style: TextStyle(fontSize: 13, color: tokens.warning),
                 ),
               ],
@@ -370,7 +370,7 @@ class _OpenOpqLoginPageState extends State<OpenOpqLoginPage> {
                     V2Button(
                       key: const ValueKey('openopq-get-qr-btn'),
                       label:
-                          context.tr('app_native.platform_ext.openopq_get_qr'),
+                          context.tr('adapters.openopq_start'),
                       icon: LucideIcons.qrCode,
                       loading: _busy,
                       onPressed: _busy ? null : () => _act('login'),
@@ -382,7 +382,7 @@ class _OpenOpqLoginPageState extends State<OpenOpqLoginPage> {
                     V2Button(
                       key: const ValueKey('openopq-cancel-btn'),
                       label: context
-                          .tr('app_native.platform_ext.openopq_cancel_login'),
+                          .tr('adapters.openopq_cancel'),
                       variant: V2ButtonVariant.secondary,
                       onPressed: _busy ? null : () => _act('cancel'),
                     ),
@@ -390,7 +390,7 @@ class _OpenOpqLoginPageState extends State<OpenOpqLoginPage> {
                     V2Button(
                       key: const ValueKey('openopq-disconnect-btn'),
                       label: context
-                          .tr('app_native.platform_ext.openopq_disconnect'),
+                          .tr('adapters.openopq_disconnect'),
                       icon: LucideIcons.logOut,
                       variant: V2ButtonVariant.destructive,
                       onPressed: _busy ? null : () => _act('disconnect'),
@@ -488,7 +488,7 @@ Future<void> showReverseWsInfoPage(
             ),
           ),
           IconButton(
-            tooltip: context.tr('about.update_error_copy'),
+            tooltip: context.tr('common.copy'),
             icon: const Icon(LucideIcons.copy, size: 15),
             onPressed: url == null
                 ? null
@@ -530,7 +530,7 @@ Future<void> showReverseWsInfoPage(
                 else ...[
                   row(
                     ctx,
-                    context.tr('app_native.platform_ext.reverse_ws_local'),
+                    context.tr('adapters.reverse_local'),
                     'ws://127.0.0.1:$wsPort',
                   ),
                   row(
@@ -543,7 +543,7 @@ Future<void> showReverseWsInfoPage(
                   ),
                   row(
                     ctx,
-                    context.tr('app_native.platform_ext.reverse_ws_wan'),
+                    context.tr('adapters.reverse_wan'),
                     (wanIp != null && wanIp!.isNotEmpty)
                         ? 'ws://$wanIp:$wsPort'
                         : null,
@@ -635,7 +635,7 @@ Future<void> showOfficialWebhookInfoPage(
                 const SizedBox(height: 12),
               ],
               Text(
-                context.tr('app_native.platform_ext.webhook_callback_url'),
+                context.tr('common.callback_url'),
                 style: TextStyle(fontSize: 12, color: tokens.mutedForeground),
               ),
               const SizedBox(height: 6),
@@ -651,7 +651,7 @@ Future<void> showOfficialWebhookInfoPage(
                     ),
                   ),
                   IconButton(
-                    tooltip: context.tr('about.update_error_copy'),
+                    tooltip: context.tr('common.copy'),
                     icon: const Icon(LucideIcons.copy, size: 16),
                     onPressed: () =>
                         Clipboard.setData(ClipboardData(text: callbackUrl)),

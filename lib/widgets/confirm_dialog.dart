@@ -65,7 +65,7 @@ Future<bool> showConfirmDialog(
                   V2Button(
                     variant: V2ButtonVariant.ghost,
                     size: V2ButtonSize.md,
-                    label: cancelLabel ?? l10n.t('app_native.quit_app.cancel'),
+                    label: cancelLabel ?? l10n.t('common.cancel'),
                     onPressed: () => Navigator.of(ctx).pop(false),
                   ),
                   const SizedBox(width: 8),
@@ -74,7 +74,7 @@ Future<bool> showConfirmDialog(
                         ? V2ButtonVariant.destructive
                         : V2ButtonVariant.primary,
                     size: V2ButtonSize.md,
-                    label: confirmLabel ?? l10n.t('common.confirm'),
+                    label: confirmLabel ?? l10n.t('common.ok'),
                     onPressed: () => Navigator.of(ctx).pop(true),
                   ),
                 ],

@@ -29,6 +29,7 @@ import '../widgets/chat_mobile_tools.dart';
 import '../widgets/chat_emoji_picker.dart';
 import '../widgets/entity_avatar.dart';
 import '../widgets/v2_ui.dart';
+import 'data/group_persona_picker.dart';
 import 'data/shared_detail_views.dart';
 import 'data/qq_group_view.dart';
 import 'settings_page.dart';
@@ -158,9 +159,9 @@ enum _MessageAction {
 List<(String, String)> get _simPlatforms =>
     [
   ('onebot_v11', 'QQ / OneBot'),
-  ('qq_official', appTr('app_native.ui.chat.s001')),
+  ('qq_official', appTr('platforms.qq_official')),
   ('milky', 'Milky'),
-  ('openopq', appTr('app_native.ui.chat.s002')),
+  ('openopq', appTr('platforms.openopq')),
   ('discord', 'Discord'),
   ('kook', 'KOOK'),
 ];
@@ -168,7 +169,7 @@ List<(String, String)> get _simPlatforms =>
 final List<String> _quickRollCommands = [
   '.r',
   '.r3d6+2',
-  appTr('app_native.ui.chat.s003'),
+  appTr('shortcuts.example_command'),
   '.coc',
   '.dnd',
   '.help',
@@ -1394,12 +1395,12 @@ class _ChatPageState extends State<ChatPage> {
         StudioPopoverItem<String>(
           value: 'dm',
           icon: LucideIcons.messageCircle,
-          label: context.tr('schedules.action_send'),
+          label: context.tr('common.send_message'),
         ),
         StudioPopoverItem<String>(
           value: 'poke',
           icon: LucideIcons.hand,
-          label: context.tr('replies.poke_title'),
+          label: context.tr('groups.chat_poke'),
         ),
         StudioPopoverItem<String>(
           value: 'profile',
@@ -1417,7 +1418,7 @@ class _ChatPageState extends State<ChatPage> {
           StudioPopoverItem<String>(
             value: 'card',
             icon: LucideIcons.pencil,
-            label: context.tr('app_native.ui.chat.s041'),
+            label: context.tr('groups.act_card'),
           ),
           if (!isBot) ...[
             StudioPopoverItem<String>(
@@ -1433,13 +1434,13 @@ class _ChatPageState extends State<ChatPage> {
             StudioPopoverItem<String>(
               value: 'unmute',
               icon: LucideIcons.volume2,
-              label: context.tr('app_native.ui.chat.s042'),
+              label: context.tr('groups.act_unban'),
             ),
             const StudioPopoverDivider<String>(),
             StudioPopoverItem<String>(
               value: 'kick',
               icon: LucideIcons.userMinus,
-              label: context.tr('app_native.ui.chat.s045'),
+              label: context.tr('groups.act_kick'),
               destructive: true,
             ),
             StudioPopoverItem<String>(
@@ -1525,7 +1526,7 @@ class _ChatPageState extends State<ChatPage> {
         if (!isRealGroup || uid.isEmpty) return;
         final vals = await showStudioFormDialog(
           context,
-          title: context.tr('app_native.ui.chat.s041'),
+          title: context.tr('groups.act_card'),
           description: '$name ($uid)',
           fields: [
             StudioFormFieldSpec(
@@ -1536,7 +1537,7 @@ class _ChatPageState extends State<ChatPage> {
               autofocus: true,
             ),
           ],
-          cancelLabel: context.tr('app_native.ui.chat.s053'),
+          cancelLabel: context.tr('common.cancel'),
           confirmLabel: context.tr('common.save'),
         );
         if (vals == null || !mounted) return;
@@ -1583,9 +1584,9 @@ class _ChatPageState extends State<ChatPage> {
       case 'kick':
         if (!isRealGroup || uid.isEmpty) return;
         final ok = await _confirmDestructive(
-          title: context.tr('app_native.ui.chat.s045'),
+          title: context.tr('groups.act_kick'),
           message: context.tr('app_native.ui.chat.s056', {'p0': name, 'p1': uid}),
-          confirmLabel: context.tr('app_native.ui.chat.s057'),
+          confirmLabel: context.tr('groups.act_kick'),
         );
         if (!ok || !mounted) return;
         try {
@@ -1679,7 +1680,7 @@ class _ChatPageState extends State<ChatPage> {
                     V2Button(
                       variant: V2ButtonVariant.ghost,
                       size: V2ButtonSize.md,
-                      label: context.tr('app_native.ui.chat.s053'),
+                      label: context.tr('common.cancel'),
                       onPressed: () => Navigator.of(ctx).pop(false),
                     ),
                     const SizedBox(width: 8),
@@ -1845,7 +1846,7 @@ class _ChatPageState extends State<ChatPage> {
             groupId: gid,
             groupName: room.title,
             aiEnabled:
-                d['ai_enabled'] == true || features['ai_enabled'] == true,
+                d['ai_enabled'] != false && features['ai_enabled'] != false,
             onToggleAi: (v) => _updateGroupSetting(room, {'ai_enabled': v}),
           ),
         );
@@ -2039,7 +2040,7 @@ class _ChatPageState extends State<ChatPage> {
 
   String _quoteSummary(_ChatRoom room, _ChatBubble message) =>
       _messageRecalled(room, message)
-          ? context.tr('app_native.chat.message_recalled')
+          ? context.tr('groups.chat_recalled')
           : _plainPreview(message.text);
 
   Future<void> _jumpToQuotedMessage(_ChatRoom room, String messageId) async {
@@ -2261,7 +2262,7 @@ class _ChatPageState extends State<ChatPage> {
     if (!mounted || _selectedRoomId != room.id || _activeBotId != bot.id) return;
     if (granted == false) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-        [context.tr('qq_group.at_all_members'), context.tr('qq_group.no')].join(' · '),
+        [context.tr('app_native.qq_group.at_all_members'), context.tr('app_native.qq_group.no')].join(' · '),
       )));
       return;
     }
@@ -2456,7 +2457,7 @@ class _ChatPageState extends State<ChatPage> {
         ),
         StudioPopoverItem(
           value: _MessageAction.quote,
-          label: label('message_quote'),
+          label: context.tr('common.quote'),
           icon: LucideIcons.quote,
           enabled: canQuote,
         ),
@@ -2483,13 +2484,13 @@ class _ChatPageState extends State<ChatPage> {
         const StudioPopoverDivider<_MessageAction>(),
         if (imageSource == null) StudioPopoverItem(
           value: _MessageAction.recall,
-          label: label('message_recall'),
+          label: context.tr('common.recall'),
           icon: LucideIcons.undo2,
           enabled: canRecall,
         ),
         StudioPopoverItem(
           value: _MessageAction.delete,
-          label: label('message_delete'),
+          label: context.tr('common.delete'),
           icon: LucideIcons.trash2,
           destructive: true,
         ),
@@ -2586,7 +2587,7 @@ class _ChatPageState extends State<ChatPage> {
           setState(() => account._recalledMessages.add(key));
         }
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('qq_group.${qqGroupError(error)}'))),
+          SnackBar(content: Text(context.tr('app_native.qq_group.${qqGroupError(error)}'))),
         );
         return;
       }
@@ -2958,11 +2959,11 @@ class _ChatPageState extends State<ChatPage> {
           child: Padding(
             padding: const EdgeInsets.all(5),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              action(LucideIcons.scissors, label('cut'), selected
+              action(LucideIcons.scissors, context.tr('common.cut'), selected
                   ? () => _copyComposerSelection(cut: true) : null),
               action(LucideIcons.copy, context.tr('common.copy'), selected
                   ? () => _copyComposerSelection(cut: false) : null),
-              action(LucideIcons.clipboardPaste, label('paste'), () => _pasteComposer(room)),
+              action(LucideIcons.clipboardPaste, context.tr('common.paste'), () => _pasteComposer(room)),
               action(LucideIcons.save, label('save_as'), value.text.isEmpty
                   ? null
                   : () => saveDownloadedBytes(context, filename: 'draft.txt', bytes: utf8.encode(
@@ -3135,7 +3136,7 @@ class _ChatPageState extends State<ChatPage> {
     if (!_canSendImages(room)) return;
     final account = _account;
     try {
-      final image = await pickChatImage(context.tr('app_native.ui.chat.s072'));
+      final image = await pickChatImage(context.tr('common.insert_image'));
       if (image != null && mounted && _account == account) {
         _attachImage(room, image);
       }
@@ -3271,11 +3272,22 @@ class _ChatPageState extends State<ChatPage> {
       ...patch,
     };
     try {
-      await app.api.putJson(
+      final result = await app.api.putJson(
         '/api/groups/${Uri.encodeComponent(room.platform)}/${Uri.encodeComponent(room.groupId!)}',
         body: payload,
       );
       if (!mounted) return;
+      if (result is Map && result['logPaused'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              l10n.t('groups.log_paused_notice', {
+                'name': '${result['logName'] ?? ''}',
+              }),
+            ),
+          ),
+        );
+      }
       setState(() {
         if (patch['remark'] case final String remark) {
           _session._groupRemarks[room.id] = remark.trim();
@@ -3663,15 +3675,15 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                     V2SelectOption(
                       value: 'all',
-                      label: l10n.t('app.chat_all'),
+                      label: l10n.t('common.all'),
                     ),
                     V2SelectOption(
                       value: 'groups',
-                      label: l10n.t('app.chat_groups'),
+                      label: l10n.t('common.group_chat'),
                     ),
                     V2SelectOption(
                       value: 'private',
-                      label: l10n.t('app.chat_private'),
+                      label: l10n.t('common.private_chat'),
                     ),
                     V2SelectOption(
                       value: 'playground',
@@ -3869,13 +3881,13 @@ class _ChatPageState extends State<ChatPage> {
               const SizedBox(width: 2),
               _ChatHeaderActionButton(
                 icon: LucideIcons.puzzle,
-                tooltip: context.tr('app_native.ui.chat.s075'),
+                tooltip: context.tr('groups.tab_plugins'),
                 onPressed: () => _openGroupAppTool(room, 'plugins'),
               ),
               const SizedBox(width: 2),
               _ChatHeaderActionButton(
                 icon: LucideIcons.brain,
-                tooltip: context.tr('app_native.ui.chat.s076'),
+                tooltip: context.tr('groups.ai_memory'),
                 onPressed: () => _openGroupAppTool(room, 'ai'),
               ),
               const SizedBox(width: 2),
@@ -4123,7 +4135,7 @@ class _ChatPageState extends State<ChatPage> {
                             highlighted: _highlightedMessage == (_account, room.id, msg.id),
                             body: reference?.body ?? msg.text,
                             quote: reference == null ? null : _QuotePreview(
-                              author: original?.senderName ?? l10n.t('app_native.chat.quote_original'),
+                              author: original?.senderName ?? l10n.t('groups.chat_quoted'),
                               summary: original == null
                                   ? l10n.t('app_native.chat.quote_load_original')
                                   : _quoteSummary(room, original),
@@ -4175,16 +4187,16 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                   ),
                   IconButton(
-                    tooltip: l10n.t('app_native.chat.message_delete'),
+                    tooltip: l10n.t('common.delete'),
                     icon: const Icon(LucideIcons.trash2),
                     onPressed: () async {
                       final account = _account;
                       final confirm = await _confirmDestructive(
-                        title: l10n.t('app_native.chat.message_delete'),
+                        title: l10n.t('common.delete'),
                         message: l10n.t(
                           'app_native.chat.message_delete_confirm',
                         ),
-                        confirmLabel: l10n.t('app_native.chat.message_delete'),
+                        confirmLabel: l10n.t('common.delete'),
                       );
                       if (confirm && mounted && _account == account) {
                         await _hideMessages(room, selection);
@@ -4292,7 +4304,7 @@ class _ChatPageState extends State<ChatPage> {
                               )),
                               _ComposerToolButton(
                                 icon: LucideIcons.imagePlus,
-                                tooltip: context.tr('app_native.ui.chat.s072'),
+                                tooltip: context.tr('common.insert_image'),
                                 onPressed: _sending || !_canSendImages(room)
                                     ? null
                                     : () => _pickComposerImage(room),
@@ -4308,7 +4320,7 @@ class _ChatPageState extends State<ChatPage> {
                                 ),
                               _ComposerToolButton(
                                 icon: LucideIcons.braces,
-                                tooltip: context.tr('app_native.ui.chat.s082'),
+                                tooltip: context.tr('visual_editor.insert_variable'),
                                 onPressed: _sending ? null : _openVariablePicker,
                               ),
                               _composerToolbarDivider(tokens),
@@ -4335,14 +4347,14 @@ class _ChatPageState extends State<ChatPage> {
                               ),
                               _ComposerToolButton(
                                 icon: LucideIcons.code,
-                                tooltip: context.tr('app_native.ui.chat.s089'),
+                                tooltip: context.tr('visual_editor.markdown.code'),
                                 onPressed: _sending
                                     ? null
                                     : () => _wrapSelection('`', '`', 'code'),
                               ),
                               _ComposerToolButton(
                                 icon: LucideIcons.quote,
-                                tooltip: context.tr('app_native.ui.chat.s090'),
+                                tooltip: context.tr('visual_editor.markdown.quote'),
                                 onPressed: _sending
                                     ? null
                                     : () => _insertAtCursor('> '),
@@ -4376,7 +4388,7 @@ class _ChatPageState extends State<ChatPage> {
                       const SizedBox(width: 6),
                       _ComposerToolButton(
                         icon: LucideIcons.trash2,
-                        tooltip: l10n.t('playground.clear'),
+                        tooltip: l10n.t('groups.ai_clear'),
                         onPressed: () {
                           setState(() {
                             _messagesByRoom[room.id] = [];
@@ -4453,7 +4465,7 @@ class _ChatPageState extends State<ChatPage> {
                           child: V2Button(
                             size: V2ButtonSize.md,
                             icon: LucideIcons.send,
-                            label: l10n.t('playground.send'),
+                            label: l10n.t('common.send'),
                             onPressed: _sending
                                 ? null
                                 : () => _sendMessage(room, _composerCtrl.text),
@@ -4597,7 +4609,7 @@ class _ChatPageState extends State<ChatPage> {
                         ? const SizedBox.shrink()
                         : V2Button(
                             size: V2ButtonSize.md,
-                            label: l10n.t('playground.send'),
+                            label: l10n.t('common.send'),
                             onPressed: _sending || _loadingQqFace ? null : () => _sendMessage(room, value.text),
                           ),
                   ),
@@ -4622,7 +4634,7 @@ class _ChatPageState extends State<ChatPage> {
                       (LucideIcons.camera, label('camera'), () => _pickMobilePhotos(room, camera: true)),
                     if (group && (_nativeQqFaces(room) || room.platform == 'qq_official'))
                       (LucideIcons.atSign, tool('s080'), edit(() => _mentionEveryone(room, '[CQ:at,qq=all] '))),
-                    (LucideIcons.braces, tool('s082'), edit(_openVariablePicker)),
+                    (LucideIcons.braces, l10n.t('visual_editor.insert_variable'), edit(_openVariablePicker)),
                     (LucideIcons.dices, tool('s093'), edit(() {
                       _composerFocus.requestFocus();
                       setState(() => _showSlashCommands = true);
@@ -4632,7 +4644,7 @@ class _ChatPageState extends State<ChatPage> {
                     (LucideIcons.bold, tool('s083'), edit(() => _wrapSelection('**', '**', tool('s084')))),
                     (LucideIcons.italic, tool('s085'), edit(() => _wrapSelection('*', '*', tool('s086')))),
                     (LucideIcons.strikethrough, tool('s087'), edit(() => _wrapSelection('~~', '~~', tool('s088')))),
-                    (LucideIcons.code, tool('s089'), edit(() => _wrapSelection('`', '`', 'code'))),
+                    (LucideIcons.code, l10n.t('visual_editor.markdown.code'), edit(() => _wrapSelection('`', '`', 'code'))),
                     (LucideIcons.link2, tool('s091'), edit(() => _wrapSelection('[', '](https://)', tool('s092')))),
                   ],
                 ],
@@ -4713,7 +4725,7 @@ class _ChatPageState extends State<ChatPage> {
                   autofocus: true,
                   style: TextStyle(fontSize: 12.5, color: tokens.foreground),
                   decoration: InputDecoration(
-                    hintText: context.tr('app_native.ui.chat.s098'),
+                    hintText: context.tr('groups.member_search'),
                     hintStyle: TextStyle(
                       fontSize: 12,
                       color: tokens.mutedForeground,
@@ -4789,9 +4801,9 @@ class _ChatPageState extends State<ChatPage> {
         : const <Map<String, dynamic>>[];
 
     String trustText(int lv) => switch (lv) {
-          >= 256 => context.tr('app_native.ui.chat.s101'),
-          > 0 => context.tr('app_native.ui.chat.s102', {'p0': '$lv'}),
-          _ => context.tr('app_native.ui.chat.s103'),
+          >= 256 => context.tr('banlist.perm_master'),
+          > 0 => context.tr('banlist.perm_trust_n', {'n': '$lv'}),
+          _ => context.tr('banlist.perm_lv0'),
         };
 
     return Container(
@@ -4883,7 +4895,7 @@ class _ChatPageState extends State<ChatPage> {
                   child: Column(
                     children: [
                       _PlayerInfoStatRow(
-                        label: context.tr('playground.platform'),
+                        label: context.tr('common.platform'),
                         value: platformDisplayName(room.platform),
                       ),
                       if (!isSim) ...[
@@ -4900,7 +4912,7 @@ class _ChatPageState extends State<ChatPage> {
                         ),
                         const SizedBox(height: 7),
                         _PlayerInfoStatRow(
-                          label: context.tr('players.col_count'),
+                          label: context.tr('common.command_count'),
                           value: '$cmdCount',
                           mono: true,
                         ),
@@ -4943,7 +4955,7 @@ class _ChatPageState extends State<ChatPage> {
                               vertical: 2,
                             ),
                             child: Text(
-                              context.tr('groups.manage'),
+                              context.tr('common.manage'),
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
@@ -4997,7 +5009,7 @@ class _ChatPageState extends State<ChatPage> {
                               Expanded(
                                 child: Text(
                                   '${c['name'] ?? ''}'.isEmpty
-                                      ? context.tr('app_native.ui.chat.s108')
+                                      ? context.tr('players.default_card')
                                       : '${c['name']}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -5052,14 +5064,14 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   String _roomSettingsSubPageTitle(String sub) => switch (sub) {
-        'official' => context.tr('qq_group.title'),
+        'official' => context.tr('qq_manage.tab'),
         'members' => context.tr('app_native.ui.chat.s078'),
-        'welcome' => context.tr('app_native.ui.chat.s112'),
+        'welcome' => context.tr('groups.welcome_settings'),
         'rules' => context.tr('app_native.ui.chat.s113'),
         'files' => context.tr('groups.tab_files'),
         'logs' => context.tr('nav.logs'),
-        'plugins' => context.tr('app_native.ui.chat.s075'),
-        'ai' => context.tr('app_native.ui.chat.s114'),
+        'plugins' => context.tr('groups.tab_plugins'),
+        'ai' => context.tr('groups.tab_ai'),
         'player_cards' => context.tr('players.detail_cards'),
         'player_settings' => context.tr('app_native.ui.chat.s115'),
         'player_lua' => context.tr('app_native.ui.chat.s116'),
@@ -5320,7 +5332,7 @@ class _ChatPageState extends State<ChatPage> {
             title: l10n.t('nav.playground'),
             children: [
               StudioGroupedRow(
-                title: l10n.t('playground.platform'),
+                title: l10n.t('common.platform'),
                 trailing: V2Select<String>(
                   value: _simPlatform,
                   width: 148,
@@ -5360,7 +5372,7 @@ class _ChatPageState extends State<ChatPage> {
                 ),
               ),
               StudioGroupedRow(
-                title: l10n.t('playground.nickname'),
+                title: l10n.t('common.nickname'),
                 value: _nicknameCtrl.text.trim().isEmpty
                     ? l10n.t('playground.default_nick')
                     : _nicknameCtrl.text.trim(),
@@ -5368,7 +5380,7 @@ class _ChatPageState extends State<ChatPage> {
                 onTap: () async {
                   final vals = await showStudioFormDialog(
                     context,
-                    title: l10n.t('playground.nickname'),
+                    title: l10n.t('common.nickname'),
                     fields: [
                       StudioFormFieldSpec(
                         key: 'nick',
@@ -5377,7 +5389,7 @@ class _ChatPageState extends State<ChatPage> {
                         autofocus: true,
                       ),
                     ],
-                    cancelLabel: context.tr('app_native.ui.chat.s053'),
+                    cancelLabel: context.tr('common.cancel'),
                     confirmLabel: context.tr('common.save'),
                   );
                   if (vals != null && mounted) {
@@ -5423,7 +5435,7 @@ class _ChatPageState extends State<ChatPage> {
       final replyOn = features['reply_enabled'] != false;
       final logOn = features['log_enabled'] != false;
       final pluginOn = features['plugin_enabled'] != false;
-      final aiOn = d['ai_enabled'] == true || features['ai_enabled'] == true;
+      final aiOn = d['ai_enabled'] != false && features['ai_enabled'] != false;
       final welcomeOn = d['welcome_enabled'] == true;
       final welcomeMsg = (d['welcome_msg'] ?? d['welcome'] ?? '').toString();
       final botNick =
@@ -5458,17 +5470,17 @@ class _ChatPageState extends State<ChatPage> {
                 value: room.title,
               ),
               StudioGroupedRow(
-                title: context.tr('app_native.ui.chat.s122'),
-                value: remark.isEmpty ? context.tr('app_native.ui.chat.s123') : remark,
+                title: context.tr('groups.remark'),
+                value: remark.isEmpty ? context.tr('common.not_set') : remark,
                 showChevron: true,
                 onTap: () async {
                   final next = await showStudioInputDialog(
                     context,
-                    title: context.tr('app_native.ui.chat.s124'),
-                    fieldLabel: context.tr('app_native.ui.chat.s122'),
+                    title: context.tr('groups.remark'),
+                    fieldLabel: context.tr('groups.remark'),
                     initialValue: remark,
-                    hintText: context.tr('app_native.ui.chat.s125'),
-                    cancelLabel: context.tr('app_native.ui.chat.s053'),
+                    hintText: context.tr('groups.remark_prompt'),
+                    cancelLabel: context.tr('common.cancel'),
                     confirmLabel: context.tr('common.save'),
                   );
                   if (next != null && mounted) {
@@ -5477,7 +5489,7 @@ class _ChatPageState extends State<ChatPage> {
                 },
               ),
               StudioGroupedRow(
-                title: context.tr('app_native.ui.chat.s112'),
+                title: context.tr('groups.welcome_settings'),
                 subtitle: welcomeOn
                     ? (welcomeMsg.isEmpty ? context.tr('app_native.ui.chat.s126') : welcomeMsg)
                     : context.tr('app_native.ui.chat.s127'),
@@ -5540,13 +5552,13 @@ class _ChatPageState extends State<ChatPage> {
                           ),
                           (
                             'plugins',
-                            context.tr('app_native.ui.chat.s075'),
+                            context.tr('groups.tab_plugins'),
                             LucideIcons.puzzle,
                             const Color(0xFF10B981),
                           ),
                           (
                             'ai',
-                            context.tr('app_native.ui.chat.s076'),
+                            context.tr('groups.ai_memory'),
                             LucideIcons.brain,
                             const Color(0xFF8B5CF6),
                           ),
@@ -5593,8 +5605,8 @@ class _ChatPageState extends State<ChatPage> {
               ),
               if (room.platform == 'qq_official' && _activeBot?.type == 'qq_official' && room.groupId != null)
                 StudioGroupedRow(
-                  title: context.tr('qq_group.title'),
-                  value: context.tr('qq_group.announces'),
+                  title: context.tr('qq_manage.tab'),
+                  value: context.tr('app_native.qq_group.announces'),
                   showChevron: true,
                   onTap: () => _openRoomSettingsSubPage('official'),
                 ),
@@ -5615,17 +5627,20 @@ class _ChatPageState extends State<ChatPage> {
 
           // QQ Screenshot 4 Card 3: 骰娘功能开关
           StudioGroupedSection(
-            title: context.tr('app_native.ui.chat.s134'),
+            title: context.tr('groups.tab_function'),
             children: [
               StudioGroupedRow(
-                title: context.tr('app_native.ui.chat.s135'),
+                title: context.tr('groups.feature_overall'),
+                subtitle:
+                    enabled ? null : context.tr('groups.features_suspended'),
                 trailing: V2Switch(
                   value: enabled,
                   onChanged: (v) => _updateGroupSetting(room, {'enabled': v}),
                 ),
               ),
               StudioGroupedRow(
-                title: context.tr('app_native.ui.chat.s136'),
+                title: context.tr('groups.feature_roll'),
+                subtitle: context.tr('groups.feature_roll_hint'),
                 trailing: V2Switch(
                   value: rollOn,
                   onChanged: (v) =>
@@ -5633,7 +5648,8 @@ class _ChatPageState extends State<ChatPage> {
                 ),
               ),
               StudioGroupedRow(
-                title: context.tr('nav.custom_replies'),
+                title: context.tr('groups.feature_reply'),
+                subtitle: context.tr('groups.feature_reply_hint'),
                 trailing: V2Switch(
                   value: replyOn,
                   onChanged: (v) =>
@@ -5641,7 +5657,8 @@ class _ChatPageState extends State<ChatPage> {
                 ),
               ),
               StudioGroupedRow(
-                title: context.tr('app_native.ui.chat.s137'),
+                title: context.tr('groups.feature_log'),
+                subtitle: context.tr('groups.feature_log_hint'),
                 trailing: V2Switch(
                   value: logOn,
                   onChanged: (v) =>
@@ -5649,7 +5666,8 @@ class _ChatPageState extends State<ChatPage> {
                 ),
               ),
               StudioGroupedRow(
-                title: context.tr('app_native.ui.chat.s138'),
+                title: context.tr('groups.feature_plugin'),
+                subtitle: context.tr('groups.feature_plugin_hint'),
                 trailing: V2Switch(
                   value: pluginOn,
                   onChanged: (v) =>
@@ -5657,7 +5675,7 @@ class _ChatPageState extends State<ChatPage> {
                 ),
               ),
               StudioGroupedRow(
-                title: context.tr('app_native.ui.chat.s139'),
+                title: context.tr('groups.ai_switch'),
                 trailing: V2Switch(
                   value: aiOn,
                   onChanged: (v) =>
@@ -5672,17 +5690,17 @@ class _ChatPageState extends State<ChatPage> {
           StudioGroupedSection(
             children: [
               StudioGroupedRow(
-                title: context.tr('app_native.ui.chat.s140'),
-                value: botNick.isEmpty ? context.tr('app_native.ui.chat.s141') : botNick,
+                title: context.tr('groups.bot_card'),
+                value: botNick.isEmpty ? context.tr('groups.card_none') : botNick,
                 showChevron: true,
                 onTap: () async {
                   final next = await showStudioInputDialog(
                     context,
-                    title: context.tr('app_native.ui.chat.s142'),
-                    fieldLabel: context.tr('app_native.ui.chat.s143'),
+                    title: context.tr('groups.bot_card'),
+                    fieldLabel: context.tr('groups.card_prompt'),
                     initialValue: botNick,
                     hintText: context.tr('app_native.ui.chat.s144'),
-                    cancelLabel: context.tr('app_native.ui.chat.s053'),
+                    cancelLabel: context.tr('common.cancel'),
                     confirmLabel: context.tr('common.save'),
                   );
                   if (next != null && mounted) {
@@ -5828,7 +5846,7 @@ class _ChatPageState extends State<ChatPage> {
                 variant: V2ButtonVariant.outline,
                 size: V2ButtonSize.sm,
                 icon: LucideIcons.copy,
-                label: context.tr('about.update_error_copy'),
+                label: context.tr('common.copy'),
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: idLabel));
                   if (mounted) {
@@ -5870,7 +5888,7 @@ class _ChatPageState extends State<ChatPage> {
                   child: Row(
                     children: [
                       Text(
-                        context.tr('app_native.ui.chat.s146'),
+                        context.tr('groups.tab_members'),
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
@@ -6093,28 +6111,28 @@ class _ChatPageState extends State<ChatPage> {
           padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
           children: [
             StudioGroupedSection(
-              title: context.tr('app_native.ui.chat.s151'),
+              title: context.tr('groups.welcome_settings'),
               footer: context.tr('app_native.ui.chat.s152'),
               children: [
                 StudioGroupedRow(
-                  title: context.tr('app_native.ui.chat.s154'),
+                  title: context.tr('groups.welcome_text'),
                   value: welcomeMsg.isEmpty ? context.tr('app_native.ui.chat.s155') : welcomeMsg,
                   showChevron: true,
                   onTap: () async {
                     final vals = await showStudioFormDialog(
                       context,
-                      title: context.tr('app_native.ui.chat.s156'),
+                      title: context.tr('groups.welcome_settings'),
                       fields: [
                         StudioFormFieldSpec(
                           key: 'welcome',
-                          label: context.tr('app_native.ui.chat.s154'),
+                          label: context.tr('groups.welcome_text'),
                           initialValue: welcomeMsg,
-                          hintText: context.tr('app_native.ui.chat.s157'),
+                          hintText: context.tr('groups.welcome_text_ph'),
                           maxLines: 4,
                           autofocus: true,
                         ),
                       ],
-                      cancelLabel: context.tr('app_native.ui.chat.s053'),
+                      cancelLabel: context.tr('common.cancel'),
                       confirmLabel: context.tr('common.save'),
                     );
                     if (vals != null && mounted) {
@@ -6136,18 +6154,18 @@ class _ChatPageState extends State<ChatPage> {
                       fields: [
                         StudioFormFieldSpec(
                           key: 'welcome_delay',
-                          label: context.tr('app_native.ui.chat.s160'),
+                          label: context.tr('groups.welcome_delay'),
                           initialValue: delay,
                           keyboardType: TextInputType.number,
                         ),
                         StudioFormFieldSpec(
                           key: 'welcome_cooldown',
-                          label: context.tr('app_native.ui.chat.s161'),
+                          label: context.tr('groups.welcome_cooldown'),
                           initialValue: cooldown,
                           keyboardType: TextInputType.number,
                         ),
                       ],
-                      cancelLabel: context.tr('app_native.ui.chat.s053'),
+                      cancelLabel: context.tr('common.cancel'),
                       confirmLabel: context.tr('common.save'),
                     );
                     if (vals != null && mounted) {
@@ -6166,7 +6184,7 @@ class _ChatPageState extends State<ChatPage> {
       case 'rules':
         final locale = (d['locale'] ?? '').toString();
         final locales = [
-          ('', context.tr('app_native.ui.chat.s162')),
+          ('', context.tr('groups.locale_default')),
           ('zh-Hans', context.tr('language.zh-Hans')),
           ('zh-Hant', context.tr('language.zh-Hant')),
           ('en', 'English'),
@@ -6197,81 +6215,18 @@ class _ChatPageState extends State<ChatPage> {
               title: context.tr('app_native.ui.chat.s163'),
               children: [
                 StudioGroupedRow(
-                  title: context.tr('app_native.ui.chat.s168'),
+                  title: context.tr('groups.group_persona'),
                   showChevron: true,
                   onTap: () async {
                     final gid = room.groupId;
                     if (gid == null) return;
-                    final api = context.read<AppState>().api;
-                    final adapterId = _roomAccountScope(room)['adapterId']?.toString() ?? '';
-                    try {
-                      final res = await Future.wait<dynamic>([
-                        api.getJson('/api/personas').catchError((_) => const []),
-                        api
-                            .getJson(
-                              '/api/personas/active?groupId=${Uri.encodeQueryComponent(gid)}&platform=${Uri.encodeQueryComponent(room.platform)}'
-                              '${adapterId.isNotEmpty ? '&adapterId=${Uri.encodeQueryComponent(adapterId)}' : ''}',
-                            )
-                            .catchError((_) => const {}),
-                      ]);
-                      if (!mounted) return;
-                      final rawList = res[0];
-                      final personas = rawList is List
-                          ? rawList.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList()
-                          : (rawList is Map && rawList['items'] is List
-                              ? (rawList['items'] as List).whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList()
-                              : const <Map<String, dynamic>>[]);
-                      final activeMap = res[1] is Map ? res[1] as Map : const {};
-                      final activeId = (activeMap['activeId'] as num?)?.toInt() ?? 0;
-                      final hasOverride = activeMap['hasGroupOverride'] == true;
-                      final chosen = await showStudioPopoverMenu<int>(
-                        context: context,
-                        minWidth: 220,
-                        entries: [
-                          StudioPopoverItem<int>(
-                            value: -1,
-                            label: context.tr('groups.persona_source_global'),
-                            selected: !hasOverride,
-                          ),
-                          const StudioPopoverDivider<int>(),
-                          StudioPopoverItem<int>(
-                            value: 0,
-                            label: context.tr('persona.default_name'),
-                            selected: hasOverride && activeId == 0,
-                          ),
-                          for (final p in personas)
-                            if ((p['id'] as num?) != null)
-                              StudioPopoverItem<int>(
-                                value: (p['id'] as num).toInt(),
-                                label: '${p['name'] ?? '#${p['id']}'}',
-                                selected: hasOverride && activeId == (p['id'] as num).toInt(),
-                              ),
-                        ],
-                      );
-                      if (chosen == null || !mounted) return;
-                      if (chosen == -1) {
-                        await api.deleteJson(
-                          '/api/personas/active?groupId=${Uri.encodeQueryComponent(gid)}&platform=${Uri.encodeQueryComponent(room.platform)}'
-                          '${adapterId.isNotEmpty ? '&adapterId=${Uri.encodeQueryComponent(adapterId)}' : ''}',
-                        );
-                      } else {
-                        await api.postJson(
-                          '/api/personas/$chosen/activate',
-                          body: {'groupId': gid, 'platform': room.platform},
-                        );
-                      }
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(context.tr('common.save_success'))),
-                        );
-                      }
-                    } catch (e) {
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('$e')),
-                        );
-                      }
-                    }
+                    await pickGroupPersona(
+                      context,
+                      platform: room.platform,
+                      groupId: gid,
+                      adapterId:
+                          '${_roomAccountScope(room)['adapterId'] ?? ''}',
+                    );
                   },
                 ),
               ],
@@ -6309,7 +6264,7 @@ class _ChatPageState extends State<ChatPage> {
           groupId: room.groupId ?? '100001',
           groupName: room.title,
           aiEnabled:
-              d['ai_enabled'] == true || features['ai_enabled'] == true,
+              d['ai_enabled'] != false && features['ai_enabled'] != false,
           onToggleAi: (v) => _updateGroupSetting(room, {'ai_enabled': v}),
           padding: const EdgeInsets.fromLTRB(14, 6, 14, 24),
         );
@@ -6629,7 +6584,7 @@ class _GroupMemberRailTileState extends State<_GroupMemberRailTile> {
                     borderRadius: BorderRadius.circular(tokens.r(4)),
                   ),
                   child: Text(
-                    context.tr('groups.manage'),
+                    context.tr('common.manage'),
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
@@ -6951,7 +6906,7 @@ class _ForwardMessageDialogState extends State<_ForwardMessageDialog> {
                     leading: _CircularRoomAvatar(room: room, size: 28),
                     title: Text(room.title, maxLines: 1, overflow: TextOverflow.ellipsis),
                     trailing: IconButton(
-                      tooltip: context.tr('app_native.chat.forward_remove'),
+                      tooltip: context.tr('common.remove'),
                       icon: const Icon(LucideIcons.x, size: 15),
                       onPressed: () => setState(() => _selected.remove(room)),
                     ),
@@ -7170,7 +7125,7 @@ class _MessageBubbleWidget extends StatelessWidget {
                 Text.rich(outgoing.draft.span(context, style))
               else if (recalled || body.isNotEmpty)
                 ChatMessageContent(
-                  recalled ? context.tr('app_native.chat.message_recalled') : body,
+                  recalled ? context.tr('groups.chat_recalled') : body,
                   style: style,
                   onImageMenu: onImageMenu == null ? null : (source, position) {
                     imagePress = position;
@@ -7571,7 +7526,7 @@ class _VariablePickerDialogState extends State<_VariablePickerDialog> {
                   Icon(LucideIcons.braces, size: 17, color: tokens.primary),
                   const SizedBox(width: 8),
                   Text(
-                    context.tr('app_native.ui.chat.s082'),
+                    context.tr('visual_editor.insert_variable'),
                     style: TextStyle(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w600,
@@ -7593,7 +7548,7 @@ class _VariablePickerDialogState extends State<_VariablePickerDialog> {
                 autofocus: true,
                 style: studioCompactInputStyle(fontSize: 13.5, fontFamily: null, color: tokens.foreground),
                 decoration: InputDecoration(
-                  hintText: context.tr('app_native.ui.chat.s172'),
+                  hintText: context.tr('visual_editor.search_variable'),
                   prefixIcon: Icon(LucideIcons.search, size: 15),
                 ),
                 onChanged: (_) => setState(() {}),

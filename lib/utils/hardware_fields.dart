@@ -13,12 +13,37 @@ HardwareSection _section(String title, Map<String, Object?> fields) {
   return (title, fields);
 }
 
+/// Fields only the App reads from the device; the rest use the shared copy.
+const _appOnlyHardware = {
+  'device',
+  'manufacturer',
+  'board',
+  'platform',
+  'soc',
+  'abi',
+  'abis',
+  'gpu',
+  'gles',
+  'interfaces',
+  'l2',
+  'l3',
+  'available',
+  'storage',
+  'display',
+  'resolution',
+  'refresh',
+};
+
+String _hardwareKey(String key) => _appOnlyHardware.contains(key)
+    ? 'app_native.hardware.$key'
+    : 'hardware.$key';
+
 List<HardwareSection> hostHardware(
   SystemInfo info,
   String Function(String) tr, {
   bool forExport = false,
 }) {
-  String label(String key) => tr('app_native.hardware.$key');
+  String label(String key) => tr(_hardwareKey(key));
   final p = info.performance;
   final speed = info.memSpeedMhz;
   String? capacity(num? mb) =>
@@ -64,7 +89,7 @@ List<HardwareSection> localHardware(
   Display display,
   String Function(String) tr,
 ) {
-  String label(String key) => tr('app_native.hardware.$key');
+  String label(String key) => tr(_hardwareKey(key));
   return [
     _section(label('device'), {
       for (final key in const [

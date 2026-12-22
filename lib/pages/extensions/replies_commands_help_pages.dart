@@ -164,8 +164,8 @@ class _RepliesPageState extends State<RepliesPage> {
         context,
         title: context.tr('app_native.ai_cfg.conflict_title'),
         message: context.tr('app_native.ai_cfg.conflict_desc'),
-        confirmLabel: context.tr('app_native.ai_cfg.reload_latest'),
-        cancelLabel: context.tr('app_native.ai_cfg.keep_editing'),
+        confirmLabel: context.tr('common.reload'),
+        cancelLabel: context.tr('common.keep_editing'),
       );
       if (reload && mounted) {
         _drill.pop();
@@ -301,7 +301,7 @@ class _RepliesPageState extends State<RepliesPage> {
           final confirmed = await showConfirmDialog(
             context,
             title: context.tr('app_native.ui.replies_commands_help.s081'),
-            message: context.tr('common.delete_confirm'),
+            message: context.tr('common.confirm_delete'),
             destructive: true,
           );
           if (!confirmed || !mounted) return;
@@ -458,11 +458,15 @@ class _RepliesPageState extends State<RepliesPage> {
                   ),
                   title: context.tr('app_native.ui.replies_commands_help.s015'),
                   onTap: () async {
-                    await context
-                        .read<AppState>()
-                        .api
-                        .postJson('/api/causal/cooldowns/clear')
-                        .catchError((_) => null);
+                    try {
+                      await context
+                          .read<AppState>()
+                          .api
+                          .postJson('/api/causal/cooldowns/clear');
+                    } catch (e) {
+                      if (context.mounted) showExtToast(context, '$e');
+                      return;
+                    }
                     if (context.mounted) {
                       showExtToast(
                         context,
@@ -564,7 +568,7 @@ class _RepliesPageState extends State<RepliesPage> {
               if (context.mounted) {
                 showExtToast(
                   context,
-                  context.tr('app_native.ui.replies_commands_help.s030'),
+                  context.tr('broadcast.saved'),
                 );
               }
             } catch (e) {
@@ -578,7 +582,7 @@ class _RepliesPageState extends State<RepliesPage> {
               if (context.mounted) {
                 showExtToast(
                   context,
-                  context.tr('app_native.ui.replies_commands_help.s029'),
+                  context.tr('broadcast.cancelled'),
                 );
               }
             } catch (e) {
@@ -611,7 +615,7 @@ class _RepliesPageState extends State<RepliesPage> {
     final qq = isQqReplySection(_activeCat);
     final pageTitle = !split
         ? context.tr('nav.replies')
-        : context.tr(qq ? 'app_native.sections.cards' : 'nav.custom_replies');
+        : context.tr(qq ? 'qq_editor.title' : 'nav.custom_replies');
     // On desktop the main rail already selects the parent. Only show its
     // children in the same category list used by Help Docs.
     String group(String key) => split ? '' : context.tr(key);
@@ -629,16 +633,16 @@ class _RepliesPageState extends State<RepliesPage> {
           'nav.custom_replies',
           'app_native.nav_ext.reply_rules',
         ),
-        value: context.tr('app_native.ui.replies_commands_help.s032',
-            {'p0': '${_replies.length}'}),
+        value: context.tr('common.entry_count',
+            {'count': '${_replies.length}'}),
       ),
       StudioSettingsCategory(
         id: 'causal',
         group: group('app_native.ui.replies_commands_help.s031'),
         icon: LucideIcons.gitBranch,
         title: context.tr('replies.tab_causal'),
-        value: context.tr('app_native.ui.replies_commands_help.s032',
-            {'p0': '${_causalRules.length}'}),
+        value: context.tr('common.entry_count',
+            {'count': '${_causalRules.length}'}),
       ),
       StudioSettingsCategory(
         id: 'counters',
@@ -646,34 +650,34 @@ class _RepliesPageState extends State<RepliesPage> {
         icon: LucideIcons.hash,
         title: title(
           'app_native.ui.replies_commands_help.s033',
-          'app_native.nav_ext.counters',
+          'replies.tab_counters',
         ),
         value: context.tr('app_native.ui.replies_commands_help.s034',
             {'p0': '${_counters.length}'}),
       ),
       StudioSettingsCategory(
         id: 'qq_menu',
-        group: group('app_native.sections.cards'),
+        group: group('qq_editor.title'),
         icon: LucideIcons.menu,
-        title: context.tr('app_native.nav_ext.qq_menu'),
+        title: context.tr('qq_editor.menu'),
       ),
       StudioSettingsCategory(
         id: 'qq_panel',
-        group: group('app_native.sections.cards'),
+        group: group('qq_editor.title'),
         icon: LucideIcons.layoutPanelTop,
-        title: context.tr('app_native.nav_ext.qq_panel'),
+        title: context.tr('qq_editor.panels'),
       ),
       StudioSettingsCategory(
         id: 'qq_card',
-        group: group('app_native.sections.cards'),
+        group: group('qq_editor.title'),
         icon: LucideIcons.fileImage,
-        title: context.tr('app_native.nav_ext.qq_card'),
+        title: context.tr('qq_editor.message_cards'),
       ),
       StudioSettingsCategory(
         id: 'qq_materials',
-        group: group('app_native.sections.cards'),
+        group: group('qq_editor.title'),
         icon: LucideIcons.images,
-        title: context.tr('app_native.sections.materials'),
+        title: context.tr('qq_editor.materials'),
         actions: [
           if (_qqMaterials.attached) ...[
             StudioSettingsAction(
@@ -695,21 +699,21 @@ class _RepliesPageState extends State<RepliesPage> {
         id: 'poke',
         group: group('app_native.ui.replies_commands_help.s035'),
         icon: LucideIcons.hand,
-        title: context.tr('commands.text_labels.poke'),
+        title: context.tr('replies.poke_title'),
         value: pokeSet
             ? context.tr('app_native.ui.replies_commands_help.s036')
-            : context.tr('banlist.cloudban_token_unset_ph'),
+            : context.tr('common.not_configured'),
       ),
       StudioSettingsCategory(
         id: 'broadcast',
         group: group('app_native.ui.replies_commands_help.s035'),
         icon: LucideIcons.megaphone,
         title: title(
-          'app_native.ui.replies_commands_help.s037',
+          'app_native.ui.replies_commands_help.s024',
           'app_native.nav_ext.broadcast',
         ),
         value: _broadcastActive
-            ? context.tr('app_native.ui.replies_commands_help.s038')
+            ? context.tr('broadcast.pending')
             : context.tr('app_native.ui.replies_commands_help.s039'),
       ),
       StudioSettingsCategory(
@@ -718,7 +722,7 @@ class _RepliesPageState extends State<RepliesPage> {
         icon: LucideIcons.play,
         title: title(
           'app_native.ui.replies_commands_help.s041',
-          'app_native.nav_ext.tester',
+          'replies.preview_title',
         ),
       ),
     ];
@@ -829,7 +833,7 @@ class _CounterEditorSubPageState extends State<_CounterEditorSubPage> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? context.tr('app_native.ui.replies_commands_help.s058') : context.tr('app_native.ui.replies_commands_help.s079'),
+          label: _saving ? context.tr('common.saving') : context.tr('app_native.ui.replies_commands_help.s079'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,
@@ -1233,7 +1237,7 @@ class _CommandsPageState extends State<CommandsPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               StudioGroupedSection(
-                title: context.tr('app_native.ui.replies_commands_help.s091'),
+                title: context.tr('commands.col_desc'),
                 footer: desc.isEmpty ? null : desc,
                 children: [
                   StudioGroupedRow(
@@ -1254,20 +1258,20 @@ class _CommandsPageState extends State<CommandsPage> {
                         color: tokens.primary,
                       ),
                       title: context.tr(
-                        'app_native.ui.replies_commands_help.s092',
+                        'commands.col_example',
                       ),
                       subtitle: example,
                       trailing: V2Button(
                         variant: V2ButtonVariant.outline,
                         size: V2ButtonSize.sm,
                         icon: LucideIcons.copy,
-                        label: context.tr('about.update_error_copy'),
+                        label: context.tr('common.copy'),
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: example));
                           showExtToast(
                             c,
                             context.tr(
-                              'app_native.ui.replies_commands_help.s093',
+                              'ui_refresh.copied',
                             ),
                           );
                         },
@@ -1345,7 +1349,7 @@ class _CommandsPageState extends State<CommandsPage> {
                     badge: isActive
                         ? V2Badge(
                             label: context.tr(
-                              'app_native.ui.replies_commands_help.s098',
+                              'persona.current_badge',
                             ),
                             variant: V2BadgeVariant.success,
                             dot: true,
@@ -1380,7 +1384,7 @@ class _CommandsPageState extends State<CommandsPage> {
                                   StudioFormFieldSpec(
                                     key: 'weight',
                                     label: context
-                                        .tr('app_native.cmd_ext.weight'),
+                                        .tr('common.weight'),
                                     initialValue: '${_personaPool[pid] ?? 1}',
                                   ),
                                 ],
@@ -1421,20 +1425,20 @@ class _CommandsPageState extends State<CommandsPage> {
                             StudioFormFieldSpec(
                               key: 'name',
                               label: context.tr(
-                                  'app_native.ui.replies_commands_help.s119'),
+                                  'persona.name'),
                               initialValue: '${p['name'] ?? ''}',
                             ),
                             StudioFormFieldSpec(
                               key: 'description',
                               label: context.tr(
-                                  'app_native.ui.replies_commands_help.s122'),
+                                  'persona.desc_label'),
                               initialValue: '${p['description'] ?? ''}',
                               maxLines: 3,
                             ),
                           ],
                           validator: (v) => v['name']!.trim().isEmpty
                               ? context.tr(
-                                  'app_native.ui.replies_commands_help.s125')
+                                  'persona.need_name')
                               : null,
                           onSubmit: (vals) async {
                             await context.read<AppState>().api.putJson(
@@ -1455,23 +1459,25 @@ class _CommandsPageState extends State<CommandsPage> {
                       size: 18,
                       color: tokens.foreground.withValues(alpha: 0.82),
                     ),
-                    title: context.tr('app_native.cmd_ext.copy_persona'),
+                    title: context.tr('persona.copy_title'),
                     showChevron: true,
                     onTap: () async {
                       await showStudioFormDialog(
                         c,
-                        title: context.tr('app_native.cmd_ext.copy_persona'),
+                        title: context.tr('persona.copy_title'),
                         fields: [
                           StudioFormFieldSpec(
                             key: 'newName',
-                            label: context
-                                .tr('app_native.cmd_ext.copy_persona_name'),
-                            initialValue: '${p['name'] ?? ''} (Copy)',
+                            label: context.tr('persona.name'),
+                            initialValue: context.tr(
+                              'persona.copy_default',
+                              {'name': '${p['name'] ?? ''}'},
+                            ),
                           ),
                         ],
                         validator: (v) => v['newName']!.trim().isEmpty
                             ? context.tr(
-                                'app_native.ui.replies_commands_help.s125')
+                                'persona.need_name')
                             : null,
                         onSubmit: (vals) async {
                           await context.read<AppState>().api.postJson(
@@ -1488,7 +1494,7 @@ class _CommandsPageState extends State<CommandsPage> {
               const SizedBox(height: 16),
               if (!isActive)
                 V2Button(
-                  label: context.tr('app_native.ui.replies_commands_help.s101'),
+                  label: context.tr('persona.activate'),
                   icon: LucideIcons.check,
                   fullWidth: true,
                   onPressed: () async {
@@ -1520,7 +1526,7 @@ class _CommandsPageState extends State<CommandsPage> {
                             'app_native.ui.replies_commands_help.s102',
                           ),
                           message: context.tr(
-                            'app_native.cmd_ext.delete_persona_confirm',
+                            'persona.del_confirm',
                             {'name': '${p['name'] ?? '#$pid'}'},
                           ),
                           destructive: true,
@@ -1559,19 +1565,19 @@ class _CommandsPageState extends State<CommandsPage> {
                 children: [
                   StudioGroupedRow(
                     leading: Icon(LucideIcons.plus, size: 19, color: iconInk),
-                    title: l10n.t('app_native.ui.replies_commands_help.s104'),
+                    title: l10n.t('persona.new'),
                     showChevron: true,
                     onTap: _openCreatePersona,
                   ),
                   StudioGroupedRow(
                     leading: Icon(LucideIcons.upload, size: 19, color: iconInk),
-                    title: l10n.t('app_native.cmd_ext.import_persona'),
+                    title: l10n.t('persona.import_title'),
                     showChevron: true,
                     onTap: _importPersona,
                   ),
                   StudioGroupedRow(
                     leading: Icon(LucideIcons.shield, size: 19, color: iconInk),
-                    title: l10n.t('app_native.cmd_ext.persona_access'),
+                    title: l10n.t('commands.persona_access'),
                     showChevron: true,
                     onTap: () => showPersonaAccessPolicyPage(context),
                   ),
@@ -1583,7 +1589,7 @@ class _CommandsPageState extends State<CommandsPage> {
                         color: iconInk,
                       ),
                       title: l10n
-                          .t('app_native.cmd_ext.activate_default_persona'),
+                          .t('persona.switch_default'),
                       onTap: () async {
                         const defaultPersonaId = 0;
                         await context.read<AppState>().api.postJson(
@@ -1601,7 +1607,7 @@ class _CommandsPageState extends State<CommandsPage> {
               else if (_personas.isEmpty)
                 V2EmptyState(
                   icon: LucideIcons.sparkles,
-                  title: l10n.t('common.none'),
+                  title: l10n.t('common.empty'),
                 )
               else
                 StudioGroupedSection(
@@ -1613,16 +1619,22 @@ class _CommandsPageState extends State<CommandsPage> {
                       StudioGroupedRow(
                         title:
                             persona['name']?.toString() ?? '#${persona['id']}',
-                        subtitle:
-                            persona['description']?.toString() ??
-                            persona['author']?.toString(),
+                        subtitle: [
+                          if (persona['entryCount'] is num)
+                            l10n.t('persona.entry_count', {
+                              'count': '${persona['entryCount']}',
+                            }),
+                          if ('${persona['description'] ?? persona['author'] ?? ''}'
+                              .isNotEmpty)
+                            '${persona['description'] ?? persona['author']}',
+                        ].join(' · '),
                         subtitleMaxLines: 1,
                         badge:
                             _personaId(persona) == _activePersonaId ||
                                 persona['active'] == true
                             ? V2Badge(
                                 label: l10n.t(
-                                  'app_native.ui.replies_commands_help.s098',
+                                  'persona.current_badge',
                                 ),
                                 variant: V2BadgeVariant.success,
                                 dot: true,
@@ -1649,24 +1661,24 @@ class _CommandsPageState extends State<CommandsPage> {
 
   Future<void> _openCreatePersona() async {
     final l10n = AppLocalizations.of(context);
-    final title = l10n.t('app_native.ui.replies_commands_help.s104');
-    final saveLabel = l10n.t('app_native.ui.replies_commands_help.s124');
+    final title = l10n.t('persona.new');
+    final saveLabel = l10n.t('persona.create');
     final fields = [
       StudioFormFieldSpec(
         key: 'name',
-        label: l10n.t('app_native.ui.replies_commands_help.s119'),
-        hintText: l10n.t('app_native.ui.replies_commands_help.s120'),
+        label: l10n.t('persona.name'),
+        hintText: l10n.t('persona.name_ph'),
       ),
       StudioFormFieldSpec(
         key: 'description',
-        label: l10n.t('app_native.ui.replies_commands_help.s122'),
+        label: l10n.t('persona.desc_label'),
         hintText: l10n.t('persona.desc_ph'),
         maxLines: 3,
       ),
     ];
 
     String? validate(Map<String, String> values) => values['name']!.isEmpty
-        ? l10n.t('app_native.ui.replies_commands_help.s125')
+        ? l10n.t('persona.need_name')
         : null;
 
     Future<void> create(Map<String, String> values) async {
@@ -1697,7 +1709,7 @@ class _CommandsPageState extends State<CommandsPage> {
   Future<void> _importPersona() async {
     final picked = await pickLocalFile(
       context,
-      title: context.tr('app_native.cmd_ext.import_persona'),
+      title: context.tr('persona.import_title'),
       extensions: const ['json'],
     );
     if (picked == null || !mounted) return;
@@ -1706,15 +1718,14 @@ class _CommandsPageState extends State<CommandsPage> {
       if (decoded is! Map<String, dynamic>) {
         throw const FormatException('JSON root must be an object');
       }
-      final res = await context.read<AppState>().api.postJson(
+      await context.read<AppState>().api.postJson(
         '/api/personas/import',
         body: decoded,
       );
       if (!mounted) return;
-      final id = res is Map ? '${res['id'] ?? ''}' : '';
       showExtToast(
         context,
-        context.tr('app_native.cmd_ext.import_persona_ok', {'id': id}),
+        context.tr('persona.imported'),
       );
       await _load();
     } catch (e) {
@@ -1958,13 +1969,13 @@ class _CommandsPageState extends State<CommandsPage> {
             StudioGroupedRow(
               leading:
                   Icon(LucideIcons.wandSparkles, size: 19, color: iconInk),
-              title: l10n.t('app_native.cmd_ext.convert_batch_md'),
+              title: l10n.t('visual_editor.convert_all'),
               showChevron: true,
               onTap: _openBatchMarkdownConvert,
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.shield, size: 19, color: iconInk),
-              title: l10n.t('app_native.cmd_ext.persona_access'),
+              title: l10n.t('commands.persona_access'),
               showChevron: true,
               onTap: () => showPersonaAccessPolicyPage(context),
             ),
@@ -1986,7 +1997,7 @@ class _CommandsPageState extends State<CommandsPage> {
           filteredCmds.isEmpty
               ? V2EmptyState(
                   icon: LucideIcons.bookText,
-                  title: l10n.t('common.none'),
+                  title: l10n.t('common.empty'),
                 )
               : StudioGroupedSection(
                   children: [
@@ -2010,7 +2021,7 @@ class _CommandsPageState extends State<CommandsPage> {
           textEntries.isEmpty
               ? V2EmptyState(
                   icon: LucideIcons.fileText,
-                  title: l10n.t('common.none'),
+                  title: l10n.t('common.empty'),
                 )
               : StudioGroupedSection(
                   title: context.tr('app_native.ui.replies_commands_help.s111'),
@@ -2053,7 +2064,7 @@ class _CommandsPageState extends State<CommandsPage> {
       StudioSettingsCategory(
         id: 'texts',
         icon: LucideIcons.fileText,
-        title: context.tr('app_native.ui.replies_commands_help.s108'),
+        title: context.tr('commands.tab_all'),
         value: '${_allTexts.length}',
         actions: exportActions,
       ),
@@ -2219,7 +2230,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
 
   void _openCatalogItemDetail(Map<String, dynamic> item) {
     final title =
-        '${item['title'] ?? item['topic'] ?? item['key'] ?? context.tr('app_native.ui.replies_commands_help.f01')}';
+        '${item['title'] ?? item['topic'] ?? item['key'] ?? context.tr('knowledge.source_help')}';
     final tKey =
         (item['i18nKey'] ?? item['templateKey'])?.toString().trim();
     final contentLocale =
@@ -2257,9 +2268,14 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
         onReset: (tKey == null || tKey.isEmpty || !customized)
             ? null
             : () async {
-                await context.read<AppState>().api.deleteJson(
-                  '/api/templates/${Uri.encodeComponent(lang)}/${Uri.encodeComponent(tKey)}',
-                );
+                try {
+                  await context.read<AppState>().api.deleteJson(
+                    '/api/templates/${Uri.encodeComponent(lang)}/${Uri.encodeComponent(tKey)}',
+                  );
+                } catch (e) {
+                  if (mounted) showExtToast(context, '$e');
+                  return;
+                }
                 await _load();
                 if (mounted) _drill.pop();
               },
@@ -2292,7 +2308,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
                   context,
                   title: context.tr('app_native.ui.replies_commands_help.s142'),
                   message: context.tr(
-                    'app_native.cmd_ext.help_delete_confirm',
+                    'helpdoc.delete_confirm',
                     {'name': name},
                   ),
                   destructive: true,
@@ -2314,7 +2330,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
       context,
       confirmPop: (ctx) => confirmDiscardAiChanges(ctx, dirty),
       tag: 'help-file:new',
-      title: context.tr('app_native.ui.replies_commands_help.s128'),
+      title: context.tr('helpdoc.new'),
       builder: (_) => _CreateHelpFileSubPage(
         dirty: dirty,
         onCreated: () async {
@@ -2337,7 +2353,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
           StudioFilterToolbar(
             search: StudioSearchField(
               controller: _searchCtrl,
-              hintText: context.tr('app_native.ui.replies_commands_help.s132'),
+              hintText: context.tr('helpdoc.search'),
               onSubmitted: (_) => _load(page: 1),
               onClear: () => _load(page: 1),
             ),
@@ -2352,7 +2368,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
                     padding: const EdgeInsets.only(right: 6),
                     child: ChoiceChip(
                       label: Text(
-                          context.tr('app_native.cmd_ext.help_all_sources')),
+                          context.tr('ui_refresh.help_all_sources')),
                       selected: _selectedSource.isEmpty,
                       onSelected: (_) {
                         if (_selectedSource.isEmpty) return;
@@ -2366,7 +2382,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
                       Padding(
                         padding: const EdgeInsets.only(right: 6),
                         child: ChoiceChip(
-                          label: Text('${g['source']} (${g['count'] ?? 0})'),
+                          label: Text('${helpSourceLabel(context, '${g['source']}', '${g['kind'] ?? ''}')} (${g['count'] ?? 0})'),
                           selected: _selectedSource == '${g['source']}',
                           onSelected: (_) {
                             final s = '${g['source']}';
@@ -2391,7 +2407,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
           _catalog.isEmpty
               ? V2EmptyState(
                   icon: LucideIcons.circleHelp,
-                  title: l10n.t('common.none'),
+                  title: l10n.t('common.empty'),
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2408,10 +2424,10 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
                             title:
                                 '${item['title'] ?? item['topic'] ?? item['key'] ?? '—'}',
                             subtitle:
-                                '${item['source'] ?? item['group'] ?? ''} · ${item['content'] ?? item['summary'] ?? ''}',
+                                '${helpSourceLabel(context, '${item['source'] ?? item['group'] ?? ''}', '${item['kind'] ?? ''}')} · ${item['content'] ?? item['summary'] ?? ''}',
                             badge: item['customized'] == true
                                 ? V2Badge(
-                                    label: context.tr('common.edit'),
+                                    label: context.tr('help_library.customized'),
                                     variant: V2BadgeVariant.info,
                                   )
                                 : null,
@@ -2446,7 +2462,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
         else if (_files.isEmpty)
           V2EmptyState(
             icon: LucideIcons.circleHelp,
-            title: l10n.t('common.none'),
+            title: l10n.t('common.empty'),
           )
         else
           StudioGroupedSection(
@@ -2457,7 +2473,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
                   title: f['name']?.toString() ?? f['file']?.toString() ?? '—',
                   badge: f['builtin'] == true
                       ? V2Badge(
-                          label: context.tr('decks.builtin'),
+                          label: context.tr('common.builtin'),
                           variant: V2BadgeVariant.info,
                         )
                       : null,
@@ -2481,7 +2497,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
       ),
       StudioSettingsAction(
         icon: LucideIcons.plus,
-        label: context.tr('app_native.ui.replies_commands_help.s129'),
+        label: context.tr('helpdoc.new'),
         onPressed: _openCreateFileSubPage,
       ),
     ];
@@ -2503,7 +2519,7 @@ class _HelpDocsPageState extends State<HelpDocsPage> {
         StudioSettingsCategory(
           id: 'files',
           icon: LucideIcons.fileText,
-          title: context.tr('app_native.ui.replies_commands_help.s131'),
+          title: context.tr('helpdoc.src_file'),
           value: '${_files.length}',
           actions: actions,
         ),
@@ -2572,8 +2588,12 @@ class _HelpCatalogDetailSubPageState extends State<_HelpCatalogDetailSubPage> {
           children: [
             if (source.isNotEmpty)
               StudioGroupedRow(
-                title: context.tr('app_native.ui.replies_commands_help.s134'),
-                value: source,
+                title: context.tr('ui_refresh.help_source'),
+                value: helpSourceLabel(
+                  context,
+                  source,
+                  '${widget.item['kind'] ?? ''}',
+                ),
               ),
             if (locale.isNotEmpty)
               StudioGroupedRow(
@@ -2614,7 +2634,7 @@ class _HelpCatalogDetailSubPageState extends State<_HelpCatalogDetailSubPage> {
         if (editable) ...[
           const SizedBox(height: 16),
           V2Button(
-            label: _saving ? context.tr('app_native.ui.replies_commands_help.s058') : context.tr('app_native.ui.replies_commands_help.s137'),
+            label: _saving ? context.tr('common.saving') : context.tr('app_native.ui.replies_commands_help.s137'),
             icon: LucideIcons.check,
             fullWidth: true,
             loading: _saving,
@@ -2640,11 +2660,18 @@ class _HelpCatalogDetailSubPageState extends State<_HelpCatalogDetailSubPage> {
                   size: 18,
                   color: tokens.destructive,
                 ),
-                title: context.tr('app_native.cmd_ext.help_reset_override'),
+                title: context.tr('helpdoc.reset'),
                 destructive: true,
                 onTap: _saving
                     ? null
                     : () async {
+                        final ok = await showDestructiveConfirm(
+                          context,
+                          title: context.tr('helpdoc.reset'),
+                          message: context.tr('ui_refresh.help_reset_hint'),
+                          confirmLabel: context.tr('helpdoc.reset'),
+                        );
+                        if (!ok || !mounted) return;
                         setState(() => _saving = true);
                         try {
                           await widget.onReset!();
@@ -2664,7 +2691,7 @@ class _HelpCatalogDetailSubPageState extends State<_HelpCatalogDetailSubPage> {
     return StudioEditorPreview(
       minWidth: 640,
       separatePreviewOnCompact: true,
-      previewTitle: context.tr('app_native.ui.game_logs.preview'),
+      previewTitle: context.tr('common.preview'),
       editor: editorBody,
       preview: _HelpFormattedPreview(text: _ctrl.text),
     );
@@ -2773,7 +2800,7 @@ class _HelpFileEditorSubPageState extends State<_HelpFileEditorSubPage> {
             },
           ),
         StudioGroupedSection(
-          title: context.tr('app_native.ui.replies_commands_help.s140'),
+          title: context.tr('ui_refresh.help_content'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
@@ -2815,7 +2842,7 @@ class _HelpFileEditorSubPageState extends State<_HelpFileEditorSubPage> {
             Expanded(
               child: V2Button(
                 label: _saving
-                    ? context.tr('app_native.ui.replies_commands_help.s058')
+                    ? context.tr('common.saving')
                     : context.tr('app_native.ui.replies_commands_help.s141'),
                 icon: LucideIcons.save,
                 loading: _saving,
@@ -2847,7 +2874,7 @@ class _HelpFileEditorSubPageState extends State<_HelpFileEditorSubPage> {
     return StudioEditorPreview(
       minWidth: 640,
       separatePreviewOnCompact: true,
-      previewTitle: context.tr('app_native.ui.game_logs.preview'),
+      previewTitle: context.tr('common.preview'),
       editor: editorColumn,
       preview: _HelpFormattedPreview(text: _ctrl.text),
     );
@@ -2865,7 +2892,7 @@ class _HelpFormattedPreview extends StatelessWidget {
     final trimmed = text.trim();
     final lines = trimmed.isEmpty ? const <String>[] : text.split('\n');
     return StudioGroupedSection(
-      title: context.tr('app_native.ui.game_logs.preview'),
+      title: context.tr('common.preview'),
       children: [
         Padding(
           padding: const EdgeInsets.all(14),
@@ -2987,7 +3014,7 @@ class _CreateHelpFileSubPageState extends State<_CreateHelpFileSubPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(context.tr('app_native.ui.replies_commands_help.s144'),
+                  Text(context.tr('helpdoc.name'),
                       style: TextStyle(
                           fontSize: 12.5, color: tokens.mutedForeground)),
                   const SizedBox(height: 6),
@@ -2995,10 +3022,10 @@ class _CreateHelpFileSubPageState extends State<_CreateHelpFileSubPage> {
                     controller: _nameCtrl,
                     onChanged: _markEdited,
                     style: const TextStyle(fontFamily: 'monospace'),
-                    decoration: const InputDecoration(hintText: 'my_help.md'),
+                    decoration: InputDecoration(hintText: context.tr('helpdoc.name_ph')),
                   ),
                   const SizedBox(height: 12),
-                  Text(context.tr('app_native.ui.replies_commands_help.s145'),
+                  Text(context.tr('ui_refresh.help_content'),
                       style: TextStyle(
                           fontSize: 12.5, color: tokens.mutedForeground)),
                   const SizedBox(height: 6),
@@ -3016,7 +3043,7 @@ class _CreateHelpFileSubPageState extends State<_CreateHelpFileSubPage> {
         ),
         const SizedBox(height: 16),
         V2Button(
-          label: _saving ? context.tr('app_native.ui.replies_commands_help.s123') : context.tr('app_native.ui.replies_commands_help.s146'),
+          label: _saving ? context.tr('common.creating') : context.tr('app_native.ui.replies_commands_help.s146'),
           icon: LucideIcons.check,
           fullWidth: true,
           loading: _saving,
@@ -3025,7 +3052,7 @@ class _CreateHelpFileSubPageState extends State<_CreateHelpFileSubPage> {
               : () async {
                   final name = _nameCtrl.text.trim();
                   if (name.isEmpty) {
-                    showExtToast(context, context.tr('app_native.ui.replies_commands_help.s147'));
+                    showExtToast(context, context.tr('helpdoc.need_name'));
                     return;
                   }
                   setState(() => _saving = true);
@@ -3048,4 +3075,24 @@ class _CreateHelpFileSubPageState extends State<_CreateHelpFileSubPage> {
       ],
     );
   }
+}
+
+/// A help entry's origin as the WebUI names it; the core sends `rule:coc7`.
+String helpSourceLabel(BuildContext context, String source, String kind) {
+  final cut = source.indexOf(':');
+  final name = {'name': cut < 0 ? '' : source.substring(cut + 1)};
+  return switch (cut < 0 ? source : source.substring(0, cut)) {
+    '' => '',
+    'builtin' => context.tr('common.builtin'),
+    'custom' => context.tr('help_library.custom'),
+    'file' => '${context.tr('helpdoc.src_file')} · ${name['name']}',
+    'rule' => context.tr('helpdoc.src_rule', name),
+    'lua' => context.tr('helpdoc.src_lua', name),
+    'helpdoc' => context.tr(
+        kind == 'rule' ? 'helpdoc.src_rule' : 'help_library.pack',
+        name,
+      ),
+    'plugin' => context.tr('helpdoc.src_plugin', name),
+    _ => context.tr('help_library.other', {'source': source}),
+  };
 }

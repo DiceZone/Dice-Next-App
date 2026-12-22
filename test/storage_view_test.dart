@@ -108,7 +108,7 @@ void main() {
         find.textContaining('https://remote.test', findRichText: true),
         findsWidgets,
       );
-      await tap(tester, find.text('放弃'));
+      await tap(tester, find.text('取消'));
       expect(sent, isEmpty);
       await tap(tester, action);
       await tap(

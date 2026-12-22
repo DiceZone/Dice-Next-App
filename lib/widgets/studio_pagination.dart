@@ -99,7 +99,7 @@ class _StudioPaginationBarState extends State<StudioPaginationBar> {
         V2Button(
           variant: V2ButtonVariant.outline,
           size: V2ButtonSize.sm,
-          label: context.tr('app_native.ui.groups_players.previous_page'),
+          label: context.tr('common.previous_page'),
           onPressed: widget.page > 1
               ? () => widget.onPageChanged(widget.page - 1)
               : null,
@@ -139,7 +139,7 @@ class _StudioPaginationBarState extends State<StudioPaginationBar> {
         V2Button(
           variant: V2ButtonVariant.outline,
           size: V2ButtonSize.sm,
-          label: context.tr('app_native.ui.groups_players.next_page'),
+          label: context.tr('common.next_page'),
           onPressed: widget.page < widget.pageCount
               ? () => widget.onPageChanged(widget.page + 1)
               : null,

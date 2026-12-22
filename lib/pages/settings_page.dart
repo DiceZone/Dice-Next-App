@@ -28,6 +28,7 @@ import 'about_page.dart';
 import 'bot_basic_settings_view.dart';
 import 'client_error_logs_view.dart';
 import 'performance_view.dart';
+import 'sso_settings_page.dart';
 import 'storage_view.dart';
 import 'feedback_view.dart';
 import 'personalization_settings_view.dart';
@@ -568,7 +569,7 @@ class _SettingsPageState extends State<SettingsPage> {
       );
       if (!mounted) return;
       _restartRequired = _restartRequired || updated.restartRequired;
-      if (updated.restartRequired) _toast(l10n.t('settings.restart_required'));
+      if (updated.restartRequired) _toast(l10n.t('settings.server_restart_note'));
       setState(() {
         _serverConfig = ServerConfig(
           host: updated.host,
@@ -609,7 +610,7 @@ class _SettingsPageState extends State<SettingsPage> {
       });
       _toast(
         updated.restartRequired
-            ? l10n.t('settings.restart_required')
+            ? l10n.t('settings.server_restart_note')
             : l10n.t('common.save_success'),
       );
     } catch (e) {
@@ -634,7 +635,7 @@ class _SettingsPageState extends State<SettingsPage> {
             l10n.t(
               bundled
                   ? 'core.bundled_restart_confirm_title'
-                  : 'core.restart_confirm_title',
+                  : 'settings.restart_confirm_title',
             ),
             style: TextStyle(fontSize: 16, color: tokens.foreground),
           ),
@@ -774,7 +775,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _copyText(String text, AppLocalizations l10n) async {
     await Clipboard.setData(ClipboardData(text: text));
-    _toast(l10n.t('common.copied'));
+    _toast(l10n.t('common.copy_success'));
   }
 
   Future<void> _confirmQuitApp() async {
@@ -800,8 +801,8 @@ class _SettingsPageState extends State<SettingsPage> {
         _SysSection.connection => l10n.t('settings.core_section'),
         _SysSection.android => l10n.t('settings.android_keepalive_section'),
         _SysSection.performance => l10n.t('performance.title'),
-        _SysSection.storage => l10n.t('app_native.storage.title'),
-        _SysSection.feedback => l10n.t('app_native.feedback.title'),
+        _SysSection.storage => l10n.t('storage.title'),
+        _SysSection.feedback => l10n.t('feedbackCenter.title'),
         _SysSection.errorLogs => l10n.t('app_native.error_logs.title'),
         _SysSection.updates => l10n.t('about.update_section'),
         _SysSection.about => l10n.t('nav.about'),
@@ -939,8 +940,8 @@ class _SettingsPageState extends State<SettingsPage> {
           value: sec != _SysSection.updates
               ? null
               : app.updateAvailable
-                  ? l10n.t('about.update_available')
-                  : l10n.t('about.up_to_date'),
+                  ? l10n.t('about.phase_available')
+                  : l10n.t('about.phase_up_to_date'),
           redDot: sec == _SysSection.updates && app.updateAvailable,
           showChevron: true,
           onTap: () => _pushSubPage(
@@ -1484,7 +1485,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 size: 19,
                 color: tokens.foreground.withValues(alpha: 0.78),
               ),
-              title: l10n.t('app_native.quit_app.cancel'),
+              title: l10n.t('common.cancel'),
               onTap: _quittingApp
                   ? null
                   : () {
@@ -1581,7 +1582,7 @@ class _SettingsPageState extends State<SettingsPage> {
               StudioGroupedRow(
                 leading: Icon(LucideIcons.wifi, size: 19, color: iconInk),
                 title: l10n.t('settings.lan_urls'),
-                value: lanUrls.isEmpty ? l10n.t('common.none') : lanUrls.first,
+                value: lanUrls.isEmpty ? l10n.t('common.empty') : lanUrls.first,
                 valueMono: lanUrls.isNotEmpty,
                 trailingIcon: lanUrls.isNotEmpty ? LucideIcons.copy : null,
                 onTap: lanUrls.isEmpty
@@ -1590,7 +1591,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.server, size: 19, color: iconInk),
-              title: l10n.t('settings.listen_host'),
+              title: l10n.t('settings.server_host'),
               value: '$host:$port',
               valueMono: true,
               showChevron: true,
@@ -1598,15 +1599,15 @@ class _SettingsPageState extends State<SettingsPage> {
                   ? null
                   : () => nav.openFormEditor(
                         paneCtx,
-                        title: l10n.t('settings.listen_host'),
+                        title: l10n.t('settings.server_host'),
                         sectionTitle: l10n.t('settings.network_section'),
-                        description: l10n.t('settings.restart_required'),
+                        description: l10n.t('settings.server_restart_note'),
                         saveLabel: l10n.t('common.save'),
                         cancelLabel: l10n.t('common.cancel'),
                         fields: [
                           StudioFormFieldSpec(
                             key: 'host',
-                            label: l10n.t('settings.listen_host'),
+                            label: l10n.t('settings.server_host'),
                             initialValue: host,
                             hintText: '0.0.0.0',
                             monospace: true,
@@ -1614,7 +1615,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                           StudioFormFieldSpec(
                             key: 'port',
-                            label: l10n.t('settings.listen_port'),
+                            label: l10n.t('settings.server_port'),
                             initialValue: port.toString(),
                             hintText: '18088',
                             keyboardType: TextInputType.number,
@@ -1652,7 +1653,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    l10n.t('settings.restart_required'),
+                    l10n.t('settings.server_restart_note'),
                     style: TextStyle(fontSize: 13, color: tokens.foreground),
                   ),
                 ),
@@ -1660,7 +1661,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   size: V2ButtonSize.sm,
                   loading: _restartingCore || app.restartingCore,
                   label: (_restartingCore || app.restartingCore)
-                      ? l10n.t('settings.restarting')
+                      ? l10n.t('settings.restarting_short')
                       : l10n.t('settings.restart_now'),
                   onPressed: (_restartingCore || app.restartingCore)
                       ? null
@@ -1681,8 +1682,8 @@ class _SettingsPageState extends State<SettingsPage> {
               leading: Icon(LucideIcons.shieldCheck, size: 19, color: iconInk),
               title: l10n.t('settings.panel_password_title'),
               value: hasPassword
-                  ? l10n.t('settings.panel_password_on')
-                  : l10n.t('settings.panel_password_off'),
+                  ? l10n.t('common.enabled')
+                  : l10n.t('common.not_set'),
               valueColor: hasPassword ? tokens.success : null,
               showChevron: true,
               onTap: (_savingPassword || nav == null)
@@ -1715,6 +1716,15 @@ class _SettingsPageState extends State<SettingsPage> {
                           await _savePanelPassword();
                         },
                       ),
+            ),
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.logIn, size: 19, color: iconInk),
+              title: l10n.t('sso.title'),
+              showChevron: true,
+              onTap: () => _pushSubPage(
+                title: l10n.t('sso.title'),
+                builder: (_) => const SsoSettingsPage(),
+              ),
             ),
             if (showLogout)
               StudioGroupedRow(
@@ -2005,7 +2015,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ? active!.name
                   : l10n.t('settings.current_core'),
               value: restartingAny
-                  ? l10n.t('settings.restarting')
+                  ? l10n.t('settings.restarting_short')
                   : (app.coreDisconnected
                       ? l10n.t('header.disconnected')
                       : l10n.t('header.connected')),
@@ -2050,7 +2060,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         color: tokens.primary,
                       ),
                 title: restartingAny
-                    ? l10n.t('settings.restarting')
+                    ? l10n.t('settings.restarting_short')
                     : l10n.t('core.restart_action'),
                 titleColor: restartingAny ? disabledInk : tokens.primary,
                 showChevron: !restartingAny,
@@ -2076,7 +2086,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 title: l10n.t('core.bundled_process_status'),
                 badge: app.restartingBundledCore
                     ? V2Badge(
-                        label: l10n.t('settings.restarting'),
+                        label: l10n.t('settings.restarting_short'),
                         variant: V2BadgeVariant.info,
                         dot: true,
                       )
@@ -2119,7 +2129,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 : tokens.primary),
                       ),
                 title: app.restartingBundledCore
-                    ? l10n.t('settings.restarting')
+                    ? l10n.t('settings.restarting_short')
                     : l10n.t(
                         bundledStopped
                             ? 'core.bundled_start_action'

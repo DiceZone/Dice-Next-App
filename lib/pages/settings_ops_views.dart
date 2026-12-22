@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +11,8 @@ import '../utils/local_file_io.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/load_failure_banner.dart';
 import '../widgets/v2_ui.dart';
+import 'legacy_import_page.dart';
+import 'notice_webhook_editor.dart';
 import 'notice_window_codec.dart';
 
 /// Notice Settings (`/api/system/notice/*` + `/api/system/audit`):
@@ -136,10 +136,11 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
     final kind = '${ch['kind'] ?? w['channel'] ?? 'chat'}';
     if (kind == 'smtp') return context.tr('app_native.ui.settings_ops.s001', {'p0': '${ch['to'] ?? ''}'});
     if (kind == 'webhook') {
-      return 'Webhook (${ch['profile'] ?? 'generic'}) · ${ch['url'] ?? ''}';
+      // The address may carry the robot's key.
+      return '${context.tr('notice_manager.${ch['profile'] ?? 'generic'}')} · ${Uri.tryParse('${ch['url'] ?? ''}')?.host ?? ''}';
     }
     final isGroup = ch['is_group'] != false;
-    return '${isGroup ? context.tr('app_native.ui.settings_ops.f01') : context.tr('app_native.ui.settings_ops.f02')} · ${ch['platform'] ?? ''} · ${ch['chat_id'] ?? w['target'] ?? ''}';
+    return '${isGroup ? context.tr('common.group_chat') : context.tr('common.private_chat')} · ${_schedulePlatformLabel('${ch['platform'] ?? ''}')} · ${ch['chat_id'] ?? w['target'] ?? ''}';
   }
 
   Future<void> _openWindowEditor(
@@ -173,7 +174,7 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
     if (id == null) return;
     final confirmed = await showConfirmDialog(
       context,
-      title: context.tr('app_native.ui.settings_ops.s014'),
+      title: context.tr('notice_manager.remove'),
       message: '${w['name']?.toString().isNotEmpty == true ? w['name'] : _channelSummary(w)}',
       confirmLabel: context.tr('common.delete'),
       cancelLabel: context.tr('common.cancel'),
@@ -194,12 +195,20 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
   Future<void> _testWindow(Map<String, dynamic> w) async {
     final id = w['id']?.toString();
     if (id == null) return;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: context.tr('noticeset.push_test'),
+      message: context.tr('notice_manager.test_help'),
+      confirmLabel: context.tr('common.ok'),
+      cancelLabel: context.tr('common.cancel'),
+    );
+    if (!confirmed || !mounted) return;
     try {
       await context.read<AppState>().api.postJson(
             '/api/system/notice/windows/${Uri.encodeComponent(id)}/test',
             body: const {},
           );
-      _toast(appTr('app_native.ui.settings_ops.s005'));
+      _toast(appTr('noticeset.push_test_sent'));
     } catch (e) {
       _toast(appTr('app_native.ui.settings_ops.s006', {'p0': '$e'}));
     }
@@ -210,7 +219,7 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
     if (nav == null) return;
     _loadSystemAudit();
     nav.pushPage(
-      title: context.tr('app_native.ui.settings_ops.s007'),
+      title: context.tr('noticeset.tab_audit'),
       builder: (_) => ListenableBuilder(
         listenable: _rev,
         builder: (c, _) {
@@ -226,20 +235,34 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
             title: context.tr('app_native.ui.settings_ops.s008', {'p0': '${_auditItems.length}'}),
             children: [
               if (_auditItems.isEmpty)
-                StudioGroupedRow(title: context.tr('app_native.ui.settings_ops.s009'))
+                StudioGroupedRow(title: context.tr('noticeset.audit_empty'))
               else
                 for (final it in _auditItems)
                   StudioGroupedRow(
-                    title: '${it['op'] ?? it['action'] ?? it['event'] ?? context.tr('app_native.ui.settings_ops.f03')}',
-                    subtitle:
-                        '${it['detail'] ?? it['message'] ?? ''} ${it['created_at'] ?? it['time'] ?? ''}'
-                            .trim(),
-                    trailing: it['level'] != null
+                    title: _noticeEventLabel('${it['op'] ?? ''}'),
+                    subtitle: [
+                      '${it['msg'] ?? ''}'.trim(),
+                      ['${it['ts'] ?? ''}', '${it['origin'] ?? ''}']
+                          .where((s) => s.isNotEmpty)
+                          .join(' · '),
+                    ].where((s) => s.isNotEmpty).join('\n'),
+                    subtitleMaxLines: 3,
+                    trailing: it['level'] is num
                         ? V2Badge(
-                            label: '${it['level']}',
-                            variant: V2BadgeVariant.neutral,
+                            label: context.tr('noticeset.area_${_noticeArea((it['level'] as num).toInt())}'),
+                            variant: switch (_noticeArea((it['level'] as num).toInt())) {
+                              8 => V2BadgeVariant.danger,
+                              4 => V2BadgeVariant.warning,
+                              2 => V2BadgeVariant.info,
+                              _ => V2BadgeVariant.neutral,
+                            },
                           )
                         : null,
+                    onTap: () => showStudioValueDialog(
+                      c,
+                      title: _noticeEventLabel('${it['op'] ?? ''}'),
+                      value: '${it['msg'] ?? ''}',
+                    ),
                   ),
             ],
           );
@@ -270,7 +293,7 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
               : context.tr('app_native.ui.settings_ops.s012'),
           children: [
             if (_windows.isEmpty)
-              StudioGroupedRow(title: l10n.t('common.none'))
+              StudioGroupedRow(title: l10n.t('common.empty'))
             else
               for (final w in _windows)
                 StudioGroupedRow(
@@ -285,7 +308,7 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
                         variant: V2ButtonVariant.ghost,
                         size: V2ButtonSize.icon,
                         icon: LucideIcons.send,
-                        tooltip: context.tr('app_native.ui.settings_ops.s013'),
+                        tooltip: context.tr('noticeset.push_test'),
                         onPressed: () => _testWindow(w),
                       ),
                       V2Button(
@@ -293,7 +316,7 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
                         size: V2ButtonSize.icon,
                         destructiveText: true,
                         icon: LucideIcons.trash2,
-                        tooltip: context.tr('app_native.ui.settings_ops.s014'),
+                        tooltip: context.tr('app_native.ui.settings_ops.delete_window'),
                         onPressed: () => _deleteWindow(w),
                       ),
                       V2Switch(
@@ -318,7 +341,7 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
                 ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.plus, size: 19, color: tokens.primary),
-              title: context.tr('app_native.ui.settings_ops.s016'),
+              title: context.tr('notice_manager.add'),
               titleColor: tokens.primary,
               showChevron: true,
               onTap: () => _openWindowEditor(context),
@@ -342,6 +365,21 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
   }
 }
 
+/// The most severe area a level mask names.
+int _noticeArea(int level) => level >= 8
+    ? 8
+    : level >= 4
+        ? 4
+        : level >= 2
+            ? 2
+            : 1;
+
+String _noticeEventLabel(String op) {
+  final key = 'noticeset.ev_$op';
+  final label = appTr(key);
+  return label == key ? op : label;
+}
+
 class _NoticeWindowDialog extends StatefulWidget {
   const _NoticeWindowDialog({required this.existing, required this.meta});
 
@@ -357,14 +395,12 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
   late final TextEditingController _chatIdCtrl;
   late final TextEditingController _targetQueryCtrl;
   late final TextEditingController _emailCtrl;
-  late final TextEditingController _webhookUrlCtrl;
-  late final TextEditingController _webhookBodyCtrl;
-  late final TextEditingController _webhookHeadersCtrl;
+  late final NoticeWebhookDraft _webhook;
+  String _emailTransport = 'shared';
 
   String _kind = 'chat';
   String _platform = 'onebot_v11';
   bool _isGroup = true;
-  String _webhookProfile = 'generic';
   bool _enabled = true;
   bool _senderModified = false;
   List<String> _senderAdapterIds = [];
@@ -388,7 +424,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
     _kind = (ch['kind'] ?? 'chat').toString();
     _platform = normalizeNoticePlatform((ch['platform'] ?? 'onebot_v11').toString());
     _isGroup = ch['is_group'] != false;
-    _webhookProfile = (ch['profile'] ?? 'generic').toString();
+    _emailTransport = ch['transport'] == 'legacy' ? 'legacy' : 'shared';
     _enabled = w?['enabled'] != false;
     _subscriptions = noticeCloneSubscriptions(w?['subscriptions']);
 
@@ -405,17 +441,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
     _chatIdCtrl = TextEditingController(text: '${ch['chat_id'] ?? ''}');
     _targetQueryCtrl = TextEditingController();
     _emailCtrl = TextEditingController(text: '${ch['to'] ?? ''}');
-    _webhookUrlCtrl = TextEditingController(text: '${ch['url'] ?? ''}');
-    _webhookBodyCtrl = TextEditingController(
-      text: ch['body_template'] != null
-          ? const JsonEncoder.withIndent('  ').convert(ch['body_template'])
-          : '',
-    );
-    _webhookHeadersCtrl = TextEditingController(
-      text: ch['headers'] is Map && (ch['headers'] as Map).isNotEmpty
-          ? const JsonEncoder.withIndent('  ').convert(ch['headers'])
-          : '',
-    );
+    _webhook = NoticeWebhookDraft(ch);
   }
 
   @override
@@ -424,9 +450,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
     _chatIdCtrl.dispose();
     _targetQueryCtrl.dispose();
     _emailCtrl.dispose();
-    _webhookUrlCtrl.dispose();
-    _webhookBodyCtrl.dispose();
-    _webhookHeadersCtrl.dispose();
+    _webhook.dispose();
     super.dispose();
   }
 
@@ -507,53 +531,45 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
     });
   }
 
+  bool get _smtpReady =>
+      widget.meta[_emailTransport == 'legacy'
+          ? 'legacy_smtp_ready'
+          : 'smtp_ready'] ==
+      true;
+
   void _submit() {
-    Map<String, dynamic>? bodyTpl;
-    Map<String, dynamic>? headersMap;
+    Map<String, dynamic>? webhook;
+    String? error;
     if (_kind == 'smtp') {
-      final to = _emailCtrl.text.trim();
-      if (!to.contains('@')) {
-        setState(() => _error = context.tr('app_native.ui.settings_ops.s018'));
-        return;
+      if (!RegExp(r'^[^\s@<>]+@[^\s@<>]+$').hasMatch(_emailCtrl.text.trim())) {
+        error = 'invalid_email';
+      } else if (!_smtpReady) {
+        error = 'smtp_missing';
       }
     } else if (_kind == 'webhook') {
-      final url = _webhookUrlCtrl.text.trim();
-      if (!url.startsWith('http://') && !url.startsWith('https://')) {
-        setState(() => _error = context.tr('app_native.ui.settings_ops.s019'));
-        return;
-      }
-      if (_webhookProfile == 'custom' && _webhookBodyCtrl.text.trim().isNotEmpty) {
-        try {
-          final parsed = jsonDecode(_webhookBodyCtrl.text.trim());
-          if (parsed is Map<String, dynamic>) {
-            bodyTpl = parsed;
-          } else {
-            setState(() => _error = context.tr('app_native.ui.settings_ops.s020'));
-            return;
-          }
-        } catch (_) {
-          setState(() => _error = context.tr('app_native.ui.settings_ops.s020'));
-          return;
-        }
-      }
-      if (_webhookHeadersCtrl.text.trim().isNotEmpty) {
-        try {
-          final parsed = jsonDecode(_webhookHeadersCtrl.text.trim());
-          if (parsed is Map<String, dynamic>) {
-            headersMap = parsed;
-          } else {
-            setState(() => _error = context.tr('app_native.ui.settings_ops.s020'));
-            return;
-          }
-        } catch (_) {
-          setState(() => _error = context.tr('app_native.ui.settings_ops.s020'));
-          return;
-        }
-      }
-    } else {
+      final built = _webhook.build();
+      webhook = built.channel;
+      error = built.error;
+    }
+    if (error == null &&
+        _subscriptions.any((s) {
+          final source = s['source'] as Map;
+          final mode = source['mode'];
+          return mode != 'all' &&
+              (source[mode == 'platforms' ? 'platforms' : 'adapter_ids']
+                      as List)
+                  .isEmpty;
+        })) {
+      error = 'need_source';
+    }
+    if (error != null) {
+      setState(() => _error = context.tr('notice_manager.$error'));
+      return;
+    }
+    if (_kind == 'chat') {
       final cid = _chatIdCtrl.text.trim();
       if (cid.isEmpty) {
-        setState(() => _error = context.tr('app_native.ui.settings_ops.s021'));
+        setState(() => _error = context.tr('notice_manager.need_target'));
         return;
       }
       final isCreate = widget.existing == null;
@@ -562,7 +578,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
         _senderAdapterIds = ['${platAccounts.first['id']}'];
       }
       if ((isCreate || _senderModified) && _senderAdapterIds.isEmpty) {
-        setState(() => _error = context.tr('app_native.notice_cfg.select_sender_required'));
+        setState(() => _error = context.tr('notice_manager.need_sender'));
         return;
       }
     }
@@ -578,10 +594,8 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
       senderAdapterIds: _senderAdapterIds,
       senderModified: _senderModified,
       emailTo: _emailCtrl.text,
-      webhookUrl: _webhookUrlCtrl.text,
-      webhookProfile: _webhookProfile,
-      webhookBodyTemplate: bodyTpl,
-      webhookHeaders: headersMap,
+      emailTransport: _emailTransport,
+      webhookChannel: webhook,
       subscriptions: _subscriptions,
     );
     Navigator.of(context).pop(payload);
@@ -622,8 +636,8 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                   Expanded(
                     child: Text(
                       widget.existing == null
-                          ? context.tr('app_native.ui.settings_ops.s016')
-                          : context.tr('app_native.ui.settings_ops.s022'),
+                          ? context.tr('notice_manager.add')
+                          : context.tr('notice_manager.edit'),
                       style: TextStyle(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w600,
@@ -648,12 +662,12 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                       TextField(
                         controller: _nameCtrl,
                         decoration: InputDecoration(
-                          labelText: context.tr('app_native.ui.settings_ops.s023'),
+                          labelText: context.tr('notice_manager.name'),
                         ),
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        context.tr('app_native.ui.settings_ops.s024'),
+                        context.tr('notice_manager.kind'),
                         style: TextStyle(
                           fontSize: 12.5,
                           color: tokens.mutedForeground,
@@ -665,7 +679,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                         children: [
                           for (final (k, lbl) in [
                             ('chat', context.tr('app_native.ui.settings_ops.s025')),
-                            ('smtp', context.tr('app_native.ui.settings_ops.s026')),
+                            ('smtp', context.tr('notice_manager.email')),
                             ('webhook', 'Webhook'),
                           ])
                             V2Button(
@@ -795,7 +809,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                                             ),
                                           ),
                                           Text(
-                                            '${t['platform'] ?? ''}',
+                                            _schedulePlatformLabel('${t['platform'] ?? ''}'),
                                             style: TextStyle(
                                               fontSize: 11,
                                               color: tokens.mutedForeground,
@@ -820,7 +834,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          context.tr('app_native.notice_cfg.sender_accounts'),
+                          context.tr('notice_manager.sender'),
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w500,
@@ -830,7 +844,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                         const SizedBox(height: 4),
                         if (platAccounts.isEmpty)
                           Text(
-                            context.tr('common.none'),
+                            context.tr('common.empty'),
                             style: TextStyle(
                               fontSize: 12,
                               color: tokens.mutedForeground,
@@ -862,44 +876,48 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                         TextField(
                           controller: _emailCtrl,
                           decoration: InputDecoration(
-                            labelText: context.tr('app_native.ui.settings_ops.s032'),
-                            hintText: 'admin@example.com',
+                            labelText: context.tr('notice_manager.recipient'),
+                            hintText: 'name@example.com',
                           ),
                         ),
-                      ] else ...[
-                        V2Select<String>(
-                          value: _webhookProfile,
-                          options: [
-                            V2SelectOption(value: 'generic', label: context.tr('app_native.ui.settings_ops.s033')),
-                            V2SelectOption(value: 'wecom', label: context.tr('app_native.ui.settings_ops.s034')),
-                            V2SelectOption(value: 'dingtalk', label: context.tr('app_native.ui.settings_ops.s035')),
-                            V2SelectOption(value: 'feishu', label: context.tr('app_native.ui.settings_ops.s036')),
-                            V2SelectOption(value: 'custom', label: context.tr('app_native.ui.settings_ops.s037')),
-                          ],
-                          onChanged: (v) => setState(() => _webhookProfile = v),
-                        ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _webhookUrlCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Webhook URL',
-                            hintText: 'https://...',
+                        const SizedBox(height: 8),
+                        Text(
+                          _emailTransport == 'legacy'
+                              ? context.tr('notice_manager.legacy_smtp')
+                              : _smtpReady
+                                  ? '${widget.meta['smtp_host'] ?? ''} · ${widget.meta['smtp_from'] ?? ''}'
+                                  : context.tr('notice_manager.smtp_missing'),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: _smtpReady
+                                ? tokens.mutedForeground
+                                : tokens.warning,
                           ),
                         ),
-                        if (_webhookProfile == 'custom') ...[
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _webhookBodyCtrl,
-                            maxLines: 4,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontFamily: 'monospace',
+                        if (_emailTransport == 'legacy') ...[
+                          const SizedBox(height: 6),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: V2Button(
+                              variant: V2ButtonVariant.outline,
+                              size: V2ButtonSize.sm,
+                              label: context.tr('notice_manager.shared'),
+                              onPressed: () =>
+                                  setState(() => _emailTransport = 'shared'),
                             ),
-                            decoration: InputDecoration(
-                              labelText: context.tr('app_native.ui.settings_ops.s038'),
+                          ),
+                        ] else ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            context.tr('notice_manager.shared_help'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: tokens.mutedForeground,
                             ),
                           ),
                         ],
+                      ] else ...[
+                        NoticeWebhookEditor(draft: _webhook),
                       ],
                       const SizedBox(height: 14),
                       // Multi-subscription policies header
@@ -907,7 +925,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                         children: [
                           Expanded(
                             child: Text(
-                              '${context.tr('app_native.ui.settings_ops.s039')} (${_subscriptions.length})',
+                              '${context.tr('notice_manager.policies')} (${_subscriptions.length})',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
@@ -1000,9 +1018,9 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                             V2Select<String>(
                               value: srcMode,
                               options: [
-                                V2SelectOption(value: 'all', label: context.tr('common.all')),
-                                V2SelectOption(value: 'platforms', label: context.tr('app_native.notice_cfg.source_platforms')),
-                                V2SelectOption(value: 'accounts', label: context.tr('app_native.notice_cfg.source_accounts')),
+                                V2SelectOption(value: 'all', label: context.tr('notice_manager.all')),
+                                V2SelectOption(value: 'platforms', label: context.tr('notice_manager.platforms')),
+                                V2SelectOption(value: 'accounts', label: context.tr('notice_manager.accounts')),
                               ],
                               onChanged: (v) => _updatePolicy(policyIdx, (p) {
                                 (p['source'] as Map<String, dynamic>)['mode'] = v;
@@ -1014,7 +1032,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                                   dense: true,
                                   contentPadding: EdgeInsets.zero,
                                   value: (src['platforms'] as List).contains(plat),
-                                  title: Text(plat, style: const TextStyle(fontSize: 12.5)),
+                                  title: Text(_schedulePlatformLabel(plat), style: const TextStyle(fontSize: 12.5)),
                                   onChanged: (v) => _updatePolicy(policyIdx, (p) {
                                     final list = List<String>.from(
                                       (p['source'] as Map)['platforms'] as List,
@@ -1056,7 +1074,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                               contentPadding: EdgeInsets.zero,
                               value: src['include_system'] != false,
                               title: Text(
-                                context.tr('app_native.notice_cfg.include_system'),
+                                context.tr('notice_manager.system'),
                                 style: const TextStyle(fontSize: 12.5),
                               ),
                               onChanged: (v) => _updatePolicy(policyIdx, (p) {
@@ -1067,19 +1085,60 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                             V2Select<String>(
                               value: subMode,
                               options: [
-                                V2SelectOption(value: 'levels', label: context.tr('app_native.notice_cfg.sub_levels')),
-                                V2SelectOption(value: 'events', label: context.tr('app_native.notice_cfg.sub_events')),
+                                V2SelectOption(value: 'levels', label: context.tr('notice_manager.levels')),
+                                V2SelectOption(value: 'events', label: context.tr('notice_manager.events')),
                               ],
                               onChanged: (v) => _updatePolicy(policyIdx, (p) {
+                                // Start from what the levels already select.
+                                if (v == 'events' && p['subscription'] != 'events') {
+                                  p['events'] = [
+                                    for (final e in _catalog)
+                                      if (e['default'] != false &&
+                                          levelMask &
+                                                  ((e['area'] as num?)?.toInt() ?? 0) !=
+                                              0)
+                                        '${e['op']}',
+                                  ];
+                                }
                                 p['subscription'] = v;
                               }),
                             ),
+                            if (subMode == 'levels' &&
+                                _catalog.any((e) => e['default'] == false))
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  context.tr('notice_manager.optin_hint', {
+                                    'events': _catalog
+                                        .where((e) => e['default'] == false)
+                                        .map((e) => _noticeEventLabel('${e['op']}'))
+                                        .join(context.tr('notice_manager.list_separator')),
+                                  }),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: tokens.mutedForeground,
+                                  ),
+                                ),
+                              ),
+                            if (subMode == 'levels'
+                                ? levelMask == 0
+                                : selectedEvents.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  context.tr('notice_manager.no_events'),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: tokens.warning,
+                                  ),
+                                ),
+                              ),
                             if (subMode == 'levels') ...[
                               for (final (bit, label) in [
-                                (1, context.tr('app_native.ui.settings_ops.s040')),
-                                (2, context.tr('app_native.ui.settings_ops.s041')),
-                                (4, context.tr('app_native.ui.settings_ops.s042')),
-                                (8, context.tr('app_native.ui.settings_ops.s043')),
+                                (1, context.tr('noticeset.area_1')),
+                                (2, context.tr('noticeset.area_2')),
+                                (4, context.tr('noticeset.area_4')),
+                                (8, context.tr('noticeset.area_8')),
                               ])
                                 CheckboxListTile(
                                   dense: true,
@@ -1103,7 +1162,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                                   contentPadding: EdgeInsets.zero,
                                   value: selectedEvents.contains('${ev['op']}'),
                                   title: Text(
-                                    '${ev['op']}',
+                                    _noticeEventLabel('${ev['op']}'),
                                     style: const TextStyle(fontSize: 12.5),
                                   ),
                                   onChanged: (v) => _updatePolicy(policyIdx, (p) {
@@ -1140,7 +1199,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                   V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.md,
-                    label: context.tr('app_native.ui.settings_ops.s044'),
+                    label: context.tr('common.cancel'),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                   const SizedBox(width: 8),
@@ -1174,6 +1233,98 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
   List<Map<String, dynamic>> _tasks = const [];
   List<BotAdapter> _adapters = const [];
   int _tzMinutes = 480;
+
+  /// Ids chosen for a batch operation; null while not selecting.
+  Set<int>? _selected;
+  bool _batchBusy = false;
+
+  static int _taskId(Map<String, dynamic> t) => (t['id'] as num?)?.toInt() ?? 0;
+
+  void _toggleSelected(Map<String, dynamic> t) {
+    if (_batchBusy) return;
+    final id = _taskId(t);
+    setState(() {
+      if (!_selected!.remove(id)) _selected!.add(id);
+    });
+  }
+
+  /// `enable`, `disable` or `delete`. What failed stays selected.
+  Future<void> _batch(String action) async {
+    final ids = [...?_selected];
+    if (ids.isEmpty || _batchBusy) return;
+    if (action == 'delete' &&
+        !await showDestructiveConfirm(
+          context,
+          title: context.tr('workspace.delete'),
+          message:
+              context.tr('workspace.delete_hint', {'count': '${ids.length}'}),
+          confirmLabel: context.tr('common.delete'),
+        )) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _batchBusy = true);
+    final api = context.read<AppState>().api;
+    final failed = <int>{};
+    for (final id in ids) {
+      try {
+        if (action == 'delete') {
+          await api.deleteJson('/api/schedules/$id');
+        } else {
+          await api.putJson(
+            '/api/schedules/$id',
+            body: {'enabled': action == 'enable'},
+          );
+        }
+      } catch (_) {
+        failed.add(id);
+      }
+    }
+    _toast(appTr('workspace.batch_result', {
+      'ok': '${ids.length - failed.length}',
+      'fail': '${failed.length}',
+    }));
+    await _load();
+    if (!mounted) return;
+    setState(() {
+      _batchBusy = false;
+      _selected = failed.isEmpty ? null : failed;
+    });
+  }
+
+  Widget _batchBar(BuildContext context, List<Map<String, dynamic>> shown) {
+    final selected = _selected!;
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(context.tr('workspace.selected', {'count': '${selected.length}'})),
+          V2Button(
+            variant: V2ButtonVariant.outline,
+            size: V2ButtonSize.sm,
+            label: context.tr('workspace.select_all'),
+            onPressed: _batchBusy
+                ? null
+                : () => setState(() => selected.addAll(shown.map(_taskId))),
+          ),
+          for (final action in const ['enable', 'disable', 'delete'])
+            V2Button(
+              key: ValueKey('schedule-batch-$action'),
+              variant: V2ButtonVariant.outline,
+              size: V2ButtonSize.sm,
+              destructiveText: action == 'delete',
+              label: context.tr('workspace.$action'),
+              onPressed: _batchBusy || selected.isEmpty
+                  ? null
+                  : () => _batch(action),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -1232,16 +1383,28 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
   String _scheduleSubtitle(Map<String, dynamic> t) {
     final trigger = (t['triggerType'] ?? 'daily').toString();
     final when = switch (trigger) {
-      'interval' => context.tr('app_native.ui.settings_ops.s045', {'p0': '${t['intervalMin'] ?? 30}'}),
+      'interval' => context.tr('schedules.every_n_min', {'n': '${t['intervalMin'] ?? 30}'}),
       'once' => context.tr('app_native.ui.settings_ops.s046', {'p0': '${t['onceDate'] ?? ''}', 'p1': '${t['cronTime'] ?? ''}'}).trim(),
       _ => context.tr('app_native.ui.settings_ops.s047', {'p0': '${t['cronTime'] ?? '09:00'}'}),
     };
     final act = switch (t['action']?.toString()) {
-      'command' => context.tr('app_native.ui.settings_ops.s048'),
-      'leave' => context.tr('app_native.ui.settings_ops.s049'),
-      _ => context.tr('schedules.action_send'),
+      'command' => context.tr('schedules.action_command'),
+      'leave' => context.tr('schedules.action_leave'),
+      'lua' => context.tr('schedules.action_lua'),
+      _ => context.tr('common.send_message'),
     };
-    return '$when · $act · ${t['targetType'] ?? 'group'}:${t['targetId'] ?? ''}';
+    final target = t['action'] == 'lua'
+        ? context.tr('schedules.lua_internal_target')
+        : t['targetId'] == '*'
+            ? context.tr('common.all_groups')
+            : '${context.tr(t['targetType'] == 'private' ? 'common.private_chat' : 'common.group')} ${t['targetId'] ?? ''}';
+    final lastRun = '${t['lastRun'] ?? ''}';
+    return [
+      when,
+      act,
+      target,
+      if (lastRun.isNotEmpty) '${context.tr('schedules.last_run')} $lastRun',
+    ].join(' · ');
   }
 
   Future<void> _openTaskEditor(
@@ -1274,16 +1437,16 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(context.tr('app_native.ui.settings_ops.s051')),
-          content: Text(context.tr('app_native.ui.settings_ops.s052', {'p0': '${t['name'] ?? t['id']}'})),
+          title: Text(context.tr('schedules.run_now')),
+          content: Text(context.tr('schedules.run_leave_confirm', {'id': '${t['targetId'] ?? ''}'})),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(context.tr('app_native.ui.settings_ops.s044')),
+              child: Text(context.tr('common.cancel')),
             ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(context.tr('app_native.ui.settings_ops.s053')),
+              child: Text(context.tr('schedules.action_leave')),
             ),
           ],
         ),
@@ -1296,9 +1459,11 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
           .api
           .postJson('/api/schedules/${t['id']}/run');
       if (res is Map && res['executed'] == false) {
-        _toast(appTr('app_native.ui.settings_ops.s054'));
+        _toast(appTr('schedules.run_fail'));
+      } else if (res is Map && res['conditionMet'] == false) {
+        _toast('${appTr('schedules.run_done')} · ${appTr('schedules.run_cond_miss')}');
       } else {
-        _toast(appTr('app_native.ui.settings_ops.s055'));
+        _toast(appTr('schedules.run_done'));
       }
       await _load();
     } catch (e) {
@@ -1307,6 +1472,17 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
   }
 
   Future<void> _deleteTask(Map<String, dynamic> t) async {
+    if (!await showDestructiveConfirm(
+          context,
+          title: context.tr('common.confirm_delete'),
+          message: '${t['name'] ?? ''}'.isEmpty
+              ? '#${t['id']}'
+              : '${t['name']}',
+          confirmLabel: context.tr('common.delete'),
+        ) ||
+        !mounted) {
+      return;
+    }
     try {
       await context.read<AppState>().api.deleteJson('/api/schedules/${t['id']}');
       await _load();
@@ -1339,7 +1515,9 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: TextField(
+              child: Row(
+                children: [
+                  Expanded(child: TextField(
                 controller: _searchCtrl,
                 decoration: InputDecoration(
                   hintText: context.tr('app_native.ui.settings_ops.s057'),
@@ -1356,7 +1534,29 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
                 ),
                 onChanged: (_) => setState(() {}),
               ),
+                  ),
+                  V2Button(
+                    key: const ValueKey('schedule-select'),
+                    variant: V2ButtonVariant.ghost,
+                    size: V2ButtonSize.icon,
+                    icon: _selected == null
+                        ? LucideIcons.listChecks
+                        : LucideIcons.x,
+                    tooltip: context.tr(
+                      _selected == null
+                          ? 'common.select'
+                          : 'common.exit_selection',
+                    ),
+                    onPressed: _batchBusy
+                        ? null
+                        : () => setState(
+                              () => _selected = _selected == null ? {} : null,
+                            ),
+                  ),
+                ],
+              ),
             ),
+            if (_selected != null) _batchBar(context, filtered),
           ],
         ),
         const SizedBox(height: 14),
@@ -1365,7 +1565,7 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
           footer: context.tr('app_native.ui.settings_ops.s058', {'p0': _tzLabel()}),
           children: [
             if (filtered.isEmpty)
-              StudioGroupedRow(title: l10n.t('common.none'))
+              StudioGroupedRow(title: l10n.t('common.empty'))
             else
               for (final t in filtered)
                 StudioGroupedRow(
@@ -1373,14 +1573,20 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
                       ? t['name'].toString()
                       : context.tr('app_native.ui.settings_ops.s059', {'p0': '${t['id']}'}),
                   subtitle: _scheduleSubtitle(t),
-                  trailing: Row(
+                  leading: _selected == null
+                      ? null
+                      : Checkbox(
+                          value: _selected!.contains(_taskId(t)),
+                          onChanged: (_) => _toggleSelected(t),
+                        ),
+                  trailing: _selected != null ? null : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       V2Button(
                         variant: V2ButtonVariant.ghost,
                         size: V2ButtonSize.icon,
                         icon: LucideIcons.play,
-                        tooltip: context.tr('app_native.ui.settings_ops.s060'),
+                        tooltip: context.tr('schedules.run_now'),
                         onPressed: () => _runNow(t),
                       ),
                       V2Button(
@@ -1388,7 +1594,7 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
                         size: V2ButtonSize.icon,
                         destructiveText: true,
                         icon: LucideIcons.trash2,
-                        tooltip: context.tr('common.delete'),
+                        tooltip: context.tr('app_native.ui.settings_ops.delete_task'),
                         onPressed: () => _deleteTask(t),
                       ),
                       V2Switch(
@@ -1407,11 +1613,13 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
                       ),
                     ],
                   ),
-                  onTap: () => _openTaskEditor(context, existing: t),
+                  onTap: () => _selected == null
+                      ? _openTaskEditor(context, existing: t)
+                      : _toggleSelected(t),
                 ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.plus, size: 19, color: tokens.primary),
-              title: context.tr('app_native.ui.settings_ops.s062'),
+              title: context.tr('schedules.add'),
               titleColor: tokens.primary,
               showChevron: true,
               onTap: () => _openTaskEditor(context),
@@ -1422,6 +1630,15 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
     );
   }
 }
+
+String _schedulePlatformLabel(String platform) => switch (platform) {
+      'onebot_v11' => 'QQ / OneBot',
+      'milky' => 'Milky',
+      'qq_official' => appTr('app_native.ui.settings_ops.s027'),
+      'discord' => 'Discord',
+      'kook' => 'KOOK',
+      _ => platform,
+    };
 
 class _ScheduleTaskDialog extends StatefulWidget {
   const _ScheduleTaskDialog({required this.existing, required this.adapters});
@@ -1441,6 +1658,11 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
   late final TextEditingController _onceDateCtrl;
   late final TextEditingController _contentCtrl;
   late final TextEditingController _conditionCtrl;
+  late final TextEditingController _idleDaysCtrl;
+
+  /// `none`, `inactive` (`inactive>=N`) or `custom`, for a condition written
+  /// in another form by an earlier version.
+  String _condition = 'none';
 
   String _adapterId = '';
   String _platform = 'onebot_v11';
@@ -1473,7 +1695,16 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
         TextEditingController(text: '${t?['intervalMin'] ?? 30}');
     _onceDateCtrl = TextEditingController(text: '${t?['onceDate'] ?? ''}');
     _contentCtrl = TextEditingController(text: '${t?['content'] ?? ''}');
-    _conditionCtrl = TextEditingController(text: '${t?['condition'] ?? ''}');
+    final condition = '${t?['condition'] ?? ''}'.trim();
+    final idle = RegExp(r'^inactive\s*>=\s*(\d+)$', caseSensitive: false)
+        .firstMatch(condition);
+    _condition = condition.isEmpty
+        ? 'none'
+        : idle != null
+            ? 'inactive'
+            : 'custom';
+    _conditionCtrl = TextEditingController(text: condition);
+    _idleDaysCtrl = TextEditingController(text: idle?.group(1) ?? '7');
   }
 
   @override
@@ -1485,18 +1716,64 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
     _onceDateCtrl.dispose();
     _contentCtrl.dispose();
     _conditionCtrl.dispose();
+    _idleDaysCtrl.dispose();
     super.dispose();
   }
 
+  /// A task made before accounts existed names a platform only.
+  bool get _legacyAccount =>
+      widget.existing != null && '${widget.existing?['adapterId'] ?? ''}'.isEmpty;
+
+  Widget _label(String key, {String? hint}) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              context.tr(key),
+              style: TextStyle(
+                fontSize: 12.5,
+                color: AppTokens.of(context).foreground,
+              ),
+            ),
+            if (hint != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                context.tr(hint),
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.45,
+                  color: AppTokens.of(context).mutedForeground,
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+
   void _submit() {
-    if (_nameCtrl.text.trim().isEmpty) {
-      setState(() => _error = context.tr('app_native.ui.settings_ops.s063'));
+    if (_adapterId.isEmpty && !_legacyAccount) {
+      setState(() => _error = context.tr('schedules.need_account'));
       return;
     }
-    if (_targetIdCtrl.text.trim().isEmpty) {
-      setState(() => _error = context.tr('app_native.ui.settings_ops.s021'));
+    final needsContent = _action == 'send' || _action == 'command';
+    if (_targetIdCtrl.text.trim().isEmpty ||
+        (needsContent && _contentCtrl.text.trim().isEmpty)) {
+      setState(() => _error = context.tr('schedules.need_fields'));
       return;
     }
+    if (_triggerType == 'once' && _onceDateCtrl.text.trim().isEmpty) {
+      setState(() => _error = context.tr('schedules.need_once_date'));
+      return;
+    }
+    final idleDays = int.tryParse(_idleDaysCtrl.text.trim()) ?? 7;
+    final condition = _targetType == 'private'
+        ? ''
+        : switch (_condition) {
+            'inactive' => 'inactive>=${idleDays < 1 ? 1 : idleDays}',
+            'custom' => _conditionCtrl.text.trim(),
+            _ => '',
+          };
     final sortedDays = _days.toList()..sort();
     Navigator.of(context).pop({
       'name': _nameCtrl.text.trim(),
@@ -1506,11 +1783,11 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
       'targetId': _targetIdCtrl.text.trim(),
       'triggerType': _triggerType,
       'cronTime': _cronTimeCtrl.text.trim(),
-      'days': sortedDays.join(','),
+      'days': _triggerType == 'daily' ? sortedDays.join(',') : '',
       'intervalMin': int.tryParse(_intervalCtrl.text.trim()) ?? 30,
       'onceDate': _onceDateCtrl.text.trim(),
       'action': _action,
-      'condition': _conditionCtrl.text.trim(),
+      'condition': condition,
       'content': _contentCtrl.text,
       'enabled': widget.existing?['enabled'] ?? true,
     });
@@ -1537,7 +1814,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      widget.existing == null ? context.tr('app_native.ui.settings_ops.s062') : context.tr('app_native.ui.settings_ops.s064'),
+                      widget.existing == null ? context.tr('schedules.add') : context.tr('schedules.editing'),
                       style: TextStyle(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w600,
@@ -1561,63 +1838,55 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                     children: [
                       TextField(
                         controller: _nameCtrl,
-                        decoration: InputDecoration(labelText: context.tr('app_native.ui.settings_ops.s065')),
+                        decoration: InputDecoration(
+                          labelText: context.tr('common.name'),
+                          hintText: context.tr('schedules.name_ph'),
+                        ),
                       ),
                       const SizedBox(height: 10),
-                      if (widget.adapters.isNotEmpty) ...[
-                        V2Select<String>(
-                          value: widget.adapters.any((a) => a.id == _adapterId)
-                              ? _adapterId
-                              : '',
-                          options: [
-                            V2SelectOption(value: '', label: context.tr('app_native.ui.settings_ops.s066')),
-                            for (final a in widget.adapters)
-                              V2SelectOption(value: a.id, label: a.name),
-                          ],
-                          onChanged: (v) => setState(() {
-                            _adapterId = v;
-                            final matched = widget.adapters.where((a) => a.id == v);
-                            if (matched.isNotEmpty) {
-                              _platform = matched.first.chatPlatform;
-                            }
-                          }),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                      Row(
-                        children: [
-                          Expanded(
-                            child: V2Select<String>(
-                              value: _platform,
-                              options: [
-                                V2SelectOption(value: 'onebot_v11', label: 'QQ / OneBot'),
-                                V2SelectOption(value: 'milky', label: 'Milky'),
-                                V2SelectOption(value: 'qq_official', label: context.tr('app_native.ui.settings_ops.s027')),
-                                V2SelectOption(value: 'discord', label: 'Discord'),
-                                V2SelectOption(value: 'kook', label: 'KOOK'),
-                                V2SelectOption(value: 'openopq', label: context.tr('app_native.ui.settings_ops.s067')),
-                              ],
-                              onChanged: (v) => setState(() => _platform = v),
+                      _label('schedules.account'),
+                      V2Select<String>(
+                        value: _adapterId,
+                        options: [
+                          if (_legacyAccount)
+                            V2SelectOption(
+                              value: '',
+                              label: context.tr('schedules.account_legacy', {'platform': _schedulePlatformLabel(_platform)}),
+                            )
+                          else if (_adapterId.isEmpty)
+                            V2SelectOption(value: '', label: context.tr('schedules.account_none')),
+                          if (_adapterId.isNotEmpty && !widget.adapters.any((a) => a.id == _adapterId))
+                            V2SelectOption(
+                              value: _adapterId,
+                              label: context.tr('schedules.account_legacy', {'platform': _schedulePlatformLabel(_platform)}),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: V2Select<String>(
-                              value: _targetType,
-                              options: [
-                                V2SelectOption(value: 'group', label: context.tr('playground.group')),
-                                V2SelectOption(value: 'private', label: context.tr('playground.private')),
-                              ],
-                              onChanged: (v) => setState(() => _targetType = v),
-                            ),
-                          ),
+                          for (final a in widget.adapters)
+                            V2SelectOption(value: a.id, label: a.name),
                         ],
+                        onChanged: (v) => setState(() {
+                          _adapterId = v;
+                          final matched = widget.adapters.where((a) => a.id == v);
+                          if (matched.isNotEmpty) {
+                            _platform = matched.first.chatPlatform;
+                          }
+                        }),
+                      ),
+                      const SizedBox(height: 10),
+                      _label('schedules.target_type'),
+                      V2Select<String>(
+                        value: _targetType,
+                        options: [
+                          V2SelectOption(value: 'group', label: context.tr('common.group')),
+                          V2SelectOption(value: 'private', label: context.tr('common.private_chat')),
+                        ],
+                        onChanged: (v) => setState(() => _targetType = v),
                       ),
                       const SizedBox(height: 10),
                       TextField(
                         controller: _targetIdCtrl,
                         decoration: InputDecoration(
-                          labelText: _targetType == 'group' ? context.tr('app_native.ui.settings_ops.s030') : context.tr('app_native.ui.settings_ops.s031'),
+                          labelText: context.tr('schedules.target_id'),
+                          hintText: context.tr('schedules.target_id_ph'),
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -1627,9 +1896,9 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                             child: V2Select<String>(
                               value: _triggerType,
                               options: [
-                                V2SelectOption(value: 'daily', label: context.tr('backup.ui_schedule_daily')),
-                                V2SelectOption(value: 'interval', label: context.tr('app_native.ui.settings_ops.s068')),
-                                V2SelectOption(value: 'once', label: context.tr('app_native.ui.settings_ops.s069')),
+                                V2SelectOption(value: 'daily', label: context.tr('schedules.trig_daily')),
+                                V2SelectOption(value: 'interval', label: context.tr('schedules.trig_interval')),
+                                V2SelectOption(value: 'once', label: context.tr('schedules.trig_once')),
                               ],
                               onChanged: (v) => setState(() => _triggerType = v),
                             ),
@@ -1639,10 +1908,11 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                             child: V2Select<String>(
                               value: _action,
                               options: [
-                                V2SelectOption(value: 'send', label: context.tr('schedules.action_send')),
-                                V2SelectOption(value: 'command', label: context.tr('app_native.ui.settings_ops.s048')),
-                                V2SelectOption(value: 'leave', label: context.tr('app_native.ui.settings_ops.s049')),
-                                const V2SelectOption(value: 'lua', label: 'Lua'),
+                                V2SelectOption(value: 'send', label: context.tr('common.send_message')),
+                                V2SelectOption(value: 'command', label: context.tr('schedules.action_command')),
+                                V2SelectOption(value: 'leave', label: context.tr('schedules.action_leave')),
+                                if (_action == 'lua')
+                                  V2SelectOption(value: 'lua', label: context.tr('schedules.action_lua')),
                               ],
                               onChanged: (v) => setState(() => _action = v),
                             ),
@@ -1654,20 +1924,22 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                         TextField(
                           controller: _intervalCtrl,
                           keyboardType: TextInputType.number,
-                          decoration: InputDecoration(labelText: context.tr('app_native.ui.settings_ops.s070')),
+                          decoration: InputDecoration(labelText: '${context.tr('schedules.interval_label')} (${context.tr('schedules.interval_unit')})'),
                         )
                       else ...[
                         TextField(
                           controller: _cronTimeCtrl,
                           decoration: InputDecoration(
-                            labelText: context.tr('app_native.ui.settings_ops.s071'),
+                            labelText: context.tr('schedules.time'),
                             hintText: '09:00',
                           ),
                         ),
                         if (_triggerType == 'daily') ...[
                           const SizedBox(height: 10),
                           Text(
-                            context.tr('app_native.platform_ext.sched_days'),
+                            _days.isEmpty
+                                ? '${context.tr('schedules.days')} ${context.tr('schedules.everyday')}'
+                                : context.tr('schedules.days'),
                             style: TextStyle(
                               fontSize: 12,
                               color: tokens.mutedForeground,
@@ -1680,8 +1952,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                             children: [
                               for (var d = 0; d < 7; d++)
                                 FilterChip(
-                                  label: Text(context
-                                      .tr('app_native.platform_ext.day_$d')),
+                                  label: Text(context.tr('schedules.week_short').split(',')[d]),
                                   selected: _days.contains(d),
                                   onSelected: (sel) => setState(() {
                                     if (sel) {
@@ -1699,7 +1970,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                           TextField(
                             controller: _onceDateCtrl,
                             decoration: InputDecoration(
-                              labelText: context.tr('app_native.ui.settings_ops.s072'),
+                              labelText: context.tr('schedules.once_date'),
                               hintText: '2026-12-01',
                             ),
                           ),
@@ -1711,17 +1982,47 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                           controller: _contentCtrl,
                           maxLines: 3,
                           decoration: InputDecoration(
-                            labelText: _action == 'command' ? context.tr('app_native.ui.settings_ops.s073') : context.tr('app_native.ui.settings_ops.s074'),
+                            labelText: _action == 'command' ? context.tr('schedules.plugin_command') : context.tr('schedules.content'),
+                            hintText: _action == 'command' ? context.tr('schedules.plugin_command_placeholder') : context.tr('schedules.content_placeholder'),
+                            helperText: _action == 'command' ? context.tr('schedules.plugin_command_hint') : null,
+                            helperMaxLines: 4,
                           ),
                         ),
                       ],
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: _conditionCtrl,
-                        decoration: InputDecoration(
-                          labelText: context.tr('app_native.ui.settings_ops.s075'),
+                      if (_targetType == 'group') ...[
+                        const SizedBox(height: 10),
+                        _label('schedules.condition', hint: 'schedules.condition_hint'),
+                        V2Select<String>(
+                          value: _condition,
+                          options: [
+                            V2SelectOption(value: 'none', label: context.tr('schedules.cond_none')),
+                            V2SelectOption(value: 'inactive', label: context.tr('schedules.cond_inactive')),
+                            if (_condition == 'custom')
+                              V2SelectOption(value: 'custom', label: context.tr('schedules.cond_custom')),
+                          ],
+                          onChanged: (v) => setState(() => _condition = v),
                         ),
-                      ),
+                        if (_condition == 'inactive') ...[
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _idleDaysCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: context.tr('schedules.cond_inactive'),
+                              suffixText: context.tr('schedules.cond_days_suffix'),
+                            ),
+                          ),
+                        ],
+                        if (_condition == 'custom') ...[
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _conditionCtrl,
+                            decoration: InputDecoration(
+                              labelText: context.tr('schedules.cond_custom'),
+                            ),
+                          ),
+                        ],
+                      ],
                     ],
                   ),
                 ),
@@ -1740,7 +2041,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                   V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.md,
-                    label: context.tr('app_native.ui.settings_ops.s044'),
+                    label: context.tr('common.cancel'),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                   const SizedBox(width: 8),
@@ -1784,52 +2085,34 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
   String _dailyTime = '03:00';
   int _keepDays = 7;
   Map<String, bool> _autoSelection = _defaultSelection();
-  Map<String, bool> _manualSelection = _defaultSelection();
-  Map<String, dynamic>? _upgradeReport;
+  Map<String, bool> _manualSelection = _allSelection();
+  LegacyTextReport? _upgradeReport;
 
-  static List<(String, String)> get _selectionDefs =>
-      [
-    ('config', appTr('app_native.ui.settings_ops.s076')),
-    ('coreDatabase', appTr('app_native.ui.settings_ops.s077')),
-    ('characterCards', appTr('backup.sel_characterCards')),
-    ('chatHistory', appTr('app_native.ui.settings_ops.s078')),
-    ('gameLogs', appTr('app_native.ui.settings_ops.s079')),
-    ('runtimeLogs', appTr('backup.sel_runtimeLogs')),
-    ('auditLogs', appTr('app_native.ui.settings_ops.s080')),
-    ('decks', appTr('app_native.ui.settings_ops.s081')),
-    ('rules', appTr('app_native.ui.settings_ops.s082')),
-    ('help', appTr('app_native.ui.settings_ops.s083')),
-    ('cardTemplates', appTr('backup.sel_cardTemplates')),
-    ('jsPlugins', appTr('app_native.ui.settings_ops.s084')),
-    ('luaMods', appTr('app_native.ui.settings_ops.s085')),
-    ('uploadedAssets', appTr('app_native.ui.settings_ops.s086')),
-    ('resourceImages', appTr('app_native.ui.settings_ops.s087')),
-    ('gameLogImages', appTr('app_native.ui.settings_ops.s088')),
-    ('chatMedia', appTr('app_native.ui.settings_ops.s089')),
-  ];
+  /// Everything a backup can hold, grouped as the WebUI groups it.
+  static const _selectionGroups = {
+    'group_data': ['config', 'coreDatabase', 'characterCards', 'chatHistory'],
+    'group_logs': ['gameLogs', 'runtimeLogs', 'auditLogs'],
+    'group_resources': [
+      'decks', 'rules', 'help', 'cardTemplates', 'jsPlugins', 'luaMods', //
+    ],
+    'group_media': [
+      'uploadedAssets', 'resourceImages', 'gameLogImages', 'chatMedia', //
+    ],
+  };
 
+  static Iterable<String> get _selectionKeys =>
+      _selectionGroups.values.expand((keys) => keys);
+
+  /// What the core backs up automatically unless told otherwise.
   static Map<String, bool> _defaultSelection() => {
-        for (final (k, _) in _selectionDefs)
-          k: k != 'runtimeLogs' && k != 'chatMedia',
+        for (final k in _selectionKeys)
+          k: k != 'runtimeLogs' &&
+              k != 'auditLogs' &&
+              !_selectionGroups['group_media']!.contains(k),
       };
 
   static Map<String, bool> _allSelection() => {
-        for (final (k, _) in _selectionDefs) k: true,
-      };
-
-  static Map<String, bool> _coreOnlySelection() => {
-        for (final (k, _) in _selectionDefs)
-          k: const {
-            'config',
-            'coreDatabase',
-            'characterCards',
-            'decks',
-            'rules',
-            'help',
-            'cardTemplates',
-            'jsPlugins',
-            'luaMods',
-          }.contains(k),
+        for (final k in _selectionKeys) k: true,
       };
 
   @override
@@ -1861,7 +2144,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
     _loads.reset();
     try {
       final res = await Future.wait<dynamic>([
-        app.api.getJson('/api/backup/list').catchError((_) => const []),
+        _loads.track('/api/backup/list', app.api.getJson('/api/backup/list'), const []),
         _loads.track('/api/backup/config', app.api.getJson('/api/backup/config'), const {}),
         app.api
             .getJson('/api/legacy/texts/upgrade-report')
@@ -1876,7 +2159,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       final rawSel = cfg['selection'] is Map ? cfg['selection'] as Map : null;
       final nextSel = _defaultSelection();
       if (rawSel != null) {
-        for (final (k, _) in _selectionDefs) {
+        for (final k in _selectionKeys) {
           if (rawSel.containsKey(k)) nextSel[k] = rawSel[k] == true;
         }
       }
@@ -1888,9 +2171,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
         _dailyTime = (cfg['dailyTime'] ?? '03:00').toString();
         _keepDays = (cfg['keepDays'] as num?)?.toInt() ?? 7;
         _autoSelection = nextSel;
-        _upgradeReport = res[2] is Map<String, dynamic>
-            ? res[2] as Map<String, dynamic>
-            : null;
+        _upgradeReport = LegacyTextReport.read(res[2]);
         _loading = false;
         _hasLoaded = true;
       });
@@ -1917,11 +2198,13 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
         'schedule': _schedule,
         'intervalHours': _intervalHours,
         'dailyTime': _dailyTime,
-        'keepDays': _keepDays.clamp(1, 3650),
+        'keepDays': _keepDays,
         'selection': _autoSelection,
       });
     } catch (e) {
-      _toast(appTr('app_native.ui.settings_ops.s090', {'p0': '$e'}));
+      _toast('${appTr('backup.ui_auto_save_failed')} · $e');
+      // Show what is still in effect instead of the refused change.
+      await _load();
     }
   }
 
@@ -1936,7 +2219,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       await app.api
           .postJson('/api/backup/create', body: {'selection': selection});
       await _load();
-      _toast(appTr('app_native.ui.settings_ops.s092'));
+      _toast(appTr('backup.ui_saved_to_server'));
       return true;
     } catch (e) {
       _toast(appTr('app_native.ui.settings_ops.s093', {'p0': '$e'}));
@@ -1962,34 +2245,60 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
     }
   }
 
+  /// The core reports when a backup was made in Unix seconds.
+  static String _createdAt(dynamic seconds) => seconds is num
+      ? DateTime.fromMillisecondsSinceEpoch(seconds.toInt() * 1000)
+          .toString()
+          .substring(0, 16)
+      : '${seconds ?? ''}';
+
+  Future<bool> _confirmRestore(String message) => showConfirmDialog(
+        context,
+        title: context.tr('backup.backup_restore_title'),
+        message: '$message\n${context.tr('mcp.restore_backup_hint')}',
+        confirmLabel: context.tr('backup.ui_restore'),
+        destructive: true,
+      );
+
+  Future<void> _deleteBackup(Map<String, dynamic> b) async {
+    final name = b['name']?.toString();
+    if (name == null) return;
+    if (!await showDestructiveConfirm(
+          context,
+          title: context.tr('common.confirm_delete'),
+          message: context.tr('backup.ui_delete_confirm', {'name': name}),
+          confirmLabel: context.tr('common.delete'),
+        ) ||
+        !mounted) {
+      return;
+    }
+    final auto = b['automatic'] == true ? '1' : '0';
+    try {
+      await context.read<AppState>().api.deleteJson(
+            '/api/backup/${Uri.encodeComponent(name)}?automatic=$auto',
+          );
+    } catch (e) {
+      _toast('${appTr('backup.ui_delete_failed')} · $e');
+    }
+    await _load();
+  }
+
   Future<void> _restoreStored(Map<String, dynamic> b) async {
     final name = b['name']?.toString();
     if (name == null) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(context.tr('app_native.ui.settings_ops.s095')),
-        content: Text(context.tr('app_native.ui.settings_ops.s096', {'p0': name})),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(context.tr('app_native.ui.settings_ops.s044')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(context.tr('app_native.ui.settings_ops.s097')),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
+    if (!await _confirmRestore(
+          context.tr('backup.ui_restore_stored_confirm', {'name': name}),
+        ) ||
+        !mounted) {
+      return;
+    }
     _bump(() => _busy = true);
     try {
       await context.read<AppState>().api.postJson(
         '/api/backup/restore-stored',
         body: {'name': name, 'automatic': b['automatic'] == true},
       );
-      _toast(appTr('app_native.ui.settings_ops.s098'));
+      _toast(appTr('backup.ui_restore_staged_desc'));
     } catch (e) {
       _toast(appTr('app_native.ui.settings_ops.s099', {'p0': '$e'}));
     } finally {
@@ -2004,6 +2313,10 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       extensions: const ['zip'],
     );
     if (picked == null || !mounted) return;
+    if (!await _confirmRestore(context.tr('backup.restore_confirm')) ||
+        !mounted) {
+      return;
+    }
     _bump(() => _busy = true);
     try {
       await context.read<AppState>().api.postBytes(
@@ -2011,7 +2324,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
             picked.bytes,
             contentType: 'application/zip',
           );
-      _toast(appTr('app_native.ui.settings_ops.s101', {'p0': picked.name}));
+      _toast(appTr('backup.ui_restore_staged_desc'));
       await _load();
     } catch (e) {
       _toast(appTr('app_native.ui.settings_ops.s102', {'p0': '$e'}));
@@ -2020,15 +2333,45 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
     }
   }
 
+  List<Widget> _selectionSections(
+    BuildContext context,
+    Map<String, bool> selection,
+    String note,
+    ValueChanged<Map<String, bool>> onChanged,
+  ) =>
+      [
+        for (final MapEntry(key: group, value: keys)
+            in _selectionGroups.entries) ...[
+          StudioGroupedSection(
+            title: context.tr('backup.$group'),
+            footer: group == _selectionGroups.keys.last
+                ? context.tr(note)
+                : null,
+            children: [
+              for (final k in keys)
+                StudioGroupedRow(
+                  title: context.tr('backup.sel_$k'),
+                  subtitle: context.tr('backup.sel_${k}_desc'),
+                  trailing: V2Switch(
+                    key: ValueKey('backup-$k'),
+                    value: selection[k] == true,
+                    onChanged: (v) => onChanged({...selection, k: v}),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
+      ];
+
   void _openAutoSelectionPage(BuildContext ctx) {
     final nav = StudioSettingsNavScope.maybeOf(ctx);
     if (nav == null) return;
     nav.pushPage(
-      title: context.tr('app_native.ui.settings_ops.s103'),
+      title: context.tr('feature_help.backup_selection'),
       builder: (_) => ListenableBuilder(
         listenable: _rev,
         builder: (c, _) {
-          final count = _autoSelection.values.where((v) => v).length;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -2048,15 +2391,6 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                   V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.sm,
-                    label: context.tr('app_native.ui.settings_ops.s105'),
-                    onPressed: () async {
-                      _bump(() => _autoSelection = _coreOnlySelection());
-                      await _saveAutoConfig();
-                    },
-                  ),
-                  V2Button(
-                    variant: V2ButtonVariant.outline,
-                    size: V2ButtonSize.sm,
                     label: context.tr('app_native.ui.settings_ops.s106'),
                     onPressed: () async {
                       _bump(() => _autoSelection = _defaultSelection());
@@ -2066,24 +2400,14 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                 ],
               ),
               const SizedBox(height: 14),
-              StudioGroupedSection(
-                title: context.tr('app_native.ui.settings_ops.s107', {'p0': '$count', 'p1': '${_selectionDefs.length}'}),
-                footer: context.tr('app_native.ui.settings_ops.s108'),
-                children: [
-                  for (final (k, label) in _selectionDefs)
-                    StudioGroupedRow(
-                      title: label,
-                      trailing: V2Switch(
-                        value: _autoSelection[k] == true,
-                        onChanged: (v) async {
-                          _bump(
-                            () => _autoSelection = {..._autoSelection, k: v},
-                          );
-                          await _saveAutoConfig();
-                        },
-                      ),
-                    ),
-                ],
+              ..._selectionSections(
+                c,
+                _autoSelection,
+                'feature_help.backup_auto_selection',
+                (next) async {
+                  _bump(() => _autoSelection = next);
+                  await _saveAutoConfig();
+                },
               ),
             ],
           );
@@ -2099,7 +2423,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       return;
     }
     nav.pushPage(
-      title: context.tr('app_native.ui.settings_ops.s109'),
+      title: context.tr('backup.ui_backup_now'),
       builder: (_) => ListenableBuilder(
         listenable: _rev,
         builder: (c, _) {
@@ -2121,13 +2445,6 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                   V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.sm,
-                    label: context.tr('app_native.ui.settings_ops.s105'),
-                    onPressed: () =>
-                        _bump(() => _manualSelection = _coreOnlySelection()),
-                  ),
-                  V2Button(
-                    variant: V2ButtonVariant.outline,
-                    size: V2ButtonSize.sm,
                     label: context.tr('app_native.ui.settings_ops.s110'),
                     onPressed: () => _bump(
                       () => _manualSelection =
@@ -2137,23 +2454,12 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                 ],
               ),
               const SizedBox(height: 14),
-              StudioGroupedSection(
-                title: context.tr('app_native.ui.settings_ops.s111', {'p0': '$count', 'p1': '${_selectionDefs.length}'}),
-                footer: context.tr('app_native.ui.settings_ops.s112'),
-                children: [
-                  for (final (k, label) in _selectionDefs)
-                    StudioGroupedRow(
-                      title: label,
-                      trailing: V2Switch(
-                        value: _manualSelection[k] == true,
-                        onChanged: (v) => _bump(
-                          () => _manualSelection = {..._manualSelection, k: v},
-                        ),
-                      ),
-                    ),
-                ],
+              ..._selectionSections(
+                c,
+                _manualSelection,
+                'feature_help.backup_selection_note',
+                (next) => _bump(() => _manualSelection = next),
               ),
-              const SizedBox(height: 16),
               V2Button(
                 fullWidth: true,
                 size: V2ButtonSize.md,
@@ -2176,107 +2482,67 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
     );
   }
 
-  void _openLegacyImportPage(BuildContext ctx, AppLocalizations l10n) {
-    final nav = StudioSettingsNavScope.maybeOf(ctx);
-    if (nav == null) return;
-    final dirCtrl = TextEditingController();
-    var overwrite = false;
-    var overwriteData = false;
-    var busy = false;
-    String? err;
-    nav.pushPage(
-      title: context.tr('app_native.ui.settings_ops.s115'),
-      builder: (pageCtx) => StatefulBuilder(
-        builder: (pageCtx, setPage) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            StudioGroupedSection(
-              footer: context.tr('app_native.ui.settings_ops.s116'),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: TextField(
-                    controller: dirCtrl,
-                    style: const TextStyle(fontFamily: 'monospace'),
-                    decoration: InputDecoration(
-                      labelText: context.tr('app_native.ui.settings_ops.s117'),
-                      hintText: '/path/to/Dice',
-                      errorText: err,
-                    ),
-                  ),
-                ),
-                StudioGroupedRow(
-                  title:
-                      context.tr('app_native.platform_ext.legacy_overwrite'),
-                  trailing: V2Switch(
-                    value: overwrite,
-                    onChanged: busy
-                        ? null
-                        : (v) => setPage(() => overwrite = v),
-                  ),
-                ),
-                StudioGroupedRow(
-                  title: context
-                      .tr('app_native.platform_ext.legacy_overwrite_data'),
-                  trailing: V2Switch(
-                    value: overwriteData,
-                    onChanged: busy
-                        ? null
-                        : (v) => setPage(() => overwriteData = v),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            V2Button(
-              label: context.tr('backup.legacy_import'),
-              loading: busy,
-              fullWidth: true,
-              onPressed: busy
-                  ? null
-                  : () async {
-                      final dir = dirCtrl.text.trim();
-                      if (dir.isEmpty) {
-                        setPage(() => err =
-                            context.tr('app_native.ui.settings_ops.s118'));
-                        return;
-                      }
-                      setPage(() {
-                        busy = true;
-                        err = null;
-                      });
-                      try {
-                        final res = await context.read<AppState>().api.postJson(
-                          '/api/legacy/import',
-                          body: {
-                            'dir': dir,
-                            'overwrite': overwrite,
-                            'overwrite_data': overwriteData,
-                          },
-                        );
-                        _toast(appTr('app_native.ui.settings_ops.s119', {
-                          'p0':
-                              '${res is Map ? (res['summary'] ?? appTr('app_native.ui.settings_ops.f04')) : appTr('app_native.ui.settings_ops.f04')}',
-                        }));
-                        await _load();
-                        if (mounted) nav.popPage();
-                      } catch (e) {
-                        setPage(() {
-                          busy = false;
-                          err = '$e';
-                        });
-                      }
-                    },
+  /// One automatic-backup setting. With a [max] it is a whole number from 1,
+  /// otherwise a time of day.
+  Widget _autoValueRow(
+    StudioSettingsNavScope? nav, {
+    required IconData icon,
+    required String label,
+    required String value,
+    int? max,
+    required ValueChanged<String> onSave,
+  }) =>
+      StudioGroupedRow(
+        key: ValueKey(label),
+        leading: Icon(
+          icon,
+          size: 19,
+          color: AppTokens.of(context).foreground.withValues(alpha: 0.82),
+        ),
+        title: context.tr(label),
+        value: value,
+        valueMono: true,
+        showChevron: true,
+        onTap: () => nav?.openFormEditor(
+          context,
+          title: context.tr(label),
+          saveLabel: context.tr('common.save'),
+          fields: [
+            StudioFormFieldSpec(
+              key: 'value',
+              label: context.tr(label),
+              initialValue: value,
+              keyboardType:
+                  max == null ? TextInputType.datetime : TextInputType.number,
+              monospace: true,
             ),
           ],
+          validator: (v) {
+            final text = v['value']!.trim();
+            if (max == null) {
+              return RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(text)
+                  ? null
+                  : 'HH:MM';
+            }
+            final n = int.tryParse(text);
+            return n == null || n < 1 || n > max ? '1–$max' : null;
+          },
+          onSave: (v) async {
+            _bump(() => onSave(v['value']!.trim()));
+            await _saveAutoConfig();
+          },
         ),
-      ),
+      );
+
+  void _openLegacyImportPage(BuildContext ctx) {
+    StudioSettingsNavScope.maybeOf(ctx)?.pushPage(
+      title: context.tr('app_native.legacy_import.title'),
+      builder: (_) => LegacyImportPage(onImported: _load),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final tokens = AppTokens.of(context);
     final nav = StudioSettingsNavScope.maybeOf(context);
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
@@ -2293,12 +2559,13 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       children: [
         if (_loads.hasFailures) LoadFailureBanner(onRetry: _load),
         StudioGroupedSection(
-          title: context.tr('app_native.ui.settings_ops.s120'),
+          title: context.tr('backup.backup_restore_title'),
+          footer: context.tr('backup.restore_warning'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.archive, size: 19, color: tokens.primary),
-              title: _busy ? context.tr('app_native.ui.settings_ops.s121') : context.tr('app_native.ui.settings_ops.s109'),
-              value: context.tr('app_native.ui.settings_ops.s122', {'p0': '$manualCount', 'p1': '${_selectionDefs.length}'}),
+              title: _busy ? context.tr('app_native.ui.settings_ops.s121') : context.tr('backup.ui_backup_now'),
+              value: context.tr('app_native.ui.settings_ops.s122', {'p0': '$manualCount', 'p1': '${_selectionKeys.length}'}),
               titleColor: tokens.primary,
               showChevron: true,
               onTap: _busy ? null : () => _openManualBackupPicker(context),
@@ -2314,11 +2581,12 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
         const SizedBox(height: 16),
 
         StudioGroupedSection(
-          title: context.tr('app_native.ui.settings_ops.s124'),
+          title: context.tr('feature_help.backup_auto'),
+          footer: context.tr('feature_help.backup_retention_note'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.clock, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.settings_ops.s125'),
+              title: context.tr('backup.ui_auto_enable'),
               trailing: V2Switch(
                 value: _autoEnabled,
                 onChanged: (v) async {
@@ -2328,67 +2596,58 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
               ),
             ),
             StudioGroupedRow(
+              key: const ValueKey('backup-schedule'),
               leading: Icon(LucideIcons.calendarClock, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.settings_ops.s126'),
-              value: _schedule == 'daily'
-                  ? context.tr('app_native.ui.settings_ops.s127', {'p0': _dailyTime, 'p1': '$_keepDays'})
-                  : context.tr('app_native.ui.settings_ops.s128', {'p0': '$_intervalHours', 'p1': '$_keepDays'}),
+              title: context.tr('backup.ui_schedule'),
+              value: context.tr('backup.ui_schedule_$_schedule'),
               showChevron: true,
-              onTap: nav == null
-                  ? null
-                  : () => nav.openFormEditor(
-                        context,
-                        title: context.tr('app_native.ui.settings_ops.s129'),
-                        saveLabel: l10n.t('common.save'),
-                        cancelLabel: l10n.t('common.cancel'),
-                        fields: [
-                          StudioFormFieldSpec(
-                            key: 'schedule',
-                            label: context.tr('app_native.ui.settings_ops.s130'),
-                            initialValue: _schedule,
-                            monospace: true,
-                          ),
-                          StudioFormFieldSpec(
-                            key: 'dailyTime',
-                            label: context.tr('app_native.ui.settings_ops.s131'),
-                            initialValue: _dailyTime,
-                            monospace: true,
-                          ),
-                          StudioFormFieldSpec(
-                            key: 'intervalHours',
-                            label: context.tr('app_native.ui.settings_ops.s132'),
-                            initialValue: '$_intervalHours',
-                            keyboardType: TextInputType.number,
-                            monospace: true,
-                          ),
-                          StudioFormFieldSpec(
-                            key: 'keepDays',
-                            label: context.tr('app_native.ui.settings_ops.s133'),
-                            initialValue: '$_keepDays',
-                            keyboardType: TextInputType.number,
-                            monospace: true,
-                          ),
-                        ],
-                        onSave: (v) async {
-                          _bump(() {
-                            final s = (v['schedule'] ?? 'daily').trim();
-                            _schedule = s == 'interval' ? 'interval' : 'daily';
-                            _dailyTime = (v['dailyTime'] ?? '03:00').trim();
-                            _intervalHours =
-                                (int.tryParse(v['intervalHours'] ?? '24') ?? 24)
-                                    .clamp(1, 720);
-                            _keepDays =
-                                (int.tryParse(v['keepDays'] ?? '7') ?? 7)
-                                    .clamp(1, 365);
-                          });
-                          await _saveAutoConfig();
-                        },
+              onTap: () => nav?.pushPage(
+                title: context.tr('backup.ui_schedule'),
+                builder: (_) => StudioSettingsChoicePage<String>(
+                  selectedValue: _schedule,
+                  options: [
+                    for (final mode in const ['interval', 'daily'])
+                      StudioChoiceOption(
+                        value: mode,
+                        label: context.tr('backup.ui_schedule_$mode'),
                       ),
+                  ],
+                  onSelected: (mode) async {
+                    _bump(() => _schedule = mode);
+                    await _saveAutoConfig();
+                  },
+                ),
+              ),
+            ),
+            if (_schedule == 'interval')
+              _autoValueRow(
+                nav,
+                icon: LucideIcons.timer,
+                label: 'backup.ui_interval_hours',
+                value: '$_intervalHours',
+                max: 720,
+                onSave: (v) => _intervalHours = int.parse(v),
+              )
+            else
+              _autoValueRow(
+                nav,
+                icon: LucideIcons.timer,
+                label: 'backup.ui_daily_time',
+                value: _dailyTime,
+                onSave: (v) => _dailyTime = v,
+              ),
+            _autoValueRow(
+              nav,
+              icon: LucideIcons.calendarDays,
+              label: 'backup.ui_keep_days',
+              value: '$_keepDays',
+              max: 3650,
+              onSave: (v) => _keepDays = int.parse(v),
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.listChecks, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.settings_ops.s103'),
-              value: context.tr('app_native.ui.settings_ops.s134', {'p0': '$autoCount', 'p1': '${_selectionDefs.length}'}),
+              title: context.tr('feature_help.backup_selection'),
+              value: context.tr('app_native.ui.settings_ops.s134', {'p0': '$autoCount', 'p1': '${_selectionKeys.length}'}),
               showChevron: true,
               onTap: () => _openAutoSelectionPage(context),
             ),
@@ -2397,16 +2656,16 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
         const SizedBox(height: 16),
 
         StudioGroupedSection(
-          title: context.tr('app_native.ui.settings_ops.s135', {'p0': '${_backups.length}'}),
+          title: '${context.tr('feature_help.backup_archives')} (${_backups.length})',
           children: [
             if (_backups.isEmpty)
-              StudioGroupedRow(title: l10n.t('common.none'))
+              StudioGroupedRow(title: context.tr('backup.ui_no_archives'))
             else
               for (final b in _backups)
                 StudioGroupedRow(
                   title: b['name']?.toString() ?? 'backup.zip',
                   subtitle:
-                      '${b['automatic'] == true ? context.tr('app_native.ui.settings_ops.f05') : context.tr('app_native.ui.settings_ops.f06')} · ${formatByteSize(b['size'] as num?)} · ${b['createdAt'] ?? ''}',
+                      '${b['automatic'] == true ? context.tr('backup.ui_source_auto') : context.tr('backup.ui_source_manual')} · ${formatByteSize(b['size'] as num?)} · ${_createdAt(b['createdAt'])}',
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -2414,14 +2673,14 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                         variant: V2ButtonVariant.ghost,
                         size: V2ButtonSize.icon,
                         icon: LucideIcons.download,
-                        tooltip: context.tr('app_native.ui.settings_ops.s136'),
+                        tooltip: context.tr('backup.ui_download'),
                         onPressed: _busy ? null : () => _downloadBackup(b),
                       ),
                       V2Button(
                         variant: V2ButtonVariant.ghost,
                         size: V2ButtonSize.icon,
                         icon: LucideIcons.rotateCcw,
-                        tooltip: context.tr('app_native.ui.settings_ops.s137'),
+                        tooltip: context.tr('backup.ui_restore'),
                         onPressed: _busy ? null : () => _restoreStored(b),
                       ),
                       V2Button(
@@ -2429,22 +2688,8 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                         size: V2ButtonSize.icon,
                         destructiveText: true,
                         icon: LucideIcons.trash2,
-                        tooltip: context.tr('common.delete'),
-                        onPressed: _busy
-                            ? null
-                            : () async {
-                                final name = b['name']?.toString();
-                                if (name == null) return;
-                                final auto = b['automatic'] == true ? '1' : '0';
-                                await context
-                                    .read<AppState>()
-                                    .api
-                                    .deleteJson(
-                                      '/api/backup/${Uri.encodeComponent(name)}?automatic=$auto',
-                                    )
-                                    .catchError((_) => null);
-                                await _load();
-                              },
+                        tooltip: context.tr('app_native.ui.settings_ops.delete_backup'),
+                        onPressed: _busy ? null : () => _deleteBackup(b),
                       ),
                     ],
                   ),
@@ -2454,17 +2699,30 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
         const SizedBox(height: 16),
 
         StudioGroupedSection(
-          title: context.tr('app_native.ui.settings_ops.s138'),
-          footer: _upgradeReport != null
-              ? context.tr('app_native.ui.settings_ops.s139')
-              : context.tr('app_native.ui.settings_ops.s140'),
+          title: context.tr('backup.legacy_title'),
+          footer: context.tr('backup.legacy_desc'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.folderInput, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.settings_ops.s141'),
+              title: context.tr('app_native.legacy_import.title'),
               showChevron: true,
-              onTap: () => _openLegacyImportPage(context, l10n),
+              onTap: () => _openLegacyImportPage(context),
             ),
+            if (_upgradeReport case final report?)
+              StudioGroupedRow(
+                key: const ValueKey('legacy-upgrade-report'),
+                leading:
+                    Icon(LucideIcons.fileText, size: 19, color: iconInk),
+                title: context.tr('legacy_text.upgrade_title'),
+                showChevron: true,
+                onTap: () => nav?.pushPage(
+                  title: context.tr('legacy_text.upgrade_title'),
+                  builder: (_) => LegacyTextReportView(
+                    report: report,
+                    filename: 'legacy-text-upgrade-report.json',
+                  ),
+                ),
+              ),
           ],
         ),
       ],

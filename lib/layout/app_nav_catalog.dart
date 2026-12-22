@@ -163,7 +163,7 @@ const AppNavGroup appRepliesGroup = AppNavGroup(
     _customReplies,
     AppNavItem(
       path: '/replies?section=qq_menu',
-      labelKey: 'app_native.sections.cards',
+      labelKey: 'qq_editor.title',
       icon: LucideIcons.layoutPanelTop,
     ),
   ],
@@ -186,31 +186,31 @@ const _replyDestinations = [
   ),
   AppNavItem(
     path: '/replies?section=qq_menu',
-    labelKey: 'app_native.nav_ext.qq_menu',
+    labelKey: 'qq_editor.menu',
     icon: LucideIcons.menu,
     keywords: ['qq', 'official', 'menu', '官机菜单', 'QQ官方菜单', 'QQ 官方机器人'],
   ),
   AppNavItem(
     path: '/replies?section=qq_panel',
-    labelKey: 'app_native.nav_ext.qq_panel',
+    labelKey: 'qq_editor.panels',
     icon: LucideIcons.layoutPanelTop,
     keywords: ['qq', 'official', 'panel', '指令面板', '按钮面板'],
   ),
   AppNavItem(
     path: '/replies?section=qq_card',
-    labelKey: 'app_native.nav_ext.qq_card',
+    labelKey: 'qq_editor.message_cards',
     icon: LucideIcons.fileImage,
     keywords: ['qq', 'official', 'card', 'markdown', '消息卡片', '图文'],
   ),
   AppNavItem(
     path: '/replies?section=poke',
-    labelKey: 'commands.text_labels.poke',
+    labelKey: 'replies.poke_title',
     icon: LucideIcons.hand,
     keywords: ['poke', '戳一戳'],
   ),
   AppNavItem(
     path: '/replies?section=broadcast',
-    labelKey: 'app_native.ui.replies_commands_help.s037',
+    labelKey: 'app_native.ui.replies_commands_help.s024',
     icon: LucideIcons.megaphone,
     keywords: ['broadcast', '广播', '触发式广播'],
   ),
@@ -238,13 +238,13 @@ const AppNavGroup appAiGroup = AppNavGroup(
     ),
     AppNavItem(
       path: '/ai?section=chat',
-      labelKey: 'app_native.ai_cfg.cat_chat',
+      labelKey: 'nav.ai_chat',
       icon: LucideIcons.messageSquare,
       keywords: ['ai', 'chat', 'vision', 'speech', '对话设置', '识图', '语音'],
     ),
     AppNavItem(
       path: '/ai?section=npc',
-      labelKey: 'app_native.ai_cfg.cat_npc',
+      labelKey: 'nav.ai_npc',
       icon: LucideIcons.userRound,
       keywords: ['ai', 'npc', 'mood', 'NPC', '角色扮演'],
     ),
@@ -262,7 +262,7 @@ const AppNavGroup appAiGroup = AppNavGroup(
     ),
     AppNavItem(
       path: '/ai?section=knowledge',
-      labelKey: 'app_native.ai_cfg.cat_knowledge',
+      labelKey: 'nav.ai_knowledge',
       icon: LucideIcons.bookOpen,
       keywords: ['ai', 'knowledge', 'kb', 'faq', '知识库'],
     ),
@@ -338,7 +338,7 @@ const AppNavGroup appDataGroup = AppNavGroup(
       path: '/logs',
       labelKey: 'nav.logs',
       icon: LucideIcons.scrollText,
-      keywords: ['game logs', 'sessions', '跑团记录'],
+      keywords: ['game logs', 'sessions', '跑团记录', '跨群团务'],
     ),
     AppNavItem(
       path: '/files',
@@ -369,11 +369,11 @@ const dataDestinations = <String, List<DataDestination>>{
   ],
   '/logs': [
     (id: 'logs', labelKey: 'app_native.sections.logs', icon: LucideIcons.scrollText),
-    (id: 'sessions', labelKey: 'app_native.sections.sessions', icon: LucideIcons.messagesSquare),
+    (id: 'sessions', labelKey: 'logs.tab_sessions', icon: LucideIcons.messagesSquare),
   ],
   '/files': [
     (id: 'images', labelKey: 'image_resources.images', icon: LucideIcons.images),
-    (id: 'official', labelKey: 'image_resources.official_host', icon: LucideIcons.cloud),
+    (id: 'official', labelKey: 'image_resources.officialHost', icon: LucideIcons.cloud),
   ],
   '/permissions': [
     (id: 'base', labelKey: 'app_native.sections.base', icon: LucideIcons.settings),
@@ -514,7 +514,7 @@ List<AppNavItem> get appAllSearchableItems => [
       ),
       const AppNavItem(
         path: '/replies?section=qq_materials',
-        labelKey: 'app_native.sections.materials',
+        labelKey: 'qq_editor.materials',
         icon: LucideIcons.images,
         keywords: ['qq', '图片素材', '官机图床'],
       ),
@@ -536,13 +536,13 @@ List<AppNavItem> get appAllSearchableItems => [
           ),
       const AppNavItem(
         path: '/settings?section=feedback',
-        labelKey: 'app_native.feedback.title',
+        labelKey: 'feedbackCenter.title',
         icon: LucideIcons.messagesSquare,
         keywords: ['feedback', 'bug', '意见反馈', '回饋', 'フィードバック', '问题', '建议'],
       ),
       const AppNavItem(
         path: '/settings?section=storage',
-        labelKey: 'app_native.storage.title',
+        labelKey: 'storage.title',
         icon: LucideIcons.hardDrive,
         keywords: ['storage', 'cleanup', 'disk', '存储管理', '清理', '垃圾', '儲存空間', '清理快取', 'ストレージ', 'クリーンアップ'],
       ),

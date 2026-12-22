@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../l10n/app_localizations.dart';
 import 'api_models.dart';
 import 'cookie_jar.dart';
 import 'generated/core_wire.g.dart';
@@ -201,6 +202,10 @@ class CoreApiClient {
     final code = (body['code'] as num?)?.toInt();
     final message = body['message'] as String? ?? response.reasonPhrase ?? 'Error';
 
+    // A signed-in admin who is not an owner may only do some things.
+    if (response.statusCode == 403 && message == 'restricted') {
+      throw ApiException(403, appTr('app_native.sso.restricted'));
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ApiException(code ?? response.statusCode, message);
     }
@@ -507,6 +512,46 @@ class CoreApiClient {
       notifyUnauthorized: false,
     );
     return _parseAuthStatus(resp);
+  }
+
+  /// Third-party sign-in works only where the provider may return to: the
+  /// core's HTTPS address.
+  bool get supportsSso => Uri.parse(_baseUrl).scheme == 'https';
+
+  Uri ssoLoginUrl(String provider, int port, String challenge) =>
+      resolve('/api/auth/sso/start').replace(queryParameters: {
+        'provider': provider,
+        'base': _baseUrl,
+        'app_port': '$port',
+        'app_challenge': challenge,
+      });
+
+  /// A one-time address that binds an account for the current session.
+  Future<Uri> ssoBindUrl(String provider, int port, String challenge) async {
+    final data = await postJson(
+      '/api/auth/sso/app/bind',
+      body: {
+        'provider': provider,
+        'base': _baseUrl,
+        'app_port': '$port',
+        'app_challenge': challenge,
+      },
+    );
+    final url = Uri.parse('${(data as Map)['url']}');
+    if (url.origin != Uri.parse(_baseUrl).origin) {
+      throw const ApiException(502, 'Unexpected address');
+    }
+    return url;
+  }
+
+  Future<void> exchangeSsoCode(String code, String verifier) async {
+    final resp = await _send(
+      'POST',
+      '/api/auth/sso/app/exchange',
+      body: {'code': code, 'verifier': verifier},
+      notifyUnauthorized: false,
+    );
+    _unwrapEnvelope(resp);
   }
 
   Future<LoginResult> setupPassword({

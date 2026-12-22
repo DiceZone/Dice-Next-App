@@ -9,11 +9,13 @@ import '../../layout/app_shell.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/brand_icons.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/entity_avatar.dart';
 import '../../widgets/studio_drilldown.dart';
 import '../../widgets/studio_pagination.dart';
 import '../../widgets/v2_ui.dart';
 import 'data_section_page.dart';
+import 'group_persona_picker.dart';
 import 'shared_detail_views.dart';
 import 'qq_group_view.dart';
 
@@ -189,7 +191,7 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
   }
 
   String _platformFilter = '';
-  String _sortBy = 'activity'; // activity | name
+  String _sortBy = 'activity'; // activity | inactive | name
 
   final Set<String> _selectedKeys = {};
 
@@ -347,10 +349,18 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
       ...patch,
     };
     try {
-      await context.read<AppState>().api.putJson(
+      final result = await context.read<AppState>().api.putJson(
         '/api/groups/${Uri.encodeComponent(plat)}/${Uri.encodeComponent(gid)}',
         body: payload,
       );
+      if (mounted && result is Map && result['logPaused'] == true) {
+        showDataToast(
+          context,
+          context.tr('groups.log_paused_notice', {
+            'name': '${result['logName'] ?? ''}',
+          }),
+        );
+      }
       if (mounted &&
           _activeGroup != null &&
           _groupKey(_activeGroup!) == _groupKey(g)) {
@@ -362,72 +372,27 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
     }
   }
 
+  /// A log is open: it only grows while the group and its log switch are on.
+  Widget _logBadge(BuildContext context, Map<String, dynamic> g) {
+    final recording = g['enabled'] != false &&
+        g['locked'] != true &&
+        g['log_enabled'] != false;
+    return V2Badge(
+      label: context.tr(recording ? 'groups.recording' : 'groups.log_paused'),
+      variant: recording ? V2BadgeVariant.success : V2BadgeVariant.warning,
+    );
+  }
+
   Future<void> _openGroupPersonaPicker(Map<String, dynamic> g) async {
     final plat = g['platform']?.toString() ?? 'onebot_v11';
     final gid = g['groupId']?.toString() ?? g['id']?.toString() ?? '';
     if (gid.isEmpty) return;
-    final api = context.read<AppState>().api;
-    final adapterId = '${_groupAccountScope(g)['adapterId'] ?? ''}';
-    try {
-      final res = await Future.wait<dynamic>([
-        api.getJson('/api/personas').catchError((_) => const []),
-        api
-            .getJson(
-              '/api/personas/active?groupId=${Uri.encodeQueryComponent(gid)}&platform=${Uri.encodeQueryComponent(plat)}'
-              '${adapterId.isNotEmpty ? '&adapterId=${Uri.encodeQueryComponent(adapterId)}' : ''}',
-            )
-            .catchError((_) => const {}),
-      ]);
-      if (!mounted) return;
-      final personas = extractDataMaps(res[0], ['items', 'personas']);
-      final activeMap = res[1] is Map ? res[1] as Map : const {};
-      final activeId = (activeMap['activeId'] as num?)?.toInt() ?? 0;
-      final hasOverride = activeMap['hasGroupOverride'] == true;
-
-      final chosen = await showStudioPopoverMenu<int>(
-        context: context,
-        minWidth: 220,
-        entries: [
-          StudioPopoverItem<int>(
-            value: -1,
-            label: context.tr('groups.persona_source_global'),
-            selected: !hasOverride,
-          ),
-          const StudioPopoverDivider<int>(),
-          StudioPopoverItem<int>(
-            value: 0,
-            label: context.tr('persona.default_name'),
-            selected: hasOverride && activeId == 0,
-          ),
-          for (final p in personas)
-            if ((p['id'] as num?) != null)
-              StudioPopoverItem<int>(
-                value: (p['id'] as num).toInt(),
-                label: '${p['name'] ?? '#${p['id']}'}',
-                selected: hasOverride && activeId == (p['id'] as num).toInt(),
-              ),
-        ],
-      );
-      if (chosen == null || !mounted) return;
-      if (chosen == -1) {
-        await api.deleteJson(
-          '/api/personas/active?groupId=${Uri.encodeQueryComponent(gid)}&platform=${Uri.encodeQueryComponent(plat)}'
-          '${adapterId.isNotEmpty ? '&adapterId=${Uri.encodeQueryComponent(adapterId)}' : ''}',
-        );
-      } else {
-        await api.postJson(
-          '/api/personas/$chosen/activate',
-          body: {'groupId': gid, 'platform': plat},
-        );
-      }
-      if (mounted) {
-        showDataToast(context, context.tr('common.save_success'));
-      }
-    } catch (e) {
-      if (mounted) {
-        showDataToast(context, context.tr('app_native.ui.groups_players.s001', {'p0': '$e'}));
-      }
-    }
+    await pickGroupPersona(
+      context,
+      platform: plat,
+      groupId: '${g['endpointId'] ?? ''}'.isEmpty ? gid : '${g['endpointId']}',
+      adapterId: '${_groupAccountScope(g)['adapterId'] ?? ''}',
+    );
   }
 
   Future<void> _deleteOrLeaveGroup(
@@ -449,11 +414,11 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(context.tr('app_native.ui.groups_players.s006')),
+            child: Text(context.tr('common.cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(leave ? context.tr('onboarding.exit_page') : context.tr('common.delete')),
+            child: Text(leave ? context.tr('app_native.ui.groups_players.s002') : context.tr('common.delete')),
           ),
         ],
       ),
@@ -494,6 +459,47 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
     if (_selectedKeys.isEmpty) return;
     final targets =
         _groups.where((g) => _selectedKeys.contains(_groupKey(g))).toList();
+    if (action == 'leave' || action == 'delete') {
+      final remove = action == 'delete';
+      // The account that will act, or why this group is going to be skipped.
+      String accountOf(Map<String, dynamic> g) {
+        final target = remove ? _recordScope(g) : _leaveScope(g);
+        if (target.scope == null) return target.reason ?? '';
+        final id = '${target.scope!['adapterId'] ?? ''}';
+        final name =
+            _adapters.where((a) => a.id == id).map((a) => a.name).firstOrNull;
+        return name == null || name.isEmpty ? id : '$name · $id';
+      }
+
+      final ok = await showConfirmDialog(
+        context,
+        title: context.tr(
+          remove ? 'group_management.remove_title' : 'group_management.confirm_title',
+          {'count': '${targets.length}'},
+        ),
+        message: context.tr(
+          remove ? 'group_management.remove_desc' : 'group_management.confirm_desc',
+        ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 220),
+          child: SingleChildScrollView(
+            child: SelectableText(
+              [
+                for (final g in targets)
+                  '${'${g['name'] ?? ''} (${g['groupId'] ?? g['id']})'.trim()}\n'
+                      '${accountOf(g)}',
+              ].join('\n\n'),
+              style: const TextStyle(fontSize: 12.5, height: 1.6),
+            ),
+          ),
+        ),
+        confirmLabel: context.tr(
+          remove ? 'group_management.remove_submit' : 'group_management.submit',
+        ),
+        destructive: true,
+      );
+      if (!ok || !mounted) return;
+    }
     final api = context.read<AppState>().api;
     var failed = 0;
     String? firstError;
@@ -584,9 +590,12 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
             .compareTo('${b['name'] ?? b['groupId']}'),
       );
     } else {
+      String at(Map<String, dynamic> g) =>
+          '${g['lastCommandAt'] ?? g['lastActiveAt'] ?? g['updatedAt'] ?? ''}';
       filtered.sort(
-        (a, b) => '${b['lastCommandAt'] ?? b['lastActiveAt'] ?? b['updatedAt'] ?? ''}'
-            .compareTo('${a['lastCommandAt'] ?? a['lastActiveAt'] ?? a['updatedAt'] ?? ''}'),
+        (a, b) => _sortBy == 'inactive'
+            ? at(a).compareTo(at(b))
+            : at(b).compareTo(at(a)),
       );
     }
 
@@ -629,7 +638,7 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                 StudioFilterToolbar(
                   search: StudioSearchField(
                     controller: _searchCtrl,
-                    hintText: context.tr('app_native.ui.groups_players.s011'),
+                    hintText: context.tr('groups.search_placeholder'),
                     onChanged: (_) => setState(() => _page = 1),
                   ),
                   filters: [
@@ -639,7 +648,7 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                         width: 144,
                         tonal: true,
                         options: [
-                          V2SelectOption(value: '', label: context.tr('statistics.all_platforms')),
+                          V2SelectOption(value: '', label: context.tr('common.all_platforms')),
                           for (final p in distinctPlatforms)
                             V2SelectOption(
                               value: p,
@@ -653,11 +662,12 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                       ),
                     V2Select<String>(
                       value: _sortBy,
-                      width: 126,
+                      width: 160,
                       tonal: true,
                       options: [
-                        V2SelectOption(value: 'activity', label: context.tr('app_native.ui.groups_players.s012')),
-                        V2SelectOption(value: 'name', label: context.tr('app_native.ui.groups_players.s013')),
+                        V2SelectOption(value: 'activity', label: context.tr('group_management.sort_recent')),
+                        V2SelectOption(value: 'inactive', label: context.tr('group_management.sort_inactive')),
+                        V2SelectOption(value: 'name', label: context.tr('group_management.sort_name')),
                       ],
                       onChanged: (v) => setState(() {
                         _sortBy = v;
@@ -680,7 +690,7 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          context.tr('app_native.ui.groups_players.s014', {'p0': '${_selectedKeys.length}'}),
+                          context.tr('group_management.selected', {'count': '${_selectedKeys.length}'}),
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -702,7 +712,11 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                         V2Button(
                           variant: V2ButtonVariant.destructive,
                           size: V2ButtonSize.sm,
-                          label: _statusTab == 'active' ? context.tr('app_native.ui.groups_players.s017') : context.tr('workspace.delete'),
+                          label: context.tr(
+                            _statusTab == 'active'
+                                ? 'group_management.batch'
+                                : 'group_management.batch_remove',
+                          ),
                           onPressed: () => _runBatch(
                             _statusTab == 'active' ? 'leave' : 'delete',
                           ),
@@ -710,7 +724,7 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                         V2Button(
                           variant: V2ButtonVariant.ghost,
                           size: V2ButtonSize.sm,
-                          label: context.tr('app_native.ui.groups_players.s018'),
+                          label: context.tr('group_management.clear'),
                           onPressed: () =>
                               setState(() => _selectedKeys.clear()),
                         ),
@@ -732,7 +746,7 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                 else if (filtered.isEmpty)
                   V2EmptyState(
                     icon: LucideIcons.users,
-                    title: l10n.t('common.none'),
+                    title: l10n.t('common.empty'),
                   )
                 else
                   StudioGroupedSection(
@@ -773,7 +787,10 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                                   label: context.tr('groups.tab_archived'),
                                   variant: V2BadgeVariant.neutral,
                                 )
-                              : null,
+                              : '${g['activeLog'] ?? ''}'.isEmpty ||
+                                      g['activeLog'] == false
+                                  ? null
+                                  : _logBadge(context, g),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -879,10 +896,10 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
     final categories = [
       StudioSettingsCategory(id: 'settings', icon: LucideIcons.settings, title: context.tr('app_native.ui.groups_players.s024')),
       if (official.isNotEmpty)
-        StudioSettingsCategory(id: 'official', icon: LucideIcons.bot, title: context.tr('qq_group.title')),
-      StudioSettingsCategory(id: 'members', icon: LucideIcons.users, title: context.tr('app_native.ui.groups_players.s025')),
-      StudioSettingsCategory(id: 'plugins', icon: LucideIcons.puzzle, title: context.tr('app_native.ui.groups_players.s026')),
-      StudioSettingsCategory(id: 'ai', icon: LucideIcons.brain, title: context.tr('app_native.ui.groups_players.s027')),
+        StudioSettingsCategory(id: 'official', icon: LucideIcons.bot, title: context.tr('qq_manage.tab')),
+      StudioSettingsCategory(id: 'members', icon: LucideIcons.users, title: context.tr('groups.tab_members')),
+      StudioSettingsCategory(id: 'plugins', icon: LucideIcons.puzzle, title: context.tr('groups.tab_plugins')),
+      StudioSettingsCategory(id: 'ai', icon: LucideIcons.brain, title: context.tr('groups.ai_memory')),
       StudioSettingsCategory(id: 'logs', icon: LucideIcons.scrollText, title: context.tr('nav.logs')),
       StudioSettingsCategory(id: 'files', icon: LucideIcons.folderOpen, title: context.tr('groups.tab_files')),
     ];
@@ -900,7 +917,7 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
               : V2Badge(
                   label: d['enabled'] != false
                       ? context.tr('common.enabled')
-                      : context.tr('replies.filter_disabled'),
+                      : context.tr('common.inactive'),
                   variant: d['enabled'] != false
                       ? V2BadgeVariant.success
                       : V2BadgeVariant.neutral,
@@ -1016,8 +1033,8 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                         platform: plat,
                         groupId: gid,
                         groupName: groupTitle,
-                        aiEnabled: d['ai_enabled'] == true ||
-                            features['ai_enabled'] == true,
+                        aiEnabled: d['ai_enabled'] != false &&
+                            features['ai_enabled'] != false,
                         onToggleAi: (v) => _patchGroup(g, {'ai_enabled': v}),
                         padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
                       ),
@@ -1040,11 +1057,13 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                             padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 36),
                             children: [
                               StudioGroupedSection(
-                                title: context.tr('app_native.ui.groups_players.s028'),
+                                title: context.tr('groups.tab_function'),
                                 children: [
                                   StudioGroupedRow(
-                                    title: context.tr('app_native.ui.groups_players.s029'),
-                                    subtitle: context.tr('app_native.ui.groups_players.s030'),
+                                    title: context.tr('groups.feature_overall'),
+                                    subtitle: d['enabled'] != false
+                                        ? null
+                                        : context.tr('groups.features_suspended'),
                                     trailing: V2Switch(
                                       value: d['enabled'] != false,
                                       onChanged: (v) =>
@@ -1052,7 +1071,8 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                                     ),
                                   ),
                                   StudioGroupedRow(
-                                    title: context.tr('app_native.ui.groups_players.s031'),
+                                    title: context.tr('groups.feature_roll'),
+                                    subtitle: context.tr('groups.feature_roll_hint'),
                                     trailing: V2Switch(
                                       value: features['roll_enabled'] != false,
                                       onChanged: (v) =>
@@ -1060,7 +1080,8 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                                     ),
                                   ),
                                   StudioGroupedRow(
-                                    title: context.tr('nav.custom_replies'),
+                                    title: context.tr('groups.feature_reply'),
+                                    subtitle: context.tr('groups.feature_reply_hint'),
                                     trailing: V2Switch(
                                       value: features['reply_enabled'] != false,
                                       onChanged: (v) =>
@@ -1068,7 +1089,8 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                                     ),
                                   ),
                                   StudioGroupedRow(
-                                    title: context.tr('app_native.ui.groups_players.s032'),
+                                    title: context.tr('groups.feature_log'),
+                                    subtitle: context.tr('groups.feature_log_hint'),
                                     trailing: V2Switch(
                                       value: features['log_enabled'] != false,
                                       onChanged: (v) =>
@@ -1076,7 +1098,8 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                                     ),
                                   ),
                                   StudioGroupedRow(
-                                    title: context.tr('app_native.ui.groups_players.s033'),
+                                    title: context.tr('groups.feature_plugin'),
+                                    subtitle: context.tr('groups.feature_plugin_hint'),
                                     trailing: V2Switch(
                                       value:
                                           features['plugin_enabled'] != false,
@@ -1085,7 +1108,8 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                                     ),
                                   ),
                                   StudioGroupedRow(
-                                    title: context.tr('app_native.ui.groups_players.s034'),
+                                    title: context.tr('groups.ai_switch'),
+                                    subtitle: context.tr('groups.ai_switch_desc'),
                                     trailing: V2Switch(
                                       value: d['ai_enabled'] != false &&
                                           features['ai_enabled'] != false,
@@ -1094,12 +1118,27 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                                     ),
                                   ),
                                   StudioGroupedRow(
-                                    title: context.tr('groups.locked'),
+                                    title: context.tr('groups.lock'),
+                                    subtitle: context.tr('groups.lock_hint'),
                                     trailing: V2Switch(
                                       key: const ValueKey('group-locked-switch'),
                                       value: d['locked'] == true,
-                                      onChanged: (v) =>
-                                          _patchGroup(g, {'locked': v}),
+                                      onChanged: (v) async {
+                                        if (v &&
+                                            !await showDestructiveConfirm(
+                                              context,
+                                              title: context.tr('groups.lock'),
+                                              message: context.tr(
+                                                'groups.lock_confirm',
+                                                {'name': groupTitle},
+                                              ),
+                                              confirmLabel:
+                                                  context.tr('groups.lock'),
+                                            )) {
+                                          return;
+                                        }
+                                        await _patchGroup(g, {'locked': v});
+                                      },
                                     ),
                                   ),
                                 ],
@@ -1109,18 +1148,18 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                                 title: context.tr('app_native.ui.groups_players.s036'),
                                 children: [
                                   StudioGroupedRow(
-                                    title: context.tr('app_native.ui.groups_players.s037'),
+                                    title: context.tr('groups.remark'),
                                     value: '${d['remark'] ?? ''}'.isEmpty
-                                        ? context.tr('app_native.ui.groups_players.s038')
+                                        ? context.tr('common.not_set')
                                         : '${d['remark']}',
                                     showChevron: true,
                                     onTap: () async {
                                       final next = await showStudioInputDialog(
                                         context,
                                         title: context.tr('app_native.ui.groups_players.s039'),
-                                        fieldLabel: context.tr('app_native.ui.groups_players.s037'),
+                                        fieldLabel: context.tr('groups.remark'),
                                         initialValue: '${d['remark'] ?? ''}',
-                                        cancelLabel: context.tr('app_native.ui.groups_players.s006'),
+                                        cancelLabel: context.tr('common.cancel'),
                                         confirmLabel: context.tr('common.save'),
                                       );
                                       if (next != null) {
@@ -1129,18 +1168,18 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                                     },
                                   ),
                                   StudioGroupedRow(
-                                    title: context.tr('app_native.ui.groups_players.s040'),
+                                    title: context.tr('groups.bot_card'),
                                     value: '${d['card'] ?? ''}'.isEmpty
-                                        ? context.tr('app_native.ui.groups_players.s041')
+                                        ? context.tr('groups.card_none')
                                         : '${d['card']}',
                                     showChevron: true,
                                     onTap: () async {
                                       final next = await showStudioInputDialog(
                                         context,
-                                        title: context.tr('app_native.ui.groups_players.s042'),
-                                        fieldLabel: context.tr('app_native.ui.groups_players.s043'),
+                                        title: context.tr('groups.bot_card'),
+                                        fieldLabel: context.tr('groups.card_prompt'),
                                         initialValue: '${d['card'] ?? ''}',
-                                        cancelLabel: context.tr('app_native.ui.groups_players.s006'),
+                                        cancelLabel: context.tr('common.cancel'),
                                         confirmLabel: context.tr('common.save'),
                                       );
                                       if (next != null) {
@@ -1149,9 +1188,9 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                                     },
                                   ),
                                   StudioGroupedRow(
-                                    title: context.tr('app_native.ui.groups_players.s044'),
+                                    title: context.tr('groups.group_locale'),
                                     value: '${d['locale'] ?? ''}'.isEmpty
-                                        ? context.tr('app_native.ui.groups_players.s045')
+                                        ? context.tr('groups.locale_default')
                                         : '${d['locale']}',
                                     showChevron: true,
                                     onTap: () async {
@@ -1161,7 +1200,7 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                                         minWidth: 180,
                                         entries: [
                                           for (final (code, lbl) in [
-                                            ('', context.tr('app_native.ui.groups_players.s045')),
+                                            ('', context.tr('groups.locale_default')),
                                             ('zh-Hans', context.tr('app_native.ui.groups_players.s046')),
                                             ('zh-Hant', context.tr('app_native.ui.groups_players.s047')),
                                             ('en', 'English (en)'),
@@ -1185,36 +1224,36 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                                     },
                                   ),
                                   StudioGroupedRow(
-                                    title: context.tr('app_native.ui.groups_players.s053'),
+                                    title: context.tr('groups.welcome_text'),
                                     value: '${d['welcome'] ?? ''}'.isEmpty
-                                        ? context.tr('common.none')
+                                        ? context.tr('common.empty')
                                         : '${d['welcome']}',
                                     showChevron: true,
                                     onTap: () async {
                                       final vals = await showStudioFormDialog(
                                         context,
-                                        title: context.tr('app_native.ui.groups_players.s053'),
+                                        title: context.tr('groups.welcome_text'),
                                         fields: [
                                           StudioFormFieldSpec(
                                             key: 'welcome',
-                                            label: context.tr('app_native.ui.groups_players.s053'),
+                                            label: context.tr('groups.welcome_text'),
                                             initialValue: '${d['welcome'] ?? ''}',
                                             maxLines: 4,
                                           ),
                                           StudioFormFieldSpec(
                                             key: 'welcome_delay',
-                                            label: context.tr('app_native.ui.chat.s160'),
+                                            label: context.tr('groups.welcome_delay'),
                                             initialValue: '${d['welcome_delay'] ?? ''}',
                                             keyboardType: TextInputType.number,
                                           ),
                                           StudioFormFieldSpec(
                                             key: 'welcome_cooldown',
-                                            label: context.tr('app_native.ui.chat.s161'),
+                                            label: context.tr('groups.welcome_cooldown'),
                                             initialValue: '${d['welcome_cooldown'] ?? ''}',
                                             keyboardType: TextInputType.number,
                                           ),
                                         ],
-                                        cancelLabel: context.tr('app_native.ui.groups_players.s006'),
+                                        cancelLabel: context.tr('common.cancel'),
                                         confirmLabel: context.tr('common.save'),
                                       );
                                       if (vals != null) {
@@ -1235,7 +1274,7 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                               ),
                               const SizedBox(height: 16),
                               StudioGroupedSection(
-                                title: context.tr('app_native.ui.groups_players.s054'),
+                                title: context.tr('groups.danger_zone'),
                                 children: [
                                   StudioGroupedRow(
                                     key: const ValueKey('group-leave-or-delete-row'),
@@ -1556,7 +1595,7 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
                 StudioFilterToolbar(
                   search: StudioSearchField(
                     controller: _searchCtrl,
-                    hintText: context.tr('app_native.ui.groups_players.s056'),
+                    hintText: context.tr('players.search'),
                     onChanged: (_) => setState(() => _page = 1),
                   ),
                   filters: [
@@ -1566,7 +1605,7 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
                         width: 140,
                         tonal: true,
                         options: [
-                          V2SelectOption(value: '', label: context.tr('statistics.all_platforms')),
+                          V2SelectOption(value: '', label: context.tr('common.all_platforms')),
                           for (final pl in platforms)
                             V2SelectOption(
                               value: pl,
@@ -1609,7 +1648,7 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
                 else if (filtered.isEmpty)
                   V2EmptyState(
                     icon: LucideIcons.userCog,
-                    title: l10n.t('common.none'),
+                    title: l10n.t('common.empty'),
                   )
                 else
                   StudioGroupedSection(
@@ -1644,8 +1683,8 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
                               subtitle:
                                   context.tr('app_native.ui.groups_players.s061', {'p0': uid, 'p1': platformDisplayName(plat), 'p2': '${p['cmdCount'] ?? 0}', 'p3': '${p['favor'] ?? 0}'}),
                               badge: isMaster
-                                  ? const V2Badge(
-                                      label: 'Master',
+                                  ? V2Badge(
+                                      label: context.tr('banlist.perm_master'),
                                       variant: V2BadgeVariant.info,
                                     )
                                   : (trust > 0
@@ -1661,7 +1700,7 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
                                     variant: V2ButtonVariant.ghost,
                                     size: V2ButtonSize.icon,
                                     icon: LucideIcons.messageCircle,
-                                    tooltip: context.tr('app_native.ui.groups_players.s062'),
+                                    tooltip: context.tr('common.private_chat'),
                                     onPressed: () => StudioShellScope.navigate(
                                       context,
                                       '/chat?room=${Uri.encodeQueryComponent('player:$plat:$uid')}',
@@ -1747,7 +1786,7 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
           showBack: showBackButton,
           onBack: _closeDetail,
           badge: _masterKeys.contains('$plat:$uid') || trust >= 256
-              ? const V2Badge(label: 'Master', variant: V2BadgeVariant.info)
+              ? V2Badge(label: context.tr('banlist.perm_master'), variant: V2BadgeVariant.info)
               : (trust > 0
                   ? V2Badge(label: 'T$trust', variant: V2BadgeVariant.success)
                   : null),

@@ -378,7 +378,7 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
     if (!reset && !validTemplateWeights(_variants)) {
       showExtToast(
         context,
-        context.tr('app_native.template_tools.invalid_weights'),
+        context.tr('weighted.invalid_weights'),
       );
       return;
     }
@@ -471,7 +471,7 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                                   keyboardType: TextInputType.number,
                                   decoration: InputDecoration(
                                     labelText: context.tr(
-                                      'app_native.cmd_ext.weight',
+                                      'common.weight',
                                     ),
                                   ),
                                   onChanged: (_) {
@@ -543,7 +543,7 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
         V2Button(
           key: const ValueKey('template-save-btn'),
           label: _saving
-              ? context.tr('app_native.ui.replies_commands_help.s058')
+              ? context.tr('common.saving')
               : context.tr('app_native.ui.replies_commands_help.s116'),
           icon: LucideIcons.check,
           fullWidth: true,
@@ -582,7 +582,7 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
           footer: context.tr('app_native.ui.replies_commands_help.s115'),
           children: [
             StudioGroupedRow(
-              title: 'Template Key',
+              title: context.tr('app_native.template.key'),
               value: widget.templateKey,
               valueMono: true,
             ),
@@ -606,13 +606,13 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                         DropdownMenuItem(
                           value: 'plain',
                           child: Text(
-                            context.tr('app_native.cmd_ext.format_plain'),
+                            context.tr('commands.format_plain'),
                           ),
                         ),
                         DropdownMenuItem(
                           value: 'markdown',
                           child: Text(
-                            context.tr('app_native.cmd_ext.format_markdown'),
+                            context.tr('commands.format_markdown'),
                           ),
                         ),
                       ],
@@ -627,7 +627,7 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                   if (_format == 'plain')
                     V2Button(
                       key: const ValueKey('template-convert-single-md-btn'),
-                      label: context.tr('app_native.cmd_ext.convert_single_md'),
+                      label: context.tr('visual_editor.to_markdown'),
                       icon: LucideIcons.wandSparkles,
                       variant: V2ButtonVariant.secondary,
                       loading: _convertingMd,
@@ -643,7 +643,7 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
           minWidth: 680,
           editor: editorColumn,
           separatePreviewOnCompact: true,
-          previewTitle: context.tr('app_native.ui.game_logs.preview'),
+          previewTitle: context.tr('common.preview'),
           preview: ValueListenableBuilder<AsyncSnapshot<TemplateSimulation>>(
             valueListenable: _preview,
             builder: (context, result, _) =>
@@ -682,7 +682,7 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                       initialValue: _previewPlatform,
                       decoration: InputDecoration(
                         labelText: context.tr(
-                          'app_native.cmd_ext.preview_platform',
+                          'commands.preview_platform',
                         ),
                       ),
                       items: [
@@ -769,7 +769,7 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                 ),
               if (!weightsOk)
                 Text(
-                  context.tr('app_native.template_tools.invalid_weights'),
+                  context.tr('weighted.invalid_weights'),
                   style: TextStyle(color: tokens.destructive),
                 )
               else if (running)
@@ -841,7 +841,7 @@ Future<bool> showBatchMarkdownConvertDialog(
           Future.microtask(() => runDryRun(setDlg));
         }
         return AlertDialog(
-          title: Text(context.tr('app_native.cmd_ext.batch_md_title')),
+          title: Text(context.tr('visual_editor.convert_all')),
           content: SizedBox(
             width: 440,
             child: Column(
@@ -924,8 +924,8 @@ Future<bool> showBatchMarkdownConvertDialog(
                           showExtToast(
                             context,
                             context.tr(
-                              'app_native.cmd_ext.batch_md_done',
-                              {'count': '$count'},
+                              'visual_editor.convert_all_done',
+                              {'n': '$count'},
                             ),
                           );
                         }
@@ -1012,13 +1012,13 @@ Future<void> showPersonaAccessPolicyPage(
         }
         final dirty = !draft.equals(baseline);
         return AdapterSubPage(
-          title: ctx.tr('app_native.cmd_ext.persona_access'),
+          title: ctx.tr('commands.persona_access'),
           busy: saving,
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                context.tr('app_native.cmd_ext.persona_access_desc'),
+                context.tr('commands.persona_access_desc'),
                 style: TextStyle(
                   fontSize: 12.5,
                   color: AppTokens.of(ctx).mutedForeground,
@@ -1055,13 +1055,13 @@ Future<void> showPersonaAccessPolicyPage(
                                   final discard = await confirmAdapterAction(
                                     ctx,
                                     title: ctx.tr(
-                                      'app_native.ai_cfg.discard_title',
+                                      'common.discard_title',
                                     ),
                                     message: ctx.tr(
                                       'app_native.ai_cfg.discard_desc',
                                     ),
                                     confirmLabel: ctx.tr(
-                                      'app_native.ai_cfg.discard_leave',
+                                      'common.discard_changes',
                                     ),
                                   );
                                   if (!ctx.mounted || !discard) return;
@@ -1085,13 +1085,13 @@ Future<void> showPersonaAccessPolicyPage(
                       ),
                     AdapterChoice<int>(
                       key: const ValueKey('persona-policy-default-selector'),
-                      title: ctx.tr('app_native.cmd_ext.persona_bot_default'),
+                      title: ctx.tr('commands.persona_bot_default'),
                       value: draft.defaultPersonaId,
                       options: [
                         V2SelectOption(
                           value: 0,
                           label: ctx.tr(
-                            'app_native.cmd_ext.persona_follow_global',
+                            'commands.persona_follow_global',
                           ),
                         ),
                         for (final p in personas)
@@ -1110,7 +1110,7 @@ Future<void> showPersonaAccessPolicyPage(
                     ),
                     AdapterChoice<String>(
                       key: const ValueKey('persona-policy-selection-selector'),
-                      title: ctx.tr('app_native.cmd_ext.persona_selection'),
+                      title: ctx.tr('commands.persona_user_selection'),
                       value: draft.personaSelection,
                       options: [
                         for (final value in ['all', 'selected', 'none'])
@@ -1201,7 +1201,7 @@ Future<void> showPersonaAccessPolicyPage(
                         }
                         baseline = draft.copyWith();
                         setDlg(() => saving = false);
-                        showExtToast(ctx, ctx.tr('common.saved'));
+                        showExtToast(ctx, ctx.tr('common.save_success'));
                         Navigator.of(ctx).pop();
                       } catch (e) {
                         if (!ctx.mounted) return;

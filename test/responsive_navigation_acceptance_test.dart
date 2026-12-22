@@ -656,7 +656,7 @@ void main() {
     );
     for (final w in [1024.0, 859.0]) {
       testWidgets('NPC unsaved edits survive 1440 to $w', (tester) async {
-        await boot(tester, aiSection: 'NPC 角色');
+        await boot(tester, aiSection: 'NPC 扮演');
         await tap(tester, find.text('守密人').first);
         await tester.enterText(textField('沉稳'), 'changed NPC persona');
         await tester.pumpAndSettle();
@@ -672,7 +672,7 @@ void main() {
     testWidgets(
       'Moving from an edited NPC to Knowledge lets the user cancel or discard',
       (tester) async {
-        await boot(tester, aiSection: 'NPC 角色');
+        await boot(tester, aiSection: 'NPC 扮演');
         await tap(tester, find.text('守密人').first);
         await tester.enterText(textField('沉稳'), 'changed NPC persona');
         await tester.pumpAndSettle();
@@ -686,7 +686,7 @@ void main() {
           find.byKey(const ValueKey('desk-cat:knowledge')),
           findsOneWidget,
         );
-        await tap(tester, find.text('NPC 角色').first);
+        await tap(tester, find.text('NPC 扮演').first);
         await tap(tester, find.text('守密人').first);
         expect(textField('沉稳'), findsOneWidget);
       },
@@ -694,7 +694,7 @@ void main() {
     testWidgets('Chat text draft survives 1440 to 390 and back', (
       tester,
     ) async {
-      await boot(tester, aiSection: '对话设置');
+      await boot(tester, aiSection: 'AI 对话');
       final prompt = find.byKey(const ValueKey('ai-prompt-chat'));
       await tester.ensureVisible(prompt);
       await tester.enterText(prompt, 'changed prompt draft');

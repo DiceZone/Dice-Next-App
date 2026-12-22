@@ -11,6 +11,7 @@ import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../utils/load_tracker.dart';
 import '../widgets/brand_icons.dart';
+import '../widgets/confirm_dialog.dart';
 import '../widgets/load_failure_banner.dart';
 import '../widgets/bot_api_key.dart';
 import '../widgets/v2_ui.dart';
@@ -57,6 +58,10 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
   int _hbInterval = 300;
   String _hbMasterQq = '';
   String _hbMasterNick = '';
+  int? _hbKeyCount;
+  String _hbMasterSource = '';
+  String _hbEffectiveQq = '';
+  String _hbEffectiveNick = '';
   String _hbLastStatus = '';
   String _hbLastReportAt = '';
   String _hbLastError = '';
@@ -116,6 +121,10 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
         _hbInterval = (hb['interval'] as num?)?.toInt() ?? 300;
         _hbMasterQq = '${hb['master_qq'] ?? ''}';
         _hbMasterNick = '${hb['master_nickname'] ?? ''}';
+        _hbKeyCount = (hb['configured_adapters'] as num?)?.toInt();
+        _hbMasterSource = '${hb['master_source'] ?? ''}';
+        _hbEffectiveQq = '${hb['effective_master_qq'] ?? ''}';
+        _hbEffectiveNick = '${hb['effective_master_nickname'] ?? ''}';
         _hbLastStatus = '${hb['last_status'] ?? ''}';
         _hbLastReportAt = '${hb['last_report_at'] ?? ''}';
         _hbLastError = '${hb['last_error'] ?? ''}';
@@ -155,6 +164,13 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
     }
   }
 
+  /// One of the four periods the WebUI offers, or the hours of a value
+  /// written into the config by hand.
+  String _cloudBanInterval(BuildContext context, int seconds) =>
+      const [3600, 21600, 43200, 86400].contains(seconds)
+          ? context.tr('banlist.cloudban_iv_${seconds ~/ 3600}h')
+          : context.tr('app_native.ui.settings_cloud_mcp.s032', {'p0': (seconds / 3600).toStringAsFixed(1)});
+
   Future<void> _saveCloudBan({String token = ''}) async {
     if (refuseUnreadSave(context, _loads, '/api/system/cloudban')) {
       _load();
@@ -183,7 +199,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
       final d = await app.api.postJson('/api/system/cloudban/sync');
       final added = (d is Map ? d['added'] : null) ?? 0;
       final removed = (d is Map ? d['removed'] : null) ?? 0;
-      _toast(appTr('app_native.ui.settings_cloud_mcp.s002', {'p0': '$added', 'p1': '$removed'}));
+      _toast('${appTr('banlist.cloudban_sync_done')} · ${appTr('banlist.cloudban_sync_result', {'added': '$added', 'removed': '$removed'})}');
       await _load();
     } catch (e) {
       _toast(appTr('app_native.ui.settings_cloud_mcp.s003', {'p0': '$e'}));
@@ -191,6 +207,13 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
       if (mounted) _bump(() => _cbSyncing = false);
     }
   }
+
+  String _heartbeatStatus(String status) => switch (status) {
+        '' || 'unknown' => context.tr('settings.heartbeat_never'),
+        'online' => context.tr('settings.heartbeat_online'),
+        'offline' => context.tr('settings.heartbeat_offline'),
+        _ => status,
+      };
 
   Future<void> _saveHeartbeat() async {
     if (refuseUnreadSave(context, _loads, '/api/system/heartbeat')) {
@@ -211,6 +234,8 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
         'master_qq': _hbMasterQq.trim(),
         'master_nickname': _hbMasterNick.trim(),
       });
+      // The core decides which owner it reports.
+      await _load();
     } catch (e) {
       _toast(appTr('app_native.ui.settings_cloud_mcp.s004', {'p0': '$e'}));
     }
@@ -221,7 +246,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
     _bump(() => _hbTesting = true);
     try {
       final r = await app.api.postJson('/api/system/heartbeat/test');
-      String summary = appTr('app_native.ui.settings_cloud_mcp.s005');
+      String summary = appTr('settings.heartbeat_test_success');
       if (r is Map) {
         final rawBody = r['body'];
         Map? parsed;
@@ -290,7 +315,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
     final nav = StudioSettingsNavScope.maybeOf(ctx);
     if (nav == null) return;
     nav.pushPage(
-      title: context.tr('app_native.ui.settings_cloud_mcp.s010'),
+      title: context.tr('banlist.cloudban_title'),
       builder: (_) => ListenableBuilder(
         listenable: _rev,
         builder: (c, _) {
@@ -300,17 +325,17 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
               ? context.tr('app_native.ui.settings_cloud_mcp.s011', {'p0': _cbLastError})
               : (_cbLastSyncAt.isNotEmpty
                   ? context.tr('app_native.ui.settings_cloud_mcp.s012', {'p0': _cbLastSyncAt.replaceAll('T', ' ').substring(0, _cbLastSyncAt.length.clamp(0, 19)), 'p1': '$_cbLastAdded', 'p2': '$_cbLastRemoved'})
-                  : context.tr('app_native.ui.settings_cloud_mcp.s013'));
+                  : context.tr('banlist.cloudban_never'));
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               StudioGroupedSection(
-                title: context.tr('app_native.ui.settings_cloud_mcp.s014'),
+                title: context.tr('banlist.cloudban_title'),
                 footer: syncDesc,
                 children: [
                   StudioGroupedRow(
                     leading: Icon(LucideIcons.cloud, size: 19, color: iconInk),
-                    title: context.tr('app_native.ui.settings_cloud_mcp.s015'),
+                    title: context.tr('banlist.cloudban_enable'),
                     trailing: V2Switch(
                       value: _cbEnabled,
                       onChanged: (v) async {
@@ -321,7 +346,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                   ),
                   StudioGroupedRow(
                     leading: Icon(LucideIcons.share2, size: 19, color: iconInk),
-                    title: context.tr('app_native.ui.settings_cloud_mcp.s016'),
+                    title: context.tr('banlist.cloudban_share'),
                     trailing: V2Switch(
                       value: _cbShare,
                       onChanged: (v) async {
@@ -340,14 +365,14 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                       c,
                       title: context.tr('app_native.ui.settings_cloud_mcp.s017'),
                       description: _cbTokenSet
-                          ? context.tr('app_native.ui.settings_cloud_mcp.s019', {'p0': _cbTokenTail})
-                          : context.tr('app_native.ui.settings_cloud_mcp.s020'),
+                          ? context.tr('banlist.cloudban_token_set_ph', {'tail': _cbTokenTail})
+                          : context.tr('banlist.cloudban_token_hint'),
                       saveLabel: l10n.t('common.save'),
                       cancelLabel: l10n.t('common.cancel'),
                       fields: [
                         StudioFormFieldSpec(
                           key: 'url',
-                          label: context.tr('app_native.ui.settings_cloud_mcp.s021'),
+                          label: context.tr('banlist.cloudban_url'),
                           initialValue: _cbUrl,
                           hintText: 'https://...',
                           monospace: true,
@@ -368,19 +393,17 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                   ),
                   StudioGroupedRow(
                     leading: Icon(LucideIcons.gauge, size: 19, color: iconInk),
-                    title: context.tr('app_native.ui.settings_cloud_mcp.s024'),
-                    value: context.tr('app_native.ui.settings_cloud_mcp.s025', {'p0': '$_cbMinDanger'}),
+                    title: context.tr('banlist.cloudban_min_danger'),
+                    value: context.tr('banlist.cloudban_danger${_cbMinDanger.clamp(1, 3)}'),
                     showChevron: true,
                     onTap: () => nav.pushPage(
-                      title: context.tr('app_native.ui.settings_cloud_mcp.s024'),
+                      title: context.tr('banlist.cloudban_min_danger'),
                       builder: (_) => StudioSettingsChoicePage<int>(
-                        selectedValue: _cbMinDanger,
+                        selectedValue: _cbMinDanger.clamp(1, 3),
                         options: [
-                          StudioChoiceOption(value: 1, label: context.tr('app_native.ui.settings_cloud_mcp.s026')),
-                          StudioChoiceOption(value: 2, label: context.tr('app_native.ui.settings_cloud_mcp.s027')),
-                          StudioChoiceOption(value: 3, label: context.tr('app_native.ui.settings_cloud_mcp.s028')),
-                          StudioChoiceOption(value: 4, label: context.tr('app_native.ui.settings_cloud_mcp.s029')),
-                          StudioChoiceOption(value: 5, label: context.tr('app_native.ui.settings_cloud_mcp.s030')),
+                          StudioChoiceOption(value: 1, label: context.tr('banlist.cloudban_danger1')),
+                          StudioChoiceOption(value: 2, label: context.tr('banlist.cloudban_danger2')),
+                          StudioChoiceOption(value: 3, label: context.tr('banlist.cloudban_danger3')),
                         ],
                         onSelected: (v) async {
                           _bump(() => _cbMinDanger = v);
@@ -391,30 +414,25 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                   ),
                   StudioGroupedRow(
                     leading: Icon(LucideIcons.timer, size: 19, color: iconInk),
-                    title: context.tr('app_native.ui.settings_cloud_mcp.s031'),
-                    value: context.tr('app_native.ui.settings_cloud_mcp.s032', {'p0': (_cbSyncInterval / 3600).toStringAsFixed(1)}),
+                    title: context.tr('banlist.cloudban_interval'),
+                    value: _cloudBanInterval(context, _cbSyncInterval),
                     showChevron: true,
-                    onTap: () => nav.openFormEditor(
-                      c,
-                      title: context.tr('app_native.ui.settings_cloud_mcp.s033'),
-                      saveLabel: l10n.t('common.save'),
-                      cancelLabel: l10n.t('common.cancel'),
-                      fields: [
-                        StudioFormFieldSpec(
-                          key: 'sec',
-                          label: context.tr('app_native.ui.settings_cloud_mcp.s034'),
-                          initialValue: '$_cbSyncInterval',
-                          keyboardType: TextInputType.number,
-                          monospace: true,
-                          autofocus: true,
-                        ),
-                      ],
-                      onSave: (v) async {
-                        final s =
-                            (int.tryParse(v['sec'] ?? '') ?? 21600).clamp(300, 604800);
-                        _bump(() => _cbSyncInterval = s);
-                        await _saveCloudBan();
-                      },
+                    onTap: () => nav.pushPage(
+                      title: context.tr('banlist.cloudban_interval'),
+                      builder: (_) => StudioSettingsChoicePage<int>(
+                        selectedValue: _cbSyncInterval,
+                        options: [
+                          for (final hours in const [1, 6, 12, 24])
+                            StudioChoiceOption(
+                              value: hours * 3600,
+                              label: context.tr('banlist.cloudban_iv_${hours}h'),
+                            ),
+                        ],
+                        onSelected: (v) async {
+                          _bump(() => _cbSyncInterval = v);
+                          await _saveCloudBan();
+                        },
+                      ),
                     ),
                   ),
                   StudioGroupedRow(
@@ -423,7 +441,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                       size: 19,
                       color: tokens.primary,
                     ),
-                    title: _cbSyncing ? context.tr('app_native.ui.settings_cloud_mcp.s035') : context.tr('app_native.ui.settings_cloud_mcp.s036'),
+                    title: _cbSyncing ? context.tr('banlist.cloudban_syncing') : context.tr('banlist.cloudban_sync_now'),
                     titleColor: tokens.primary,
                     onTap: _cbSyncing ? null : _syncCloudBan,
                   ),
@@ -545,12 +563,13 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
 
         // 2. CloudBan shared banlist
         StudioGroupedSection(
-          title: context.tr('app_native.ui.settings_cloud_mcp.s043'),
+          title: context.tr('banlist.cloudban_title'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.shieldAlert, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.settings_cloud_mcp.s044'),
-              value: _cbEnabled ? context.tr('app_native.ui.settings_cloud_mcp.s045', {'p0': '$_cbMinDanger'}) : context.tr('app_native.ui.settings_cloud_mcp.s046'),
+              title: context.tr('banlist.cloudban_title'),
+              subtitle: context.tr('banlist.cloudban_desc'),
+              value: _cbEnabled ? context.tr('banlist.cloudban_danger${_cbMinDanger.clamp(1, 3)}') : context.tr('common.not_enabled'),
               showChevron: true,
               onTap: () => _openCloudBanPage(context, l10n),
             ),
@@ -560,11 +579,11 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
 
         // 3. Heartbeat reporting
         StudioGroupedSection(
-          title: context.tr('app_native.ui.settings_cloud_mcp.s047'),
+          title: context.tr('settings.heartbeat_title'),
           footer: _hbLastError.isNotEmpty
               ? context.tr('app_native.ui.settings_cloud_mcp.s011', {'p0': _hbLastError})
               : (_hbLastReportAt.isNotEmpty
-                  ? context.tr('app_native.ui.settings_cloud_mcp.s048', {'p0': _hbLastStatus.isEmpty ? context.tr('app_native.ui.settings_cloud_mcp.f01') : _hbLastStatus, 'p1': _hbLastReportAt})
+                  ? context.tr('app_native.ui.settings_cloud_mcp.s048', {'p0': _heartbeatStatus(_hbLastStatus), 'p1': _hbLastReportAt})
                   : context.tr('app_native.ui.settings_cloud_mcp.s049')),
           children: [
             StudioGroupedRow(
@@ -580,7 +599,8 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.eye, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.settings_cloud_mcp.s050'),
+              title: context.tr('settings.heartbeat_public'),
+              subtitle: context.tr('settings.heartbeat_public_desc'),
               trailing: V2Switch(
                 value: _hbPublicShow,
                 onChanged: (v) async {
@@ -591,20 +611,20 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.link2, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.settings_cloud_mcp.s051'),
+              title: context.tr('settings.heartbeat_url'),
               value: '$_hbUrl · ${_hbInterval}s',
               showChevron: true,
               onTap: nav == null
                   ? null
                   : () => nav.openFormEditor(
                         context,
-                        title: context.tr('app_native.ui.settings_cloud_mcp.s052'),
+                        title: context.tr('settings.heartbeat_title'),
                         saveLabel: l10n.t('common.save'),
                         cancelLabel: l10n.t('common.cancel'),
                         fields: [
                           StudioFormFieldSpec(
                             key: 'url',
-                            label: 'Heartbeat URL',
+                            label: context.tr('settings.heartbeat_url'),
                             initialValue: _hbUrl,
                             hintText: 'https://heart.dice.zone',
                             monospace: true,
@@ -617,33 +637,86 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                             keyboardType: TextInputType.number,
                             monospace: true,
                           ),
-                          StudioFormFieldSpec(
-                            key: 'master_qq',
-                            label: context.tr('app_native.ui.settings_cloud_mcp.s054'),
-                            initialValue: _hbMasterQq,
-                            monospace: true,
-                          ),
-                          StudioFormFieldSpec(
-                            key: 'master_nick',
-                            label: context.tr('app_native.ui.settings_cloud_mcp.s055'),
-                            initialValue: _hbMasterNick,
-                          ),
                         ],
                         onSave: (v) async {
                           _bump(() {
                             _hbUrl = (v['url'] ?? '').trim();
                             _hbInterval =
                                 int.tryParse(v['interval'] ?? '300') ?? 300;
-                            _hbMasterQq = (v['master_qq'] ?? '').trim();
-                            _hbMasterNick = (v['master_nick'] ?? '').trim();
                           });
                           await _saveHeartbeat();
                         },
                       ),
             ),
             StudioGroupedRow(
+              leading: Icon(LucideIcons.userRound, size: 19, color: iconInk),
+              title: context.tr('settings.heartbeat_master_title'),
+              subtitle: switch (_hbMasterSource) {
+                '' => null,
+                'none' => context.tr('settings.heartbeat_master_effective_none'),
+                _ => context.tr('settings.heartbeat_master_effective', {
+                    'source': context.tr(
+                      'settings.heartbeat_master_source_${_hbMasterSource == 'manual' ? 'manual' : 'auto'}',
+                    ),
+                    'nickname': _hbEffectiveNick.isEmpty ? '—' : _hbEffectiveNick,
+                    'qq': _hbEffectiveQq.isEmpty ? '—' : _hbEffectiveQq,
+                  }),
+              },
+              showChevron: true,
+              onTap: nav == null
+                  ? null
+                  : () => nav.openFormEditor(
+                        context,
+                        title: context.tr('settings.heartbeat_master_title'),
+                        description:
+                            context.tr('settings.heartbeat_master_desc'),
+                        saveLabel: l10n.t('common.save'),
+                        cancelLabel: l10n.t('common.cancel'),
+                        fields: [
+                          StudioFormFieldSpec(
+                            key: 'nick',
+                            label: context
+                                .tr('settings.heartbeat_master_nickname'),
+                            hintText: context.tr(
+                              'settings.heartbeat_master_nickname_placeholder',
+                            ),
+                            initialValue: _hbMasterNick,
+                          ),
+                          StudioFormFieldSpec(
+                            key: 'qq',
+                            label: context.tr('settings.heartbeat_master_qq'),
+                            hintText: context
+                                .tr('settings.heartbeat_master_qq_placeholder'),
+                            initialValue: _hbMasterQq,
+                            keyboardType: TextInputType.number,
+                            monospace: true,
+                          ),
+                        ],
+                        validator: (v) => RegExp(r'^\d{0,20}$')
+                                .hasMatch((v['qq'] ?? '').trim())
+                            ? null
+                            : context.tr('app_native.heartbeat.owner_qq_invalid'),
+                        onSave: (v) async {
+                          _bump(() {
+                            _hbMasterNick = (v['nick'] ?? '').trim();
+                            _hbMasterQq = (v['qq'] ?? '').trim();
+                          });
+                          await _saveHeartbeat();
+                        },
+                      ),
+            ),
+            if (_hbKeyCount != null)
+              StudioGroupedRow(
+                leading: Icon(LucideIcons.keyRound, size: 19, color: iconInk),
+                title: context.tr('settings.heartbeat_adapter_keys'),
+                subtitle: context.tr('settings.heartbeat_adapter_keys_desc'),
+                value: context.tr('settings.heartbeat_adapter_keys_count', {
+                  'count': '$_hbKeyCount',
+                }),
+              ),
+            StudioGroupedRow(
               leading: Icon(LucideIcons.activity, size: 19, color: iconInk),
-              title: _hbTesting ? context.tr('app_native.ui.settings_cloud_mcp.s056') : context.tr('app_native.ui.settings_cloud_mcp.s057'),
+              title: _hbTesting ? context.tr('settings.heartbeat_testing') : context.tr('settings.heartbeat_test_now'),
               subtitle: _hbTestStatus,
               showChevron: true,
               onTap: _hbTesting ? null : _testHeartbeat,
@@ -654,14 +727,14 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
 
         // 4. Logsite
         StudioGroupedSection(
-          title: context.tr('app_native.ui.settings_cloud_mcp.s058'),
+          title: context.tr('settings.logsite_title'),
           footer: isUnofficialLogsite
-              ? context.tr('app_native.ui.settings_cloud_mcp.s059')
-              : context.tr('app_native.ui.settings_cloud_mcp.s060'),
+              ? context.tr('settings.logsite_unofficial')
+              : context.tr('settings.logsite_desc'),
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.globe, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.settings_cloud_mcp.s061'),
+              title: context.tr('settings.logsite_url'),
               value: _logsiteUrl.isEmpty ? context.tr('app_native.ui.settings_cloud_mcp.s062') : _logsiteUrl,
               valueMono: _logsiteUrl.isNotEmpty,
               valueColor: isUnofficialLogsite ? tokens.warning : null,
@@ -670,19 +743,19 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
                   ? null
                   : () => nav.openFormEditor(
                         context,
-                        title: context.tr('app_native.ui.settings_cloud_mcp.s061'),
+                        title: context.tr('settings.logsite_url'),
                         saveLabel: l10n.t('common.save'),
                         cancelLabel: l10n.t('common.cancel'),
                         fields: [
                           StudioFormFieldSpec(
                             key: 'url',
-                            label: context.tr('app_native.ui.settings_cloud_mcp.s063'),
+                            label: context.tr('settings.logsite_url'),
                             initialValue: _logsiteUrl,
                             hintText: context.tr('app_native.ui.settings_cloud_mcp.s064'),
                             monospace: true,
                             autofocus: true,
                             restore: (
-                              label: context.tr('app_native.ui.settings_cloud_mcp.s065'),
+                              label: context.tr('settings.logsite_reset'),
                               apply: () async {
                                 final official = _logsiteOfficialUrl;
                                 return await _saveLogsite(official, 'dicenext')
@@ -698,13 +771,13 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.fileCode, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.settings_cloud_mcp.s066'),
+              title: context.tr('settings.logsite_format'),
               value: _logsiteFormatLabel(context, _logsiteFormat),
               showChevron: true,
               onTap: nav == null
                   ? null
                   : () => nav.pushPage(
-                        title: context.tr('app_native.ui.settings_cloud_mcp.s067'),
+                        title: context.tr('settings.logsite_format'),
                         builder: (_) => StudioSettingsChoicePage<String>(
                           selectedValue: _logsiteFormat,
                           options: [
@@ -757,6 +830,10 @@ class _McpSettingsViewState extends State<McpSettingsView> {
   List<String> _allowedHosts = const [];
   List<String> _allowedOrigins = const [];
   String _localEndpoint = '';
+
+  /// The address this App reaches the core at.
+  String get _panelEndpoint =>
+      '${context.read<AppState>().api.baseUrl.replaceFirst(RegExp(r'/+$'), '')}/mcp';
   List<String> _protocolVersions = const [];
   int _auditRetention = 0;
   List<Map<String, dynamic>> _grants = const [];
@@ -770,12 +847,48 @@ class _McpSettingsViewState extends State<McpSettingsView> {
   String _auditOutcome = '';
   bool _loadingAudit = false;
 
+  int? _serverNow;
+  bool _usageAvailable = true;
+  bool _accessReset = false;
+
+  static String _mcpToolName(String id) => switch (id) {
+        'roll_dice' || 'search_help' || 'get_status' || 'get_character_card' =>
+          appTr('mcp.$id'),
+        _ => id,
+      };
+
+  /// Same order as the WebUI's `mcpGrantState`.
+  String _grantState(Map<String, dynamic> grant) {
+    if (grant['requires_rotation'] == true) return 'needs_rotation';
+    if (grant['enabled'] == false) return 'disabled';
+    final now = _serverNow;
+    if (now == null) return 'clock_unknown';
+    final expires = (grant['expires_at'] as num?)?.toInt() ?? 0;
+    if (expires <= now) return 'expired';
+    return expires - now <= 7 * 86400 ? 'expires_soon' : 'active';
+  }
+
+  /// Falls back to the raw code when a newer core reports an unknown one.
+  static String _checkText(String prefix, dynamic code) {
+    final key = 'mcp.$prefix$code';
+    final text = appTr(key);
+    return text == key ? '${code ?? ''}' : text;
+  }
+
+  void _showMcpWarnings(dynamic result) {
+    if (result is Map &&
+        result['warnings'] is List &&
+        (result['warnings'] as List).contains('audit_unavailable')) {
+      _toast(appTr('mcp.audit_warning'));
+    }
+  }
+
   static List<(String, String)> get _mcpTools =>
       [
-    ('roll_dice', appTr('app_native.ui.settings_cloud_mcp.s071')),
-    ('search_help', appTr('app_native.ui.settings_cloud_mcp.s072')),
-    ('get_status', appTr('app_native.ui.settings_cloud_mcp.s073')),
-    ('get_character_card', appTr('app_native.ui.settings_cloud_mcp.s074')),
+    ('roll_dice', appTr('mcp.roll_dice')),
+    ('search_help', appTr('mcp.search_help')),
+    ('get_status', appTr('mcp.get_status')),
+    ('get_character_card', appTr('mcp.get_character_card')),
   ];
 
   @override
@@ -824,6 +937,13 @@ class _McpSettingsViewState extends State<McpSettingsView> {
             ? (d['protocol_versions'] as List).map((e) => e.toString()).toList()
             : const [];
         _auditRetention = (d['audit_retention'] as num?)?.toInt() ?? 0;
+        // Seconds or milliseconds, depending on the core.
+        final clock = (d['server_time'] as num?)?.toInt();
+        _serverNow = clock == null || clock <= 0
+            ? null
+            : (clock > 100000000000 ? clock ~/ 1000 : clock);
+        _usageAvailable = d['usage_available'] != false;
+        _accessReset = d['restored_access_reset'] == true;
         _grants = rawGrants is List
             ? rawGrants.whereType<Map<String, dynamic>>().toList()
             : const [];
@@ -884,14 +1004,32 @@ class _McpSettingsViewState extends State<McpSettingsView> {
     }
   }
 
-  Future<void> _runSelfCheck() async {
+  void _openSelfCheck() {
+    StudioSettingsNavScope.maybeOf(context)?.openFormEditor(
+      context,
+      title: context.tr('mcp.self_check'),
+      description:
+          '${context.tr('mcp.self_check_hint')}\n${context.tr('mcp.check_token_hint')}',
+      saveLabel: context.tr('mcp.check_start'),
+      fields: [
+        StudioFormFieldSpec(
+          key: 'token',
+          label: context.tr('mcp.check_token'),
+          isSecret: true,
+        ),
+      ],
+      onSave: (v) => _runSelfCheck((v['token'] ?? '').trim()),
+    );
+  }
+
+  Future<void> _runSelfCheck(String token) async {
     final app = context.read<AppState>();
     _bump(() => _checking = true);
     try {
       final res = await app.api.postJson(
         '/api/system/mcp/self-check',
         headers: app.api.mcpHeaders(),
-        body: const {},
+        body: {'token': token},
       );
       if (mounted && res is Map<String, dynamic>) {
         _bump(() => _selfCheckData = res);
@@ -937,7 +1075,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
     final tokens = AppTokens.of(context);
     final snippet = const JsonEncoder.withIndent('  ').convert({
       'transport': 'streamable-http',
-      'url': _localEndpoint,
+      'url': _panelEndpoint,
       'headers': {'Authorization': 'Bearer $token'},
     });
     await showDialog<void>(
@@ -966,7 +1104,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  context.tr('app_native.ui.settings_cloud_mcp.s079'),
+                  context.tr('mcp.secret_hint'),
                   style: TextStyle(fontSize: 13, color: tokens.warning),
                 ),
                 const SizedBox(height: 12),
@@ -992,18 +1130,18 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                       label: context.tr('app_native.ui.settings_cloud_mcp.s080'),
                       onPressed: () {
                         Clipboard.setData(ClipboardData(text: snippet));
-                        _toast(context.tr('app_native.ui.settings_cloud_mcp.s081'));
+                        _toast(context.tr('app_native.ui.settings_cloud_mcp.copied_config'));
                       },
                     ),
                     const SizedBox(width: 8),
                     V2Button(
                       size: V2ButtonSize.md,
                       icon: LucideIcons.copy,
-                      label: context.tr('app_native.ui.settings_cloud_mcp.s082'),
+                      label: context.tr('app_native.ui.settings_cloud_mcp.copy_token'),
                       onPressed: () {
                         Clipboard.setData(ClipboardData(text: token));
                         Navigator.of(ctx).pop();
-                        _toast(context.tr('app_native.ui.settings_cloud_mcp.s083'));
+                        _toast(context.tr('app_native.ui.settings_cloud_mcp.copied_token'));
                       },
                     ),
                   ],
@@ -1057,6 +1195,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
           body: res,
         );
       }
+      _showMcpWarnings(out);
       await _load();
       final issuedToken =
           (out is Map) ? (out['token'] ?? out['access_token'])?.toString() : null;
@@ -1069,14 +1208,24 @@ class _McpSettingsViewState extends State<McpSettingsView> {
   }
 
   Future<void> _rotateGrant(Map<String, dynamic> g) async {
+    if (!await showDestructiveConfirm(
+          context,
+          title: context.tr('mcp.rotate_confirm'),
+          message: '${g['name'] ?? ''}\n${context.tr('mcp.rotate_hint')}',
+          confirmLabel: context.tr('mcp.rotate'),
+        ) ||
+        !mounted) {
+      return;
+    }
     final app = context.read<AppState>();
     final id = Uri.encodeComponent('${g['id']}');
     try {
       final out = await app.api.postJson(
         '/api/system/mcp/grants/$id/rotate',
         headers: app.api.mcpHeaders(includeOperationId: true),
-        body: const {'expires_days': 30},
+        body: const {},
       );
+      _showMcpWarnings(out);
       await _load();
       final token =
           (out is Map) ? (out['token'] ?? out['access_token'])?.toString() : null;
@@ -1089,13 +1238,23 @@ class _McpSettingsViewState extends State<McpSettingsView> {
   }
 
   Future<void> _deleteGrant(Map<String, dynamic> g) async {
+    if (!await showDestructiveConfirm(
+          context,
+          title: context.tr('mcp.revoke_confirm'),
+          message: '${g['name'] ?? ''}\n${context.tr('mcp.revoke_hint')}',
+          confirmLabel: context.tr('mcp.revoke'),
+        ) ||
+        !mounted) {
+      return;
+    }
     final app = context.read<AppState>();
     final id = Uri.encodeComponent('${g['id']}');
     try {
-      await app.api.deleteJson(
+      final out = await app.api.deleteJson(
         '/api/system/mcp/grants/$id',
         headers: app.api.mcpHeaders(includeOperationId: true),
       );
+      _showMcpWarnings(out);
       await _load();
     } catch (e) {
       _toast(appTr('app_native.ui.settings_cloud_mcp.s086', {'p0': '$e'}));
@@ -1145,7 +1304,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                   c,
                   title: context.tr('app_native.ui.settings_cloud_mcp.s088', {'p0': title}),
                   saveLabel: context.tr('common.add'),
-                  cancelLabel: context.tr('app_native.ui.settings_cloud_mcp.s089'),
+                  cancelLabel: context.tr('common.cancel'),
                   fields: [
                     StudioFormFieldSpec(
                       key: 'val',
@@ -1174,7 +1333,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
     if (nav == null) return;
     _loadAudit(page: 1, outcome: '');
     nav.pushPage(
-      title: context.tr('app_native.ui.settings_cloud_mcp.s090'),
+      title: context.tr('mcp.audit'),
       builder: (_) => ListenableBuilder(
         listenable: _rev,
         builder: (c, _) {
@@ -1192,10 +1351,10 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                       runSpacing: 8,
                       children: [
                         for (final (k, lbl) in [
-                          ('', context.tr('app_native.ui.settings_cloud_mcp.s092')),
-                          ('success', context.tr('statistics.result_regular')),
-                          ('denied', context.tr('app_native.ui.settings_cloud_mcp.s093')),
-                          ('error', context.tr('adapters.conn_error')),
+                          ('', context.tr('mcp.all_results')),
+                          ('success', context.tr('mcp.success')),
+                          ('denied', context.tr('mcp.denied')),
+                          ('error', context.tr('mcp.error')),
                         ])
                           V2Button(
                             variant: _auditOutcome == k
@@ -1222,15 +1381,21 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                 StudioGroupedSection(
                   children: [
                     if (_auditItems.isEmpty)
-                      StudioGroupedRow(title: context.tr('app_native.ui.settings_cloud_mcp.s094'))
+                      StudioGroupedRow(title: context.tr('mcp.no_audit'))
                     else
                       for (final it in _auditItems)
                         StudioGroupedRow(
                           title:
-                              '${it['client_name'] ?? it['client_id'] ?? 'Unknown'} · ${it['operation'] ?? ''}',
-                          subtitle: '${it['message'] ?? ''}',
+                              '${it['client_name'] ?? it['client_id'] ?? '—'} · ${_mcpToolName('${it['operation'] ?? ''}')}',
+                          subtitle: [
+                            _formatEpoch(it['created_at']),
+                            if ('${it['message'] ?? ''}'.isNotEmpty)
+                              '${it['message']}',
+                          ].join(' · '),
                           trailing: V2Badge(
-                            label: '${it['outcome'] ?? ''}',
+                            label: const {'success', 'denied', 'error'}.contains(it['outcome'])
+                                ? context.tr('mcp.${it['outcome']}')
+                                : '${it['outcome'] ?? ''}',
                             variant: it['outcome'] == 'success'
                                 ? V2BadgeVariant.success
                                 : (it['outcome'] == 'denied'
@@ -1248,13 +1413,13 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                     V2Button(
                       variant: V2ButtonVariant.outline,
                       size: V2ButtonSize.sm,
-                      label: context.tr('app_native.ui.settings_cloud_mcp.s095'),
+                      label: context.tr('common.previous_page'),
                       onPressed: _auditPage > 1
                           ? () => _loadAudit(page: _auditPage - 1)
                           : null,
                     ),
                     Text(
-                      context.tr('app_native.ui.settings_cloud_mcp.s096', {'p0': '$_auditPage'}),
+                      context.tr('mcp.page', {'page': '$_auditPage', 'pages': '${(_auditTotal / 20).ceil()}'}),
                       style: TextStyle(
                         fontSize: 12.5,
                         color: tokens.mutedForeground,
@@ -1263,7 +1428,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                     V2Button(
                       variant: V2ButtonVariant.outline,
                       size: V2ButtonSize.sm,
-                      label: context.tr('app_native.ui.settings_cloud_mcp.s097'),
+                      label: context.tr('common.next_page'),
                       onPressed: _auditPage * 20 < _auditTotal
                           ? () => _loadAudit(page: _auditPage + 1)
                           : null,
@@ -1306,6 +1471,22 @@ class _McpSettingsViewState extends State<McpSettingsView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_loads.hasFailures) LoadFailureBanner(onRetry: _load),
+        if (_accessReset) ...[
+          StudioGroupedSection(
+            children: [
+              StudioGroupedRow(
+                leading: Icon(
+                  LucideIcons.triangleAlert,
+                  size: 19,
+                  color: tokens.warning,
+                ),
+                title: context.tr('mcp.restore_reset_hint'),
+                titleMaxLines: 6,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
         StudioGroupedSection(
           title: l10n.t('mcp.title'),
           footer: _protocolVersions.isNotEmpty
@@ -1314,7 +1495,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.plugZap, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.settings_cloud_mcp.s100'),
+              title: context.tr('mcp.enabled'),
               trailing: V2Switch(
                 value: _enabled,
                 onChanged: _saving ? null : (v) => _saveConfig(enabled: v),
@@ -1322,32 +1503,51 @@ class _McpSettingsViewState extends State<McpSettingsView> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.globe, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.settings_cloud_mcp.s101'),
+              title: context.tr('mcp.remote'),
               trailing: V2Switch(
                 value: _allowRemote,
-                onChanged: _saving ? null : (v) => _saveConfig(allowRemote: v),
+                onChanged: _saving
+                    ? null
+                    : (v) async {
+                        if (v &&
+                            !await showConfirmDialog(
+                              context,
+                              title: context.tr('mcp.remote_confirm'),
+                              message: context.tr('mcp.remote_warning'),
+                              confirmLabel: context.tr('common.ok'),
+                              cancelLabel: context.tr('common.cancel'),
+                            )) {
+                          return;
+                        }
+                        await _saveConfig(allowRemote: v);
+                      },
               ),
             ),
-            StudioGroupedRow(
-              leading: Icon(LucideIcons.link2, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.settings_cloud_mcp.s102'),
-              value: _localEndpoint,
-              valueMono: true,
-              trailingIcon: LucideIcons.copy,
-              onTap: () {
-                Clipboard.setData(ClipboardData(text: _localEndpoint));
-                _toast(context.tr('app_native.ui.settings_cloud_mcp.s103'));
-              },
-            ),
+            for (final (label, url) in [
+              ('mcp.current_url', _panelEndpoint),
+              if (_localEndpoint != _panelEndpoint)
+                ('mcp.local_url', _localEndpoint),
+            ])
+              StudioGroupedRow(
+                leading: Icon(LucideIcons.link2, size: 19, color: iconInk),
+                title: context.tr(label),
+                value: url,
+                valueMono: true,
+                trailingIcon: LucideIcons.copy,
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: url));
+                  _toast(context.tr('app_native.ui.settings_cloud_mcp.copied_url'));
+                },
+              ),
             if (_allowRemote) ...[
               StudioGroupedRow(
                 leading: Icon(LucideIcons.server, size: 19, color: iconInk),
-                title: context.tr('app_native.ui.settings_cloud_mcp.s104'),
-                value: _allowedHosts.isEmpty ? context.tr('commands.v2_none') : context.tr('app_native.ui.settings_cloud_mcp.s105', {'p0': '${_allowedHosts.length}'}),
+                title: context.tr('mcp.hosts'),
+                value: _allowedHosts.isEmpty ? context.tr('common.none') : context.tr('app_native.ui.settings_cloud_mcp.s105', {'p0': '${_allowedHosts.length}'}),
                 showChevron: true,
                 onTap: () => _openStringListEditor(
                   context,
-                  title: context.tr('app_native.ui.settings_cloud_mcp.s104'),
+                  title: context.tr('mcp.hosts'),
                   hint: 'example.com:18088',
                   read: () => _allowedHosts,
                   save: (next) => _saveConfig(allowedHosts: next),
@@ -1355,13 +1555,13 @@ class _McpSettingsViewState extends State<McpSettingsView> {
               ),
               StudioGroupedRow(
                 leading: Icon(LucideIcons.shield, size: 19, color: iconInk),
-                title: context.tr('app_native.ui.settings_cloud_mcp.s106'),
+                title: context.tr('mcp.origins'),
                 value:
-                    _allowedOrigins.isEmpty ? context.tr('commands.v2_none') : context.tr('app_native.ui.settings_cloud_mcp.s105', {'p0': '${_allowedOrigins.length}'}),
+                    _allowedOrigins.isEmpty ? context.tr('common.none') : context.tr('app_native.ui.settings_cloud_mcp.s105', {'p0': '${_allowedOrigins.length}'}),
                 showChevron: true,
                 onTap: () => _openStringListEditor(
                   context,
-                  title: context.tr('app_native.ui.settings_cloud_mcp.s106'),
+                  title: context.tr('mcp.origins'),
                   hint: 'https://client.example.com',
                   read: () => _allowedOrigins,
                   save: (next) => _saveConfig(allowedOrigins: next),
@@ -1370,16 +1570,16 @@ class _McpSettingsViewState extends State<McpSettingsView> {
             ],
             StudioGroupedRow(
               leading: Icon(LucideIcons.activity, size: 19, color: iconInk),
-              title: _checking ? context.tr('app_native.ui.settings_cloud_mcp.s107') : context.tr('app_native.ui.settings_cloud_mcp.s108'),
+              title: _checking ? context.tr('mcp.checking') : context.tr('mcp.self_check'),
               value: checks.isEmpty
                   ? null
                   : context.tr('app_native.ui.settings_cloud_mcp.s109', {'p0': '${checks.where((c) => c['state'] == 'pass').length}', 'p1': '${checks.length}'}),
               showChevron: true,
-              onTap: _checking ? null : _runSelfCheck,
+              onTap: _checking ? null : _openSelfCheck,
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.scrollText, size: 19, color: iconInk),
-              title: context.tr('app_native.ui.settings_cloud_mcp.s110'),
+              title: context.tr('mcp.audit'),
               showChevron: true,
               onTap: () => _openAuditPage(context),
             ),
@@ -1388,14 +1588,14 @@ class _McpSettingsViewState extends State<McpSettingsView> {
         if (checks.isNotEmpty) ...[
           const SizedBox(height: 12),
           StudioGroupedSection(
-            title: context.tr('app_native.ui.settings_cloud_mcp.s111'),
+            title: context.tr('mcp.self_check'),
             children: [
               for (final ch in checks)
                 StudioGroupedRow(
-                  title: '${ch['name'] ?? ''}',
-                  subtitle: '${ch['detail'] ?? ''}',
+                  title: _checkText('check_', ch['name']),
+                  subtitle: _checkText('check_detail_', ch['detail']),
                   trailing: V2Badge(
-                    label: '${ch['state'] ?? ''}',
+                    label: _checkText('check_', ch['state']),
                     variant: ch['state'] == 'pass'
                         ? V2BadgeVariant.success
                         : (ch['state'] == 'skip'
@@ -1409,31 +1609,43 @@ class _McpSettingsViewState extends State<McpSettingsView> {
         const SizedBox(height: 16),
 
         StudioGroupedSection(
-          title: context.tr('app_native.ui.settings_cloud_mcp.s112', {'p0': '${_grants.length}'}),
+          title: '${context.tr('mcp.grants')} (${_grants.length})',
           children: [
             if (_grants.isEmpty)
-              StudioGroupedRow(title: l10n.t('common.none'))
+              StudioGroupedRow(title: l10n.t('common.empty'))
             else
               for (final g in _grants)
                 StudioGroupedRow(
-                  title: g['name']?.toString() ?? g['id']?.toString() ?? 'Grant',
-                  subtitle:
-                      context.tr('app_native.ui.settings_cloud_mcp.s113', {'p0': (g['tools'] is List ? (g['tools'] as List).join(', ') : '—'), 'p1': _formatEpoch(g['expires_at'])}),
+                  title: g['name']?.toString() ?? g['id']?.toString() ?? '—',
+                  subtitle: [
+                    if (g['tools'] is List)
+                      (g['tools'] as List)
+                          .map((tool) => _mcpToolName('$tool'))
+                          .join(' · '),
+                    '${context.tr('common.expires_at')}：${_formatEpoch(g['expires_at'])}',
+                    '${context.tr('mcp.last_used')}：${!_usageAvailable ? context.tr('mcp.usage_unavailable') : g['last_used_at'] is num ? _formatEpoch(g['last_used_at']) : context.tr('mcp.no_retained_usage')}',
+                    if (g['requires_rotation'] == true)
+                      context.tr('mcp.restore_grant_hint'),
+                  ].join('\n'),
+                  badge: V2Badge(
+                    label: context.tr('mcp.${_grantState(g)}'),
+                    variant: switch (_grantState(g)) {
+                      'active' => V2BadgeVariant.success,
+                      'needs_rotation' ||
+                      'expires_soon' =>
+                        V2BadgeVariant.warning,
+                      'expired' => V2BadgeVariant.danger,
+                      _ => V2BadgeVariant.neutral,
+                    },
+                  ),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (g['requires_rotation'] == true) ...[
-                        V2Badge(
-                          label: context.tr('app_native.ui.settings_cloud_mcp.s114'),
-                          variant: V2BadgeVariant.warning,
-                        ),
-                        const SizedBox(width: 6),
-                      ],
                       V2Button(
                         variant: V2ButtonVariant.ghost,
                         size: V2ButtonSize.icon,
                         icon: LucideIcons.refreshCw,
-                        tooltip: context.tr('app_native.ui.settings_cloud_mcp.s115'),
+                        tooltip: context.tr('mcp.rotate'),
                         onPressed: () => _rotateGrant(g),
                       ),
                       V2Button(
@@ -1441,7 +1653,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                         size: V2ButtonSize.icon,
                         destructiveText: true,
                         icon: LucideIcons.trash2,
-                        tooltip: context.tr('app_native.ui.settings_cloud_mcp.s116'),
+                        tooltip: context.tr('mcp.revoke'),
                         onPressed: () => _deleteGrant(g),
                       ),
                     ],
@@ -1450,7 +1662,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                 ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.plus, size: 19, color: tokens.primary),
-              title: context.tr('app_native.ui.settings_cloud_mcp.s117'),
+              title: context.tr('mcp.add'),
               titleColor: tokens.primary,
               showChevron: true,
               onTap: () => _openGrantEditor(context),
@@ -1484,6 +1696,9 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
   late Set<String> _tools;
   late Set<int> _cardIds;
   String? _error;
+
+  /// Editing keeps the expiry unless this is turned on.
+  late bool _setExpiry = widget.existing == null;
 
   @override
   void initState() {
@@ -1525,7 +1740,7 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
       return;
     }
     final days = int.tryParse(_daysCtrl.text.trim()) ?? 30;
-    if (widget.existing == null && (days < 1 || days > 365)) {
+    if (_setExpiry && (days < 1 || days > 365)) {
       setState(() => _error = context.tr('app_native.ui.settings_cloud_mcp.s121'));
       return;
     }
@@ -1535,7 +1750,7 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
       'tools': _tools.toList(),
       'card_ids':
           _tools.contains('get_character_card') ? _cardIds.toList() : const [],
-      if (widget.existing == null) 'expires_days': days,
+      if (_setExpiry) 'expires_days': days,
     });
   }
 
@@ -1560,7 +1775,7 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      widget.existing == null ? context.tr('app_native.ui.settings_cloud_mcp.s122') : context.tr('app_native.ui.settings_cloud_mcp.s123'),
+                      widget.existing == null ? context.tr('mcp.add') : context.tr('mcp.edit'),
                       style: TextStyle(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w600,
@@ -1585,7 +1800,7 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
                       TextField(
                         controller: _nameCtrl,
                         decoration: InputDecoration(
-                          labelText: context.tr('app_native.ui.settings_cloud_mcp.s124'),
+                          labelText: context.tr('mcp.name'),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -1593,7 +1808,7 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
                         children: [
                           Expanded(
                             child: Text(
-                              context.tr('app_native.ui.settings_cloud_mcp.s125'),
+                              context.tr('mcp.enabled_grant'),
                               style: TextStyle(
                                 fontSize: 13.5,
                                 color: tokens.foreground,
@@ -1606,19 +1821,49 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
                           ),
                         ],
                       ),
-                      if (widget.existing == null) ...[
+                      if (widget.existing != null) ...[
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                context.tr('mcp.renew'),
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: tokens.foreground,
+                                ),
+                              ),
+                            ),
+                            V2Switch(
+                              value: _setExpiry,
+                              onChanged: (v) => setState(() => _setExpiry = v),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          context.tr('mcp.renew_hint'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: tokens.mutedForeground,
+                          ),
+                        ),
+                      ],
+                      if (_setExpiry) ...[
                         const SizedBox(height: 12),
                         TextField(
                           controller: _daysCtrl,
                           keyboardType: TextInputType.number,
                           decoration: InputDecoration(
-                            labelText: context.tr('app_native.ui.settings_cloud_mcp.s126'),
+                            labelText: context.tr('mcp.expiry'),
+                            helperText: context.tr('mcp.expiry_hint'),
+                            helperMaxLines: 3,
                           ),
                         ),
                       ],
                       const SizedBox(height: 14),
                       Text(
-                        context.tr('app_native.ui.settings_cloud_mcp.s127'),
+                        context.tr('mcp.tools'),
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -1702,7 +1947,7 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
                   V2Button(
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.md,
-                    label: context.tr('app_native.ui.settings_cloud_mcp.s089'),
+                    label: context.tr('common.cancel'),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                   const SizedBox(width: 8),

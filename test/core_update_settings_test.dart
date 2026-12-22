@@ -137,7 +137,7 @@ void main() {
 
     // The staged 999 package is already there: downloading again is off,
     // installing (which opens the system installer on Android) is on.
-    await tester.tap(find.text(l10n.t('about.download_update')));
+    await tester.tap(find.text(l10n.t('about.update_download')));
     await tester.tap(find.text(l10n.t('about.update_install_android')));
     await tester.pumpAndSettle();
     expect(posts, ['/api/system/update/install']);
@@ -311,11 +311,11 @@ void main() {
 
     // Error details and container hint render visibly.
     expect(find.text('github timeout'), findsOneWidget);
-    expect(find.text(l10n.t('about.update_container_hint')), findsOneWidget);
+    expect(find.text(l10n.t('about.update_container_hint', {'type': 'container'})), findsOneWidget);
 
     // Clicking Check when core reports "already running" refreshes cleanly
     // instead of popping an error SnackBar.
-    await tester.tap(find.text(l10n.t('about.check_update')));
+    await tester.tap(find.text(l10n.t('about.update_check')));
     await tester.pumpAndSettle();
     expect(find.byType(SnackBar), findsNothing);
   });
@@ -600,7 +600,7 @@ void main() {
     expect(posts, isEmpty);
 
     // Clicking the Update Package row opens the package detail page with full filename.
-    await tester.tap(find.text(l10n.t('about.package')));
+    await tester.tap(find.text(l10n.t('about.update_asset')));
     await tester.pumpAndSettle();
     expect(find.text(pendingAssetName), findsOneWidget);
     expect(find.text(l10n.t('about.package_delete_action')), findsOneWidget);

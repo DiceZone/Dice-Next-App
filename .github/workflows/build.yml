@@ -37,6 +37,7 @@ jobs:
     outputs:
       app_version: ${{ steps.versions.outputs.app_version }}
       publish: ${{ steps.versions.outputs.publish }}
+      webui_commit: ${{ steps.webui.outputs.commit }}
       ios_signing: ${{ steps.ios.outputs.enabled }}
       android_signing: ${{ steps.android.outputs.enabled }}
     steps:
@@ -69,6 +70,14 @@ jobs:
           fi
 
           printf 'app_version=%s\npublish=%s\n' "$app_version" "$PUBLISH" >> "$GITHUB_OUTPUT"
+      # Every package of one build must carry the same copy.
+      - id: webui
+        run: |
+          set -euo pipefail
+          commit=$(git ls-remote https://github.com/DiceZone/Dice-Next-WebUI refs/heads/main | cut -f1)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
+
       - id: ios
         env:
           ENABLED: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 != '' && secrets.IOS_CERTIFICATE_PASSWORD != '' && secrets.IOS_PROVISIONING_PROFILE_BASE64 != '' && secrets.IOS_TEAM_ID != '' }}
@@ -196,6 +205,19 @@ jobs:
 
       - name: Install packages
         run: flutter pub get
+
+      # Both clients show the same copy; WebUI main is where it is edited.
+      - name: Use the current shared WebUI copy
+        shell: bash
+        env:
+          WEBUI_COMMIT: ${{ needs.prepare.outputs.webui_commit }}
+        run: |
+          set -euo pipefail
+          git init --quiet build/webui-copy
+          git -C build/webui-copy fetch --quiet --depth 1 https://github.com/DiceZone/Dice-Next-WebUI "$WEBUI_COMMIT"
+          git -C build/webui-copy checkout --quiet FETCH_HEAD
+          npm install --silent --no-save --prefix build/webui-copy-tools esbuild@0.25.12
+          node tool/sync_webui_i18n.mjs build/webui-copy build/webui-copy-tools/node_modules
 
       - name: Analyze
         if: matrix.platform == 'Windows'
@@ -332,6 +354,19 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
+      # Both clients show the same copy; WebUI main is where it is edited.
+      - name: Use the current shared WebUI copy
+        shell: bash
+        env:
+          WEBUI_COMMIT: ${{ needs.prepare.outputs.webui_commit }}
+        run: |
+          set -euo pipefail
+          git init --quiet build/webui-copy
+          git -C build/webui-copy fetch --quiet --depth 1 https://github.com/DiceZone/Dice-Next-WebUI "$WEBUI_COMMIT"
+          git -C build/webui-copy checkout --quiet FETCH_HEAD
+          npm install --silent --no-save --prefix build/webui-copy-tools esbuild@0.25.12
+          node tool/sync_webui_i18n.mjs build/webui-copy build/webui-copy-tools/node_modules
+
       - name: Build iOS with the configured signing profile
         env:
           APP_VERSION: ${{ needs.prepare.outputs.app_version }}

@@ -27,7 +27,7 @@ List<(String, String)> get _adapterTypes =>
   ('qq_official', appTr('app_native.ui.adapters.s001')),
   ('discord', 'Discord'),
   ('kook', 'KOOK'),
-  ('openopq', appTr('app_native.ui.adapters.s002')),
+  ('openopq', appTr('adapters.type_openopq')),
 ];
 
 const List<String> _onebotConnectionModes = [
@@ -57,10 +57,9 @@ String _platformLabel(String type) {
 }
 
 String _modeLabel(String mode, AppLocalizations l10n) {
-  final isZh = l10n.languageCode.startsWith('zh');
   return switch (mode) {
-    'forward_ws' => isZh ? appTr('adapters.mode_forward_ws') : 'Forward WebSocket',
-    'reverse_ws' => isZh ? appTr('adapters.openopq_transport_reverse') : 'Reverse WebSocket',
+    'forward_ws' => l10n.t('adapters.mode_forward_ws'),
+    'reverse_ws' => l10n.t('adapters.openopq_transport_reverse'),
     'http' => 'HTTP',
     'webhook' => 'Webhook',
     'gateway' => 'WebSocket',
@@ -390,7 +389,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
     if (_formType == 'openopq') {
       final qq = _qqNumberCtrl.text.trim();
       if (!RegExp(r'^[1-9]\d{4,11}$').hasMatch(qq)) {
-        setState(() => _formError = context.tr('app_native.ui.adapters.s003'));
+        setState(() => _formError = context.tr('adapters.openopq_qq_error'));
         return;
       }
       if ((!isEdit || heartKey.isNotEmpty) &&
@@ -406,13 +405,13 @@ class _AdaptersPageState extends State<AdaptersPage> {
       final endpoint = _endpointCtrl.text.trim();
       final eventEndpoint = _eventEndpointCtrl.text.trim();
       if (endpoint.isEmpty || !RegExp(r'^https?://', caseSensitive: false).hasMatch(endpoint)) {
-        setState(() => _formError = context.tr('app_native.ui.adapters.s005'));
+        setState(() => _formError = context.tr('adapters.milky_endpoint_error'));
         return;
       }
       final normalizedEvent = _normalizeWsUrl(eventEndpoint);
       if (eventEndpoint.isEmpty ||
           !RegExp(r'^wss?://', caseSensitive: false).hasMatch(normalizedEvent)) {
-        setState(() => _formError = context.tr('app_native.ui.adapters.s006'));
+        setState(() => _formError = context.tr('adapters.milky_event_endpoint_error'));
         return;
       }
       payload['connectionMode'] = 'forward_ws';
@@ -427,7 +426,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
     } else if (_formType == 'discord' || _formType == 'kook') {
       final token = _tokenCtrl.text.trim();
       if (!isEdit && token.isEmpty) {
-        setState(() => _formError = context.tr('app_native.ui.adapters.s007'));
+        setState(() => _formError = context.tr('adapters.token_required'));
         return;
       }
       payload['connectionMode'] = 'forward_ws';
@@ -437,7 +436,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
       final appId = _appIdCtrl.text.trim();
       final appSecret = _appSecretCtrl.text.trim();
       if (appId.isEmpty || (!isEdit && appSecret.isEmpty)) {
-        setState(() => _formError = context.tr('app_native.ui.adapters.s008'));
+        setState(() => _formError = context.tr('adapters.official_credentials_required'));
         return;
       }
       payload['connectionMode'] = 'forward_ws';
@@ -456,14 +455,14 @@ class _AdaptersPageState extends State<AdaptersPage> {
       if (_formMode == 'reverse_ws') {
         final port = int.tryParse(raw);
         if (port == null || port < 1 || port > 65535 || !RegExp(r'^\d+$').hasMatch(raw)) {
-          setState(() => _formError = context.tr('app_native.ui.adapters.s009'));
+          setState(() => _formError = context.tr('adapters.port_error'));
           return;
         }
         payload['endpoint'] = '$port';
       } else if (_formMode == 'http') {
         final uri = Uri.tryParse(raw);
         if (raw.isEmpty || uri == null || (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
-          setState(() => _formError = context.tr('app_native.ui.adapters.s005'));
+          setState(() => _formError = context.tr('adapters.milky_endpoint_error'));
           return;
         }
         payload['endpoint'] = raw;
@@ -471,7 +470,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
         final normalized = _normalizeWsUrl(raw);
         final uri = Uri.tryParse(normalized);
         if (raw.isEmpty || uri == null || (uri.scheme != 'ws' && uri.scheme != 'wss') || uri.host.isEmpty) {
-          setState(() => _formError = context.tr('app_native.ui.adapters.s010'));
+          setState(() => _formError = context.tr('adapters.url_error'));
           return;
         }
         payload['endpoint'] = normalized;
@@ -1009,7 +1008,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
           StudioGroupedSection(
             children: [
               StudioGroupedRow(
-                title: l10n.t('adapters.enabled'),
+                title: l10n.t('common.enabled_state'),
                 badge: V2Badge(
                   label: statusLabel,
                   variant: badgeVar,
@@ -1074,7 +1073,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
                     size: 18,
                     color: tokens.primary,
                   ),
-                  title: l10n.t('app_native.platform_ext.openopq_login_title'),
+                  title: l10n.t('adapters.openopq_title'),
                   showChevron: true,
                   onTap: () {
                     showOpenOpqLoginPage(
@@ -1121,7 +1120,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
                   size: 18,
                   color: tokens.primary,
                 ),
-                title: l10n.t('app_native.cmd_ext.persona_access'),
+                title: l10n.t('commands.persona_access'),
                 showChevron: true,
                 onTap: () {
                   showPersonaAccessPolicyPage(
@@ -1254,7 +1253,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
             decoration: const InputDecoration(hintText: 'http://127.0.0.1:8080'),
           ),
           gap,
-          _FieldLabel(context.tr('app_native.ui.adapters.s016')),
+          _FieldLabel(context.tr('adapters.milky_event_endpoint')),
           TextField(
             controller: _eventEndpointCtrl,
             keyboardType: TextInputType.url,
@@ -1284,8 +1283,8 @@ class _AdaptersPageState extends State<AdaptersPage> {
             ),
             child: Text(
               _formType == 'discord'
-                  ? context.tr('app_native.ui.adapters.s019')
-                  : context.tr('app_native.ui.adapters.s020'),
+                  ? context.tr('adapters.discord_hint')
+                  : context.tr('adapters.kook_hint'),
               style: TextStyle(
                 fontSize: 12,
                 height: 1.45,
@@ -1354,7 +1353,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
           ],
         ]),
         StudioGroupedRow(
-          title: context.tr('adapters.advanced_options'),
+          title: context.tr('common.advanced_options'),
           trailing: Icon(
             _showOfficialAdvanced
                 ? LucideIcons.chevronUp
@@ -1371,7 +1370,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
       // ── 内置登录（OpenOPQ 实验性） ───────────────────────────────────
       else if (isOpenOpq) ...[
         AdapterChoice<String>(
-          title: context.tr('app_native.ui.adapters.s039'),
+          title: context.tr('adapters.openopq_transport'),
           value: _openopqTransport,
           options: [
             V2SelectOption(value: 'forward_ws', label: context.tr('adapters.mode_forward_ws')),
@@ -1400,7 +1399,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
             ),
           ),
           gap,
-          _FieldLabel(context.tr('app_native.ui.adapters.s038')),
+          _FieldLabel(context.tr('adapters.openopq_qq')),
           TextField(
             controller: _qqNumberCtrl,
             keyboardType: TextInputType.number,
@@ -1446,7 +1445,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
               TextField(
                 controller: _nameCtrl,
                 decoration: InputDecoration(
-                  hintText: context.tr('app_native.ui.adapters.s012'),
+                  hintText: context.tr('adapters.name_placeholder'),
                 ),
               ),
             ]),
@@ -1486,12 +1485,12 @@ class _AdaptersPageState extends State<AdaptersPage> {
                 },
               ),
               AdapterChoice<String>(
-                title: context.tr('app_native.ui.adapters.s031'),
+                title: context.tr('qq_rich.style'),
                 value: _qqRichReplies,
                 options: [
-                  V2SelectOption(value: 'off', label: context.tr('app_native.ui.adapters.s032')),
+                  V2SelectOption(value: 'off', label: context.tr('qq_rich.off')),
                   V2SelectOption(value: 'markdown', label: 'Markdown'),
-                  V2SelectOption(value: 'math', label: context.tr('app_native.ui.adapters.s033')),
+                  V2SelectOption(value: 'math', label: context.tr('qq_rich.math')),
                 ],
                 onChanged: (v) {
                   _qqRichReplies = v;
@@ -1503,12 +1502,12 @@ class _AdaptersPageState extends State<AdaptersPage> {
                 child: Opacity(
                   opacity: _qqRichReplies == 'off' ? 0.5 : 1.0,
                   child: AdapterChoice<String>(
-                    title: context.tr('app_native.ui.adapters.s034'),
+                    title: context.tr('qq_rich.interactions'),
                     value: _qqInteractions,
                     options: [
-                      V2SelectOption(value: 'off', label: context.tr('commands.v2_none')),
-                      V2SelectOption(value: 'links', label: context.tr('app_native.ui.adapters.s035')),
-                      V2SelectOption(value: 'buttons', label: context.tr('app_native.ui.adapters.s036')),
+                      V2SelectOption(value: 'off', label: context.tr('common.none')),
+                      V2SelectOption(value: 'links', label: context.tr('qq_rich.links')),
+                      V2SelectOption(value: 'buttons', label: context.tr('qq_rich.buttons')),
                     ],
                     onChanged: _qqRichReplies == 'off' ? null : (v) {
                       _qqInteractions = v;
@@ -1524,7 +1523,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
         // ── 骰子之间 API Key ────
         gap,
         StudioGroupedSection(
-          title: context.tr('adapters.advanced_options'),
+          title: context.tr('common.advanced_options'),
           children: [
             fields([
               _FieldLabel(
@@ -1540,13 +1539,13 @@ class _AdaptersPageState extends State<AdaptersPage> {
                 controller: _heartKeyCtrl,
                 asciiOnly: true,
                 hintText: (editing?.heartApiKeyConfigured == true)
-                    ? context.tr('app_native.ui.adapters.s042', {'p0': editing?.heartApiKeyTail ?? '****'})
+                    ? context.tr('adapters.heart_api_key_set', {'tail': editing?.heartApiKeyTail ?? '****'})
                     : l10n.t('adapters.heart_api_key_unset'),
               ),
             ]),
             if (isEdit && editing?.heartApiKeyConfigured == true && !isOpenOpq)
               _SwitchFormRow(
-                label: context.tr('app_native.ui.adapters.s043'),
+                label: context.tr('adapters.heart_api_key_clear'),
                 value: _clearHeartApiKey,
                 onChanged: (v) {
                   _clearHeartApiKey = v;
@@ -1562,7 +1561,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
         StudioGroupedSection(
           children: [
             _SwitchFormRow(
-              label: l10n.t('adapters.enabled'),
+              label: l10n.t('common.enabled_state'),
               value: _formEnabled,
               onChanged: (v) {
                 _formEnabled = v;

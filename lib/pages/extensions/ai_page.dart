@@ -335,8 +335,8 @@ class _AiPageState extends State<AiPage> {
               context,
               title: context.tr('app_native.ai_cfg.conflict_title'),
               message: context.tr('app_native.ai_cfg.conflict_desc'),
-              confirmLabel: context.tr('app_native.ai_cfg.reload_latest'),
-              cancelLabel: context.tr('app_native.ai_cfg.keep_editing'),
+              confirmLabel: context.tr('common.reload'),
+              cancelLabel: context.tr('common.keep_editing'),
             );
             if (reload && mounted) {
               _drill.pop();
@@ -433,7 +433,7 @@ class _AiPageState extends State<AiPage> {
   Future<void> _importKbJson() async {
     final picked = await pickLocalFile(
       context,
-      title: context.tr('knowledge.import'),
+      title: context.tr('common.import'),
       extensions: const ['json'],
     );
     if (picked == null || !mounted) return;
@@ -905,7 +905,7 @@ class _AiPageState extends State<AiPage> {
                       subtitle:
                           '${p['base_url'] ?? ''} · ${context.tr('ai.provider_models', {'count': '${models.where((m) => '${m['provider_id']}' == '${p['id']}').length}'})}',
                       value: p['enabled'] == false
-                          ? context.tr('replies.filter_disabled')
+                          ? context.tr('common.inactive')
                           : context.tr('common.enabled'),
                       showChevron: true,
                       onTap: () => _openProviderEditor(existing: p),
@@ -938,7 +938,7 @@ class _AiPageState extends State<AiPage> {
                       trailing: V2Button(
                         variant: V2ButtonVariant.outline,
                         size: V2ButtonSize.sm,
-                        label: context.tr('ai.test'),
+                        label: context.tr('common.test'),
                         loading: _testingModelIds.contains('${m['id']}'),
                         onPressed: _testingModelIds.contains('${m['id']}')
                             ? null
@@ -1081,11 +1081,11 @@ class _AiPageState extends State<AiPage> {
                         if (n['group']?.toString().isNotEmpty == true)
                           '${n['group']}'
                         else
-                          context.tr('app_native.ai_cfg.all_scopes'),
+                          context.tr('common.all_groups'),
                         if (n['mood_enabled'] == true) context.tr('ai.npc_mood'),
                       ].join(' · '),
                       value: n['enabled'] == false
-                          ? context.tr('replies.filter_disabled')
+                          ? context.tr('common.inactive')
                           : context.tr('common.enabled'),
                       showChevron: true,
                       onTap: () => _openNpcEditor(existing: n),
@@ -1178,7 +1178,7 @@ class _AiPageState extends State<AiPage> {
                     variant: _memScopeFilter.isEmpty
                         ? V2ButtonVariant.primary
                         : V2ButtonVariant.outline,
-                    label: context.tr('app_native.ai_cfg.memory_all_groups'),
+                    label: context.tr('common.all_groups'),
                     onPressed: () => _reloadMemories(scopeId: ''),
                   ),
                   for (final s in scopes)
@@ -1249,7 +1249,7 @@ class _AiPageState extends State<AiPage> {
                       title: '${mem['content'] ?? ''}',
                       subtitle: [
                         '${mem['kind'] ?? _memKind}',
-                        '${mem['scope_id'] ?? context.tr('app_native.ui.ai.f01')}',
+                        '${mem['scope_id'] ?? context.tr('common.global')}',
                         if (mem['kind'] == 'alias' && mem['meta'] is Map)
                           (mem['meta'] as Map)['approved'] == true
                               ? context.tr('ai.term_active')
@@ -1320,7 +1320,7 @@ class _AiPageState extends State<AiPage> {
                 StudioGroupedRow(
                   leading:
                       Icon(LucideIcons.upload, size: 18, color: tokens.primary),
-                  title: context.tr('knowledge.import'),
+                  title: context.tr('common.import'),
                   titleColor: tokens.primary,
                   showChevron: true,
                   onTap: _importKbJson,
@@ -1446,7 +1446,7 @@ class _AiPageState extends State<AiPage> {
           headerTrailing: V2Badge(
             label: _aiCfg['enabled'] == true
                 ? context.tr('common.enabled')
-                : context.tr('app_native.ui.ai.s084'),
+                : context.tr('common.not_enabled'),
             variant: _aiCfg['enabled'] == true
                 ? V2BadgeVariant.success
                 : V2BadgeVariant.neutral,

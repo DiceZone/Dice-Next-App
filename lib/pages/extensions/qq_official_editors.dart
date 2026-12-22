@@ -246,42 +246,42 @@ List<String> validateQqMenu(QqMenuDraft draft) {
   final issues = <String>[];
   final switches = <String>{};
   if (draft.items.length > 10) {
-    issues.add('一级菜单最多 10 项（当前 ${draft.items.length}）');
+    issues.add(appTr('qq_editor.errors_items_limit', {'max': '10'}));
   }
   void visit(List<QqMenuItemDraft> items, [String parent = '']) {
     for (var i = 0; i < items.length; i++) {
       final item = items[i];
-      final path = parent.isEmpty ? '#${i + 1}' : '$parent / #${i + 1}';
+      final path = parent.isEmpty ? '${i + 1}' : '$parent.${i + 1}';
       final maxW = parent.isEmpty ? 10 : 14;
       if (item.name.trim().isEmpty) {
-        issues.add('$path 名称不能为空');
+        issues.add(appTr('qq_editor.errors_name_required', {'path': path}));
       } else if (qqTextWidth(item.name) > maxW) {
-        issues.add('$path 名称长度超过上限 (${qqTextWidth(item.name)}/$maxW)');
+        issues.add(appTr('qq_editor.errors_text_limit', {'path': path, 'max': '$maxW'}));
       }
       final allowed = parent.isEmpty
           ? const {'send_message', 'link', 'menu', 'switch'}
           : const {'send_message', 'link'};
       if (!allowed.contains(item.type)) {
-        issues.add('$path 类型 "${item.type}" 不在当前层级支持范围内');
+        issues.add(appTr('qq_editor.errors_type_invalid', {'path': path}));
       }
       if (item.type == 'send_message' && item.message.trim().isEmpty) {
-        issues.add('$path 发送内容不能为空');
+        issues.add(appTr('qq_editor.errors_message_required', {'path': path}));
       }
       if (item.type == 'link' && !isValidQqHttpsUrl(item.link)) {
-        issues.add('$path 需要有效的 https:// 链接');
+        issues.add(appTr('qq_editor.errors_https_required', {'path': path}));
       }
       if (item.type == 'menu') {
         if (item.children.isEmpty || item.children.length > 5) {
-          issues.add('$path 子菜单需包含 1–5 项（当前 ${item.children.length}）');
+          issues.add(appTr('qq_editor.errors_children_limit', {'path': path, 'max': '5'}));
         }
         visit(item.children, path);
       }
       if (item.type == 'switch') {
         if (item.switchId.trim().isEmpty ||
             RegExp(r'[\s=]').hasMatch(item.switchId)) {
-          issues.add('$path switch_id 不能为空且不能含空白或 "="');
+          issues.add(appTr('qq_editor.errors_switch_required', {'path': path}));
         } else if (!switches.add(item.switchId)) {
-          issues.add('$path switch_id "${item.switchId}" 重复');
+          issues.add(appTr('qq_editor.errors_switch_duplicate', {'path': path}));
         }
       }
     }
@@ -484,35 +484,33 @@ List<String> validateQqPanel(QqPanelDraft draft) {
       (draft.scope != 'group' &&
           draft.scope != 'c2c' &&
           draft.targetType != 'all')) {
-    issues.add('该作用域仅支持全部生效 (all)');
+    issues.add(appTr('qq_editor.errors_scope_invalid'));
   }
   if (draft.items.length > 20) {
-    issues.add('面板最多包含 20 项指令（当前 ${draft.items.length}）');
+    issues.add(appTr('qq_editor.errors_items_limit', {'max': '20'}));
   }
   if (draft.remark.runes.length > 255) {
-    issues.add('备注不能超过 255 字符');
+    issues.add(appTr('qq_editor.errors_remark_limit', {'max': '255'}));
   }
   if (draft.id.isEmpty &&
       draft.targetType == 'specific' &&
       (draft.targets.isEmpty || draft.targets.length > 20)) {
-    issues.add('指定目标模式下需填写 1–20 个目标 OpenID');
+    issues.add(appTr('qq_editor.errors_targets_limit', {'max': '20'}));
   }
   for (var i = 0; i < draft.items.length; i++) {
     final item = draft.items[i];
-    final path = '#${i + 1}';
+    final path = '${i + 1}';
     if (item.name.trim().isEmpty) {
-      issues.add('$path 名称不能为空');
-    } else if (qqTextWidth(item.name) > 14) {
-      issues.add('$path 名称宽度超限 (${qqTextWidth(item.name)}/14)');
+      issues.add(appTr('qq_editor.errors_name_required', {'path': path}));
     }
-    if (qqTextWidth(item.desc) > 30) {
-      issues.add('$path 描述宽度超限 (${qqTextWidth(item.desc)}/30)');
+    if (qqTextWidth(item.name) > 14 || qqTextWidth(item.desc) > 30) {
+      issues.add(appTr('qq_editor.errors_panel_text_limit', {'path': path}));
     }
     if (item.type != 'command' && item.type != 'link') {
-      issues.add('$path 不支持的项类型 "${item.type}"');
+      issues.add(appTr('qq_editor.errors_type_invalid', {'path': path}));
     }
     if (item.type == 'link' && !isValidQqHttpsUrl(item.link)) {
-      issues.add('$path 需要有效的 https:// 链接');
+      issues.add(appTr('qq_editor.errors_https_required', {'path': path}));
     }
   }
   return issues;
@@ -560,22 +558,22 @@ class QqCardComposerDraft {
 List<String> validateQqCardDraft(QqCardComposerDraft draft) {
   final issues = <String>[];
   if (draft.target.trim().isEmpty) {
-    issues.add('请填写目标群或用户 OpenID');
+    issues.add(appTr('app_native.qq_card.target_required'));
   }
   if (draft.mode == 'card') {
     final tLen = draft.title.runes.length;
     final dLen = draft.description.runes.length;
-    if (tLen < 1 || tLen > 50) issues.add('卡片标题需为 1–50 字（当前 $tLen）');
-    if (dLen < 1 || dLen > 200) issues.add('卡片描述需为 1–200 字（当前 $dLen）');
+    if (tLen < 1 || tLen > 50) issues.add(appTr('app_native.qq_card.title_length', {'count': '$tLen'}));
+    if (dLen < 1 || dLen > 200) issues.add(appTr('app_native.qq_card.desc_length', {'count': '$dLen'}));
     if (!isValidQqHttpsUrl(draft.url) || draft.url.length > 1024) {
-      issues.add('跳转链接必须为有效的 https:// 地址（<= 1024 字符）');
+      issues.add(appTr('app_native.qq_card.link_invalid'));
     }
     if (!isValidQqHttpsUrl(draft.picUrl) || draft.picUrl.length > 1024) {
-      issues.add('封面图必须为有效的 https:// 地址（<= 1024 字符）');
+      issues.add(appTr('app_native.qq_card.image_invalid'));
     }
   } else {
     if (draft.markdown.trim().isEmpty) {
-      issues.add('Markdown 内容不能为空');
+      issues.add(appTr('app_native.qq_card.markdown_required'));
     }
   }
   return issues;
@@ -705,7 +703,7 @@ class _QqOfficialWorkspaceViewState extends State<QqOfficialWorkspaceView> {
 
     if (list.isEmpty || active == null) {
       return StudioGroupedSection(
-        title: context.tr('app_native.qq_bot.account'),
+        title: context.tr('qq_editor.account'),
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
@@ -713,7 +711,7 @@ class _QqOfficialWorkspaceViewState extends State<QqOfficialWorkspaceView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  context.tr('app_native.qq_bot.no_account'),
+                  context.tr('qq_editor.no_account'),
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
@@ -751,7 +749,7 @@ class _QqOfficialWorkspaceViewState extends State<QqOfficialWorkspaceView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: context.tr('app_native.qq_bot.account'),
+          title: context.tr('qq_editor.account'),
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -885,10 +883,10 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
             qqFingerprint(serializeQqMenu(_baseline!))) {
       final discard = await showConfirmDialog(
         context,
-        title: context.tr('app_native.ai_cfg.discard_title'),
+        title: context.tr('common.discard_title'),
         message: context.tr('app_native.ai_cfg.discard_desc'),
-        confirmLabel: context.tr('app_native.ai_cfg.discard_leave'),
-        cancelLabel: context.tr('app_native.ai_cfg.keep_editing'),
+        confirmLabel: context.tr('common.discard_changes'),
+        cancelLabel: context.tr('common.keep_editing'),
         destructive: true,
       );
       if (!mounted || !discard) return;
@@ -952,8 +950,8 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
           context,
           title: context.tr('app_native.ai_cfg.conflict_title'),
           message: context.tr('app_native.ai_cfg.conflict_desc'),
-          confirmLabel: context.tr('app_native.ai_cfg.reload_latest'),
-          cancelLabel: context.tr('app_native.ai_cfg.keep_editing'),
+          confirmLabel: context.tr('common.reload'),
+          cancelLabel: context.tr('common.keep_editing'),
         );
         if (reload && mounted) {
           widget.draftStore.menuDrafts[adapterId] = latest;
@@ -1010,7 +1008,7 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
             context.tr('app_native.qq_bot.type_send_message'),
           'link' => context.tr('app_native.qq_bot.type_link'),
           'menu' => context.tr('app_native.qq_bot.type_menu'),
-          'switch' => context.tr('app_native.qq_bot.type_switch'),
+          'switch' => context.tr('qq_editor.switch'),
           _ => '${context.tr('app_native.qq_bot.type_unknown')} ($t)',
         };
 
@@ -1070,7 +1068,7 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
             initialValue: item.name,
             decoration: InputDecoration(
               labelText:
-                  '${context.tr('app_native.qq_bot.item_name')} (${qqTextWidth(item.name)}/$maxWidth)',
+                  '${context.tr('common.display_name')} (${qqTextWidth(item.name)}/$maxWidth)',
             ),
             onChanged: (v) => setState(() => item.name = v),
           ),
@@ -1079,7 +1077,7 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
             initialValue: item.type,
             isExpanded: true,
             decoration: InputDecoration(
-              labelText: context.tr('app_native.qq_bot.item_type'),
+              labelText: context.tr('qq_editor.action_type'),
             ),
             items: [
               for (final t in allowedTypes)
@@ -1114,7 +1112,7 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
             TextFormField(
               initialValue: item.link,
               decoration: InputDecoration(
-                labelText: context.tr('app_native.qq_bot.link_url'),
+                labelText: context.tr('qq_editor.link'),
                 hintText: 'https://',
               ),
               onChanged: (v) => setState(() => item.link = v),
@@ -1123,14 +1121,14 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
             TextFormField(
               initialValue: item.switchId,
               decoration: InputDecoration(
-                labelText: context.tr('app_native.qq_bot.switch_id'),
+                labelText: context.tr('qq_editor.switch_id'),
               ),
               onChanged: (v) => setState(() => item.switchId = v),
             ),
             const SizedBox(height: 6),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(context.tr('app_native.qq_bot.switch_default')),
+              title: Text(context.tr('qq_editor.default_on')),
               value: item.switchDefault,
               onChanged: (v) => setState(() => item.switchDefault = v),
             ),
@@ -1144,7 +1142,7 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
               alignment: Alignment.centerLeft,
               child: V2Button(
                 label:
-                    '${context.tr('app_native.qq_bot.add_sub_item')} (${item.children.length}/5)',
+                    '${context.tr('qq_editor.add_child')} (${item.children.length}/5)',
                 icon: LucideIcons.plus,
                 variant: V2ButtonVariant.secondary,
                 onPressed: item.children.length >= 5
@@ -1172,7 +1170,7 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
       separatePreviewOnCompact: true,
       previewTitle: context.tr('app_native.qq_bot.preview'),
       editor: StudioGroupedSection(
-          title: context.tr('app_native.qq_bot.menu_title'),
+          title: context.tr('qq_editor.menu'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
@@ -1202,7 +1200,7 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
                           V2Button(
                             key: const ValueKey('qq-menu-add-btn'),
                             label:
-                                '${context.tr('app_native.qq_bot.add_item')} (${draft.items.length}/10)',
+                                '${context.tr('qq_editor.add_item')} (${draft.items.length}/10)',
                             icon: LucideIcons.plus,
                             variant: V2ButtonVariant.secondary,
                             onPressed: !canEdit || draft.items.length >= 10
@@ -1461,8 +1459,8 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
               context,
               title: context.tr('app_native.ai_cfg.conflict_title'),
               message: context.tr('app_native.ai_cfg.conflict_desc'),
-              confirmLabel: context.tr('app_native.ai_cfg.reload_latest'),
-              cancelLabel: context.tr('app_native.ai_cfg.keep_editing'),
+              confirmLabel: context.tr('common.reload'),
+              cancelLabel: context.tr('common.keep_editing'),
             );
             if (reload && mounted) {
               widget.draftStore.activePanelDrafts[adapterId] = latest;
@@ -1567,7 +1565,7 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
                   const SizedBox(height: 10),
                   Text(
                     context.tr(
-                      'app_native.qq_bot.associated_targets',
+                      'qq_editor.associated',
                       {'count': '${current.targets.length}'},
                     ),
                     style: const TextStyle(fontWeight: FontWeight.w600),
@@ -1696,7 +1694,7 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          title: context.tr('app_native.qq_bot.panel_title'),
+          title: context.tr('qq_editor.panels'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
@@ -1741,7 +1739,7 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
                       ),
                       V2Button(
                         key: const ValueKey('qq-panel-create-btn'),
-                        label: context.tr('app_native.qq_bot.create_panel'),
+                        label: context.tr('qq_editor.create_panel'),
                         icon: LucideIcons.plus,
                         onPressed: () {
                           widget.draftStore.activePanelDrafts[widget.adapterId] =
@@ -1810,7 +1808,7 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: V2Button(
-                        label: context.tr('app_native.qq_bot.next_page'),
+                        label: context.tr('common.next_page'),
                         variant: V2ButtonVariant.secondary,
                         onPressed:
                             _loading ? null : () => _loadPanels(cursor: _nextCursor),
@@ -1837,8 +1835,8 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
 
     final editorSection = StudioGroupedSection(
       title: draft.id.isEmpty
-          ? context.tr('app_native.qq_bot.create_panel')
-          : '${context.tr('app_native.qq_bot.edit_panel')} · ${draft.id}',
+          ? context.tr('qq_editor.create_panel')
+          : '${context.tr('qq_editor.edit_panel')} · ${draft.id}',
       children: [
         Padding(
           padding: const EdgeInsets.all(14),
@@ -1861,7 +1859,7 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
                       DropdownMenuItem(
                         value: 'specific',
                         child: Text(
-                            context.tr('app_native.qq_bot.target_specific')),
+                            context.tr('qq_editor.specific')),
                       ),
                   ],
                   onChanged: (v) {
@@ -1886,7 +1884,7 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
                 key: ValueKey('panel-remark-${draft.id}'),
                 initialValue: draft.remark,
                 decoration: InputDecoration(
-                  labelText: context.tr('app_native.qq_bot.remark'),
+                  labelText: context.tr('common.remark'),
                 ),
                 onChanged: (v) => setState(() => draft.remark = v),
               ),
@@ -1959,7 +1957,7 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
               const SizedBox(height: 10),
               if (draft.items.isEmpty)
                 Text(
-                  context.tr('common.none'),
+                  context.tr('common.empty'),
                   style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
                 )
               else
@@ -1997,7 +1995,7 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
                                   const SizedBox(width: 6),
                                   V2Badge(
                                     label: context.tr(
-                                      'app_native.qq_bot.only_admin',
+                                      'qq_editor.only_admin',
                                     ),
                                     variant: V2BadgeVariant.warning,
                                   ),
@@ -2096,7 +2094,7 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
             initialValue: item.name,
             decoration: InputDecoration(
               labelText:
-                  '${context.tr('app_native.qq_bot.item_name')} (${qqTextWidth(item.name)}/14)',
+                  '${context.tr('common.display_name')} (${qqTextWidth(item.name)}/14)',
               hintText: '.help',
             ),
             onChanged: (v) => setState(() => item.name = v),
@@ -2106,12 +2104,12 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
             initialValue: item.type,
             isExpanded: true,
             decoration: InputDecoration(
-              labelText: context.tr('app_native.qq_bot.item_type'),
+              labelText: context.tr('qq_editor.action_type'),
             ),
             items: [
               DropdownMenuItem(
                 value: 'command',
-                child: Text(context.tr('app_native.qq_bot.type_command')),
+                child: Text(context.tr('common.command')),
               ),
               DropdownMenuItem(
                 value: 'link',
@@ -2127,7 +2125,7 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
             initialValue: item.desc,
             decoration: InputDecoration(
               labelText:
-                  '${context.tr('app_native.qq_bot.panel_desc')} (${qqTextWidth(item.desc)}/30)',
+                  '${context.tr('common.description')} (${qqTextWidth(item.desc)}/30)',
             ),
             onChanged: (v) => setState(() => item.desc = v),
           ),
@@ -2136,7 +2134,7 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
             TextFormField(
               initialValue: item.link,
               decoration: InputDecoration(
-                labelText: context.tr('app_native.qq_bot.link_url'),
+                labelText: context.tr('qq_editor.link'),
                 hintText: 'https://',
               ),
               onChanged: (v) => setState(() => item.link = v),
@@ -2144,7 +2142,7 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
           ],
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(context.tr('app_native.qq_bot.only_admin')),
+            title: Text(context.tr('qq_editor.only_admin')),
             value: item.onlyAdmin,
             onChanged: (v) => setState(() => item.onlyAdmin = v),
           ),
@@ -2275,7 +2273,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
             Future.microtask(() => loadList(setDlg));
           }
           return AlertDialog(
-            title: Text(context.tr('app_native.qq_bot.materials_title')),
+            title: Text(context.tr('image_resources.officialHost')),
             content: SizedBox(
               width: 500,
               height: 380,
@@ -2285,7 +2283,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                   Row(
                     children: [
                       V2Button(
-                        label: context.tr('app_native.qq_bot.upload_material'),
+                        label: context.tr('qq_editor.upload_image'),
                         icon: LucideIcons.upload,
                         variant: V2ButtonVariant.secondary,
                         onPressed: busy
@@ -2294,7 +2292,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                                 final picked = await pickLocalFile(
                                   ctx,
                                   title: context.tr(
-                                      'app_native.qq_bot.upload_material'),
+                                      'qq_editor.upload_image'),
                                   extensions: const [
                                     'png',
                                     'jpg',
@@ -2435,7 +2433,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                         onPressed: busy
                             ? null
                             : () => loadList(setDlg, cursor: nextCursor),
-                        child: Text(context.tr('app_native.qq_bot.next_page')),
+                        child: Text(context.tr('common.next_page')),
                       ),
                     ),
                 ],
@@ -2482,7 +2480,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
         'target': _draft.target.trim(),
         'mode': modeLabel,
       }),
-      confirmLabel: context.tr('app_native.qq_bot.send_btn'),
+      confirmLabel: context.tr('common.send_message'),
     );
     if (!confirmed || !mounted) return;
 
@@ -2545,7 +2543,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                         initialValue: _draft.mode,
                         isExpanded: true,
                         decoration: InputDecoration(
-                          labelText: context.tr('app_native.qq_bot.item_type'),
+                          labelText: context.tr('qq_editor.type'),
                         ),
                         items: [
                           DropdownMenuItem(
@@ -2628,7 +2626,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                       controller: _titleCtrl,
                       enabled: !_sending,
                       decoration: InputDecoration(
-                        labelText: context.tr('app_native.qq_bot.card_title'),
+                        labelText: context.tr('qq_editor.card_title'),
                       ),
                       onChanged: (_) => setState(_syncDraft),
                     ),
@@ -2639,7 +2637,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                       enabled: !_sending,
                       maxLines: 2,
                       decoration: InputDecoration(
-                        labelText: context.tr('app_native.qq_bot.card_desc'),
+                        labelText: context.tr('qq_editor.card_description'),
                         isDense: true,
                       ),
                       onChanged: (_) => setState(_syncDraft),
@@ -2650,7 +2648,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                       controller: _urlCtrl,
                       enabled: !_sending,
                       decoration: InputDecoration(
-                        labelText: context.tr('app_native.qq_bot.card_link'),
+                        labelText: context.tr('qq_editor.card_link'),
                         hintText: 'https://',
                       ),
                       onChanged: (_) => setState(_syncDraft),
@@ -2664,7 +2662,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                           enabled: !_sending,
                           decoration: InputDecoration(
                             labelText:
-                                context.tr('app_native.qq_bot.card_pic'),
+                                context.tr('qq_editor.card_image'),
                             hintText: 'https://',
                           ),
                           onChanged: (_) => setState(_syncDraft),
@@ -2714,7 +2712,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                       Align(
                         alignment: Alignment.centerLeft,
                         child: V2Button(
-                          label: context.tr('app_native.qq_bot.mention_all'),
+                          label: context.tr('qq_editor.mention_all'),
                           variant: V2ButtonVariant.secondary,
                           onPressed: _sending
                               ? null
@@ -2736,7 +2734,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                         enabled: !_sending,
                         decoration: InputDecoration(
                           labelText:
-                              context.tr('app_native.qq_bot.target_id'),
+                              context.tr('qq_editor.target_id'),
                         ),
                         onChanged: (_) => setState(_syncDraft),
                       );
@@ -2745,7 +2743,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                         enabled: !_sending,
                         decoration: InputDecoration(
                           labelText:
-                              context.tr('app_native.qq_bot.reply_msg_id'),
+                              context.tr('qq_editor.reply_id'),
                         ),
                         onChanged: (_) => setState(_syncDraft),
                       );
@@ -2802,7 +2800,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                       ),
                       V2Button(
                         key: const ValueKey('qq-card-send-btn'),
-                        label: context.tr('app_native.qq_bot.send_btn'),
+                        label: context.tr('common.send_message'),
                         icon: LucideIcons.send,
                         loading: _sending,
                         onPressed: _sending || issues.isNotEmpty ? null : _send,
@@ -2835,7 +2833,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                         children: [
                           Text(
                             _draft.title.isEmpty
-                                ? context.tr('common.none')
+                                ? context.tr('common.empty')
                                 : _draft.title,
                             style: TextStyle(
                               fontSize: 14.5,
@@ -2846,7 +2844,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                           const SizedBox(height: 4),
                           Text(
                             _draft.description.isEmpty
-                                ? context.tr('common.none')
+                                ? context.tr('common.empty')
                                 : _draft.description,
                             style: TextStyle(
                               fontSize: 12.5,
@@ -2876,7 +2874,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                       ),
                       child: SelectableText(
                         _draft.markdown.isEmpty
-                            ? context.tr('common.none')
+                            ? context.tr('common.empty')
                             : _draft.markdown,
                         style: TextStyle(
                           fontSize: 13,

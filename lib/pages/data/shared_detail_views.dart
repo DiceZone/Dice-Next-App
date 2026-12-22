@@ -278,12 +278,12 @@ class _GroupPluginsManagerViewState extends State<GroupPluginsManagerView> {
         StudioFilterToolbar(
           search: StudioSearchField(
             controller: _searchCtrl,
-            hintText: context.tr('app_native.ui.shared_detail.s002'),
+            hintText: context.tr('groups.plugins_search'),
             onChanged: (_) => setState(() {}),
           ),
           trailing: [
             V2Badge(
-              label: offCount > 0 ? context.tr('app_native.ui.shared_detail.s003', {'p0': '$offCount'}) : context.tr('app_native.ui.shared_detail.s004', {'p0': '${_plugins.length}'}),
+              label: offCount > 0 ? context.tr('groups.plugins_off_count', {'n': '$offCount'}) : context.tr('pagination.total', {'n': '${_plugins.length}'}),
               variant: offCount > 0
                   ? V2BadgeVariant.warning
                   : V2BadgeVariant.neutral,
@@ -301,8 +301,8 @@ class _GroupPluginsManagerViewState extends State<GroupPluginsManagerView> {
         else if (filtered.isEmpty)
           V2EmptyState(
             icon: LucideIcons.puzzle,
-            title: context.tr('app_native.ui.shared_detail.s005'),
-            description: context.tr('app_native.ui.shared_detail.s006'),
+            title: context.tr('groups.plugins_empty'),
+            description: context.tr('groups.plugins_hint'),
           )
         else
           StudioGroupedSection(
@@ -413,18 +413,18 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(context.tr('app_native.ui.shared_detail.s007')),
+        title: Text(context.tr('groups.ai_clear')),
         content: Text(
-          context.tr('app_native.ui.shared_detail.s008', {'p0': widget.groupName.isNotEmpty ? widget.groupName : widget.groupId}),
+          context.tr('groups.ai_clear_confirm', {'name': widget.groupName.isNotEmpty ? widget.groupName : widget.groupId}),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(context.tr('app_native.ui.shared_detail.s009')),
+            child: Text(context.tr('common.cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(context.tr('ai.mem_clear')),
+            child: Text(context.tr('common.clear')),
           ),
         ],
       ),
@@ -460,7 +460,7 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
       children: [
         if (widget.onToggleAi != null) ...[
           StudioGroupedSection(
-            title: context.tr('app_native.ui.shared_detail.s011'),
+            title: context.tr('groups.ai_switch'),
             children: [
               StudioGroupedRow(
                 leading: Icon(
@@ -468,8 +468,8 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
                   size: 18,
                   color: tokens.primary,
                 ),
-                title: context.tr('app_native.ui.shared_detail.s012'),
-                subtitle: context.tr('app_native.ui.shared_detail.s013'),
+                title: context.tr('groups.ai_switch'),
+                subtitle: context.tr('groups.ai_switch_desc'),
                 trailing: V2Switch(
                   value: _aiOn,
                   onChanged: (v) {
@@ -492,8 +492,8 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
         else if (!hasAny)
           V2EmptyState(
             icon: LucideIcons.brain,
-            title: context.tr('app_native.ui.shared_detail.s014'),
-            description: context.tr('app_native.ui.shared_detail.s015'),
+            title: context.tr('groups.ai_no_memory'),
+            description: context.tr('groups.ai_memory_note'),
           )
         else ...[
           if (_summaries.isNotEmpty) ...[
@@ -545,7 +545,7 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
                   size: 17,
                   color: tokens.destructive,
                 ),
-                title: _clearing ? context.tr('app_native.ui.shared_detail.s020') : context.tr('app_native.ui.shared_detail.s021'),
+                title: _clearing ? context.tr('app_native.ui.shared_detail.s020') : context.tr('groups.ai_clear'),
                 destructive: true,
                 onTap: _clearing ? null : _clear,
               ),
@@ -648,7 +648,7 @@ class _LogUploadResultDialogState extends State<_LogUploadResultDialog> {
                 icon: confirmed ? LucideIcons.check : LucideIcons.copy,
                 label: l10n.t(
                   confirmed
-                      ? 'app_native.ui.game_logs.link_copied'
+                      ? 'common.copied'
                       : 'common.copy',
                 ),
                 loading: _copying,
@@ -755,7 +755,7 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
       if (url != null && url.isNotEmpty) {
         await showLogUploadResult(context, url);
       } else {
-        showDataToast(context, context.tr('app_native.ui.shared_detail.s024'));
+        showDataToast(context, context.tr('app_native.ui.logs_files.s003'));
       }
     } catch (e) {
       if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s025', {'p0': '$e'}));
@@ -768,12 +768,12 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(context.tr('app_native.ui.shared_detail.s026')),
+        title: Text(context.tr('logs.delete_log_title')),
         content: Text(context.tr('app_native.ui.shared_detail.s027', {'p0': '${item['name'] ?? '#$id'}'})),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(context.tr('app_native.ui.shared_detail.s009')),
+            child: Text(context.tr('common.cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
@@ -885,7 +885,7 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
         else if (_logs.isEmpty)
           V2EmptyState(
             icon: LucideIcons.scrollText,
-            title: context.tr('app_native.ui.shared_detail.s031'),
+            title: context.tr('groups.log_empty'),
             description: context.tr('app_native.ui.shared_detail.s032'),
           )
         else
@@ -1064,7 +1064,7 @@ class _GroupFilesManagerViewState extends State<GroupFilesManagerView> {
           'content': 'data:application/octet-stream;base64,$b64',
         },
       );
-      if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s037', {'p0': picked.name}));
+      if (mounted) showDataToast(context, context.tr('groups.files_upload_queued', {'name': picked.name}));
       await _load();
     } catch (e) {
       if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s025', {'p0': '$e'}));
@@ -1135,7 +1135,7 @@ class _GroupFilesManagerViewState extends State<GroupFilesManagerView> {
               Expanded(
                 child: Text(
                   [
-                    context.tr('app_native.platform_ext.group_file_root'),
+                    context.tr('groups.files_root'),
                     for (final seg in _folderStack) seg.name,
                   ].join(' / '),
                   maxLines: 1,
@@ -1157,7 +1157,7 @@ class _GroupFilesManagerViewState extends State<GroupFilesManagerView> {
         else if (filtered.isEmpty && _folders.isEmpty)
           V2EmptyState(
             icon: LucideIcons.folderOpen,
-            title: context.tr('app_native.ui.shared_detail.s041'),
+            title: context.tr('groups.files_empty'),
             description: context.tr('app_native.ui.shared_detail.s042'),
           )
         else ...[
@@ -1375,14 +1375,14 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
           ),
         StudioPopoverItem(
           value: 'poke',
-          label: context.tr('replies.poke_title'),
+          label: context.tr('groups.chat_poke'),
           icon: LucideIcons.hand,
         ),
         if (canManage && !isOwner) ...[
           const StudioPopoverDivider(),
           StudioPopoverItem(
             value: 'card',
-            label: context.tr('app_native.ui.shared_detail.s049'),
+            label: context.tr('groups.act_card'),
             icon: LucideIcons.pencil,
           ),
           StudioPopoverItem(
@@ -1392,13 +1392,13 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
           ),
           StudioPopoverItem(
             value: 'unban',
-            label: context.tr('app_native.ui.shared_detail.s051'),
+            label: context.tr('groups.act_unban'),
             icon: LucideIcons.volume2,
           ),
           StudioPopoverItem(
             value: 'kick',
             enabled: _removeGranted != false,
-            label: context.tr('app_native.ui.shared_detail.s052'),
+            label: context.tr('groups.act_kick'),
             icon: LucideIcons.userMinus,
             destructive: true,
           ),
@@ -1433,17 +1433,17 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
             .read<AppState>()
             .api
             .postJson('$_base/poke', body: {'userId': uid});
-        if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s053'));
+        if (mounted) showDataToast(context, context.tr('groups.chat_poked'));
       } catch (e) {
         if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s046', {'p0': '$e'}));
       }
     } else if (choice == 'card') {
       final next = await showStudioInputDialog(
         context,
-        title: context.tr('app_native.ui.shared_detail.s049'),
+        title: context.tr('groups.act_card'),
         fieldLabel: context.tr('app_native.ui.shared_detail.s054'),
         initialValue: '${m['card'] ?? m['nickname'] ?? ''}',
-        cancelLabel: context.tr('app_native.ui.shared_detail.s009'),
+        cancelLabel: context.tr('common.cancel'),
         confirmLabel: context.tr('common.save'),
       );
       if (next != null) {
@@ -1457,18 +1457,18 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(context.tr('app_native.ui.shared_detail.s052')),
+          title: Text(context.tr('groups.act_kick')),
           content: Text(
             context.tr('app_native.ui.shared_detail.s055', {'p0': '${m['card'] ?? m['nickname'] ?? uid}'}),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(context.tr('app_native.ui.shared_detail.s009')),
+              child: Text(context.tr('common.cancel')),
             ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(context.tr('app_native.ui.shared_detail.s056')),
+              child: Text(context.tr('groups.act_kick')),
             ),
           ],
         ),
@@ -1494,7 +1494,7 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
         StudioFilterToolbar(
           search: StudioSearchField(
             controller: _searchCtrl,
-            hintText: context.tr('app_native.ui.shared_detail.s057'),
+            hintText: context.tr('groups.member_search'),
             onChanged: (_) => setState(() {}),
           ),
           trailing: [
@@ -1556,7 +1556,7 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
                             )
                           : (role == 'admin'
                               ? V2Badge(
-                                  label: context.tr('groups.manage'),
+                                  label: context.tr('common.manage'),
                                   variant: V2BadgeVariant.success,
                                 )
                               : null),
@@ -1737,7 +1737,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
       return [
         V2EmptyState(
           icon: LucideIcons.users,
-          title: context.tr('players.detail_none'),
+          title: context.tr('common.none'),
         ),
       ];
     }
@@ -1779,7 +1779,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
       return [
         V2EmptyState(
           icon: LucideIcons.link,
-          title: context.tr('players.detail_none'),
+          title: context.tr('common.none'),
         ),
       ];
     }
@@ -1868,7 +1868,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
 
     final vals = await showStudioFormDialog(
       context,
-      title: context.tr('app_native.ui.shared_detail.s062', {'p0': cardName.isEmpty ? context.tr('app_native.ui.shared_detail.f02') : cardName}),
+      title: context.tr('app_native.ui.shared_detail.s062', {'p0': cardName.isEmpty ? context.tr('players.default_card') : cardName}),
       description: context.tr('app_native.ui.shared_detail.s063'),
       fields: [
         StudioFormFieldSpec(
@@ -1880,8 +1880,8 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
           autofocus: true,
         ),
       ],
-      cancelLabel: context.tr('app_native.ui.shared_detail.s009'),
-      confirmLabel: context.tr('onboarding.action_labels.save'),
+      cancelLabel: context.tr('common.cancel'),
+      confirmLabel: context.tr('common.save_changes'),
     );
     if (vals == null || !mounted) return;
 
@@ -1939,11 +1939,11 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(context.tr('players.del_card')),
-        content: Text(context.tr('app_native.ui.shared_detail.s027', {'p0': name.isEmpty ? context.tr('app_native.ui.shared_detail.f02') : name})),
+        content: Text(context.tr('app_native.ui.shared_detail.s027', {'p0': name.isEmpty ? context.tr('players.default_card') : name})),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(context.tr('app_native.ui.shared_detail.s009')),
+            child: Text(context.tr('common.cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
@@ -1967,13 +1967,13 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
 
   Future<void> _editSetting(Map<String, dynamic> s) async {
     final id = s['id'];
-    final key = '${s['key'] ?? s['groupId'] ?? s['scope'] ?? context.tr('app_native.ui.shared_detail.f03')}';
+    final key = '${s['key'] ?? s['groupId'] ?? s['scope'] ?? context.tr('global_search.kind_setting')}';
     final next = await showStudioInputDialog(
       context,
       title: context.tr('app_native.ui.shared_detail.s067', {'p0': key}),
-      fieldLabel: context.tr('players.col_value'),
+      fieldLabel: context.tr('common.value'),
       initialValue: '${s['value'] ?? ''}',
-      cancelLabel: context.tr('app_native.ui.shared_detail.s009'),
+      cancelLabel: context.tr('common.cancel'),
       confirmLabel: context.tr('common.save'),
     );
     if (next == null || !mounted || id == null) return;
@@ -1997,7 +1997,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
       title: context.tr('common.delete'),
       message: key,
       confirmLabel: context.tr('common.delete'),
-      cancelLabel: context.tr('app_native.ui.shared_detail.s009'),
+      cancelLabel: context.tr('common.cancel'),
       destructive: true,
     );
     if (!ok || !mounted) return;
@@ -2049,7 +2049,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
           return context.tr('app_native.ui.settings_ops.s020');
         }
       },
-      cancelLabel: context.tr('app_native.ui.shared_detail.s009'),
+      cancelLabel: context.tr('common.cancel'),
       confirmLabel: context.tr('common.save'),
     );
     if (vals == null || !mounted) return;
@@ -2078,7 +2078,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
       title: context.tr('common.delete'),
       message: scope.isEmpty ? 'default' : scope,
       confirmLabel: context.tr('common.delete'),
-      cancelLabel: context.tr('app_native.ui.shared_detail.s009'),
+      cancelLabel: context.tr('common.cancel'),
       destructive: true,
     );
     if (!ok || !mounted) return;
@@ -2105,7 +2105,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
       fieldLabel: context.tr('app_native.ui.shared_detail.s069'),
       initialValue: '${v['value'] ?? ''}',
       monospace: true,
-      cancelLabel: context.tr('app_native.ui.shared_detail.s009'),
+      cancelLabel: context.tr('common.cancel'),
       confirmLabel: context.tr('common.save'),
     );
     if (next == null || !mounted) return;
@@ -2124,20 +2124,20 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(deleteFriend ? context.tr('app_native.ui.shared_detail.s070') : context.tr('app_native.ui.shared_detail.s071')),
+        title: Text(deleteFriend ? context.tr('players.del_friend') : context.tr('players.del_record')),
         content: Text(
           deleteFriend
-              ? context.tr('app_native.ui.shared_detail.s072', {'p0': _nickname})
-              : context.tr('app_native.ui.shared_detail.s073', {'p0': _nickname}),
+              ? context.tr('players.del_friend_confirm', {'name': _nickname})
+              : context.tr('players.confirm_delete', {'name': _nickname}),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(context.tr('app_native.ui.shared_detail.s009')),
+            child: Text(context.tr('common.cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(context.tr('app_native.ui.shared_detail.s074')),
+            child: Text(context.tr('common.ok')),
           ),
         ],
       ),
@@ -2146,7 +2146,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
     try {
       if (deleteFriend) {
         await context.read<AppState>().api.postJson('$_base/delete-friend');
-        if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s075'));
+        if (mounted) showDataToast(context, context.tr('players.del_friend_done'));
         widget.onChanged?.call();
       } else {
         await context.read<AppState>().api.deleteJson(_base);
@@ -2158,12 +2158,12 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
   }
 
   String _trustLabel(int lv) => switch (lv) {
-        >= 256 => context.tr('app_native.ui.shared_detail.s076'),
-        4 => context.tr('app_native.ui.shared_detail.s077'),
-        3 => context.tr('app_native.ui.shared_detail.s078'),
-        2 => context.tr('app_native.ui.shared_detail.s079'),
-        1 => context.tr('app_native.ui.shared_detail.s080'),
-        _ => context.tr('app_native.ui.shared_detail.s081'),
+        >= 256 => context.tr('banlist.perm_master'),
+        4 => context.tr('banlist.perm_lv4'),
+        3 => context.tr('banlist.perm_lv3'),
+        2 => context.tr('banlist.perm_lv2'),
+        1 => context.tr('banlist.perm_lv1'),
+        _ => context.tr('banlist.perm_lv0'),
       };
 
   @override
@@ -2248,8 +2248,8 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                         ),
                         if (_trust >= 256) ...[
                           const SizedBox(width: 8),
-                          const V2Badge(
-                            label: 'Master',
+                          V2Badge(
+                            label: context.tr('banlist.perm_master'),
                             variant: V2BadgeVariant.info,
                           ),
                         ] else if (_trust > 0) ...[
@@ -2302,7 +2302,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
           StudioSegmentedControl<String>(
             value: _tab,
             options: [
-              V2SelectOption(value: 'overview', label: context.tr('app_native.ui.shared_detail.s085')),
+              V2SelectOption(value: 'overview', label: context.tr('players.tab_info')),
               V2SelectOption(value: 'cards', label: context.tr('app_native.ui.shared_detail.s086', {'p0': '${cards.length}'})),
               V2SelectOption(
                 value: 'settings',
@@ -2351,8 +2351,8 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                   size: 18,
                   color: tokens.foreground.withValues(alpha: 0.78),
                 ),
-                title: context.tr('app_native.ui.shared_detail.s091'),
-                value: context.tr('app_native.ui.shared_detail.s092', {'p0': '${settings.length}'}),
+                title: context.tr('players.tab_settings'),
+                value: context.tr('pagination.total', {'n': '${settings.length}'}),
                 showChevron: true,
                 onTap: () => widget.onOpenSection?.call('settings'),
               ),
@@ -2362,8 +2362,8 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                   size: 18,
                   color: tokens.foreground.withValues(alpha: 0.78),
                 ),
-                title: context.tr('app_native.ui.shared_detail.s093'),
-                value: context.tr('app_native.ui.shared_detail.s092', {'p0': '${luaVars.length + luaCards.length}'}),
+                title: context.tr('players.tab_plugins'),
+                value: context.tr('pagination.total', {'n': '${luaVars.length + luaCards.length}'}),
                 showChevron: true,
                 onTap: () => widget.onOpenSection?.call('lua'),
               ),
@@ -2435,11 +2435,11 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                       final v = await showStudioInputDialog(
                         context,
                         title: context.tr('app_native.ui.shared_detail.s095'),
-                        fieldLabel: context.tr('app_native.ui.shared_detail.s096'),
+                        fieldLabel: context.tr('players.col_favor'),
                         initialValue: '$_favor',
                         keyboardType: TextInputType.number,
                         monospace: true,
-                        cancelLabel: context.tr('app_native.ui.shared_detail.s009'),
+                        cancelLabel: context.tr('common.cancel'),
                         confirmLabel: context.tr('common.save'),
                       );
                       final parsed = int.tryParse(v?.trim() ?? '');
@@ -2454,7 +2454,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                 size: 18,
                 color: tokens.foreground.withValues(alpha: 0.78),
               ),
-              title: context.tr('app_native.ui.shared_detail.s097'),
+              title: context.tr('statistics.commands'),
               value: '$cmdCount',
               valueMono: true,
             ),
@@ -2484,7 +2484,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                 size: 18,
                 color: tokens.destructive,
               ),
-              title: context.tr('app_native.ui.shared_detail.s070'),
+              title: context.tr('players.del_friend'),
               destructive: true,
               onTap: () => _deleteFriendOrRecord(deleteFriend: true),
             ),
@@ -2494,7 +2494,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
               size: 18,
               color: tokens.destructive,
             ),
-            title: context.tr('app_native.ui.shared_detail.s099'),
+            title: context.tr('players.del_record'),
             destructive: true,
             onTap: () => _deleteFriendOrRecord(deleteFriend: false),
           ),
@@ -2536,7 +2536,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                         color: tokens.primary,
                       ),
                       title: '${c['name'] ?? ''}'.isEmpty
-                          ? context.tr('app_native.ui.shared_detail.s102')
+                          ? context.tr('players.default_card')
                           : '${c['name']}',
                       subtitle: preview.isEmpty
                           ? context.tr('app_native.ui.shared_detail.s103', {'p0': '${attrs.length}'})
@@ -2548,7 +2548,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                             variant: V2ButtonVariant.ghost,
                             size: V2ButtonSize.icon,
                             icon: LucideIcons.copy,
-                            tooltip: context.tr('app_native.ui.shared_detail.s105'),
+                            tooltip: context.tr('players.copy_st'),
                             onPressed: () {
                               final parts = <String>[];
                               for (final e in attrs) {
@@ -2560,7 +2560,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                               }
                               final cmd = '.st ${parts.join(' ')}';
                               Clipboard.setData(ClipboardData(text: cmd));
-                              showDataToast(context, context.tr('app_native.ui.shared_detail.s106'));
+                              showDataToast(context, context.tr('players.st_copied'));
                             },
                           ),
                           V2Button(
@@ -2590,7 +2590,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
           )
         else
           StudioGroupedSection(
-            title: context.tr('app_native.ui.shared_detail.s091'),
+            title: context.tr('players.tab_settings'),
             children: [
               for (final s in settings)
                 StudioGroupedRow(

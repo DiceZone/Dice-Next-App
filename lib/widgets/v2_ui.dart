@@ -310,11 +310,14 @@ class StudioGroupedSection extends StatelessWidget {
 ///
 /// - When [value] is provided, [title] NEVER wraps (`maxLines: 1, softWrap: false`)
 ///   while [value] right-aligns and gracefully ellipsizes in the remaining space.
+/// - With a [subtitle] or a [trailing] control, [value] stands before the
+///   trailing edge, so a row never drops what its caller passed.
 /// - [tintColor] highlights high-attention states (e.g. non-global Scope in red).
 class StudioGroupedRow extends StatelessWidget {
   const StudioGroupedRow({
     super.key,
     required this.title,
+    this.titleMaxLines,
     this.subtitle,
     this.subtitleMaxLines,
     this.leading,
@@ -335,6 +338,9 @@ class StudioGroupedRow extends StatelessWidget {
   });
 
   final String title;
+
+  /// Set for a row that states a sentence; a label keeps to one line.
+  final int? titleMaxLines;
   final String? subtitle;
   final int? subtitleMaxLines;
   final Widget? leading;
@@ -507,7 +513,7 @@ class StudioGroupedRow extends StatelessWidget {
                 if (badge == null)
                   Text(
                     title,
-                    maxLines: subtitle == null ? 1 : 2,
+                    maxLines: titleMaxLines ?? (subtitle == null ? 1 : 2),
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: titleSize,
@@ -553,6 +559,24 @@ class StudioGroupedRow extends StatelessWidget {
               ],
             ),
           ),
+          if (value != null && value!.isNotEmpty) ...[
+            const SizedBox(width: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 160),
+              child: Text(
+                value!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight:
+                      tintColor != null ? FontWeight.w500 : FontWeight.w400,
+                  fontFamily: valueMono ? 'monospace' : null,
+                  color: effectiveValueColor,
+                ),
+              ),
+            ),
+          ],
           if (effectiveTrailing != null) ...[
             const SizedBox(width: 12),
             effectiveTrailing,
@@ -704,7 +728,7 @@ Future<void> showStudioValueDialog(
                         if (!ctx.mounted) return;
                         Navigator.of(ctx).pop();
                         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                          SnackBar(content: Text(context.tr('common.copied'))),
+                          SnackBar(content: Text(context.tr('common.copy_success'))),
                         );
                       },
                     ),
@@ -2786,7 +2810,7 @@ class _StudioSearchFieldState extends State<StudioSearchField> {
                   ),
                   decoration: InputDecoration(
                     hintText: widget.hintText ??
-                        context.tr('app_native.ui.v2_ui.search'),
+                        context.tr('common.search'),
                     hintStyle: TextStyle(
                       fontSize: 13,
                       color: tokens.mutedForeground.withValues(alpha: 0.85),

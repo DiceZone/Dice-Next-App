@@ -35,12 +35,12 @@ class _QQGroupViewState extends State<QQGroupView> {
   String section = 'status';
 
   String _sectionLabel(BuildContext context, String s) => switch (s) {
-        'status' => context.tr('qq_group.status'),
-        'announces' => context.tr('qq_group.announces'),
-        'requests' => context.tr('app_native.platform_ext.qq_admin_requests'),
-        'mute' => context.tr('app_native.platform_ext.qq_admin_mute'),
+        'status' => context.tr('app_native.qq_group.status'),
+        'announces' => context.tr('app_native.qq_group.announces'),
+        'requests' => context.tr('qq_manage.requests'),
+        'mute' => context.tr('qq_manage.mute'),
         'strategies' =>
-          context.tr('app_native.platform_ext.qq_admin_strategies'),
+          context.tr('qq_manage.strategies'),
         _ => s,
       };
 
@@ -291,7 +291,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
     }
   }
 
-  String tr(String key) => context.tr('qq_group.$key');
+  String tr(String key) => context.tr('app_native.qq_group.$key');
   String flag(bool? value, {bool grant = false}) => tr(
         value == null
             ? 'unknown'
@@ -441,7 +441,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 24),
-          child: Text(context.tr('app_native.platform_ext.qq_admin_no_requests')),
+          child: Text(context.tr('qq_manage.no_requests')),
         ),
       );
     }
@@ -471,7 +471,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                       V2Button(
                         key: ValueKey('qq-req-approve-${r['join_request_id']}'),
                         label:
-                            context.tr('app_native.platform_ext.qq_admin_approve'),
+                            context.tr('qq_manage.approve'),
                         size: V2ButtonSize.sm,
                         onPressed: _acting
                             ? null
@@ -485,7 +485,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                       V2Button(
                         key: ValueKey('qq-req-decline-${r['join_request_id']}'),
                         label:
-                            context.tr('app_native.platform_ext.qq_admin_decline'),
+                            context.tr('qq_manage.decline'),
                         variant: V2ButtonVariant.destructive,
                         size: V2ButtonSize.sm,
                         onPressed: _acting
@@ -493,9 +493,9 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                             : () async {
                                 final reason = await _promptText(
                                   context.tr(
-                                      'app_native.platform_ext.qq_admin_decline'),
+                                      'qq_manage.decline'),
                                   hint: context.tr(
-                                      'app_native.platform_ext.qq_admin_decline_reason'),
+                                      'qq_manage.decline_reason'),
                                 );
                                 if (reason == null || !mounted) return;
                                 await _runAdminAction('approveJoin', {
@@ -530,7 +530,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                 controller: _muteMemberCtrl,
                 decoration: InputDecoration(
                   labelText: context
-                      .tr('app_native.platform_ext.qq_admin_member_openid'),
+                      .tr('qq_manage.member_openid'),
                 ),
               ),
               const SizedBox(height: 8),
@@ -543,7 +543,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                       keyboardType: TextInputType.number,
                       decoration: InputDecoration(
                         labelText: context.tr(
-                            'app_native.platform_ext.qq_admin_mute_minutes'),
+                            'qq_manage.mute_minutes'),
                       ),
                     ),
                   ),
@@ -551,7 +551,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                   V2Button(
                     key: const ValueKey('qq-mute-submit-btn'),
                     label:
-                        context.tr('app_native.platform_ext.qq_admin_set_mute'),
+                        context.tr('qq_manage.set_mute'),
                     loading: _acting,
                     onPressed: _acting
                         ? null
@@ -584,7 +584,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
         const SizedBox(height: 10),
         Text(
           context.tr(
-            'app_native.platform_ext.qq_admin_global_mute',
+            'qq_manage.global_mute',
             {'mode': _globalMuteMode},
           ),
         ),
@@ -593,7 +593,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Text(
-              context.tr('app_native.platform_ext.qq_admin_no_muted'),
+              context.tr('qq_manage.no_muted'),
               textAlign: TextAlign.center,
             ),
           )
@@ -608,7 +608,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                   trailing: V2Button(
                     key: ValueKey('qq-unmute-${m['member_openid']}'),
                     label:
-                        context.tr('app_native.platform_ext.qq_admin_unmute'),
+                        context.tr('qq_manage.unmute'),
                     variant: V2ButtonVariant.outline,
                     size: V2ButtonSize.sm,
                     onPressed: _acting
@@ -640,7 +640,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
           child: V2Button(
             key: const ValueKey('qq-strategy-create-btn'),
             label:
-                context.tr('app_native.platform_ext.qq_admin_create_strategy'),
+                context.tr('qq_manage.create_strategy'),
             icon: LucideIcons.plus,
             size: V2ButtonSize.sm,
             onPressed: _acting
@@ -648,9 +648,9 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                 : () async {
                     final remark = await _promptText(
                       context.tr(
-                          'app_native.platform_ext.qq_admin_create_strategy'),
+                          'qq_manage.create_strategy'),
                       hint: context.tr(
-                          'app_native.platform_ext.qq_admin_strategy_remark'),
+                          'qq_manage.strategy_remark'),
                     );
                     if (remark == null || !mounted) return;
                     await _runAdminAction('createStrategy', {
@@ -725,7 +725,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                         ),
                         V2Button(
                           label: context.tr(
-                              'app_native.platform_ext.qq_admin_add_whitelist'),
+                              'qq_manage.add_whitelist'),
                           variant: V2ButtonVariant.outline,
                           size: V2ButtonSize.sm,
                           onPressed: _acting
@@ -733,9 +733,9 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                               : () async {
                                   final raw = await _promptText(
                                     context.tr(
-                                        'app_native.platform_ext.qq_admin_add_whitelist'),
+                                        'qq_manage.add_whitelist'),
                                     hint: context.tr(
-                                        'app_native.platform_ext.qq_admin_whitelist_hint'),
+                                        'qq_manage.whitelist_hint'),
                                   );
                                   if (raw == null || !mounted) return;
                                   final users = raw
@@ -753,7 +753,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                         ),
                         V2Button(
                           label: context.tr(
-                              'app_native.platform_ext.qq_admin_del_whitelist'),
+                              'qq_manage.del_whitelist'),
                           variant: V2ButtonVariant.outline,
                           size: V2ButtonSize.sm,
                           onPressed: _acting
@@ -761,9 +761,9 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                               : () async {
                                   final raw = await _promptText(
                                     context.tr(
-                                        'app_native.platform_ext.qq_admin_del_whitelist'),
+                                        'qq_manage.del_whitelist'),
                                     hint: context.tr(
-                                        'app_native.platform_ext.qq_admin_whitelist_hint'),
+                                        'qq_manage.whitelist_hint'),
                                   );
                                   if (raw == null || !mounted) return;
                                   final users = raw
@@ -782,7 +782,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                         V2Button(
                           key: ValueKey('qq-strategy-exec-${s['strategy_id']}'),
                           label: context.tr(
-                              'app_native.platform_ext.qq_admin_execute_strategy'),
+                              'qq_manage.execute_strategy'),
                           variant: V2ButtonVariant.outline,
                           size: V2ButtonSize.sm,
                           onPressed: _acting
@@ -803,7 +803,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                                     context,
                                     title: context.tr('common.delete'),
                                     message: context.tr(
-                                      'app_native.platform_ext.qq_admin_delete_strategy_confirm',
+                                      'qq_manage.delete_strategy_confirm',
                                       {
                                         'name':
                                             '${s['remark'] ?? s['strategy_id'] ?? ''}',
@@ -838,7 +838,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
           alignment: Alignment.centerRight,
           child: V2Button(
             variant: V2ButtonVariant.ghost,
-            label: tr('refresh'),
+            label: context.tr('common.refresh'),
             onPressed: busy.isEmpty ? refresh : null,
           ),
         ),
@@ -861,7 +861,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
               children: [
                 StudioGroupedRow(
                   title: tr('owner_id'),
-                  value: info.ownerOpenid ?? tr('unknown'),
+                  value: info.ownerOpenid ?? context.tr('common.unknown'),
                   valueMono: info.ownerOpenid != null,
                 ),
                 if ((info.ownerUnionOpenid ?? '').isNotEmpty)
@@ -881,7 +881,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
           if (next.isNotEmpty)
             V2Button(
               variant: V2ButtonVariant.outline,
-              label: tr('more'),
+              label: context.tr('common.more'),
               onPressed: busy.isEmpty
                   ? () => load('announces', cursor: next)
                   : null,

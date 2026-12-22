@@ -101,7 +101,7 @@ class _PersonalizationSettingsViewState
     if (nav == null) return;
     nav.pushPage(
       title: context.tr('app_native.ui.personalization_settings.s012'),
-      builder: (_) => _HsvColorPickerPage(
+      builder: (_) => HsvColorPickerPage(
         initialColor: app.personalization.accentColor,
         onApply: (c) => app.updatePersonalization(
           app.personalization.copyWith(accentColorValue: c.toARGB32()),
@@ -319,7 +319,7 @@ class _PersonalizationSettingsViewState
             StudioGroupedRow(
               leading: Icon(LucideIcons.imagePlus, size: 19, color: iconInk),
               title: pers.hasWallpaper ? context.tr('app_native.ui.personalization_settings.s027') : context.tr('app_native.ui.personalization_settings.s006'),
-              value: pers.hasWallpaper ? context.tr('common.enabled') : context.tr('app_native.ui.personalization_settings.s028'),
+              value: pers.hasWallpaper ? context.tr('common.enabled') : context.tr('common.not_set'),
               showChevron: true,
               onTap: _importing ? null : () => _pickWallpaper(app),
             ),
@@ -666,20 +666,27 @@ class _SliderSettingRow extends StatelessWidget {
 
 /// Interactive 2D HSV Color Picker sub-page (Saturation/Value square + Hue
 /// rainbow bar + Hex `#RRGGBB` input + live preview).
-class _HsvColorPickerPage extends StatefulWidget {
-  const _HsvColorPickerPage({
+class HsvColorPickerPage extends StatefulWidget {
+  const HsvColorPickerPage({
+    super.key,
     required this.initialColor,
     required this.onApply,
+    this.title,
+    this.footer,
   });
+
+  /// Default to the accent color copy; other color settings pass their own.
+  final String? title;
+  final String? footer;
 
   final Color initialColor;
   final ValueChanged<Color> onApply;
 
   @override
-  State<_HsvColorPickerPage> createState() => _HsvColorPickerPageState();
+  State<HsvColorPickerPage> createState() => _HsvColorPickerPageState();
 }
 
-class _HsvColorPickerPageState extends State<_HsvColorPickerPage> {
+class _HsvColorPickerPageState extends State<HsvColorPickerPage> {
   late HSVColor _hsv;
   late TextEditingController _hexCtrl;
 
@@ -725,8 +732,10 @@ class _HsvColorPickerPageState extends State<_HsvColorPickerPage> {
     final currentColor = _hsv.toColor();
 
     return StudioGroupedSection(
-      title: context.tr('app_native.ui.personalization_settings.s053'),
-      footer: context.tr('app_native.ui.personalization_settings.s054'),
+      title: widget.title ??
+          context.tr('app_native.ui.personalization_settings.s053'),
+      footer: widget.footer ??
+          context.tr('app_native.ui.personalization_settings.s054'),
       children: [
         Padding(
           padding: const EdgeInsets.all(16),

@@ -24,7 +24,7 @@ class _TemplatePreviewState extends State<TemplatePreview> {
     final issues = scenario?['issues'];
     final grade = scenario?['grade'];
     final gradeLabel = grade is String && grade.isNotEmpty
-        ? ' · ${context.tr('app_native.template_tools.grades.$grade')}'
+        ? ' · ${context.tr('outcome.grades.$grade')}'
         : '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -62,7 +62,7 @@ class _TemplatePreviewState extends State<TemplatePreview> {
                 border: Border.all(color: tokens.border),
               ),
               child: msg['markdown'] == true
-                  ? _Markdown(text: msg['text'] as String)
+                  ? MarkdownPreview(text: msg['text'] as String)
                   : SelectableText(
                       msg['text'] as String,
                       style: TextStyle(
@@ -121,8 +121,8 @@ class _FormulaSyntax extends md.InlineSyntax {
 
 /// Render a local preview only. Links and images are inert and never trigger
 /// requests for untrusted URLs. Preserve unsupported formulas as source.
-class _Markdown extends StatelessWidget {
-  const _Markdown({required this.text});
+class MarkdownPreview extends StatelessWidget {
+  const MarkdownPreview({super.key, required this.text});
   final String text;
   @override
   Widget build(BuildContext context) {
@@ -189,6 +189,18 @@ class _Markdown extends StatelessWidget {
 
     Widget block(md.Node n) {
       if (n is md.Element && n.tag == 'hr') return const Divider();
+      if (n is md.Element && n.tag == 'blockquote') {
+        return Container(
+          padding: const EdgeInsets.only(left: 10),
+          decoration: BoxDecoration(
+            border: Border(left: BorderSide(color: colors.border, width: 2)),
+          ),
+          child: Text.rich(
+            inline(n),
+            style: const TextStyle(fontSize: 13, height: 1.45),
+          ),
+        );
+      }
       if (n is md.Element && n.tag == 'table') {
         final rows = [
           for (final section in n.children!.whereType<md.Element>())

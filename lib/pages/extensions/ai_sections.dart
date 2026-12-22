@@ -21,10 +21,10 @@ Future<bool> confirmDiscardAiChanges(
   if (!dirty.value) return true;
   return showConfirmDialog(
     context,
-    title: context.tr('app_native.ai_cfg.discard_title'),
+    title: context.tr('common.discard_title'),
     message: context.tr('app_native.ai_cfg.discard_desc'),
-    confirmLabel: context.tr('app_native.ai_cfg.discard_leave'),
-    cancelLabel: context.tr('app_native.ai_cfg.keep_editing'),
+    confirmLabel: context.tr('common.discard_changes'),
+    cancelLabel: context.tr('common.keep_editing'),
     destructive: true,
   );
 }
@@ -174,7 +174,7 @@ class _AiProviderEditorSubPageState extends State<AiProviderEditorSubPage> {
     final confirmed = await showConfirmDialog(
       context,
       title: context.tr('app_native.ui.ai.s094'),
-      message: context.tr('common.delete_confirm'),
+      message: context.tr('common.confirm_delete'),
       destructive: true,
     );
     if (!confirmed || !mounted) return;
@@ -288,7 +288,7 @@ class _AiProviderEditorSubPageState extends State<AiProviderEditorSubPage> {
         const SizedBox(height: 16),
         V2Button(
           label: _saving
-              ? context.tr('app_native.ui.ai.s092')
+              ? context.tr('common.saving')
               : context.tr('app_native.ui.ai.s093'),
           icon: LucideIcons.check,
           fullWidth: true,
@@ -548,7 +548,7 @@ class _AiModelEditorSubPageState extends State<AiModelEditorSubPage> {
     final confirmed = await showConfirmDialog(
       context,
       title: context.tr('app_native.ui.ai.s110'),
-      message: context.tr('common.delete_confirm'),
+      message: context.tr('common.confirm_delete'),
       destructive: true,
     );
     if (!confirmed || !mounted) return;
@@ -624,7 +624,7 @@ class _AiModelEditorSubPageState extends State<AiModelEditorSubPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _fieldLabel(context, context.tr('ruleed.full_name')),
+                  _fieldLabel(context, context.tr('common.display_name')),
                   TextField(
                     controller: _nameCtrl,
                     decoration: InputDecoration(
@@ -665,7 +665,7 @@ class _AiModelEditorSubPageState extends State<AiModelEditorSubPage> {
         ),
         const SizedBox(height: 16),
         StudioGroupedSection(
-          title: context.tr('app_native.ui.ai.s106'),
+          title: context.tr('ai.provider'),
           children: [
             for (final p in widget.providers)
               StudioGroupedRow(
@@ -949,7 +949,7 @@ class _AiModelEditorSubPageState extends State<AiModelEditorSubPage> {
               child: V2Button(
                 variant: V2ButtonVariant.outline,
                 icon: LucideIcons.activity,
-                label: context.tr('ai.test'),
+                label: context.tr('common.test'),
                 loading: _testing,
                 onPressed: _testing ? null : _runDraftTest,
               ),
@@ -958,7 +958,7 @@ class _AiModelEditorSubPageState extends State<AiModelEditorSubPage> {
             Expanded(
               child: V2Button(
                 label: _saving
-                    ? context.tr('app_native.ui.ai.s092')
+                    ? context.tr('common.saving')
                     : context.tr('app_native.ui.ai.s109'),
                 icon: LucideIcons.check,
                 loading: _saving,
@@ -1004,7 +1004,7 @@ class AiTestOutcomeBanner extends StatelessWidget {
             'tokens': '${outcome.totalTokens ?? 0}',
             'cost': (outcome.cost ?? 0.0).toStringAsFixed(5),
           })
-        : '${context.tr('ai.test_fail')}: ${outcome.error.isNotEmpty ? outcome.error : 'Unknown error'}';
+        : '${context.tr('ai.test_fail')}: ${outcome.error.isNotEmpty ? outcome.error : context.tr('common.operation_fail')}';
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -1228,7 +1228,7 @@ class _AiUsageEditorSubPageState extends State<AiUsageEditorSubPage> {
                                 textAlign: TextAlign.center,
                                 style: studioCompactInputStyle(),
                                 decoration: InputDecoration(
-                                  hintText: context.tr('ai.weight'),
+                                  hintText: context.tr('common.weight'),
                                 ),
                                 onChanged: (v) => _updateWeight(i, v),
                               ),
@@ -1237,12 +1237,12 @@ class _AiUsageEditorSubPageState extends State<AiUsageEditorSubPage> {
                           ],
                           if (!_isSingleEmbed && _entries.length > 1) ...[
                             IconButton(
-                              tooltip: context.tr('ai.move_up'),
+                              tooltip: context.tr('common.move_up'),
                               icon: const Icon(LucideIcons.chevronUp, size: 16),
                               onPressed: i > 0 ? () => _move(i, -1) : null,
                             ),
                             IconButton(
-                              tooltip: context.tr('ai.move_down'),
+                              tooltip: context.tr('common.move_down'),
                               icon:
                                   const Icon(LucideIcons.chevronDown, size: 16),
                               onPressed: i < _entries.length - 1
@@ -1292,7 +1292,7 @@ class _AiUsageEditorSubPageState extends State<AiUsageEditorSubPage> {
         const SizedBox(height: 16),
         V2Button(
           label: _saving
-              ? context.tr('app_native.ui.ai.s092')
+              ? context.tr('common.saving')
               : context.tr('app_native.ui.ai.s120'),
           icon: LucideIcons.check,
           fullWidth: true,
@@ -1384,7 +1384,7 @@ mixin _AiEdits<T extends StatefulWidget> on State<T> {
           _initialTexts = sentTexts;
           _baseline = sent;
           _edited();
-          showExtToast(context, context.tr('app_native.ai_cfg.saved'));
+          showExtToast(context, context.tr('common.save_success'));
         }
       } finally {
         if (mounted) setState(() => _submitting = false);
@@ -2138,7 +2138,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection>
             ),
             StudioGroupedRow(
               title: context.tr('ai.mem_stored'),
-              value: context.tr('ai.mem_view'),
+              value: context.tr('common.view'),
               showChevron: true,
               onTap: () => widget.onOpenMemoryKind('summary'),
             ),
@@ -2208,13 +2208,13 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection>
             ),
             StudioGroupedRow(
               title: context.tr('ai.mlong_stored'),
-              value: context.tr('ai.mem_view'),
+              value: context.tr('common.view'),
               showChevron: true,
               onTap: () => widget.onOpenMemoryKind('fact'),
             ),
             StudioGroupedRow(
               title: context.tr('ai.group_terms'),
-              value: context.tr('ai.mem_view'),
+              value: context.tr('common.view'),
               showChevron: true,
               onTap: () => widget.onOpenMemoryKind('alias'),
             ),
@@ -2398,7 +2398,7 @@ class _AiNpcEditorSubPageState extends State<AiNpcEditorSubPage> {
     final confirmed = await showConfirmDialog(
       context,
       title: context.tr('common.delete'),
-      message: context.tr('common.delete_confirm'),
+      message: context.tr('common.confirm_delete'),
       destructive: true,
     );
     if (!confirmed || !mounted) return;
@@ -2518,7 +2518,7 @@ class _AiNpcEditorSubPageState extends State<AiNpcEditorSubPage> {
         const SizedBox(height: 16),
         V2Button(
           label: _saving
-              ? context.tr('app_native.ui.ai.s092')
+              ? context.tr('common.saving')
               : context.tr('app_native.ui.ai.s130'),
           icon: LucideIcons.check,
           fullWidth: true,
@@ -2714,7 +2714,7 @@ class _AiToolsWhitelistSectionState extends State<AiToolsWhitelistSection> {
                 title:
                     '${item['name']?.toString().isNotEmpty == true ? item['name'] : item['id']}',
                 subtitle:
-                    '${item['is_group'] == false ? context.tr('ai.wl_user') : context.tr('ai.wl_group')} · ${item['platform'] ?? ''}:${item['id'] ?? ''}',
+                    '${item['is_group'] == false ? context.tr('common.private_chat') : context.tr('common.group')} · ${item['platform'] ?? ''}:${item['id'] ?? ''}',
                 trailing: IconButton(
                   icon: Icon(LucideIcons.trash2,
                       size: 16, color: tokens.destructive),
@@ -2786,11 +2786,11 @@ class _AddWhitelistFormState extends State<_AddWhitelistForm>
       footer: context.tr('ai.wl_note'),
       children: [
         AdapterChoice<bool>(
-          title: context.tr('banlist.target'),
+          title: context.tr('common.target'),
           value: _isGroup,
           options: [
-            V2SelectOption(value: true, label: context.tr('ai.wl_group')),
-            V2SelectOption(value: false, label: context.tr('ai.wl_user')),
+            V2SelectOption(value: true, label: context.tr('common.group')),
+            V2SelectOption(value: false, label: context.tr('common.private_chat')),
           ],
           onChanged: (v) => setState(() => _isGroup = v),
         ),
@@ -2810,7 +2810,7 @@ class _AddWhitelistFormState extends State<_AddWhitelistForm>
                 },
               ),
               const SizedBox(height: 16),
-              _fieldLabel(context, context.tr('app_native.ai_cfg.platform_label')),
+              _fieldLabel(context, context.tr('common.platform')),
               TextField(
                 controller: _platCtrl,
                 style: studioCompactInputStyle(),
@@ -2961,12 +2961,12 @@ class _AiPolishTranslateSectionState extends State<AiPolishTranslateSection>
           fields: [
             StudioFormFieldSpec(
               key: 'name',
-              label: context.tr('ai.trans_name_label'),
+              label: context.tr('common.name'),
               hintText: context.tr('ai.trans_lang_name'),
             ),
             StudioFormFieldSpec(
               key: 'keywords',
-              label: context.tr('ai.trans_kw_label'),
+              label: context.tr('app_native.ai.trans_kw_label'),
               hintText: context.tr('ai.trans_lang_kw'),
             ),
           ],
@@ -3284,7 +3284,7 @@ class _AiMemoryEditorSubPageState extends State<AiMemoryEditorSubPage> {
       widget.dirty.value = false;
       await widget.onChanged();
       if (mounted) {
-        showExtToast(context, context.tr('app_native.ai_cfg.saved'));
+        showExtToast(context, context.tr('common.save_success'));
       }
     } catch (e) {
       if (!mounted) return;
@@ -3360,7 +3360,7 @@ class _AiMemoryEditorSubPageState extends State<AiMemoryEditorSubPage> {
                 V2Button(
                   size: V2ButtonSize.sm,
                   variant: V2ButtonVariant.outline,
-                  label: context.tr('app_native.ai_cfg.reload_latest'),
+                  label: context.tr('common.reload'),
                   onPressed: () => _fetchDetail(resetDraft: true),
                 ),
               ],
@@ -3369,7 +3369,7 @@ class _AiMemoryEditorSubPageState extends State<AiMemoryEditorSubPage> {
           const SizedBox(height: 12),
         ],
         StudioGroupedSection(
-          title: '${_detail['scope_id'] ?? context.tr('app_native.ui.ai.f01')}',
+          title: '${_detail['scope_id'] ?? context.tr('common.global')}',
           footer: widget.kind == 'fact'
               ? context.tr('ai.memory_embed_edit')
               : null,
@@ -3441,7 +3441,7 @@ class _AiMemoryEditorSubPageState extends State<AiMemoryEditorSubPage> {
         const SizedBox(height: 16),
         V2Button(
           label: _saving
-              ? context.tr('app_native.ui.ai.s092')
+              ? context.tr('common.saving')
               : context.tr('common.save'),
           icon: LucideIcons.check,
           fullWidth: true,
@@ -4075,7 +4075,7 @@ class _AiKbEntryEditorSubPageState extends State<AiKbEntryEditorSubPage> {
         const SizedBox(height: 16),
         V2Button(
           label: _saving
-              ? context.tr('app_native.ui.ai.s092')
+              ? context.tr('common.saving')
               : context.tr('app_native.ui.ai.s150'),
           icon: LucideIcons.check,
           fullWidth: true,
@@ -4109,7 +4109,7 @@ class _AiKbEntryEditorSubPageState extends State<AiKbEntryEditorSubPage> {
               StudioGroupedRow(
                 leading: Icon(LucideIcons.trash2,
                     size: 18, color: tokens.destructive),
-                title: context.tr('app_native.ui.ai.s152'),
+                title: context.tr('knowledge.delete_title'),
                 destructive: true,
                 onTap: _saving ? null : _confirmDelete,
               ),

@@ -683,7 +683,7 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      final logSite = find.text('日志站地址');
+      final logSite = find.text('跑团日志站 API 地址');
       await tester.ensureVisible(logSite);
       await tester.tap(logSite);
       await tester.pumpAndSettle();
@@ -749,7 +749,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    final protocolRow = find.text('上传协议格式');
+    final protocolRow = find.text('跑团日志上传协议');
     await tester.ensureVisible(protocolRow);
     await tester.tap(protocolRow);
     await tester.pumpAndSettle();
@@ -996,7 +996,7 @@ void main() {
       expect(find.text(switchError), findsOneWidget);
       expect(find.text(otherBadUrl), findsOneWidget);
       expect(app.coreUrl, badUrl);
-      await tester.tap(find.text('放弃'));
+      await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('正常核心'));
@@ -1210,7 +1210,7 @@ void main() {
     await tester.ensureVisible(find.text('标记结团'));
     await tester.tap(find.text('标记结团'));
     await tester.pumpAndSettle();
-    expect(find.text('结束该团务？'), findsOneWidget);
+    expect(find.text('结束该跨群团务？'), findsOneWidget);
     expect(active, isTrue);
     await tester.tap(find.text('标记结团').last);
     await tester.pumpAndSettle();
@@ -1531,7 +1531,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(StudioSegmentedControl<String>), findsNothing);
-    final official = find.text('官机图床');
+    final official = find.text('官方机器人图床');
     expect(official, findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('settings-category-images')));
     await tester.pumpAndSettle();
@@ -2152,7 +2152,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(picker, findsNothing);
     expect(find.text('照片'), findsOneWidget);
-    expect(find.text('插入变量 / 模板'), findsOneWidget);
+    expect(find.text('插入变量'), findsOneWidget);
     for (final label in ['语音通话', '视频通话', '位置', '群文件', '红包', '转账']) {
       expect(find.descendant(of: pages, matching: find.text(label)), findsNothing);
     }
@@ -2879,8 +2879,8 @@ void main() {
       for (final label in [
         '测试连接',
         '重新连接',
-        '内置登录（OpenOPQ）',
-        '账号人设权限',
+        '内置登录',
+        '人格开放范围',
         '编辑',
         '删除',
       ]) {
@@ -2908,11 +2908,11 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tester.tap(find.text('内置登录（OpenOPQ）'));
+      await tester.tap(find.text('内置登录').last);
       await tester.pumpAndSettle();
       expectDocked();
       await popPanel();
-      await tester.tap(find.text('账号人设权限'));
+      await tester.tap(find.text('人格开放范围'));
       await tester.pumpAndSettle();
       expectDocked();
       await tester.tap(find.byKey(const ValueKey('persona-policy-selection-selector')));
@@ -2944,7 +2944,7 @@ void main() {
       );
       await tester.tap(find.text(cancel));
       await tester.pumpAndSettle();
-      expect(find.text('内置登录（OpenOPQ）'), findsOneWidget);
+      expect(find.text('内置登录'), findsWidgets);
       await tester.ensureVisible(find.text('删除'));
       await tester.tap(find.text('删除'));
       await tester.pumpAndSettle();
@@ -2980,10 +2980,10 @@ void main() {
           .first;
       await tester.tap(back);
       await tester.pumpAndSettle();
-      expect(find.text('内置登录（OpenOPQ）'), findsOneWidget);
+      expect(find.text('内置登录'), findsWidgets);
       await tester.tap(back);
       await tester.pumpAndSettle();
-      expect(find.text('内置登录（OpenOPQ）'), findsNothing);
+      expect(find.text('内置登录'), findsOneWidget, reason: 'only the card badge');
       expect(find.text('OpenOPQ'), findsOneWidget);
 
       // Narrow screens put "add" in the top-right corner as an icon.
@@ -2995,7 +2995,7 @@ void main() {
       await tester.ensureVisible(type);
       await tester.tap(type);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('内置登录（实验性）'));
+      await tester.tap(find.text('QQ 内置登录（实验性）'));
       await tester.pumpAndSettle();
       expect(find.text('骰子之间 API Key（必填）'), findsOneWidget);
       final help = find.byKey(const ValueKey('bot-api-key-help'));
@@ -3690,7 +3690,7 @@ void main() {
         expect(find.textContaining('正式心跳'), findsOneWidget);
         await tester.tap(find.text('关闭').last);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('放弃').last);
+        await tester.tap(find.text('取消').last);
         await tester.pumpAndSettle();
       }
     }
@@ -3727,7 +3727,7 @@ void main() {
     await _tapSettingsCategory(tester, '基础设置', upwards: true);
     expect(find.text('开机自启动'), findsOneWidget);
     expect(find.text('配置作用域'), findsNothing);
-    expect(find.text('Master（骰主）'), findsNothing);
+    expect(find.text('骰主'), findsNothing);
     await tester.tap(find.text('时区').first);
     await tester.pumpAndSettle();
     expect(find.textContaining('北京'), findsWidgets);
@@ -3751,11 +3751,11 @@ void main() {
     await tester.tap(find.text('全局').first);
     await tester.pumpAndSettle();
 
-    // Master（骰主） add opens as a dialog over the desktop settings window;
+    // Adding a 骰主 opens as a dialog over the desktop settings window;
     // the user list opens inside that dialog.
-    await tester.tap(find.text('Master（骰主）').first);
+    await tester.tap(find.text('骰主').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('添加 Master').first);
+    await tester.tap(find.text('添加骰主').first);
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNWidgets(2));
     final masterDialog = find.byType(Dialog).last;
@@ -3785,7 +3785,7 @@ void main() {
       find.descendant(of: masterDialog, matching: find.text('10086')),
       findsOneWidget,
     );
-    await tester.tap(find.descendant(of: masterDialog, matching: find.text('放弃')));
+    await tester.tap(find.descendant(of: masterDialog, matching: find.text('取消')));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsOneWidget);
     await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
@@ -3798,7 +3798,7 @@ void main() {
     await tester.tap(find.text('添加指令前缀').first);
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNWidgets(2));
-    await tester.tap(find.text('放弃').last);
+    await tester.tap(find.text('取消').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
     await tester.pumpAndSettle();
@@ -3888,9 +3888,9 @@ void main() {
         final upload = find.widgetWithText(V2Button, '上传 JS');
         expect(upload, findsOneWidget);
         expect(tester.widget<V2Button>(upload).variant, V2ButtonVariant.primary);
-        expect(find.text('重载'), findsNothing);
+        expect(find.text('重新加载'), findsNothing);
         final reload = find.ancestor(
-          of: find.byTooltip('重载'),
+          of: find.byTooltip('重新加载'),
           matching: find.byType(V2Button),
         );
         expect(reload, findsOneWidget);
@@ -3924,9 +3924,9 @@ void main() {
           matching: find.byIcon(LucideIcons.chevronLeft),
         ));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('人设管理'));
+        await tester.tap(find.text('人格管理'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('新建人设'));
+        await tester.tap(find.text('新建人格'));
         await tester.pumpAndSettle();
         // New persona opens in the right split panel, not a dialog.
         expect(find.byType(Dialog), findsNothing);
@@ -4196,7 +4196,7 @@ void main() {
                   showStudioFormDialog(
                     ctx,
                     title: '编辑测试',
-                    cancelLabel: '放弃',
+                    cancelLabel: '取消',
                     confirmLabel: '保存',
                     fields: const [
                       StudioFormFieldSpec(
@@ -4222,8 +4222,8 @@ void main() {
     );
     await tester.tap(find.text('Open Form'));
     await tester.pumpAndSettle();
-    expect(find.text('放弃'), findsOneWidget);
-    await tester.tap(find.text('放弃'));
+    expect(find.text('取消'), findsOneWidget);
+    await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
     expect(tester.takeException(), isNull);
@@ -4373,13 +4373,13 @@ void main() {
     // Drill into 添加审批 -> 群名触发关键词退群 (per-row list!) & 好友申请处理 -> 4th-level QQ-style choice page
     await tester.tap(find.text('添加审批').first);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('群名触发关键词退群'));
-    await tester.tap(find.text('群名触发关键词退群'));
+    await tester.ensureVisible(find.text('群名关键词自动退群'));
+    await tester.tap(find.text('群名关键词自动退群'));
     await tester.pumpAndSettle();
     expect(find.text('添加退群关键词'), findsOneWidget);
     await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
     await tester.pumpAndSettle();
-    final friendPolicy = find.text('好友申请处理');
+    final friendPolicy = find.text('好友申请处理方式');
     await tester.ensureVisible(friendPolicy);
     await tester.tap(friendPolicy);
     await tester.pumpAndSettle();
@@ -4695,7 +4695,7 @@ void main() {
     // Tap '3 人' -> opens spacious Desktop Modal for Group Members management
     await tester.tap(find.text('3 人').first);
     await tester.pumpAndSettle();
-    expect(find.textContaining('群成员管理'), findsOneWidget);
+    expect(find.textContaining('群成员管理 · '), findsOneWidget);
     await tester.tap(find.byIcon(LucideIcons.x).last);
     await tester.pumpAndSettle();
 
@@ -4810,8 +4810,8 @@ void main() {
     await tester.tap(find.text('CoC 跑团测试群').first);
     await tester.pumpAndSettle();
     expect(find.text('功能设置'), findsOneWidget);
-    expect(find.text('群插件'), findsOneWidget);
-    expect(find.text('AI 记忆'), findsOneWidget);
+    expect(find.text('插件'), findsWidgets);
+    expect(find.text('本群记忆'), findsOneWidget);
     await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
     await tester.pumpAndSettle();
 
@@ -4832,11 +4832,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('备份恢复').first);
     await tester.pumpAndSettle();
-    expect(find.text('自动备份范围'), findsOneWidget);
-    expect(find.text('立即创建备份'), findsOneWidget);
-    await tester.tap(find.text('立即创建备份').first);
+    expect(find.text('备份内容'), findsOneWidget);
+    expect(find.text('立即备份到服务器'), findsOneWidget);
+    await tester.tap(find.text('立即备份到服务器').first);
     await tester.pumpAndSettle();
-    expect(find.textContaining('本次手动备份范围'), findsOneWidget);
+    expect(find.text('全选'), findsOneWidget);
     expect(find.textContaining('开始备份'), findsOneWidget);
 
     state.dispose();
@@ -5129,10 +5129,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('WebUI 设置').first);
     await tester.pumpAndSettle();
-    expect(find.text('日志记录模式'), findsNothing);
+    expect(find.text('程序运行日志设置'), findsNothing);
     await tester.tap(find.text('基础设置').first);
     await tester.pumpAndSettle();
-    expect(find.text('日志记录模式'), findsOneWidget);
+    expect(find.text('程序运行日志设置'), findsOneWidget);
 
     // 3. Personalization UI in 外观与语言 scales accent color & corner radius live
     await tester.tap(find.text('外观与语言').first);
@@ -5186,12 +5186,12 @@ void main() {
     // 5. Statistics page matches WebUI 1:1 sections cleanly with zero overflow
     await tester.tap(find.text('数据统计').first);
     await tester.pumpAndSettle();
-    expect(find.text('指令总数'), findsOneWidget);
+    expect(find.text('累计指令数'), findsOneWidget);
     expect(find.text('每日使用趋势'), findsOneWidget);
     expect(find.text('24 小时活跃时段分布'), findsOneWidget);
-    expect(find.text('在线历史'), findsOneWidget);
-    expect(find.text('活跃群聊排行'), findsOneWidget);
-    expect(find.text('活跃玩家排行'), findsOneWidget);
+    expect(find.text('历史在线状态'), findsOneWidget);
+    expect(find.text('活跃群组排行'), findsOneWidget);
+    expect(find.text('活跃用户排行'), findsOneWidget);
 
     // 6. Chat page: no AI jump row, no quick-dice in real group room, persistent Player Info right rail, menu-based Player Settings
     await tester.tap(find.text('聊天').first);
@@ -5606,7 +5606,7 @@ void main() {
     expect(tester.getTopLeft(memory).dx, greaterThan(tester.getTopRight(cpu).dx));
     expect(tester.getTopLeft(find.text('数据所在分区')).dy, greaterThan(tester.getBottomLeft(memory).dy));
 
-    final cpuDetail = find.text('Snapdragon 8+ Gen 1 · 8 物理核心 · 8 逻辑核心 · 3.19 GHz');
+    final cpuDetail = find.text('Snapdragon 8+ Gen 1 · 8 物理核 · 8 逻辑核 · 3.19 GHz');
     expect(find.text('硬盘 I/O'), findsNothing);
     expect(find.text('网络流量'), findsNothing);
     expect(find.text('核心交换空间'), findsNothing);
@@ -5775,7 +5775,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('功能设置'), findsWidgets);
-    expect(find.text('Master（骰主）'), findsOneWidget);
+    expect(find.text('骰主'), findsOneWidget);
 
     // System back #2: N+1 (功能设置) -> Settings Index
     await tester.binding.handlePopRoute();
@@ -5892,10 +5892,10 @@ void main() {
     }
 
     for (final (page, category, actions) in [
-      ('插件', 'Lua 模组', ['上传 Lua', '重载']),
-      ('规则', '规则整合包', ['导入整合包']),
+      ('插件', 'Lua 模组', ['上传 Lua', '重新加载']),
+      ('规则', '规则包', ['导入规则包（.zip）']),
       ('指令列表', '指令表', ['导出文案']),
-      ('帮助文档', '帮助文档文件', ['导入 .md 文件', '新建帮助文件']),
+      ('帮助文档', '自定义帮助文档', ['导入 .md 文件', '新增帮助文档']),
     ]) {
       if (page == '指令列表' || page == '帮助文档') {
         // The drawer opens over tabs only; leave 扩展管理 first.
@@ -5935,7 +5935,7 @@ void main() {
         expect(tester.widget<StudioGroupedRow>(language).value, 'English');
         expect(tester.widget<StudioSearchField>(search).controller.text, '.sample');
         expect(find.text('.sample · Sample roll'), findsOneWidget);
-        final scope = find.widgetWithText(StudioGroupedRow, '人设作用域');
+        final scope = find.widgetWithText(StudioGroupedRow, '人格作用域');
         expect(tester.widget<StudioGroupedRow>(scope).value, '默认（全局）');
         await tester.tap(scope);
         await tester.pumpAndSettle();
@@ -5965,17 +5965,17 @@ void main() {
         expect(find.text(_baseReply), findsOneWidget);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        await tester.tap(find.text('人设管理'));
+        await tester.tap(find.text('人格管理'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('新建人设'));
+        await tester.tap(find.text('新建人格'));
         await tester.pumpAndSettle();
         expect(find.byType(StudioSettingsFormPage), findsOneWidget);
         // Narrow: saved from the text-less icon in the bar.
-        expect(find.text('创建人设'), findsNothing);
+        expect(find.text('创建人格'), findsNothing);
         final saveIcon = find.byTooltip('保存').last;
         await tester.tap(saveIcon);
         await tester.pumpAndSettle();
-        expect(find.text('请输入人设名称'), findsOneWidget);
+        expect(find.text('请输入人格名称'), findsOneWidget);
         await tester.enterText(
           find.descendant(
             of: find.byType(StudioSettingsFormPage),
@@ -6010,19 +6010,19 @@ void main() {
     await tester.tap(find.text('自定义'));
     await tester.pumpAndSettle();
     // Three actions: the primary one stays, the rest fold into "more".
-    expectSectionActions('自定义', ['新建牌堆', '更多操作']);
+    expectSectionActions('自定义', ['新建牌堆文件', '更多操作']);
     await tester.tap(find.byTooltip('更多操作'));
     await tester.pumpAndSettle();
     expect(find.text('导入'), findsOneWidget);
-    expect(find.text('重载'), findsOneWidget);
+    expect(find.text('重新加载'), findsOneWidget);
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('新建牌堆'));
+    await tester.tap(find.byTooltip('新建牌堆文件'));
     await tester.pumpAndSettle();
-    expect(find.text('新建自定义牌堆'), findsOneWidget);
+    expect(find.text('新建牌堆文件'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expectSectionActions('自定义', ['新建牌堆', '更多操作']);
+    expectSectionActions('自定义', ['新建牌堆文件', '更多操作']);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('内置'), findsOneWidget);

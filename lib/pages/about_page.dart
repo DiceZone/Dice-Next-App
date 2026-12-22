@@ -19,6 +19,7 @@ import '../update/release_feed.dart';
 import '../widgets/about_badge.dart';
 import '../widgets/draggable_panel.dart';
 import '../widgets/v2_ui.dart';
+import 'project_info_pages.dart';
 
 const String _kAppVersion = appVersion;
 
@@ -137,7 +138,7 @@ class _UpdateSettingsViewState extends State<UpdateSettingsView> {
                   subtitle: coreLockedInApp ? null : targetSubtitle,
                   badge: !coreLockedInApp && app.coreUpdateAvailable
                       ? V2Badge(
-                          label: l10n.t('about.update_available'),
+                          label: l10n.t('about.phase_available'),
                           variant: V2BadgeVariant.warning,
                           dot: true,
                         )
@@ -684,7 +685,7 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
   }
 
   String _formatCheckedAt(int? ts, AppLocalizations l10n) {
-    if (ts == null || ts <= 0) return l10n.t('about.not_checked');
+    if (ts == null || ts <= 0) return l10n.t('about.update_not_checked');
     final dt = DateTime.fromMillisecondsSinceEpoch(
       ts > 100000000000 ? ts : ts * 1000,
     ).toLocal();
@@ -709,12 +710,12 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
       'verifying' => (l10n.t('about.phase_verifying'), V2BadgeVariant.info),
       'preparing' => (l10n.t('about.phase_preparing'), V2BadgeVariant.info),
       'staged' => upd.pendingIsOutdated
-          ? (l10n.t('about.update_available'), V2BadgeVariant.warning)
+          ? (l10n.t('about.phase_available'), V2BadgeVariant.warning)
           : (upd.scheduledInstallAt > 0
               ? (l10n.t('about.phase_scheduled'), V2BadgeVariant.success)
               : (l10n.t('about.phase_staged'), V2BadgeVariant.success)),
       'scheduled' => upd.pendingIsOutdated
-          ? (l10n.t('about.update_available'), V2BadgeVariant.warning)
+          ? (l10n.t('about.phase_available'), V2BadgeVariant.warning)
           : (l10n.t('about.phase_scheduled'), V2BadgeVariant.success),
       'downloaded' => (l10n.t('about.phase_downloaded'), V2BadgeVariant.success),
       'cancelled' => (l10n.t('about.phase_cancelled'), V2BadgeVariant.neutral),
@@ -724,8 +725,8 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
       _ when upd.canInstallPending =>
         (l10n.t('about.phase_staged'), V2BadgeVariant.success),
       _ => upd.updateAvailable
-          ? (l10n.t('about.update_available'), V2BadgeVariant.warning)
-          : (l10n.t('about.up_to_date'), V2BadgeVariant.success),
+          ? (l10n.t('about.phase_available'), V2BadgeVariant.warning)
+          : (l10n.t('about.phase_up_to_date'), V2BadgeVariant.success),
     };
   }
 
@@ -788,7 +789,7 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
         ? upd!.error
         : (_loadError ?? '');
     final statusFooter = (upd != null && upd.isContainerBlocked)
-        ? l10n.t('about.update_container_hint')
+        ? l10n.t('about.update_container_hint', {'type': 'container'})
         : (upd != null && upd.pendingIsOutdated)
             ? l10n.t('about.package_outdated_hint', {
                 'staged': upd.pendingTag,
@@ -828,7 +829,7 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
             ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.cpu, size: 19, color: iconInk),
-              title: l10n.t('about.update_target'),
+              title: l10n.t('about.update_platform'),
               value: (upd != null && upd.os.isNotEmpty)
                   ? '${upd.os}/${upd.arch}'
                   : '—',
@@ -843,13 +844,13 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
               ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.clock, size: 19, color: iconInk),
-              title: l10n.t('about.last_checked'),
+              title: l10n.t('about.update_checked_at'),
               value: _formatCheckedAt(upd?.checkedAt, l10n),
             ),
             if (hasPkg)
               StudioGroupedRow(
                 leading: Icon(LucideIcons.package, size: 19, color: iconInk),
-                title: l10n.t('about.package'),
+                title: l10n.t('about.update_asset'),
                 badge: hasStagedPkg
                     ? V2Badge(
                         label: l10n.t(
@@ -914,7 +915,7 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: errorDetail));
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(l10n.t('common.copied'))),
+                            SnackBar(content: Text(l10n.t('common.copy_success'))),
                           );
                         },
                       ),
@@ -979,7 +980,7 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
                 size: 19,
                 color: busy ? disabledInk : tokens.primary,
               ),
-              title: l10n.t('about.check_update'),
+              title: l10n.t('about.update_check'),
               titleColor: busy ? disabledInk : tokens.primary,
               showChevron: !busy,
               onTap: busy ? null : () => _runUpdateAction('check'),
@@ -990,7 +991,7 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
                 size: 19,
                 color: canDownload ? tokens.primary : disabledInk,
               ),
-              title: l10n.t('about.download_update'),
+              title: l10n.t('about.update_download'),
               titleColor: canDownload ? tokens.primary : disabledInk,
               showChevron: canDownload,
               onTap: canDownload ? () => _runUpdateAction('download') : null,
@@ -1022,7 +1023,7 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
                   size: 19,
                   color: tokens.destructive,
                 ),
-                title: l10n.t('about.cancel_update'),
+                title: l10n.t('about.update_cancel'),
                 titleColor: tokens.destructive,
                 onTap: () => _runUpdateAction('cancel'),
               ),
@@ -1321,7 +1322,7 @@ class _CoreUpdatePackagePageState extends State<_CoreUpdatePackagePage> {
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: fullName));
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(l10n.t('common.copied'))),
+                    SnackBar(content: Text(l10n.t('common.copy_success'))),
                   );
                 },
               ),
@@ -1766,6 +1767,24 @@ class _AboutSettingsViewState extends State<AboutSettingsView>
                           builder: (_) => const ProjectIntroView(),
                         ),
                   ),
+                  for (final (icon, title, page) in [
+                    (
+                      LucideIcons.history,
+                      'about.changelog_title',
+                      const CoreChangelogPage() as Widget,
+                    ),
+                    (LucideIcons.map, 'roadmap.title', const RoadmapPage()),
+                  ])
+                    StudioGroupedRow(
+                      leading: Icon(icon, size: 19, color: iconColor),
+                      title: l10n.t(title),
+                      showChevron: true,
+                      onTap: () => StudioSettingsNavScope.maybeOf(context)
+                          ?.pushPage(
+                        title: l10n.t(title),
+                        builder: (_) => page,
+                      ),
+                    ),
                 ],
               ),
               const SizedBox(height: 24),

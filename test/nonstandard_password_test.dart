@@ -123,7 +123,7 @@ void main() {
     await tester.enterText(fields.at(0), old);
     await tester.enterText(fields.at(1), _new);
     await tester.enterText(fields.at(2), _new);
-    await tap(tester, find.text('更新口令并登录'));
+    await tap(tester, find.text('更新密码并登录'));
     await tester.pumpAndSettle();
   }
 
@@ -142,12 +142,12 @@ void main() {
     final core = _Core('旧密码1', 'unknown');
     await open(tester, core);
     expect(find.byType(SecretTextField), findsOneWidget);
-    await tap(tester, find.text('旧口令含有中文等字符，更换口令'));
+    await tap(tester, find.text('旧密码含有中文等字符，更换密码'));
     await tester.pumpAndSettle();
     await tap(tester, find.text('返回'));
     await tester.pumpAndSettle();
     expect(find.byType(SecretTextField), findsOneWidget);
-    await tap(tester, find.text('旧口令含有中文等字符，更换口令'));
+    await tap(tester, find.text('旧密码含有中文等字符，更换密码'));
     await tester.pumpAndSettle();
     await change(tester, '旧密码1');
     expect(core.password, _new);
@@ -156,13 +156,13 @@ void main() {
   testWidgets('a standard password shows the plain login page', (tester) async {
     await open(tester, _Core('Old@2026!!', 'no'));
     expect(find.byType(SecretTextField), findsOneWidget);
-    expect(find.text('旧口令含有中文等字符，更换口令'), findsNothing);
+    expect(find.text('旧密码含有中文等字符，更换密码'), findsNothing);
   });
 
   testWidgets('older cores get the new password even if the old one was fine', (tester) async {
     final core = _Core('Old@2026!!', null);
     await open(tester, core);
-    await tap(tester, find.text('旧口令含有中文等字符，更换口令'));
+    await tap(tester, find.text('旧密码含有中文等字符，更换密码'));
     await tester.pumpAndSettle();
     await change(tester, 'Old@2026!!');
     expect(core.password, _new);
