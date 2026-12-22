@@ -9,6 +9,7 @@ import '../api/api_models.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
+import '../utils/core_time.dart';
 import '../utils/load_tracker.dart';
 import '../widgets/brand_icons.dart';
 import '../widgets/confirm_dialog.dart';
@@ -324,7 +325,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
           final syncDesc = _cbLastError.isNotEmpty
               ? context.tr('app_native.ui.settings_cloud_mcp.s011', {'p0': _cbLastError})
               : (_cbLastSyncAt.isNotEmpty
-                  ? context.tr('app_native.ui.settings_cloud_mcp.s012', {'p0': _cbLastSyncAt.replaceAll('T', ' ').substring(0, _cbLastSyncAt.length.clamp(0, 19)), 'p1': '$_cbLastAdded', 'p2': '$_cbLastRemoved'})
+                  ? context.tr('app_native.ui.settings_cloud_mcp.s012', {'p0': CoreTime.format(_cbLastSyncAt), 'p1': '$_cbLastAdded', 'p2': '$_cbLastRemoved'})
                   : context.tr('banlist.cloudban_never'));
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -583,7 +584,7 @@ class _CloudSettingsViewState extends State<CloudSettingsView> {
           footer: _hbLastError.isNotEmpty
               ? context.tr('app_native.ui.settings_cloud_mcp.s011', {'p0': _hbLastError})
               : (_hbLastReportAt.isNotEmpty
-                  ? context.tr('app_native.ui.settings_cloud_mcp.s048', {'p0': _heartbeatStatus(_hbLastStatus), 'p1': _hbLastReportAt})
+                  ? context.tr('app_native.ui.settings_cloud_mcp.s048', {'p0': _heartbeatStatus(_hbLastStatus), 'p1': CoreTime.format(_hbLastReportAt)})
                   : context.tr('app_native.ui.settings_cloud_mcp.s049')),
           children: [
             StudioGroupedRow(
@@ -1443,13 +1444,9 @@ class _McpSettingsViewState extends State<McpSettingsView> {
     );
   }
 
-  String _formatEpoch(dynamic v) {
-    final sec = (v as num?)?.toInt();
-    if (sec == null || sec <= 0) return '—';
-    final dt = DateTime.fromMillisecondsSinceEpoch(sec * 1000).toLocal();
-    String p2(int n) => n.toString().padLeft(2, '0');
-    return '${dt.year}-${p2(dt.month)}-${p2(dt.day)} ${p2(dt.hour)}:${p2(dt.minute)}';
-  }
+  String _formatEpoch(dynamic v) => v is num && v > 0
+      ? CoreTime.format(v, CoreTimeStyle.minute)
+      : '—';
 
   @override
   Widget build(BuildContext context) {

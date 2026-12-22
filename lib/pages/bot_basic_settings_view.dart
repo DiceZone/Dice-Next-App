@@ -8,6 +8,7 @@ import '../api/api_models.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
+import '../utils/core_time.dart';
 import '../widgets/brand_icons.dart';
 import '../utils/load_tracker.dart';
 import '../widgets/confirm_dialog.dart';
@@ -723,9 +724,11 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                           ],
                           onSelected: (mins) async {
                             _bump(() => _tzMinutes = mins);
-                            await _savePut('/api/system/timezone', {
-                              'offset_minutes': mins,
-                            });
+                            CoreTime.update(
+                              await _savePut('/api/system/timezone', {
+                                'offset_minutes': mins,
+                              }),
+                            );
                           },
                         ),
                       ),

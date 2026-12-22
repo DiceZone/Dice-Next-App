@@ -16,6 +16,7 @@ import '../theme/app_tokens.dart';
 import '../update/app_update_section.dart';
 import '../update/app_updater.dart';
 import '../update/release_feed.dart';
+import '../utils/core_time.dart';
 import '../widgets/about_badge.dart';
 import '../widgets/draggable_panel.dart';
 import '../widgets/v2_ui.dart';
@@ -686,11 +687,7 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
 
   String _formatCheckedAt(int? ts, AppLocalizations l10n) {
     if (ts == null || ts <= 0) return l10n.t('about.update_not_checked');
-    final dt = DateTime.fromMillisecondsSinceEpoch(
-      ts > 100000000000 ? ts : ts * 1000,
-    ).toLocal();
-    String p2(int n) => n.toString().padLeft(2, '0');
-    return '${dt.year}-${p2(dt.month)}-${p2(dt.day)} ${p2(dt.hour)}:${p2(dt.minute)}:${p2(dt.second)}';
+    return CoreTime.format(ts);
   }
 
   (String, V2BadgeVariant) _updateBadge(

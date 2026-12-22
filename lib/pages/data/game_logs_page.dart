@@ -11,6 +11,7 @@ import '../../api/core_api_client.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
+import '../../utils/core_time.dart';
 import '../../utils/local_file_io.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/studio_drilldown.dart';
@@ -89,6 +90,7 @@ class _LogRecord {
   bool get canExport => !isSession || number('logCount') != 0;
 
   String text(String key) => data[key]?.toString().trim() ?? '';
+  String time(String key) => CoreTime.format(data[key]);
   num? number(String key) => num.tryParse(text(key));
   String joined(String key) {
     final list = data[key];
@@ -664,8 +666,8 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
         : '${record.number('count') ?? record.number('messageCount') ?? '—'}';
     final storageText = isSessions ? '' : _storageLabel(record, l10n);
     final timePrimary =
-        isSessions ? record.text('createdAt') : record.text('lastAt');
-    final timeSecondary = isSessions ? '' : record.text('createdAt');
+        record.time(isSessions ? 'createdAt' : 'lastAt');
+    final timeSecondary = isSessions ? '' : record.time('createdAt');
 
     return InkWell(
       key: ValueKey(record.key),
@@ -852,7 +854,7 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
     final storageText = _storageLabel(record, l10n);
     final facts = record.isSession
         ? [
-            ('common.created_at', record.text('createdAt')),
+            ('common.created_at', record.time('createdAt')),
             ('GM', record.joined('gms')),
             ('logs.players', record.joined('players')),
             (
@@ -894,7 +896,7 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
               ].where((value) => value.isNotEmpty).join(' · '),
             ),
             ('logs.col_creator', record.text('gmId')),
-            ('logs.col_last', record.text('lastAt')),
+            ('logs.col_last', record.time('lastAt')),
           ];
     return _LogRecordCard(
       key: ValueKey(record.key),

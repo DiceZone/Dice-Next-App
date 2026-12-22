@@ -9,6 +9,7 @@ import '../../api/qq_group.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
+import '../../utils/core_time.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/v2_ui.dart';
 
@@ -358,7 +359,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
 
   Widget announcement(QQAnnouncementWire item) {
     final instruction = item.type == 'instruction';
-    final time = DateTime.tryParse(item.publishTime ?? '')?.toLocal();
+    final time = CoreTime.format(item.publishTime, CoreTimeStyle.minute);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: V2Card(
@@ -375,7 +376,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                   item.publisherName!
                 else if (item.publisherOpenid != null)
                   item.publisherOpenid!,
-                if (time != null) time.toString().substring(0, 16),
+                if (time.isNotEmpty) time,
               ].join(' · '),
               style: Theme.of(context).textTheme.bodySmall,
             ),
@@ -604,7 +605,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
                 StudioGroupedRow(
                   title: '${m['username'] ?? m['member_openid'] ?? '—'}',
                   subtitle:
-                      '${m['member_openid'] ?? ''} · ${m['mute_expire_at'] ?? ''}',
+                      '${m['member_openid'] ?? ''} · ${CoreTime.format(m['mute_expire_at'])}',
                   trailing: V2Button(
                     key: ValueKey('qq-unmute-${m['member_openid']}'),
                     label:

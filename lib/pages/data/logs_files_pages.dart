@@ -9,6 +9,7 @@ import '../../api/core_api_client.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
+import '../../utils/core_time.dart';
 import '../../utils/local_file_io.dart';
 import '../../widgets/v2_ui.dart';
 import '../../widgets/studio_pagination.dart';
@@ -97,16 +98,6 @@ class _FilesPageState extends DataSectionState<FilesPage> {
         .replaceAll('[', '&#91;')
         .replaceAll(']', '&#93;');
     return '[img,file=data/images/$escaped]';
-  }
-
-  static String _formatModified(dynamic raw) {
-    if (raw == null) return '';
-    final n = raw is num ? raw.toInt() : int.tryParse('$raw');
-    if (n == null || n <= 0) return '$raw';
-    final ms = n > 100000000000 ? n : n * 1000;
-    final dt = DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
-    String p2(int v) => v.toString().padLeft(2, '0');
-    return '${dt.year}-${p2(dt.month)}-${p2(dt.day)} ${p2(dt.hour)}:${p2(dt.minute)}';
   }
 
   bool _isDir(Map<String, dynamic> item) => item['isDirectory'] == true;
@@ -764,7 +755,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
 
     final subtitleParts = <String>[
       if (isDir) context.tr('app_native.ui.logs_files.s079') else formatByteSize(item['size'] as num?),
-      if (item['modified'] != null) _formatModified(item['modified']),
+      if (item['modified'] != null) CoreTime.format(item['modified'], CoreTimeStyle.minute),
       if (!isDir && refs != null && refs > 0) context.tr('image_resources.usesCount', {'n': '$refs'}),
       if (item['protected'] == true) context.tr('app_native.ui.logs_files.s081'),
     ].where((e) => e.isNotEmpty).join(' · ');

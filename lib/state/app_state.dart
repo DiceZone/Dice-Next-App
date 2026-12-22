@@ -17,6 +17,7 @@ import '../platform/bundled_core_host.dart';
 import '../platform/core_discovery.dart';
 import '../theme/personalization.dart';
 import '../update/app_updater.dart';
+import '../utils/core_time.dart';
 import '../ws/ws_client.dart';
 
 enum AuthGatePhase {
@@ -536,6 +537,7 @@ class AppState extends ChangeNotifier {
       if (addressChanged) {
         _authStatus = null;
         _coreVersion = null;
+        CoreTime.offsetMinutes = null;
         _coreApiLevel = null;
         _minClientApiLevel = null;
         _updateAvailable = false;
@@ -922,7 +924,16 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  Future<void> _refreshCoreTimezone() async {
+    final url = _coreUrl;
+    try {
+      final reply = await api.getJson('/api/system/timezone');
+      if (url == _coreUrl && CoreTime.update(reply)) notifyListeners();
+    } catch (_) {}
+  }
+
   Future<void> refreshCoreMeta() async {
+    unawaited(_refreshCoreTimezone());
     final url = _coreUrl;
     try {
       final ver = await api.fetchSystemStatus();

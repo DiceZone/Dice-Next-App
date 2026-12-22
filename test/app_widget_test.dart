@@ -49,6 +49,7 @@ import 'package:dice_next_app/theme/dice_logo.dart';
 import 'package:dice_next_app/widgets/adapter_sub_page.dart';
 import 'package:dice_next_app/widgets/badge_painter.dart';
 import 'package:dice_next_app/pages/dashboard_actions.dart';
+import 'package:dice_next_app/utils/core_time.dart';
 import 'package:dice_next_app/widgets/chat_message_content.dart';
 import 'package:dice_next_app/widgets/chat_emoji_picker.dart';
 import 'package:dice_next_app/widgets/draggable_panel.dart';
@@ -1098,6 +1099,10 @@ void main() {
             ),
           ('POST', '/api/game-sessions/TABLE-A/upload') =>
             _okJson({'url': uploadUrl}),
+          ('GET', '/api/system/timezone') => _okJson({
+              'offset_minutes': 540,
+              'effective_offset_minutes': 540,
+            }),
           _ => http.Response('{}', 404),
         };
       }),
@@ -1106,7 +1111,9 @@ void main() {
       cookieJar: jar, api: api, ws: CoreWsClient(cookieJar: jar), enableWs: false,
     );
     addTearDown(state.dispose);
+    addTearDown(() => CoreTime.offsetMinutes = null);
     await state.initialize(autoProbe: false);
+    await state.refreshCoreMeta();
     await tester.pumpWidget(_wrapWithApp(state, const Scaffold(body: GameLogsPage())));
     await tester.pumpAndSettle();
 
@@ -1115,7 +1122,8 @@ void main() {
     expect(find.text('调查员群 · 987654'), findsOneWidget);
     expect(find.text('已暂停'), findsOneWidget);
     expect(find.text('1.5 KB · 其中图片 512 B'), findsOneWidget);
-    expect(find.text('2026-11-03 20:30:00'), findsOneWidget);
+    // Stored in UTC, shown in the time zone set in the core.
+    expect(find.text('2026-11-04 05:30:00'), findsOneWidget);
     final logsRequest = requests.firstWhere((request) => request.url.path == '/api/logs');
     expect(logsRequest.url.queryParameters, containsPair('size', '20'));
     expect(logsRequest.url.queryParameters, containsPair('sort', 'lastAt'));

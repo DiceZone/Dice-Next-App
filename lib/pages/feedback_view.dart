@@ -17,6 +17,7 @@ import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../update/app_updater.dart' show appVersion;
 import '../utils/client_error_logs.dart';
+import '../utils/core_time.dart';
 import '../utils/hardware_fields.dart';
 import '../utils/performance_report.dart';
 import '../widgets/confirm_dialog.dart';
@@ -690,11 +691,7 @@ class _FeedbackViewState extends State<FeedbackView> {
       onPressed: busy ? null : () => guard(submit),
     ),
   ];
-  String stamp(dynamic s) =>
-      DateTime.fromMillisecondsSinceEpoch((s as int) * 1000)
-          .toLocal()
-          .toString()
-          .substring(0, 16);
+  String stamp(dynamic s) => CoreTime.format(s, CoreTimeStyle.minute);
   String state(Ticket d) {
     final sync = d['sync'];
     if (sync == 'rejected') {

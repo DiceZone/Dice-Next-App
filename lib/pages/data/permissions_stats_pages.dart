@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
+import '../../utils/core_time.dart';
 import '../../widgets/adapter_sub_page.dart';
 import '../../widgets/brand_icons.dart';
 import '../../widgets/confirm_dialog.dart';
@@ -412,7 +413,7 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
                             if ('${e['reason'] ?? ''}'.isNotEmpty)
                               '${e['reason']}',
                             if ('${e['createdAt'] ?? ''}'.isNotEmpty)
-                              '${e['createdAt']}',
+                              CoreTime.format(e['createdAt']),
                           ].join(' · '),
                           badge: Row(
                             mainAxisSize: MainAxisSize.min,

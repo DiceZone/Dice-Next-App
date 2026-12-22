@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
+import '../utils/core_time.dart';
 import '../utils/local_file_io.dart';
 import '../widgets/adapter_sub_page.dart';
 import '../widgets/confirm_dialog.dart';
@@ -282,7 +283,7 @@ class LegacyTextReportView extends StatelessWidget {
                 ? null
                 : context.tr(
                     'legacy_text.upgraded_at',
-                    {'time': report.appliedAt},
+                    {'time': CoreTime.format(report.appliedAt)},
                   ),
           ),
           _downloadJsonRow(

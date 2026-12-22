@@ -6,6 +6,7 @@ import '../api/api_models.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
+import '../utils/core_time.dart';
 import '../utils/load_tracker.dart';
 import '../utils/local_file_io.dart';
 import '../widgets/confirm_dialog.dart';
@@ -2246,11 +2247,8 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
   }
 
   /// The core reports when a backup was made in Unix seconds.
-  static String _createdAt(dynamic seconds) => seconds is num
-      ? DateTime.fromMillisecondsSinceEpoch(seconds.toInt() * 1000)
-          .toString()
-          .substring(0, 16)
-      : '${seconds ?? ''}';
+  static String _createdAt(dynamic seconds) =>
+      CoreTime.format(seconds, CoreTimeStyle.minute);
 
   Future<bool> _confirmRestore(String message) => showConfirmDialog(
         context,

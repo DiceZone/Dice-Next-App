@@ -15,6 +15,7 @@ import '../state/app_state.dart';
 import '../update/app_updater.dart' show appVersion;
 import '../utils/performance_format.dart';
 import '../theme/app_tokens.dart';
+import '../utils/core_time.dart';
 import '../widgets/brand_icons.dart';
 import '../widgets/v2_ui.dart';
 import 'dashboard_actions.dart';
@@ -1071,11 +1072,8 @@ class _InteractiveMetricChartState extends State<_InteractiveMetricChart> {
     return best;
   }
 
-  String _formatClock(int unixSec) {
-    final dt = DateTime.fromMillisecondsSinceEpoch(unixSec * 1000).toLocal();
-    String p2(int n) => n.toString().padLeft(2, '0');
-    return '${p2(dt.hour)}:${p2(dt.minute)}:${p2(dt.second)}';
-  }
+  String _formatClock(int unixSec) =>
+      CoreTime.format(unixSec, CoreTimeStyle.clock);
 
   @override
   Widget build(BuildContext context) {

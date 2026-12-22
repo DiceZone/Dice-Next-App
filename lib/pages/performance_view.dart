@@ -17,6 +17,7 @@ import '../platform/device_hardware.dart';
 import '../platform/performance_sampler.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
+import '../utils/core_time.dart';
 import '../update/app_updater.dart' show appVersion;
 import '../utils/hardware_fields.dart';
 import '../utils/local_file_io.dart';
@@ -444,8 +445,7 @@ class _PerformanceViewState extends State<PerformanceView> {
   }
 }
 
-String _clock(int t) =>
-    DateTime.fromMillisecondsSinceEpoch(t * 1000).toString().substring(11, 19);
+String _clock(int t) => CoreTime.format(t, CoreTimeStyle.clock);
 
 enum _Unit { memory, percent, rate, load }
 

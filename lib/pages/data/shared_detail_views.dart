@@ -17,6 +17,7 @@ import '../../widgets/v2_ui.dart';
 import 'groups_players_pages.dart';
 import '../../l10n/app_localizations.dart';
 import '../../layout/app_shell.dart';
+import '../../utils/core_time.dart';
 
 /// Opens a clean QQ NT / AppFlowy desktop modal dialog (soft neutral canvas,
 /// crisp white grouped cards, smooth fade+scale entry) for in-chat management
@@ -904,7 +905,7 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
                     context.tr('app_native.ui.shared_detail.s034', {'p0': '${lg['count'] ?? lg['messageCount'] ?? 0}'}),
                     if ('${lg['gmId'] ?? ''}'.isNotEmpty) context.tr('app_native.ui.shared_detail.s035', {'p0': '${lg['gmId']}'}),
                     if ('${lg['lastAt'] ?? lg['updatedAt'] ?? ''}'.isNotEmpty)
-                      '${lg['lastAt'] ?? lg['updatedAt']}',
+                      CoreTime.format(lg['lastAt'] ?? lg['updatedAt']),
                   ].join(' · '),
                   badge: lg['status'] == 0 || lg['active'] == true
                       ? V2Badge(

@@ -21,6 +21,7 @@ import '../utils/chat_image_io.dart';
 import '../utils/qq_face_cache.dart';
 import '../utils/local_file_io.dart';
 import '../platform/android_bridge.dart';
+import '../utils/core_time.dart';
 import '../widgets/adapter_avatar.dart';
 import '../widgets/brand_icons.dart';
 import '../widgets/chat_composer.dart';
@@ -359,11 +360,9 @@ class _ChatPageState extends State<ChatPage> {
 
   /// Core history stores unix seconds; show HH:mm today, M/d HH:mm otherwise.
   String _historyTimeLabel(Object? raw) {
-    final n = raw is num ? raw.toInt() : int.tryParse('${raw ?? ''}');
-    if (n == null || n <= 0) return raw?.toString() ?? '';
-    final t = DateTime.fromMillisecondsSinceEpoch(
-        n > 100000000000 ? n : n * 1000);
-    final now = DateTime.now();
+    final t = CoreTime.wall(raw);
+    if (t == null) return raw?.toString() ?? '';
+    final now = CoreTime.now();
     String p2(int v) => v.toString().padLeft(2, '0');
     final hm = '${p2(t.hour)}:${p2(t.minute)}';
     return t.year == now.year && t.month == now.month && t.day == now.day
@@ -372,7 +371,7 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   String _nowLabel() {
-    final now = DateTime.now();
+    final now = CoreTime.now();
     String p2(int n) => n.toString().padLeft(2, '0');
     return '${p2(now.hour)}:${p2(now.minute)}';
   }
