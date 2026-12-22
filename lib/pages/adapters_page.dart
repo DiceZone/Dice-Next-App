@@ -1665,6 +1665,7 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
           tokens.mutedForeground,
         ),
     };
+    final cardBg = StudioSurface.fill(context, tokens.surface);
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -1681,9 +1682,11 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
             color: widget.selected
                 ? Color.alphaBlend(
                     tokens.primary.withValues(alpha: 0.06),
-                    tokens.surface,
+                    cardBg,
                   )
-                : (_hovered ? tokens.surfaceHover : tokens.surface),
+                : (_hovered
+                    ? StudioSurface.hover(context, tokens.surfaceHover)
+                    : cardBg),
             borderRadius: BorderRadius.circular(tokens.r(14)),
             border: Border.all(
               color: widget.selected
@@ -1692,7 +1695,9 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
               width: widget.selected ? 1.5 : 1,
             ),
           ),
-          child: Column(
+          child: StudioSurface(
+            onCanvas: false,
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
@@ -1710,7 +1715,7 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
                           decoration: BoxDecoration(
                             color: dotColor,
                             shape: BoxShape.circle,
-                            border: Border.all(color: tokens.surface, width: 2),
+                            border: Border.all(color: cardBg, width: 2),
                           ),
                         ),
                       ),
@@ -1795,6 +1800,7 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
                 ],
               ),
             ],
+            ),
           ),
         ),
       ),

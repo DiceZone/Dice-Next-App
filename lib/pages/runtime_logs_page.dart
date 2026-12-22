@@ -306,15 +306,19 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
       (app) => app.personalization.hasWallpaper,
     );
 
-    // Match the other 3 primary pages: pure-white canvas extending to y = 0,
-    // paired with soft neutral pill controls and a clean hairline-framed list.
-    final pageBg = tokens.card;
-    final controlBg =
-        isDark ? const Color(0xFF1F222C) : const Color(0xFFF3F4F6);
-    final trackBg =
-        isDark ? const Color(0xFF1D202A) : const Color(0xFFF1F2F5);
-    final pillActiveBg =
-        isDark ? const Color(0xFF2D313F) : const Color(0xFFFFFFFF);
+    // Same colour as the other primary pages, paired with soft neutral pill
+    // controls and a clean hairline-framed list. On the narrow canvas the
+    // controls and the list take the card colour.
+    final onCanvas = StudioSurface.isCanvas(context);
+    final pageBg = StudioSurface.page(context, tokens.background);
+    final listBg = StudioSurface.fill(context, tokens.background);
+    final controlBg = StudioSurface.fill(
+        context, isDark ? const Color(0xFF1F222C) : const Color(0xFFF3F4F6));
+    final trackBg = StudioSurface.fill(
+        context, isDark ? const Color(0xFF1D202A) : const Color(0xFFF1F2F5));
+    final pillActiveBg = onCanvas
+        ? tokens.tonalHover
+        : isDark ? const Color(0xFF2D313F) : const Color(0xFFFFFFFF);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -359,7 +363,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                             ? pillActiveBg
                             : pillActiveBg.withValues(alpha: 0),
                         borderRadius: BorderRadius.circular(tokens.r(7.5)),
-                        boxShadow: _minLevel == lvl.$1 && !isDark
+                        boxShadow: _minLevel == lvl.$1 && !isDark && !onCanvas
                             ? [
                                 BoxShadow(
                                   color: Colors.black.withValues(alpha: 0.06),
@@ -507,6 +511,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                     V2PageHeader(
                       title: l10n.t('app.runtime_logs'),
                       description: l10n.t('app.runtime_logs_desc'),
+                      actionsInline: true,
                       actions: Tooltip(
                         message: l10n.t('settings.log_title'),
                         child: InkWell(
@@ -588,7 +593,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                   ),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: pageBg,
+                      color: listBg,
                       borderRadius: BorderRadius.circular(tokens.r(12)),
                       border: Border.all(color: tokens.hairline),
                     ),

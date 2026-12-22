@@ -38,62 +38,49 @@ class AppNavGroup {
   final String? defaultChildPath;
 }
 
-/// 4 primary destinations pinned in the mobile floating bottom bar.
+const _overviewItem = AppNavItem(
+  path: '/',
+  labelKey: 'nav.dashboard',
+  shortKey: 'app.tab_overview',
+  icon: LucideIcons.layoutGrid,
+  keywords: ['dashboard', 'overview', 'stats', '概览', '状态'],
+);
+
+const _chatItem = AppNavItem(
+  path: '/chat',
+  labelKey: 'app.chat_title',
+  shortKey: 'app.tab_chat',
+  icon: LucideIcons.messageCircle,
+  keywords: ['chat', 'playground', 'dice', 'roll', '聊天', '指令测试', '群聊', '私聊'],
+);
+
+const _runtimeLogsItem = AppNavItem(
+  path: '/runtime-logs',
+  labelKey: 'app.runtime_logs',
+  shortKey: 'app.tab_logs',
+  icon: LucideIcons.terminal,
+  keywords: ['logs', 'console', 'runtime', '日志', '程序日志', '控制台'],
+);
+
+/// 4 primary destinations pinned in the mobile floating bottom bar. `/control`
+/// lists [appModuleNavItems] and system settings, so it exists only here: the
+/// wide rail already shows the same entries.
 const List<AppNavItem> appPrimaryNavItems = [
+  _overviewItem,
   AppNavItem(
-    path: '/',
-    labelKey: 'nav.dashboard',
-    shortKey: 'app.tab_overview',
-    icon: LucideIcons.layoutGrid,
-    keywords: ['dashboard', 'overview', 'stats', '概览', '状态'],
+    path: '/control',
+    labelKey: 'app.tab_control',
+    icon: LucideIcons.slidersVertical,
   ),
-  AppNavItem(
-    path: '/chat',
-    labelKey: 'app.chat_title',
-    shortKey: 'app.tab_chat',
-    icon: LucideIcons.messageCircle,
-    keywords: ['chat', 'playground', 'dice', 'roll', '聊天', '指令测试', '群聊', '私聊'],
-  ),
-  AppNavItem(
-    path: '/runtime-logs',
-    labelKey: 'app.runtime_logs',
-    shortKey: 'app.tab_logs',
-    icon: LucideIcons.terminal,
-    keywords: ['logs', 'console', 'runtime', '日志', '程序日志', '控制台'],
-  ),
-  AppNavItem(
-    path: '/extensions',
-    labelKey: 'nav.ext_mgmt',
-    shortKey: 'app.tab_extensions',
-    icon: LucideIcons.boxes,
-    keywords: ['extensions', 'plugins', 'rules', 'decks', '扩展', '插件', '规则', '牌堆'],
-  ),
+  _chatItem,
+  _runtimeLogsItem,
 ];
 
-/// Primary direct items shown at the top of the wide desktop rail (above the
-/// collapsible `扩展管理` group).
+/// Primary direct items shown at the top of the wide desktop rail.
 const List<AppNavItem> appDesktopPrimaryDirectItems = [
-  AppNavItem(
-    path: '/',
-    labelKey: 'nav.dashboard',
-    shortKey: 'app.tab_overview',
-    icon: LucideIcons.layoutGrid,
-    keywords: ['dashboard', 'overview', 'stats', '概览', '状态'],
-  ),
-  AppNavItem(
-    path: '/chat',
-    labelKey: 'app.chat_title',
-    shortKey: 'app.tab_chat',
-    icon: LucideIcons.messageCircle,
-    keywords: ['chat', 'playground', 'dice', 'roll', '聊天', '指令测试', '群聊', '私聊'],
-  ),
-  AppNavItem(
-    path: '/runtime-logs',
-    labelKey: 'app.runtime_logs',
-    shortKey: 'app.tab_logs',
-    icon: LucideIcons.terminal,
-    keywords: ['logs', 'console', 'runtime', '日志', '程序日志', '控制台'],
-  ),
+  _overviewItem,
+  _chatItem,
+  _runtimeLogsItem,
 ];
 
 const List<AppNavItem> appSecondaryDirectItems = [
@@ -405,8 +392,16 @@ const List<AppNavGroup> appAllModuleGroups = [
   appDataGroup,
 ];
 
-/// Flat list of module entries shown in the narrow-screen Drawer.
-const List<AppNavItem> appDrawerModuleItems = [
+const _extensionsItem = AppNavItem(
+  path: '/extensions',
+  labelKey: 'nav.ext_mgmt',
+  icon: LucideIcons.boxes,
+  keywords: ['extensions', 'plugins', 'rules', 'decks', '扩展', '插件', '规则', '牌堆'],
+);
+
+/// First-level modules after the primary destinations, in display order. Shared
+/// by the wide rail, the narrow-screen Drawer and the 控制 page.
+const List<AppNavItem> appModuleNavItems = [
   AppNavItem(
     path: '/adapters',
     labelKey: 'nav.adapters',
@@ -437,17 +432,18 @@ const List<AppNavItem> appDrawerModuleItems = [
     icon: LucideIcons.circleHelp,
     keywords: ['help', '帮助文档'],
   ),
-  AppNavItem(
-    path: '/ai',
-    labelKey: 'nav.ai',
-    icon: LucideIcons.sparkles,
-    keywords: ['ai', '人工智能'],
-  ),
+  _extensionsItem,
   AppNavItem(
     path: '/data',
     labelKey: 'nav.data_mgmt',
     icon: LucideIcons.database,
     keywords: ['data', '数据管理'],
+  ),
+  AppNavItem(
+    path: '/ai',
+    labelKey: 'nav.ai',
+    icon: LucideIcons.sparkles,
+    keywords: ['ai', '人工智能'],
   ),
 ];
 
@@ -477,7 +473,8 @@ const List<AppNavItem> appSystemNavItems = [
 /// shortcuts keep their exact saved colors, while appending granular child
 /// routes so Command Palette search can jump directly to any sub-section.
 List<AppNavItem> get appAllSearchableItems => [
-      ...appPrimaryNavItems,
+      ...appDesktopPrimaryDirectItems,
+      _extensionsItem,
       ...appSecondaryDirectItems,
       ...appExtensionsGroup.children,
       const AppNavItem(
@@ -598,6 +595,14 @@ bool navGroupContainsLocation(
   return group.children.any(
     (c) => matchesNavLocation(c.path, currentLocation, currentPath),
   );
+}
+
+/// The collapsible group behind a first-level [item], if it has one.
+AppNavGroup? navGroupForItem(AppNavItem item) {
+  for (final group in appAllModuleGroups) {
+    if (group.hubPath == item.path) return group;
+  }
+  return null;
 }
 
 /// Returns the owning module group id for [currentLocation], if any.

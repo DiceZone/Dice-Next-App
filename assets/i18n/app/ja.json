@@ -201,7 +201,7 @@
     "compressed": "アプリの圧縮メモリ"
   },
   "error_logs": {
-    "title": "エラーログ",
+    "title": "診断情報",
     "description": "クライアントのエラーやクラッシュはこの端末に記録されます。問題の調査には、発生時刻に対応するファイルをダウンロードしてください。",
     "empty": "エラーログはありません",
     "load_failed": "エラーログを読み込めませんでした",
@@ -239,7 +239,11 @@
     },
     "about": {
       "s001": "AGPL v3.0 · オリジナルの Dice! プロジェクトに敬意を表して",
-      "project_docs": "プロジェクトのドキュメント"
+      "project_docs": "プロジェクトのドキュメント",
+      "stack_client": "クライアント",
+      "stack_client_text": "Flutter · Dart · Material · Provider · go_router · http · shared_preferences · path_provider · file_selector · url_launcher · tray_manager · flutter_svg · flutter_math_fork · markdown · qr_flutter · Lucide",
+      "stack_native": "クライアントのネイティブ層",
+      "stack_native_text": "Kotlin（Android）· Swift（macOS / iOS）· C++（Windows / Linux）· Go（Windows ランチャー）"
     },
     "adapters": {
       "s001": "QQ 公式ボット 2.0",

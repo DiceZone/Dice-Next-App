@@ -201,7 +201,7 @@
     "compressed": "App 压缩内存"
   },
   "error_logs": {
-    "title": "错误日志",
+    "title": "诊断信息",
     "description": "客户端异常和闪退记录保存在本机。排查问题时，可下载发生时间对应的文件。",
     "empty": "暂无错误日志",
     "load_failed": "无法读取错误日志",
@@ -239,7 +239,11 @@
     },
     "about": {
       "s001": "AGPL v3.0 · 致敬原版 Dice! 项目",
-      "project_docs": "项目文档"
+      "project_docs": "项目文档",
+      "stack_client": "客户端",
+      "stack_client_text": "Flutter · Dart · Material · Provider · go_router · http · shared_preferences · path_provider · file_selector · url_launcher · tray_manager · flutter_svg · flutter_math_fork · markdown · qr_flutter · Lucide",
+      "stack_native": "客户端原生层",
+      "stack_native_text": "Kotlin（Android）· Swift（macOS / iOS）· C++（Windows / Linux）· Go（Windows 启动器）"
     },
     "adapters": {
       "s001": "QQ 官方机器人 2.0",

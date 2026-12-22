@@ -201,7 +201,7 @@
     "compressed": "App compressed memory"
   },
   "error_logs": {
-    "title": "Error logs",
+    "title": "Diagnostics",
     "description": "Client errors and crash records are stored on this device. For troubleshooting, download the file for the time of the issue.",
     "empty": "No error logs yet",
     "load_failed": "Could not read the error logs",
@@ -239,7 +239,11 @@
     },
     "about": {
       "s001": "AGPL v3.0 · In tribute to the original Dice! project",
-      "project_docs": "Project Documentation"
+      "project_docs": "Project Documentation",
+      "stack_client": "Client",
+      "stack_client_text": "Flutter · Dart · Material · Provider · go_router · http · shared_preferences · path_provider · file_selector · url_launcher · tray_manager · flutter_svg · flutter_math_fork · markdown · qr_flutter · Lucide",
+      "stack_native": "Client Native Layer",
+      "stack_native_text": "Kotlin (Android) · Swift (macOS / iOS) · C++ (Windows / Linux) · Go (Windows launcher)"
     },
     "adapters": {
       "s001": "QQ Official Bot 2.0",

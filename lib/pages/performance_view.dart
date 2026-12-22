@@ -411,7 +411,7 @@ class _PerformanceViewState extends State<PerformanceView> {
             if (nav != null)
               StudioGroupedRow(
                 leading: Icon(
-                  LucideIcons.circuitBoard,
+                  LucideIcons.pcCase,
                   size: 19,
                   color: colors.foreground,
                 ),

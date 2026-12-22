@@ -164,6 +164,11 @@ class StudioSurface extends InheritedWidget {
       context.dependOnInheritedWidgetOfExactType<StudioSurface>()?.onCanvas ??
       false;
 
+  /// Page background: [normal] on plain pages, the settings canvas on the
+  /// canvas.
+  static Color page(BuildContext context, Color normal) =>
+      isCanvas(context) ? AppTokens.of(context).canvasGrouped : normal;
+
   /// [normal] on cards and plain pages; the card colour on the canvas.
   static Color fill(BuildContext context, Color normal) =>
       isCanvas(context) ? AppTokens.of(context).cardGrouped : normal;
@@ -1162,7 +1167,8 @@ class _StudioDirectionalSwitcherState extends State<StudioDirectionalSwitcher>
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = widget.surfaceColor ?? tokens.background;
+    final bg = widget.surfaceColor ??
+        StudioSurface.page(context, tokens.background);
     final activeKey = _slotKeyFor(widget.child);
 
     return LayoutBuilder(

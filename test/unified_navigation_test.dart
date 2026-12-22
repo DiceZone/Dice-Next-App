@@ -188,21 +188,57 @@ void main() {
       await tester.pumpWidget(DiceNextApp(appState: state));
       await tester.pumpAndSettle();
 
-      // Tap bottom bar "扩展" -> Settings-style grouped rows (StudioGroupedRow), no big cards
-      await tester.tap(find.text('扩展').last);
+      // 控制 lists every first-level page outside the bottom bar, in menu order
+      await tester.tap(find.text('控制').last);
+      await tester.pumpAndSettle();
+      expect(find.byType(ControlHubPage), findsOneWidget);
+      const moduleLabels = ['平台连接', '数据统计', '高级回复', '指令列表', '帮助文档', '扩展管理', '数据管理', '人工智能', '系统设置'];
+      expect(
+        tester.widgetList<StudioGroupedRow>(find.byType(StudioGroupedRow)).map((r) => r.title),
+        moduleLabels,
+      );
+
+      // Tapping one opens its page and Back returns here
+      for (final (label, inside) in [('平台连接', null), ('数据管理', '群组管理'), ('人工智能', '模型与路由'), ('系统设置', '核心连接')]) {
+        await tester.ensureVisible(find.text(label));
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        expect(find.byType(ControlHubPage), findsNothing, reason: label);
+        if (inside != null) expect(find.text(inside), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(ControlHubPage), findsOneWidget, reason: label);
+        expect(find.byType(Drawer), findsNothing);
+      }
+
+      // 扩展管理 -> Settings-style grouped rows (StudioGroupedRow), no big cards
+      await tester.tap(find.text('扩展管理'));
       await tester.pumpAndSettle();
       expect(find.byType(ExtensionsHubPage), findsOneWidget);
       expect(find.byType(StudioGroupedRow), findsNWidgets(3));
       expect(find.text('插件'), findsOneWidget);
       expect(find.text('规则'), findsOneWidget);
       expect(find.text('牌堆'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
 
       // Open narrow Drawer via right swipe from left half: lists modules ONLY (no sub-items inside drawer!)
       await tester.dragFrom(const Offset(80, 320), const Offset(230, 0));
       await tester.pumpAndSettle();
       final drawer = find.byType(Drawer);
       expect(drawer, findsOneWidget);
-      expect(find.descendant(of: drawer, matching: find.text('数据管理')), findsOneWidget);
+      for (final label in moduleLabels) {
+        expect(find.descendant(of: drawer, matching: find.text(label)), findsOneWidget);
+      }
+      // The footer uses touch-sized controls and larger version text
+      for (final tip in ['语言', '切换主题']) {
+        final button = find.descendant(of: drawer, matching: find.byTooltip(tip));
+        expect(tester.getSize(button).shortestSide, greaterThanOrEqualTo(44), reason: tip);
+      }
+      expect(
+        tester.widget<Text>(find.descendant(of: drawer, matching: find.textContaining('3.0.0')).last).style!.fontSize,
+        14,
+      );
       expect(find.descendant(of: drawer, matching: find.text('群组管理')), findsNothing);
       expect(find.descendant(of: drawer, matching: find.text('知识库')), findsNothing);
 
@@ -247,9 +283,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('扩展').last);
+      await tester.tap(find.text('控制').last);
       await tester.pumpAndSettle();
-      expect(find.byType(ExtensionsHubPage), findsOneWidget);
+      expect(find.byType(ControlHubPage), findsOneWidget);
+      await tester.dragFrom(const Offset(60, 280), const Offset(210, 0));
+      await tester.pumpAndSettle();
+      expect(find.byType(Drawer), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
@@ -266,6 +305,14 @@ void main() {
 
       await tester.pumpWidget(DiceNextApp(appState: state));
       await tester.pumpAndSettle();
+
+      // Wide rail: no 控制; modules follow the primary items in menu order
+      expect(find.text('控制'), findsNothing);
+      final railY = [
+        for (final label in ['运行概览', '聊天', '程序日志', '平台连接', '数据统计', '高级回复', '指令列表', '帮助文档', '扩展管理', '数据管理', '人工智能', '系统设置'])
+          tester.getTopLeft(find.text(label).first).dy,
+      ];
+      expect(railY, orderedEquals([...railY]..sort()));
 
       // Expand 人工智能 in main sidebar -> click 知识库
       await tester.tap(find.text('人工智能').first);

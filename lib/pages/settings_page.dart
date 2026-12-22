@@ -217,7 +217,7 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
 /// Multi-level hierarchical System Settings preserving ALL official WebUI major
 /// categories (`WebUI 设置`, `基础设置` with Scope, `云服务`, `MCP 服务`,
 /// `通知设置`, `定时任务`, `备份恢复`) plus client appearance, core connection,
-/// Android keep-alive, and split `检查更新` + `关于项目`.
+/// Android keep-alive, and `关于项目` (statistics, storage, logs, feedback, updates).
 class SettingsWindowSurface extends StatelessWidget {
   const SettingsWindowSurface({
     super.key,
@@ -492,9 +492,10 @@ class _SettingsPageState extends State<SettingsPage> {
         widget.initialSection != null) {
       setState(() {
         _activeSection = _parseSection(widget.initialSection);
-    if (_activeSection != _SysSection.quit) {
-      _lastNonQuitSection = _activeSection;
-    }
+        _subPages.clear();
+        if (_activeSection != _SysSection.quit) {
+          _lastNonQuitSection = _activeSection;
+        }
         _mobileInDetail = true;
         _openedDirectlyToSection = true;
       });
@@ -807,6 +808,39 @@ class _SettingsPageState extends State<SettingsPage> {
         _SysSection.quit => l10n.t('app_native.quit_app.title'),
       };
 
+  /// Pages collected under 「关于项目」, in display order. Links to one of them
+  /// (e.g. `section=performance`) open it directly.
+  static const _aboutSections = <_SysSection, IconData>{
+    _SysSection.updates: LucideIcons.refreshCw,
+    _SysSection.performance: LucideIcons.activity,
+    _SysSection.storage: LucideIcons.hardDrive,
+    _SysSection.errorLogs: LucideIcons.fileWarning,
+    _SysSection.feedback: LucideIcons.messagesSquare,
+  };
+
+  /// The page a section is listed on when it is not in the settings list itself.
+  static _SysSection? _parentSection(_SysSection sec) =>
+      sec == _SysSection.webui
+          ? _SysSection.connection
+          : _aboutSections.containsKey(sec)
+              ? _SysSection.about
+              : null;
+
+  Widget _aboutSubPage(_SysSection sec, AppState app) => switch (sec) {
+        _SysSection.performance => PerformanceView(
+            key: ValueKey(app.coreUrl),
+            api: app.api,
+            bundled: app.isConnectedToBundledCore,
+          ),
+        _SysSection.storage =>
+          StorageView(key: ValueKey(app.coreUrl), api: app.api),
+        _SysSection.feedback =>
+          FeedbackView(key: ValueKey(app.coreUrl), api: app.api),
+        _SysSection.errorLogs =>
+          ClientErrorLogsView(logs: ClientErrorLogs.instance),
+        _ => const UpdateSettingsView(),
+      };
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
@@ -828,18 +862,13 @@ class _SettingsPageState extends State<SettingsPage> {
       (_SysSection.notice, LucideIcons.bell, l10n.t('nav.notice')),
       (_SysSection.schedules, LucideIcons.clock, l10n.t('nav.schedules')),
       (_SysSection.backup, LucideIcons.archive, l10n.t('nav.backup')),
-    ];
-    final clientCategories = <(_SysSection, IconData, String)>[
-      (
-        _SysSection.webui,
-        LucideIcons.globe,
-        l10n.t('nav.webui'),
-      ),
       (
         _SysSection.appearance,
         LucideIcons.palette,
         l10n.t('settings.app_section'),
       ),
+    ];
+    final metaCategories = <(_SysSection, IconData, String)>[
       (
         _SysSection.connection,
         LucideIcons.link2,
@@ -851,17 +880,6 @@ class _SettingsPageState extends State<SettingsPage> {
           LucideIcons.smartphone,
           l10n.t('settings.android_keepalive_section'),
         ),
-    ];
-    final metaCategories = <(_SysSection, IconData, String)>[
-      (_SysSection.performance, LucideIcons.activity, _sectionTitle(_SysSection.performance, l10n)),
-      (_SysSection.storage, LucideIcons.hardDrive, _sectionTitle(_SysSection.storage, l10n)),
-      (
-        _SysSection.errorLogs,
-        LucideIcons.fileWarning,
-        _sectionTitle(_SysSection.errorLogs, l10n),
-      ),
-      (_SysSection.feedback, LucideIcons.messagesSquare, _sectionTitle(_SysSection.feedback, l10n)),
-      (_SysSection.updates, LucideIcons.refreshCw, l10n.t('about.update_section')),
       (_SysSection.about, LucideIcons.info, l10n.t('nav.about')),
     ];
 
@@ -883,13 +901,6 @@ class _SettingsPageState extends State<SettingsPage> {
         ? 30.0
         : MediaQuery.paddingOf(context).top;
 
-    void openAboutUpdates() {
-      _pushSubPage(
-        title: l10n.t('about.update_section'),
-        builder: (_) => const UpdateSettingsView(),
-      );
-    }
-
     Widget activeBody(BuildContext paneCtx, {required bool isTwoPane}) =>
         switch (_activeSection) {
           _SysSection.webui =>
@@ -909,25 +920,48 @@ class _SettingsPageState extends State<SettingsPage> {
           _SysSection.connection =>
             _buildConnectionPane(paneCtx, app, l10n, tokens),
           _SysSection.android => _buildAndroidPane(l10n, tokens),
-          _SysSection.performance => PerformanceView(
-              key: ValueKey(app.coreUrl),
-              api: app.api,
-              bundled: app.isConnectedToBundledCore,
-            ),
-          _SysSection.storage => StorageView(key: ValueKey(app.coreUrl), api: app.api),
-          _SysSection.feedback => FeedbackView(key: ValueKey(app.coreUrl), api: app.api),
-          _SysSection.errorLogs => ClientErrorLogsView(logs: ClientErrorLogs.instance),
-          _SysSection.updates => const UpdateSettingsView(),
-          _SysSection.about => const SizedBox.shrink(),
+          _ when _aboutSections.containsKey(_activeSection) =>
+            _aboutSubPage(_activeSection, app),
           _SysSection.quit => _buildQuitAppPane(
               app,
               l10n,
               tokens,
               isTwoPane: isTwoPane,
             ),
+          _ => const SizedBox.shrink(),
         };
 
-    final allowExternal = _serverConfig?.allowExternal ?? true;
+    final aboutEntries = [
+      for (final MapEntry(key: sec, value: icon) in _aboutSections.entries)
+        StudioGroupedRow(
+          leading: Icon(icon, size: 19, color: iconInk),
+          title: _sectionTitle(sec, l10n),
+          value: sec != _SysSection.updates
+              ? null
+              : app.updateAvailable
+                  ? l10n.t('about.update_available')
+                  : l10n.t('about.up_to_date'),
+          redDot: sec == _SysSection.updates && app.updateAvailable,
+          showChevron: true,
+          onTap: () => _pushSubPage(
+            title: _sectionTitle(sec, l10n),
+            builder: (_) => _aboutSubPage(sec, app),
+          ),
+        ),
+    ];
+
+    String? indexValue(_SysSection sec) => switch (sec) {
+          _SysSection.appearance => '${themeShortLabel()} · ${langShortLabel()}',
+          _SysSection.connection when app.coreDisconnected =>
+            l10n.t('header.disconnected'),
+          _SysSection.connection
+              when app.activeConnection?.name.isNotEmpty == true =>
+            app.activeConnection!.name,
+          _SysSection.connection => l10n.t('header.connected'),
+          _SysSection.about => app.coreVersion?.formatted(),
+          _ => null,
+        };
+
     final showLogout =
         app.authStatus != null && !app.authStatus!.passwordless;
 
@@ -982,100 +1016,36 @@ class _SettingsPageState extends State<SettingsPage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  // Core & Dicebot group
-                                  StudioGroupedSection(
-                                    title: l10n.t('nav.system'),
-                                    children: [
-                                      for (final (sec, icon, title)
-                                          in coreFeatureCategories)
-                                        StudioGroupedRow(
-                                          leading: Icon(
-                                            icon,
-                                            size: 19,
-                                            color: iconInk,
+                                  for (final (label, items) in [
+                                    (l10n.t('nav.system'), coreFeatureCategories),
+                                    (null, metaCategories),
+                                  ]) ...[
+                                    if (label == null) const SizedBox(height: 16),
+                                    StudioGroupedSection(
+                                      title: label,
+                                      children: [
+                                        for (final (sec, icon, title) in items)
+                                          StudioGroupedRow(
+                                            leading: Icon(
+                                              icon,
+                                              size: 19,
+                                              color: iconInk,
+                                            ),
+                                            title: title,
+                                            value: indexValue(sec),
+                                            redDot: sec == _SysSection.about &&
+                                                app.updateAvailable,
+                                            showChevron: true,
+                                            onTap: () => _openMobileSection(sec),
                                           ),
-                                          title: title,
-                                          showChevron: true,
-                                          onTap: () => _openMobileSection(sec),
-                                        ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 16),
-
-                                  // Client & Panel group (WebUI right above Appearance, non-duplicate group title!)
-                                  StudioGroupedSection(
-                                    title: l10n.t('settings.client_group'),
-                                    children: [
-                                      for (final (sec, icon, title)
-                                          in clientCategories)
-                                        StudioGroupedRow(
-                                          leading: Icon(
-                                            icon,
-                                            size: 19,
-                                            color: iconInk,
-                                          ),
-                                          title: title,
-                                          value: sec == _SysSection.webui
-                                              ? (allowExternal
-                                                  ? l10n.t(
-                                                      'settings.external_enabled_badge',
-                                                    )
-                                                  : l10n.t(
-                                                      'settings.external_disabled_badge',
-                                                    ))
-                                              : (sec == _SysSection.appearance
-                                                  ? '${themeShortLabel()} · ${langShortLabel()}'
-                                                  : (sec ==
-                                                          _SysSection.connection
-                                                      ? (app.coreDisconnected
-                                                          ? l10n.t(
-                                                              'header.disconnected',
-                                                            )
-                                                          : (app.activeConnection
-                                                                      ?.name
-                                                                      .isNotEmpty ==
-                                                                  true
-                                                              ? app
-                                                                  .activeConnection!
-                                                                  .name
-                                                              : l10n.t(
-                                                                  'header.connected',
-                                                                )))
-                                                      : null)),
-                                          showChevron: true,
-                                          onTap: () => _openMobileSection(sec),
-                                        ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 16),
-
-                                  // Updates & About standalone group
-                                  StudioGroupedSection(
-                                    children: [
-                                      for (final (sec, icon, title)
-                                          in metaCategories)
-                                        StudioGroupedRow(
-                                          leading: Icon(
-                                            icon,
-                                            size: 19,
-                                            color: iconInk,
-                                          ),
-                                          title: title,
-                                          value: sec == _SysSection.about
-                                              ? app.coreVersion?.formatted()
-                                              : null,
-                                          redDot: sec == _SysSection.updates &&
-                                              app.updateAvailable,
-                                          showChevron: true,
-                                          onTap: () => _openMobileSection(sec),
-                                        ),
-                                    ],
-                                  ),
-                                  if (showLogout || !kIsWeb) ...[
+                                      ],
+                                    ),
+                                  ],
+                                  if (!kIsWeb || showLogout) ...[
                                     const SizedBox(height: 16),
                                     StudioGroupedSection(
                                       children: [
-                                        if (showLogout)
+                                        if (kIsWeb)
                                           StudioGroupedRow(
                                             leading: Icon(
                                               LucideIcons.logOut,
@@ -1085,10 +1055,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                             title: l10n.t('header.logout'),
                                             destructive: true,
                                             showChevron: true,
-                                            onTap: () {
-                                              widget.onCloseModal?.call();
-                                              app.logout();
-                                            },
+                                            onTap: app.logout,
                                           ),
                                         if (!kIsWeb)
                                           StudioGroupedRow(
@@ -1127,7 +1094,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             mobileMode: true,
                             topSafeInset: topSafeInset,
                             onBack: _popSubPage,
-                            onOpenUpdates: openAboutUpdates,
+                            entries: aboutEntries,
                           )
                         : Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1212,11 +1179,13 @@ class _SettingsPageState extends State<SettingsPage> {
             final sidebarBg = _settingsSidebarColor(isDark);
             final subSnapshot = List<_SettingsSubRoute>.unmodifiable(_subPages);
             final isAbout = _activeSection == _SysSection.about;
+            final parentSection = _parentSection(_activeSection);
 
             Widget buildDesktopHeader({
               required String title,
               required bool showBack,
               Widget? trailing,
+              VoidCallback? onBack,
             }) {
               return Container(
                 height: 54,
@@ -1237,7 +1206,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     if (showBack) ...[
                       InkWell(
                         borderRadius: BorderRadius.circular(tokens.r(8)),
-                        onTap: _popSubPage,
+                        onTap: onBack ?? _popSubPage,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
@@ -1292,14 +1261,17 @@ class _SettingsPageState extends State<SettingsPage> {
                     mobileMode: false,
                     onCloseModal: widget.onCloseModal,
                     onNativeDrag: widget.onNativeDrag,
-                    onOpenUpdates: openAboutUpdates,
+                    entries: aboutEntries,
                   )
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       buildDesktopHeader(
                         title: _sectionTitle(_activeSection, l10n),
-                        showBack: false,
+                        showBack: parentSection != null,
+                        onBack: parentSection == null
+                            ? null
+                            : () => _selectDesktopSection(parentSection),
                       ),
                       Expanded(
                         child: SingleChildScrollView(
@@ -1362,16 +1334,6 @@ class _SettingsPageState extends State<SettingsPage> {
                                 selected: _activeSection == sec,
                                 onTap: () => _selectDesktopSection(sec),
                               ),
-                            _SettingsSidebarGroupLabel(
-                              l10n.t('settings.client_group'),
-                            ),
-                            for (final (sec, icon, title) in clientCategories)
-                              _SettingsCategoryTile(
-                                icon: icon,
-                                label: title,
-                                selected: _activeSection == sec,
-                                onTap: () => _selectDesktopSection(sec),
-                              ),
                             Padding(
                               padding: const EdgeInsets.symmetric(
                                 vertical: 10,
@@ -1387,8 +1349,9 @@ class _SettingsPageState extends State<SettingsPage> {
                               _SettingsCategoryTile(
                                 icon: icon,
                                 label: title,
-                                selected: _activeSection == sec,
-                                badgeDot: sec == _SysSection.updates &&
+                                selected: _activeSection == sec ||
+                                    parentSection == sec,
+                                badgeDot: sec == _SysSection.about &&
                                     app.updateAvailable,
                                 onTap: () => _selectDesktopSection(sec),
                               ),
@@ -1534,6 +1497,29 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ],
         ),
+        // Narrow screens reach logout here instead of on the settings list.
+        if (!isTwoPane &&
+            app.authStatus != null &&
+            !app.authStatus!.passwordless) ...[
+          const SizedBox(height: 16),
+          StudioGroupedSection(
+            children: [
+              StudioGroupedRow(
+                leading:
+                    Icon(LucideIcons.logOut, size: 19, color: tokens.destructive),
+                title: l10n.t('header.logout'),
+                destructive: true,
+                showChevron: true,
+                onTap: _quittingApp
+                    ? null
+                    : () {
+                        widget.onCloseModal?.call();
+                        app.logout();
+                      },
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -1729,22 +1715,6 @@ class _SettingsPageState extends State<SettingsPage> {
                           await _savePanelPassword();
                         },
                       ),
-            ),
-            StudioGroupedRow(
-              leading:
-                  Icon(LucideIcons.arrowLeftRight, size: 19, color: iconInk),
-              title: l10n.t('settings.switch_core'),
-              value: app.activeConnection?.name,
-              showChevron: true,
-              onTap: () => _pushSubPage(
-                title: l10n.t('settings.core_section'),
-                builder: (ctx) => _buildConnectionPane(
-                  ctx,
-                  ctx.watch<AppState>(),
-                  AppLocalizations.of(ctx),
-                  AppTokens.of(ctx),
-                ),
-              ),
             ),
             if (showLogout)
               StudioGroupedRow(
@@ -2050,6 +2020,25 @@ class _SettingsPageState extends State<SettingsPage> {
               valueMono: true,
               showChevron: true,
               onTap: () => _openInBrowser(app.coreUrl),
+            ),
+            StudioGroupedRow(
+              leading: Icon(LucideIcons.globe, size: 19, color: iconInk),
+              title: l10n.t('nav.webui'),
+              value: l10n.t(
+                (_serverConfig?.allowExternal ?? true)
+                    ? 'settings.external_enabled_badge'
+                    : 'settings.external_disabled_badge',
+              ),
+              showChevron: true,
+              onTap: () => _pushSubPage(
+                title: l10n.t('nav.webui'),
+                builder: (ctx) => _buildWebuiAndNetworkPane(
+                  ctx,
+                  ctx.watch<AppState>(),
+                  AppLocalizations.of(ctx),
+                  AppTokens.of(ctx),
+                ),
+              ),
             ),
             if (app.isConnectedToRemoteCore)
               StudioGroupedRow(

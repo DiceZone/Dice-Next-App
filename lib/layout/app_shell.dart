@@ -52,16 +52,12 @@ bool _isPrimaryPath(String path) =>
     path == '/chat' ||
     path == '/playground' ||
     path == '/runtime-logs' ||
-    path == '/extensions';
+    path == '/control';
 
 String _effectivePrimaryTab(String path) {
   if (path == '/playground' || path.startsWith('/chat')) return '/chat';
   if (path == '/runtime-logs') return '/runtime-logs';
-  if (path == '/extensions' ||
-      _extensionSubRoutes.any((e) => e.path == path)) {
-    return '/extensions';
-  }
-  if (path == '/') return '/';
+  if (path == '/control' || path == '/') return path;
   return '';
 }
 
@@ -390,8 +386,6 @@ class _AppShellState extends State<AppShell> {
       mappedPath = '/sub/chat';
     } else if (path == '/playground') {
       mappedPath = '/sub/playground';
-    } else if (path == '/extensions') {
-      mappedPath = '/sub/extensions';
     }
     if (mappedPath == null) return location;
     if (uri == null || uri.query.isEmpty) return mappedPath;
@@ -1050,35 +1044,25 @@ class _LeftNavRail extends StatelessWidget {
             children: [
               if (isDrawer) ...[
                 // Narrow-screen Drawer: flat modules ONLY (no expanded sub-trees).
-                for (final item in appDrawerModuleItems)
+                for (final item in appModuleNavItems)
                   _RailNavRow(
                     item: item,
-                    selected: item.path == currentPath ||
-                        (item.path == '/data' &&
-                            navGroupContainsLocation(
-                              appDataGroup,
-                              currentLocation,
-                              currentPath,
-                            )) ||
-                        (item.path == '/replies' &&
-                            navGroupContainsLocation(
-                              appRepliesGroup,
-                              currentLocation,
-                              currentPath,
-                            )) ||
-                        (item.path == '/ai' &&
-                            navGroupContainsLocation(
-                              appAiGroup,
-                              currentLocation,
-                              currentPath,
-                            )),
+                    selected: switch (navGroupForItem(item)) {
+                      final group? => navGroupContainsLocation(
+                          group,
+                          currentLocation,
+                          currentPath,
+                        ),
+                      null => item.path == currentPath,
+                    },
                     collapsed: false,
                     isDark: isDark,
                     large: true,
                     onTap: () => onSelect(item.path),
                   ),
               ] else ...[
-                // Wide-screen Rail: primary direct items + collapsible Extensions group
+                // Wide-screen Rail: primary items, then modules (collapsible
+                // when they have children).
                 for (final item in appDesktopPrimaryDirectItems)
                   _RailNavRow(
                     item: item,
@@ -1088,64 +1072,27 @@ class _LeftNavRail extends StatelessWidget {
                     isDark: isDark,
                     onTap: () => onSelect(item.path),
                   ),
-                ..._buildWideGroup(
-                  context,
-                  appExtensionsGroup,
-                  expanded: expanded,
-                  isDark: isDark,
-                  l10n: l10n,
-                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
                   child: Divider(height: 1, color: tokens.hairline),
                 ),
-
-                // Direct secondary items (Adapters, Statistics)
-                for (final item in appSecondaryDirectItems)
-                  _RailNavRow(
-                    item: item,
-                    selected: currentPath == item.path,
-                    collapsed: collapsed,
-                    isDark: isDark,
-                    onTap: () => onSelect(item.path),
-                  ),
-
-                // Collapsible Replies & QQ Official group
-                ..._buildWideGroup(
-                  context,
-                  appRepliesGroup,
-                  expanded: expanded,
-                  isDark: isDark,
-                  l10n: l10n,
-                ),
-
-                // Top-level Commands & Help
-                for (final item in appTopLevelToolItems)
-                  _RailNavRow(
-                    item: item,
-                    selected: currentPath == item.path,
-                    collapsed: collapsed,
-                    isDark: isDark,
-                    onTap: () => onSelect(item.path),
-                  ),
-
-                // Collapsible AI & Knowledge group
-                ..._buildWideGroup(
-                  context,
-                  appAiGroup,
-                  expanded: expanded,
-                  isDark: isDark,
-                  l10n: l10n,
-                ),
-
-                // Collapsible Data Management group
-                ..._buildWideGroup(
-                  context,
-                  appDataGroup,
-                  expanded: expanded,
-                  isDark: isDark,
-                  l10n: l10n,
-                ),
+                for (final item in appModuleNavItems)
+                  if (navGroupForItem(item) case final group?)
+                    ..._buildWideGroup(
+                      context,
+                      group,
+                      expanded: expanded,
+                      isDark: isDark,
+                      l10n: l10n,
+                    )
+                  else
+                    _RailNavRow(
+                      item: item,
+                      selected: currentPath == item.path,
+                      collapsed: collapsed,
+                      isDark: isDark,
+                      onTap: () => onSelect(item.path),
+                    ),
               ],
 
               if (!collapsed) ...[
@@ -1174,11 +1121,13 @@ class _LeftNavRail extends StatelessWidget {
         // - Collapsed: pinned Expand and System Settings buttons
         // - Expanded: Version + Language + Theme toggle + Collapse
         Padding(
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+          padding: isDrawer
+              ? const EdgeInsets.fromLTRB(12, 6, 12, 12)
+              : const EdgeInsets.fromLTRB(10, 6, 10, 10),
           child: Column(
             children: [
               Divider(height: 1, color: tokens.hairline),
-              const SizedBox(height: 8),
+              SizedBox(height: isDrawer ? 10 : 8),
               if (collapsed)
                 Column(
                   mainAxisSize: MainAxisSize.min,
@@ -1206,9 +1155,9 @@ class _LeftNavRail extends StatelessWidget {
                         borderRadius: BorderRadius.circular(tokens.r(6)),
                         onTap: () => onSelect('/updates'),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 5,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isDrawer ? 8 : 6,
+                            vertical: isDrawer ? 12 : 5,
                           ),
                           child: Row(
                             children: [
@@ -1231,7 +1180,7 @@ class _LeftNavRail extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 11.5,
+                                    fontSize: isDrawer ? 14 : 11.5,
                                     fontFamily: 'monospace',
                                     color: tokens.mutedForeground,
                                   ),
@@ -1242,8 +1191,10 @@ class _LeftNavRail extends StatelessWidget {
                         ),
                       ),
                     ),
-                    _RailLanguageMenu(app: app),
-                    _ThemeSvgButton(app: app),
+                    if (isDrawer) const SizedBox(width: 8),
+                    _RailLanguageMenu(app: app, large: isDrawer),
+                    if (isDrawer) const SizedBox(width: 8),
+                    _ThemeSvgButton(app: app, large: isDrawer),
                     if (!isDrawer)
                       _RailIconButton(
                         icon: LucideIcons.panelLeftClose,
@@ -1408,9 +1359,10 @@ class _RailCollapsedGroupButtonState extends State<_RailCollapsedGroupButton> {
 }
 
 class _ThemeSvgButton extends StatefulWidget {
-  const _ThemeSvgButton({required this.app});
+  const _ThemeSvgButton({required this.app, this.large = false});
 
   final AppState app;
+  final bool large;
 
   @override
   State<_ThemeSvgButton> createState() => _ThemeSvgButtonState();
@@ -1434,18 +1386,18 @@ class _ThemeSvgButtonState extends State<_ThemeSvgButton> {
             MediaQuery.platformBrightnessOf(context),
           ),
           child: Container(
-            width: 30,
-            height: 30,
+            width: widget.large ? 44 : 30,
+            height: widget.large ? 44 : 30,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: _hovered
                   ? tokens.railHover
                   : tokens.railHover.withValues(alpha: 0),
-              borderRadius: BorderRadius.circular(tokens.r(7)),
+              borderRadius: BorderRadius.circular(tokens.r(widget.large ? 10 : 7)),
             ),
             child: ThemeSvgIcon(
               mode: widget.app.themeMode,
-              size: 15.5,
+              size: widget.large ? 21 : 15.5,
               color: tokens.mutedForeground,
             ),
           ),
@@ -2224,9 +2176,10 @@ class _WorkspaceSwitcherButtonState extends State<_WorkspaceSwitcherButton> {
 }
 
 class _RailLanguageMenu extends StatefulWidget {
-  const _RailLanguageMenu({required this.app});
+  const _RailLanguageMenu({required this.app, this.large = false});
 
   final AppState app;
+  final bool large;
 
   @override
   State<_RailLanguageMenu> createState() => _RailLanguageMenuState();
@@ -2273,18 +2226,18 @@ class _RailLanguageMenuState extends State<_RailLanguageMenu> {
           onTap: _openMenu,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 110),
-            width: 30,
-            height: 30,
+            width: widget.large ? 44 : 30,
+            height: widget.large ? 44 : 30,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: (_hovered || _open)
                   ? tokens.railHover
                   : tokens.railHover.withValues(alpha: 0),
-              borderRadius: BorderRadius.circular(tokens.r(7)),
+              borderRadius: BorderRadius.circular(tokens.r(widget.large ? 10 : 7)),
             ),
             child: Icon(
               LucideIcons.languages,
-              size: 15,
+              size: widget.large ? 21 : 15,
               color: tokens.mutedForeground,
             ),
           ),
@@ -2662,14 +2615,12 @@ class StudioMobileRouteChrome extends StatelessWidget {
       );
     }
 
-    final pageBg = tokens.card;
     final topSpacer = topSafe + (isMac ? 30.0 : 0.0);
 
     if (!isPrimaryTabRoot) {
       return StudioRouteChromeScope(
         showInlineBack: true,
-        child: ColoredBox(
-          color: pageBg,
+        child: StudioCanvas(
           child: Padding(
             padding: EdgeInsets.only(bottom: keyboardInset),
             child: MediaQuery.removeViewInsets(
@@ -2688,8 +2639,7 @@ class StudioMobileRouteChrome extends StatelessWidget {
     }
 
     final activeTab = _effectivePrimaryTab(path);
-    final Widget tabContent = ColoredBox(
-      color: pageBg,
+    final Widget tabContent = StudioCanvas(
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -2833,8 +2783,8 @@ class StudioMobilePrimaryTabFrame extends StatelessWidget {
     final isMac = !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
     final topSpacer = topSafe + (isMac ? 30.0 : 0.0);
 
-    return ColoredBox(
-      color: hasWallpaper ? Colors.transparent : tokens.card,
+    return StudioCanvas(
+      color: hasWallpaper ? Colors.transparent : null,
       child: Column(
         children: [
           if (path == '/')
@@ -2885,7 +2835,7 @@ class StudioMobilePrimaryTabFrame extends StatelessWidget {
 }
 
 /// Persistent mobile shell for the 4 primary bottom-tab destinations (`/`,
-/// `/chat`, `/runtime-logs`, `/extensions`).
+/// `/control`, `/chat`, `/runtime-logs`).
 ///
 /// Keeping the floating 4-tab bottom bar and [_MobilePersistentDrawerHost]
 /// mounted across all 4 tabs guarantees:
@@ -2922,8 +2872,8 @@ class StudioMobilePrimaryShell extends StatelessWidget {
       (app) => app.personalization.hasWallpaper,
     );
     final pageBg = hasWallpaper
-        ? tokens.background.withValues(alpha: _wallpaperCanvasAlpha)
-        : tokens.card;
+        ? tokens.canvasGrouped.withValues(alpha: _wallpaperCanvasAlpha)
+        : tokens.canvasGrouped;
     final activeTab = _effectivePrimaryTab(currentPath);
     final showBottomBar = activeTab != '/chat' || shell?.hideBottomBar != true;
 

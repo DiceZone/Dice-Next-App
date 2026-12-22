@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -8,6 +9,7 @@ import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/studio_drilldown.dart';
 import '../widgets/v2_ui.dart';
+import 'settings_page.dart' show showSettingsModal;
 import 'extensions/modules_rules_decks_pages.dart' show extractExtMaps;
 
 export 'extensions/ai_page.dart' show AiPage;
@@ -79,70 +81,25 @@ class _ExtensionsHubPageState extends State<ExtensionsHubPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final tokens = AppTokens.of(context);
-    final isDesktop = MediaQuery.sizeOf(context).width >= 860;
-    final iconInk = tokens.foreground.withValues(alpha: 0.82);
-
-    return StudioGroupedStyleScope(
-      groupedSheet: true,
-      child: StudioCanvas(
-        color: isDesktop
-            ? StudioGroupedStyleScope.areaColor(context)
-            : tokens.canvasGrouped,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final w = constraints.maxWidth;
-            final hPad = w >= 640 ? 28.0 : 16.0;
-
-            return RefreshIndicator(
-              color: tokens.primary,
-              onRefresh: _loadCounts,
-              child: SingleChildScrollView(
-                key: const PageStorageKey<String>('extensions-hub-list'),
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(hPad, 20, hPad, 32),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 760),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        V2PageHeader(title: l10n.t('nav.ext_mgmt')),
-                        const SizedBox(height: 16),
-                        StudioGroupedSection(
-                          children: [
-                            for (final item in appExtensionsGroup.children)
-                              StudioGroupedRow(
-                                leading: Icon(
-                                  item.icon,
-                                  size: 19,
-                                  color: iconInk,
-                                ),
-                                title: l10n.t(item.labelKey),
-                                subtitle: _subtitleFor(l10n, item.path).isEmpty
-                                    ? null
-                                    : _subtitleFor(l10n, item.path),
-                                value: _counts[item.path] != null
-                                    ? '${_counts[item.path]}'
-                                    : null,
-                                valueMono: _counts[item.path] != null,
-                                showChevron: true,
-                                onTap: () => StudioShellScope.navigate(
-                                  context,
-                                  item.path,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+    return _HubScaffold(
+      title: l10n.t('nav.ext_mgmt'),
+      storageKey: 'extensions-hub-list',
+      onRefresh: _loadCounts,
+      children: [
+        StudioGroupedSection(
+          children: [
+            for (final item in appExtensionsGroup.children)
+              _hubRow(
+                context,
+                icon: item.icon,
+                title: l10n.t(item.labelKey),
+                subtitle: _subtitleFor(l10n, item.path),
+                count: _counts[item.path],
+                location: item.path,
               ),
-            );
-          },
+          ],
         ),
-      ),
+      ],
     );
   }
 }
@@ -157,75 +114,181 @@ class DataHubPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    return _HubScaffold(
+      title: l10n.t('nav.data_mgmt'),
+      storageKey: 'data-hub-list',
+      children: [
+        for (final (index, item) in appDataGroup.children.indexed) ...[
+          if (index > 0) const SizedBox(height: 16),
+          StudioGroupedSection(
+            title: dataDestinations.containsKey(item.path)
+                ? l10n.t(item.labelKey)
+                : null,
+            children: [
+              if (dataDestinations[item.path] case final parts?)
+                for (final part in parts)
+                  _hubRow(
+                    context,
+                    icon: part.icon,
+                    title: l10n.t(part.labelKey),
+                    location: '${item.path}?part=${part.id}',
+                  )
+              else
+                _hubRow(
+                  context,
+                  icon: item.icon,
+                  title: l10n.t(item.labelKey),
+                  location: item.path,
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+// ============================================================================
+// Control (/control) — Narrow-screen tab listing every other first-level page
+// ============================================================================
+
+class ControlHubPage extends StatelessWidget {
+  const ControlHubPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return _HubScaffold(
+      title: l10n.t('app.tab_control'),
+      storageKey: 'control-hub-list',
+      isTab: true,
+      children: [
+        for (final (index, items)
+            in [appModuleNavItems, appSystemNavItems].indexed) ...[
+          if (index > 0) const SizedBox(height: 16),
+          StudioGroupedSection(
+            children: [
+              for (final item in items)
+                _hubRow(
+                  context,
+                  icon: item.icon,
+                  title: l10n.t(item.labelKey),
+                  location: item.path,
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+// ============================================================================
+// Shared hub layout
+// ============================================================================
+
+Widget _hubRow(
+  BuildContext context, {
+  required IconData icon,
+  required String title,
+  required String location,
+  String subtitle = '',
+  int? count,
+}) =>
+    StudioGroupedRow(
+      leading: Icon(
+        icon,
+        size: 19,
+        color: AppTokens.of(context).foreground.withValues(alpha: 0.82),
+      ),
+      title: title,
+      subtitle: subtitle.isEmpty ? null : subtitle,
+      value: count?.toString(),
+      valueMono: count != null,
+      showChevron: true,
+      onTap: () => location == '/settings' &&
+              MediaQuery.sizeOf(context).width >= 860
+          ? showSettingsModal(context)
+          : StudioShellScope.navigate(context, location),
+    );
+
+/// Grouped list on the settings canvas. Narrow secondary pages get the back
+/// bar; tabs ([isTab]) and wide layouts get the page heading.
+class _HubScaffold extends StatelessWidget {
+  const _HubScaffold({
+    required this.title,
+    required this.storageKey,
+    required this.children,
+    this.isTab = false,
+    this.onRefresh,
+  });
+
+  final String title;
+  final String storageKey;
+  final List<Widget> children;
+  final bool isTab;
+  final Future<void> Function()? onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     final isDesktop = MediaQuery.sizeOf(context).width >= 860;
-    final iconInk = tokens.foreground.withValues(alpha: 0.82);
+    final showBar = !isDesktop && !isTab;
+    final isMac = !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+    final topSafe = MediaQuery.paddingOf(context).top + (isMac ? 30 : 0);
+
+    final list = LayoutBuilder(
+      builder: (context, constraints) {
+        final hPad = constraints.maxWidth >= 640 ? 28.0 : 16.0;
+        return SingleChildScrollView(
+          key: PageStorageKey<String>(storageKey),
+          physics: onRefresh == null
+              ? null
+              : const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(hPad, showBar ? 12 : 20, hPad, 32),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!showBar) ...[
+                    V2PageHeader(title: title),
+                    const SizedBox(height: 16),
+                  ],
+                  ...children,
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
 
     return StudioGroupedStyleScope(
       groupedSheet: true,
       child: StudioCanvas(
-        color: isDesktop
-            ? StudioGroupedStyleScope.areaColor(context)
-            : tokens.canvasGrouped,
+        color: showBar
+            ? tokens.canvasGrouped
+            : StudioGroupedStyleScope.areaColor(context),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!isDesktop)
+            if (showBar) ...[
+              SizedBox(height: topSafe),
               StudioSubPageBar(
-                title: l10n.t('nav.data_mgmt'),
+                title: title,
                 onBack: () => StudioShellScope.maybeOf(context)?.goBack(),
               ),
+            ],
             Expanded(
-              child: SingleChildScrollView(
-                key: const PageStorageKey<String>('data-hub-list'),
-                padding: EdgeInsets.fromLTRB(
-                  isDesktop ? 28 : 16,
-                  isDesktop ? 22 : 12,
-                  isDesktop ? 28 : 16,
-                  32,
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 760),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (isDesktop) ...[
-                          V2PageHeader(title: l10n.t('nav.data_mgmt')),
-                          const SizedBox(height: 16),
-                        ],
-                        for (final item in appDataGroup.children) ...[
-                          StudioGroupedSection(
-                            title: dataDestinations.containsKey(item.path)
-                                ? l10n.t(item.labelKey)
-                                : null,
-                            children: [
-                              if (dataDestinations[item.path] case final parts?)
-                                for (final part in parts)
-                                  StudioGroupedRow(
-                                    leading: Icon(part.icon, size: 19, color: iconInk),
-                                    title: l10n.t(part.labelKey),
-                                    showChevron: true,
-                                    onTap: () => StudioShellScope.navigate(
-                                      context, '${item.path}?part=${part.id}',
-                                    ),
-                                  )
-                              else
-                                StudioGroupedRow(
-                                  leading: Icon(item.icon, size: 19, color: iconInk),
-                                  title: l10n.t(item.labelKey),
-                                  showChevron: true,
-                                  onTap: () => StudioShellScope.navigate(context, item.path),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-                      ],
+              child: onRefresh == null
+                  ? list
+                  : RefreshIndicator(
+                      color: tokens.primary,
+                      onRefresh: onRefresh!,
+                      child: list,
                     ),
-                  ),
-                ),
-              ),
             ),
           ],
         ),

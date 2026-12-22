@@ -201,7 +201,7 @@
     "compressed": "App 壓縮記憶體"
   },
   "error_logs": {
-    "title": "錯誤日誌",
+    "title": "診斷資訊",
     "description": "用戶端例外和閃退記錄保存在本機。排查問題時，可下載對應時間的檔案。",
     "empty": "目前沒有錯誤日誌",
     "load_failed": "無法讀取錯誤日誌",
@@ -239,7 +239,11 @@
     },
     "about": {
       "s001": "AGPL v3.0 · 致敬原版 Dice! 專案",
-      "project_docs": "專案文件"
+      "project_docs": "專案文件",
+      "stack_client": "用戶端",
+      "stack_client_text": "Flutter · Dart · Material · Provider · go_router · http · shared_preferences · path_provider · file_selector · url_launcher · tray_manager · flutter_svg · flutter_math_fork · markdown · qr_flutter · Lucide",
+      "stack_native": "用戶端原生層",
+      "stack_native_text": "Kotlin（Android）· Swift（macOS / iOS）· C++（Windows / Linux）· Go（Windows 啟動器）"
     },
     "adapters": {
       "s001": "QQ 官方機器人 2.0",

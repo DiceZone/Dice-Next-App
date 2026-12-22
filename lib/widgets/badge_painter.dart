@@ -74,7 +74,7 @@ class BadgePainter extends CustomPainter {
   double gold = 0;
 
   /// Strength of the bloom around the highlights, and of the light falling in
-  /// from the upper left. Both 0 to 1.
+  /// from above. Both 0 to 1.
   double glow = 0;
   double beam = 0;
 
@@ -218,7 +218,7 @@ class BadgePainter extends CustomPainter {
         ]),
     );
     if (beam > 0) {
-      final at = Offset(radius * .34, radius * .9);
+      final at = Offset(0, radius * .3);
       canvas.drawCircle(
         at,
         radius * 1.05,
@@ -235,8 +235,8 @@ class BadgePainter extends CustomPainter {
     canvas.restore();
   }
 
-  // The light comes from the upper left, the same side as in the shader.
-  static const _toLight = Offset(-0.62, -0.785);
+  // The light comes from above, the same side as in the shader.
+  static const _toLight = Offset(0, -1);
 
   // How far beam.png reaches from the center, in radii of the coin. It holds
   // three times the real strength, to stay well above 8 bit steps.
@@ -264,7 +264,7 @@ class BadgePainter extends CustomPainter {
   }
 
   void _paintDust(Canvas canvas, Offset center, double radius) {
-    const across = Offset(0.785, -0.62);
+    const across = Offset(1, 0);
     double hash(int i, double k) {
       final v = math.sin(i * 127.1 + k * 311.7) * 43758.5453;
       return v - v.floorToDouble();

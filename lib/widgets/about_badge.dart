@@ -135,6 +135,23 @@ class _BadgeOverlayState extends State<_BadgeOverlay>
   Duration _last = Duration.zero;
   bool _closing = false;
 
+  // Twenty taps in a row, none more than a second after the last, turn silver
+  // into gold until the badge is closed.
+  static const _tapsToGold = 20;
+  static const _tapGap = Duration(seconds: 1);
+  static const _gildSeconds = 1.2;
+  int _taps = 0;
+  Duration _lastTap = Duration.zero;
+  double? _gilding;
+
+  void _tap() {
+    _motion.spin();
+    if (_painter.gold > 0 || _gilding != null) return;
+    _taps = _last - _lastTap > _tapGap ? 1 : _taps + 1;
+    _lastTap = _last;
+    if (_taps >= _tapsToGold) _gilding = 0;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -149,6 +166,11 @@ class _BadgeOverlayState extends State<_BadgeOverlay>
         ..glow = light
         ..beam = light
         ..time = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+      if (_gilding case final done? when done < 1) {
+        final next = math.min(1.0, done + seconds / _gildSeconds);
+        _gilding = next;
+        _painter.gold = Curves.easeInOut.transform(next);
+      }
       _motion.advance(seconds);
     })..start();
   }
@@ -202,7 +224,7 @@ class _BadgeOverlayState extends State<_BadgeOverlay>
                           key: const ValueKey('about-badge'),
                           behavior: HitTestBehavior.opaque,
                           dragStartBehavior: DragStartBehavior.down,
-                          onTap: _motion.spin,
+                          onTap: _tap,
                           onPanStart: (_) => _motion.grab(),
                           onPanUpdate: (d) => _motion.drag(d.delta / diameter),
                           onPanEnd: (d) => _motion.release(

@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/auth_gate.dart';
-import '../pages/about_page.dart';
 import '../pages/adapters_page.dart';
 import '../pages/chat_page.dart';
 import '../pages/dashboard_page.dart';
@@ -36,7 +35,7 @@ bool _isPrimaryTabPath(String path) =>
     path == '/chat' ||
     path == '/playground' ||
     path == '/runtime-logs' ||
-    path == '/extensions';
+    path == '/control';
 
 /// Route-scoped [StudioShellScope] proxy + route-level [PopScope].
 ///
@@ -407,9 +406,7 @@ class _StudioPageRoute extends PageRoute<void> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isMobile = MediaQuery.sizeOf(context).width < 860;
     final drawMobileBackground = isMobile && _page.wrapWithRouteChrome;
-    final pageBg = _page.isFullBleedTop
-        ? (isDark ? const Color(0xFF111216) : const Color(0xFFF2F3F5))
-        : tokens.card;
+    final pageBg = tokens.canvasGrouped;
 
     final bool linearGesture =
         _userGestureActive || (navigator?.userGestureInProgress ?? false);
@@ -617,6 +614,7 @@ Page<void> _studioPage(
       '/ai',
       '/replies',
       '/qq-official',
+      '/extensions',
       '/data',
       '/players',
       '/logs',
@@ -667,7 +665,10 @@ Page<void> _primaryTabBodyPage(
       );
       return FadeTransition(
         opacity: fade,
-        child: ColoredBox(color: tokens.card, child: c),
+        child: ColoredBox(
+          color: tokens.canvasGrouped,
+          child: c,
+        ),
       );
     },
   );
@@ -684,8 +685,8 @@ Widget _sessionChatPage(String? initialRoomId) {
 }
 
 /// Complete native application router covering all Dice!Next WebUI modules plus
-/// the native 4-tab primary destinations (`/`, `/chat`, `/runtime-logs`,
-/// `/extensions`) and hierarchical query-parameterized `/settings`.
+/// the native 4-tab primary destinations (`/`, `/control`, `/chat`,
+/// `/runtime-logs`) and hierarchical query-parameterized `/settings`.
 ///
 /// Architecture:
 /// - Outer [ShellRoute]: [AuthGate] (under root [Navigator] & [Overlay])
@@ -783,18 +784,18 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
                     ),
                   ),
                   GoRoute(
-                    path: '/extensions',
+                    path: '/control',
                     pageBuilder: (context, state) => _primaryTabBodyPage(
                       context,
                       state,
-                      const ExtensionsHubPage(),
+                      const ControlHubPage(),
                     ),
                   ),
                 ],
               ),
 
               // ── Pushed Mobile Sub-Routes for Primary Pages ────────────
-              // Launching Chat/Logs/Extensions from Dashboard quick cards,
+              // Launching Chat/Logs from Dashboard quick cards,
               // Groups/Players "打开聊天", or Drawer pushes cleanly OVER the
               // bottom bar and returns directly to its exact caller!
               GoRoute(
@@ -829,8 +830,10 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
                   isSubPage: true,
                 ),
               ),
+
+              // ── Extensions Hub & Sub-Pages ────────────────────────────
               GoRoute(
-                path: '/sub/extensions',
+                path: '/extensions',
                 parentNavigatorKey: appShellNavKey,
                 pageBuilder: (context, state) => _studioPage(
                   context,
@@ -839,8 +842,6 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
                   isSubPage: true,
                 ),
               ),
-
-              // ── Extension Sub-Pages ───────────────────────────────────
               GoRoute(
                 path: '/modules',
                 parentNavigatorKey: appShellNavKey,
@@ -1049,7 +1050,7 @@ GoRouter buildAppRouter({String initialLocation = '/'}) {
                 pageBuilder: (context, state) => _studioPage(
                   context,
                   state,
-                  const AboutPage(),
+                  const SettingsPage(initialSection: 'about'),
                   isSubPage: true,
                 ),
               ),

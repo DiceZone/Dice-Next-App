@@ -23,10 +23,10 @@ import '../widgets/v2_ui.dart';
 const String _kAppVersion = appVersion;
 
 const List<(String, String)> _acknowledgments = [
-  ('CatOfficial', 'https://github.com/CatOfficial'),
+  ('CatOfficial', 'https://github.com/DiceZone/CatOfficial'),
   ('Dice!', 'https://github.com/Dice-Developer-Team/Dice'),
   ('LLOneBot', 'https://github.com/LLOneBot/LLOneBot'),
-  ('MaiBot', 'https://github.com/MaiM-with-u/MaiBot'),
+  ('MaiBot', 'https://github.com/Mai-with-u/MaiBot'),
   ('NapCat', 'https://github.com/NapNeko/NapCatQQ'),
   ('OlivOS', 'https://github.com/OlivOS-Team/OlivOS'),
   ('SealDice', 'https://github.com/sealdice/sealdice-core'),
@@ -1468,12 +1468,14 @@ class _CoreUpdatePackagePageState extends State<_CoreUpdatePackagePage> {
 class AboutSettingsView extends StatefulWidget {
   const AboutSettingsView({
     super.key,
-    this.onOpenUpdates,
+    this.entries = const [],
     this.topInset = 0,
     this.horizontalPadding = 16,
   });
 
-  final VoidCallback? onOpenUpdates;
+  /// Rows leading to the pages collected under About (statistics, storage,
+  /// error logs, feedback, updates). Supplied by the settings page.
+  final List<Widget> entries;
 
   /// Extra top padding inside the radiant hero glow so the aura itself bleeds
   /// seamlessly behind the status bar / macOS traffic lights / back bar.
@@ -1486,8 +1488,6 @@ class AboutSettingsView extends StatefulWidget {
 
 class _AboutSettingsViewState extends State<AboutSettingsView>
     with SingleTickerProviderStateMixin {
-  VersionInfo? _status;
-  bool _loading = true;
   late final AnimationController _auraCtrl;
 
   @override
@@ -1502,7 +1502,6 @@ class _AboutSettingsViewState extends State<AboutSettingsView>
       if (context.read<AppState>().enableWs) {
         _auraCtrl.repeat();
       }
-      _load();
     });
   }
 
@@ -1512,56 +1511,14 @@ class _AboutSettingsViewState extends State<AboutSettingsView>
     super.dispose();
   }
 
-  Future<void> _load() async {
-    if (!mounted) return;
-    final app = context.read<AppState>();
-    setState(() => _loading = true);
-    try {
-      final st = await app.api
-          .fetchSystemStatus()
-          .then<VersionInfo?>((v) => v)
-          .catchError((_) => null);
-      if (!mounted) return;
-      setState(() {
-        _status = st ?? app.coreVersion;
-        _loading = false;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final tokens = AppTokens.of(context);
-    final app = context.watch<AppState>();
-    final currentVer = _status ?? app.coreVersion;
-
-    if (_loading && currentVer == null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 48),
-          child: CircularProgressIndicator(strokeWidth: 2, color: tokens.primary),
-        ),
-      );
-    }
-
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final iconColor = tokens.foreground.withValues(alpha: 0.82);
-    final chevronColor = tokens.mutedForeground.withValues(alpha: 0.55);
     final canvasBg = StudioGroupedStyleScope.canvasColor(context);
     final hPad = widget.horizontalPadding;
-
-    String shortHost(String url) {
-      final uri = Uri.tryParse(url);
-      if (uri == null) return '';
-      final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
-      if (uri.host == 'github.com' && segs.isNotEmpty) {
-        return segs.length >= 2 ? '${segs[0]}/${segs[1]}' : segs[0];
-      }
-      return uri.host;
-    }
 
     return AnimatedBuilder(
       animation: _auraCtrl,
@@ -1792,159 +1749,23 @@ class _AboutSettingsViewState extends State<AboutSettingsView>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                StudioGroupedSection(
+              if (widget.entries.isNotEmpty) ...[
+                StudioGroupedSection(children: widget.entries),
+                const SizedBox(height: 16),
+              ],
+              StudioGroupedSection(
                 children: [
-                  StudioGroupedRow(
-                    leading: Icon(LucideIcons.tag, size: 19, color: iconColor),
-                    title: l10n.t('about.current_version'),
-                    value: currentVer?.formatted() ?? '—',
-                    valueMono: true,
-                  ),
-                  if (widget.onOpenUpdates != null)
-                    StudioGroupedRow(
-                      leading: Icon(
-                        LucideIcons.circleArrowUp,
-                        size: 19,
-                        color: iconColor,
-                      ),
-                      title: l10n.t('about.update_section'),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            app.updateAvailable
-                                ? l10n.t('about.update_available')
-                                : l10n.t('about.up_to_date'),
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: tokens.mutedForeground,
-                            ),
-                          ),
-                          if (app.updateAvailable) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              width: 7.5,
-                              height: 7.5,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFFF4D4F),
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(width: 4),
-                          Icon(
-                            LucideIcons.chevronRight,
-                            size: 16,
-                            color: chevronColor,
-                          ),
-                        ],
-                      ),
-                      onTap: widget.onOpenUpdates,
-                    ),
-                  if (currentVer?.buildTime != null &&
-                      currentVer!.buildTime!.isNotEmpty)
-                    StudioGroupedRow(
-                      leading:
-                          Icon(LucideIcons.clock, size: 19, color: iconColor),
-                      title: l10n.t('about.build_time'),
-                      value: currentVer.buildTime!,
-                      valueMono: true,
-                    ),
-                  StudioGroupedRow(
-                    leading: Icon(LucideIcons.cpu, size: 19, color: iconColor),
-                    title: l10n.t('about.backend_framework'),
-                    value: 'Drogon (C++20)',
-                  ),
-                  StudioGroupedRow(
-                    leading: Icon(
-                      LucideIcons.smartphone,
-                      size: 19,
-                      color: iconColor,
-                    ),
-                    title: l10n.t('about.frontend_framework'),
-                    value: 'Flutter (Native)',
-                  ),
-                  StudioGroupedRow(
-                    leading: Icon(
-                      LucideIcons.bookMarked,
-                      size: 19,
-                      color: iconColor,
-                    ),
-                    title: context.tr('app_native.ui.about.project_docs'),
-                    value: 'docs.dice.zone',
-                    showChevron: true,
-                    onTap: () => launchUrl(
-                      Uri.parse('https://docs.dice.zone/'),
-                      mode: LaunchMode.externalApplication,
-                    ),
-                  ),
                   StudioGroupedRow(
                     leading:
                         Icon(LucideIcons.bookOpen, size: 19, color: iconColor),
                     title: l10n.t('about.intro_title'),
                     showChevron: true,
-                    onTap: () {
-                      final nav = StudioSettingsNavScope.maybeOf(context);
-                      if (nav != null) {
-                        nav.pushPage(
+                    onTap: () => StudioSettingsNavScope.maybeOf(context)
+                        ?.pushPage(
                           title: l10n.t('about.intro_title'),
-                          builder: (ctx) {
-                            final t = AppTokens.of(ctx);
-                            final loc = AppLocalizations.of(ctx);
-                            return StudioGroupedSection(
-                              footer: loc.t('about.license_line'),
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: Text.rich(
-                                    TextSpan(
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        height: 1.65,
-                                        color: t.mutedForeground,
-                                      ),
-                                      children: [
-                                        TextSpan(
-                                          text: 'Dice!Next ',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                            color: t.foreground,
-                                          ),
-                                        ),
-                                        TextSpan(
-                                          text: loc.t('about.intro_body'),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        );
-                      }
-                    },
+                          builder: (_) => const ProjectIntroView(),
+                        ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 16),
-
-              // Per-row menu style Acknowledgments (matching Settings menu rows!)
-              StudioGroupedSection(
-                title: l10n.t('about.thanks_title'),
-                children: [
-                  for (final (name, url) in _acknowledgments)
-                    StudioGroupedRow(
-                      leading:
-                          Icon(LucideIcons.heart, size: 18, color: iconColor),
-                      title: name,
-                      value: shortHost(url),
-                      showChevron: true,
-                      onTap: () => launchUrl(
-                        Uri.parse(url),
-                        mode: LaunchMode.externalApplication,
-                      ),
-                    ),
                 ],
               ),
               const SizedBox(height: 24),
@@ -1980,6 +1801,117 @@ class _AboutSettingsViewState extends State<AboutSettingsView>
   }
 }
 
+/// Project introduction: what Dice!Next is, its documentation, the complete
+/// technology stack (core, web panel and client) and the acknowledgments.
+class ProjectIntroView extends StatelessWidget {
+  const ProjectIntroView({super.key});
+
+  static const List<(IconData, String)> _stack = [
+    (LucideIcons.server, 'about.stack_backend'),
+    (LucideIcons.dices, 'about.stack_script'),
+    (LucideIcons.appWindow, 'about.stack_frontend'),
+    (LucideIcons.smartphone, 'app_native.ui.about.stack_client'),
+    (LucideIcons.cpu, 'app_native.ui.about.stack_native'),
+    (LucideIcons.hammer, 'about.stack_build'),
+  ];
+
+  /// Keeps “toml++” in one piece and separators off the start of a line.
+  static String _keepTogether(String text) => text
+      .replaceAll('+', '\u2060+')
+      .replaceAll(' ·', '\u00A0·')
+      .replaceAll('）·', '）\u2060·');
+
+  static String _shortHost(String url) {
+    final uri = Uri.parse(url);
+    final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    return uri.host == 'github.com' && segs.isNotEmpty
+        ? segs.take(2).join('/')
+        : uri.host;
+  }
+
+  static void _open(String url) =>
+      launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final tokens = AppTokens.of(context);
+    final iconColor = tokens.foreground.withValues(alpha: 0.82);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StudioGroupedSection(
+          footer: l10n.t('about.license_line'),
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text.rich(
+                TextSpan(
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.65,
+                    color: tokens.mutedForeground,
+                  ),
+                  children: [
+                    TextSpan(
+                      text: 'Dice!Next ',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: tokens.foreground,
+                      ),
+                    ),
+                    TextSpan(text: l10n.t('about.intro_body')),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        StudioGroupedSection(
+          children: [
+            StudioGroupedRow(
+              leading:
+                  Icon(LucideIcons.bookMarked, size: 19, color: iconColor),
+              title: l10n.t('app_native.ui.about.project_docs'),
+              value: 'docs.dice.zone',
+              trailingIcon: LucideIcons.externalLink,
+              onTap: () => _open('https://docs.dice.zone/'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        StudioGroupedSection(
+          title: l10n.t('about.stack_title'),
+          children: [
+            for (final (icon, key) in _stack)
+              StudioGroupedRow(
+                leading: Icon(icon, size: 19, color: iconColor),
+                title: l10n.t(key),
+                subtitle: _keepTogether(l10n.t('${key}_text')),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        StudioGroupedSection(
+          title: l10n.t('about.thanks_title'),
+          children: [
+            for (final (name, url) in _acknowledgments)
+              StudioGroupedRow(
+                leading: Icon(LucideIcons.heart, size: 18, color: iconColor),
+                title: name,
+                value: _shortHost(url),
+                trailingIcon: LucideIcons.externalLink,
+                onTap: () => _open(url),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 /// Scrollable wrapper for [AboutSettingsView] that preserves the full-bleed
 /// top pastel glow at scroll offset 0, and smoothly reveals a solid top bar
 /// with the page title (`关于项目`) as the user scrolls down so content never
@@ -1992,7 +1924,7 @@ class AboutScrollHost extends StatefulWidget {
     this.onBack,
     this.onCloseModal,
     this.onNativeDrag,
-    this.onOpenUpdates,
+    this.entries = const [],
   });
 
   final bool mobileMode;
@@ -2000,7 +1932,7 @@ class AboutScrollHost extends StatefulWidget {
   final VoidCallback? onBack;
   final VoidCallback? onCloseModal;
   final ValueChanged<PointerEvent>? onNativeDrag;
-  final VoidCallback? onOpenUpdates;
+  final List<Widget> entries;
 
   @override
   State<AboutScrollHost> createState() => _AboutScrollHostState();
@@ -2044,7 +1976,7 @@ class _AboutScrollHostState extends State<AboutScrollHost> {
     final content = AboutSettingsView(
       topInset: widget.mobileMode ? (widget.topSafeInset + 48) : 18,
       horizontalPadding: widget.mobileMode ? 16 : 24,
-      onOpenUpdates: widget.onOpenUpdates,
+      entries: widget.entries,
     );
 
     return Stack(
@@ -2167,35 +2099,6 @@ class _AboutScrollHostState extends State<AboutScrollHost> {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Legacy route fallback wrapper for `/about`.
-class AboutPage extends StatelessWidget {
-  const AboutPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final hPad = constraints.maxWidth >= 640 ? 28.0 : 16.0;
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 32),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                V2PageHeader(title: l10n.t('nav.about')),
-                const SizedBox(height: 20),
-                const AboutSettingsView(),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

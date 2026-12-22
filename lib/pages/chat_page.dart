@@ -3503,12 +3503,13 @@ class _ChatPageState extends State<ChatPage> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final active = _activeBot;
     final rooms = _visibleRooms();
-    final searchFill = isDark ? tokens.surface : const Color(0xFFF2F3F5);
+    final searchFill = StudioSurface.fill(
+      context, isDark ? tokens.surface : const Color(0xFFF2F3F5));
 
     return Container(
       color: showWallpaper
           ? Colors.transparent
-          : (isDark ? tokens.card : Colors.white),
+          : (isSplit ? tokens.card : StudioSurface.page(context, tokens.background)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -3560,7 +3561,7 @@ class _ChatPageState extends State<ChatPage> {
                                       : tokens.mutedForeground,
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: isDark ? tokens.card : Colors.white,
+                                    color: isSplit ? tokens.card : StudioSurface.page(context, tokens.background),
                                     width: 1.8,
                                   ),
                                 ),
@@ -3793,7 +3794,7 @@ class _ChatPageState extends State<ChatPage> {
     required bool canShowMembersRail,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final canvasBg = !isSplit ? tokens.card : isDark ? tokens.rail : const Color(0xFFF4F5F7);
+    final canvasBg = !isSplit ? StudioSurface.page(context, tokens.background) : isDark ? tokens.rail : const Color(0xFFF4F5F7);
     final isSim =
         room.kind == _RoomKind.simGroup || room.kind == _RoomKind.simPrivate;
     final isGroupRoom =
@@ -4033,7 +4034,8 @@ class _ChatPageState extends State<ChatPage> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final canvasBg = showWallpaper
         ? Colors.transparent
-        : (isDark ? tokens.rail : const Color(0xFFF4F5F7));
+        : StudioSurface.page(
+            context, isDark ? tokens.rail : const Color(0xFFF4F5F7));
     final history = _messagesByRoom[room.id] ?? const <_ChatBubble>[];
     final outgoingMessages = <_ChatBubble>[
       for (final outgoing in _account._outgoing[room.id] ?? const [])
@@ -4145,7 +4147,7 @@ class _ChatPageState extends State<ChatPage> {
 
           if (selection.isNotEmpty)
             Material(
-              color: tokens.card,
+              color: isSplit ? tokens.card : StudioSurface.page(context, tokens.background),
               child: Row(
                 children: [
                   IconButton(
@@ -4195,7 +4197,7 @@ class _ChatPageState extends State<ChatPage> {
 
           if (reply != null)
             Material(
-              color: tokens.card,
+              color: isSplit ? tokens.card : StudioSurface.page(context, tokens.background),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 7, 14, 6),
                 child: Align(
@@ -4531,7 +4533,7 @@ class _ChatPageState extends State<ChatPage> {
 
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     return Material(
-      color: tokens.card,
+      color: StudioSurface.page(context, tokens.background),
       child: Padding(
         padding: EdgeInsets.only(bottom: keyboardInset),
         child: SafeArea(
@@ -4566,7 +4568,7 @@ class _ChatPageState extends State<ChatPage> {
                 children: [
                   Expanded(
                     child: DecoratedBox(
-                      decoration: BoxDecoration(color: tokens.muted, borderRadius: BorderRadius.circular(tokens.r(12))),
+                      decoration: BoxDecoration(color: StudioSurface.fill(context, tokens.muted), borderRadius: BorderRadius.circular(tokens.r(12))),
                       child: Provider.value(
                         value: const _ComposerViewport(80),
                         child: _buildComposerEditor(room, l10n, tokens, isSim: isSim, compact: true),
@@ -6553,7 +6555,8 @@ class _GroupMemberRailTileState extends State<_GroupMemberRailTile> {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final hoverBg = isDark ? tokens.surface : const Color(0xFFF2F3F5);
+    final hoverBg = StudioSurface.hover(
+        context, isDark ? tokens.surface : const Color(0xFFF2F3F5));
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -7690,9 +7693,10 @@ class _ChatHeaderActionButtonState extends State<_ChatHeaderActionButton> {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
+    final hoverBg = StudioSurface.hover(context, tokens.tonalFill);
     final bg = widget.active
         ? tokens.railActive
-        : (_hovered ? tokens.tonalFill : tokens.tonalFill.withValues(alpha: 0));
+        : (_hovered ? hoverBg : hoverBg.withValues(alpha: 0));
     return Tooltip(
       message: widget.tooltip,
       child: MouseRegion(

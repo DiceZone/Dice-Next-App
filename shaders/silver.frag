@@ -61,7 +61,8 @@ float box(float x, float at, float w, float soft) {
   return smoothstep(-soft,soft,w-abs(x-at));
 }
 // The studio seen by polished metal. Bright panels with firm edges in a dark
-// room: that contrast is what reads as precious metal rather than as tin.
+// room: that contrast is what reads as precious metal rather than as tin. The
+// panels stand at an angle, so they sweep across the coin as it turns.
 float studio(vec2 r, float blur) {
   float t=r.x*.77+r.y*.64;
   float u=r.y*.77-r.x*.64;
@@ -75,9 +76,9 @@ float studio(vec2 r, float blur) {
 }
 // Blasted silver: a wide key, a cool fill and a soft sheen.
 float frosted(vec3 n) {
-  float key=max(0.,dot(n,vec3(-.42,-.56,.714)));
-  float fill=max(0.,dot(n,vec3(.60,.30,.742)));
-  float sheen=pow(max(0.,dot(n,vec3(-.225,-.30,.927))),14.);
+  float key=max(0.,dot(n,vec3(0.,-.70,.714)));
+  float fill=max(0.,dot(n,vec3(.42,.52,.742)));
+  float sheen=pow(max(0.,dot(n,vec3(0.,-.375,.927))),14.);
   return .30+.44*key+.16*fill+.22*sheen;
 }
 
@@ -115,12 +116,10 @@ float meet(vec3 p, out vec3 face) {
   slab(f9,q,ray,back,front,face);
   return front < back ? -20. : front;
 }
-vec3 die(vec3 p, float front, vec3 face, inout float nearest) {
-  vec3 q = (p-center)/dieScale;
-  vec3 ray = uEye/dieScale;
-  float bezel=smoothstep(.0002,.011,front-nearest);
-  nearest=front;
-  vec3 hit = q+ray*front;
+// [world] is a point on [face] of the die. [bezel] darkens it where it meets
+// the coin.
+vec3 die(vec3 world, vec3 face, float bezel) {
+  vec3 hit=(world-center)/dieScale;
   float edge=5.;
   vec3 adj=vec3(0.);
   bevel(f0,hit,face,edge,adj);
@@ -136,10 +135,9 @@ vec3 die(vec3 p, float front, vec3 face, inout float nearest) {
   vec3 n=view(face);
   vec3 cut=view(normalize(face*.70-adj*.46));
   // Satin faces, each with its own slow gradient, parted by cut grooves. The
-  // key light falls from the upper left as on the logo.
-  vec3 world=p+uEye*front;
+  // key light falls from above.
   vec2 at=vec2(dot(uRight,world),dot(uDown,world))-vec2(0.,center.y);
-  float key=max(0.,dot(n,vec3(-.46,-.62,.635)));
+  float key=max(0.,dot(n,vec3(0.,-.772,.635)));
   float sheen=studio(2.*n.z*n.xy+at*1.15,.13);
   float facet=.13+.52*key+.50*sheen+.03*(grain(floor(hit.xy*300.))-.5);
   float bright=.28+.95*studio(2.*cut.z*cut.xy+at,.03);
@@ -151,8 +149,7 @@ vec3 die(vec3 p, float front, vec3 face, inout float nearest) {
   return metalTone(c);
 }
 
-// Distance in coin radii to the hexagonal opening the die is seated in. It is
-// cut to the outline of the die, so square on no gap shows.
+// Distance in coin radii to the outline of the die, seen square on.
 float opening(vec2 xy) {
   vec2 q=xy-center.xy;
   return max(max(abs(dot(q,vec2(-0.876246,-0.481864)))-0.848375*dieScale, abs(dot(q,vec2(0.047030,-0.998893)))-0.843598*dieScale),
@@ -161,7 +158,7 @@ float opening(vec2 xy) {
 // Shadow of the die on the coin, softer where the light only grazes it.
 float shaded(vec3 p) {
   vec3 q=(p-center)/dieScale;
-  vec3 l=uRight*-.36-uDown*.46+uEye*.81;
+  vec3 l=uEye*.81-uDown*.586;
   float lo=-20., hi=20.;
   vec3 face=vec3(0.);
   slab(f0,q,l,lo,hi,face);
@@ -176,7 +173,27 @@ float shaded(vec3 p) {
   slab(f9,q,l,lo,hi,face);
   return smoothstep(0.,.75,hi-max(lo,0.));
 }
-float depth(vec2 uv) { return base+rise*texture(uStrike,uv).r; }
+// The coin is solid, and level around the die.
+float depth(vec2 uv, float side) {
+  float relief=opening(vec2(side,1.)*(uv*2.-1.))<0. ? 0. : texture(uStrike,uv).r;
+  return base+rise*relief;
+}
+// Square on, the corners of the die that dip under the level part show through
+// it, so the logo stays whole; they fade as the coin tilts.
+float squareOn() { return smoothstep(.965,.995,abs(uEye.z)); }
+
+// Distance in coin radii from the die where it stands on the coin. It is
+// narrower there than its outline.
+void foot(vec3 n, vec3 q, inout float away) {
+  away=max(away,(abs(dot(n,q))-apothem)/length(n.xy));
+}
+float contact(vec2 xy, float side) {
+  vec3 q=vec3(xy-center.xy,side*base)/dieScale;
+  float away=-1.;
+  foot(f0,q,away); foot(f1,q,away); foot(f2,q,away); foot(f3,q,away); foot(f4,q,away);
+  foot(f6,q,away); foot(f7,q,away); foot(f8,q,away); foot(f9,q,away);
+  return away*dieScale;
+}
 
 vec3 silver(vec2 uv, float side) {
   vec3 cut=texture(uStrike,uv).rgb;
@@ -186,6 +203,12 @@ vec3 silver(vec2 uv, float side) {
   // The reverse is struck with the same die, so its legend remains readable.
   vec2 plate=(vec2(615.,629.)+xy*vec2(592.,607.))/1254.;
   vec3 metal=texture(uSilver,plate).rgb;
+  // Plain polished field up to the foot of the die.
+  if(opening(vec2(side*xy.x,xy.y))<.004) {
+    cut=vec3(0.,0.,1.);
+    map=vec3(128./255.,128./255.,1.);
+    metal=vec3(.6);
+  }
   float ink=smoothstep(.30,.72,cut.g);
   float rim=smoothstep(.936,.95,r);
   float enamel=smoothstep(.03,.16,metal.b-metal.r)*(1.-ink)*(1.-rim);
@@ -218,9 +241,10 @@ vec3 silver(vec2 uv, float side) {
   t=mix(t,.72+.62*studio(2.*n.z*n.xy+at*.25,.04),ink);
 
   // The die stands well clear of the field and shades it.
-  vec3 at3=vec3(side*xy.x,xy.y,side*depth(uv));
-  float shade=1.-.42*exp(-max(0.,opening(at3.xy))/.022);
-  if(opening(at3.xy)<.42) shade*=1.-.55*shaded(at3);
+  vec3 at3=vec3(side*xy.x,xy.y,side*depth(uv,side));
+  float shade=1., near=opening(at3.xy);
+  if(near<.12) shade-=.42*exp(-max(0.,contact(at3.xy,side))/.022);
+  if(near<.42) shade*=1.-.55*shaded(at3);
   vec3 col=metalTone(t*shade);
 
   // Clear enamel over crushed foil.
@@ -250,6 +274,7 @@ vec4 strike(vec2 s) {
   vec3 color=vec3(0.);
   vec3 face=vec3(0.);
   float front=length(s)<.5 ? meet(p,face) : -20.;
+  bool level=false;
   float a=max(1.e-6,dot(uEye.xy,uEye.xy));
   float b=dot(p.xy,uEye.xy);
   float disc=b*b+a*(1.-dot(p.xy,p.xy));
@@ -279,30 +304,32 @@ vec4 strike(vec2 s) {
         for(int i=0;i<=14;i++) {
           if(float(i)>steps) break;
           float t=start-float(i)*stepT;
-          if(field+t*cs <= depth(origin+t*dir)+.00001) {
+          if(field+t*cs <= depth(origin+t*dir,side)+.00001) {
             low=t;high=min(start,t+stepT);break;
           }
         }
         for(int i=0;i<3;i++) {
           float mid=(high+low)*.5;
-          if (field+mid*cs>depth(origin+mid*dir)) high=mid;
+          if (field+mid*cs>depth(origin+mid*dir,side)) high=mid;
           else low=mid;
         }
-        if(field+low*cs <= depth(origin+low*dir)+.0001) {
+        if(field+low*cs <= depth(origin+low*dir,side)+.0001) {
           vec2 uv=origin+low*dir;
           vec2 at=vec2(side,1.)*(uv*2.-1.);
-          if(opening(at)<0.) {
-            nearest=-1.5;
-            color=metalTone(.12);
-          } else {
-            nearest=low;
-            color=silver(uv,side);
-          }
+          nearest=low;
+          level=opening(at)<0.;
+          color=silver(uv,side);
         }
       }
     }
   }
-  if (front > nearest) color=die(p,front,face,nearest);
+  float whole=level ? squareOn() : 0.;
+  bool proud=front>nearest;
+  if(proud || (whole>0. && front>-10.)) {
+    float bezel=proud ? max(whole,smoothstep(.0002,.011,front-nearest)) : 1.;
+    color=mix(color,die(p+front*uEye,face,bezel),proud ? 1. : whole);
+    if(proud) nearest=front;
+  }
   return nearest < -2. ? vec4(0.) : vec4(clamp(color,0.,1.),1.);
 }
 // Rotated grid, so the outline and the fine relief stay clean while turning.
@@ -311,13 +338,15 @@ void main() {
   vec4 sum=vec4(0.);
   if(dot(s,s)<1.06) {
     vec2 o=vec2(.125,.375)*uPixel;
-    sum=uSamples<2. ? strike(s)*2. : strike(s+o)+strike(s-o);
-    if(uSamples>3.) {
-      vec2 q=vec2(o.y,-o.x);
-      sum=(sum+strike(s+q)+strike(s-q))*.5;
+    if(uSamples<2.) o=vec2(0.);
+    // A loop rather than four calls, which would each be compiled in full.
+    for(int i=0;i<4;i++) {
+      if(float(i)>=uSamples) break;
+      sum+=strike(s+o);
+      o=i==1 ? vec2(-o.y,o.x) : -o;
     }
+    sum/=clamp(uSamples,1.,4.);
   }
-  sum*=.5;
   if(uBright>.5) {
     float l=dot(sum.rgb,vec3(.35,.55,.10));
     sum*=smoothstep(mix(.86,.68,uGold),mix(1.02,.94,uGold),l);

@@ -209,6 +209,26 @@ void main() {
         );
         expect(motion.spinning, isFalse);
         expect(motion.pose, isNot(pose));
+
+        // Twenty taps in a row turn it to gold; a pause starts the count over.
+        Future<void> poke(int count) async {
+          for (var i = 0; i < count; i++) {
+            await tester.tap(badge);
+            await tester.pump(const Duration(milliseconds: 200));
+          }
+        }
+
+        painter.gold = 0; // one in a hundred opens in gold
+        await tester.pump(const Duration(milliseconds: 1100));
+        await poke(19);
+        await tester.pump(const Duration(milliseconds: 1100));
+        await poke(19);
+        expect(painter.gold, 0);
+        await poke(1);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(painter.gold, inExclusiveRange(0, 1));
+        await tester.pump(const Duration(seconds: 1));
+        expect(painter.gold, 1);
         await tester.tap(close);
         await tester.pumpAndSettle();
         expect(overlay, findsNothing);
