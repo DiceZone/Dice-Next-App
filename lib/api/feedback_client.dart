@@ -123,6 +123,7 @@ class FeedbackClient {
 
   /// Answers that will not change by sending the same request again.
   static String? _finalReason(int status, String code) => switch (status) {
+    400 when code == 'duplicate' => 'duplicate',
     400 || 401 || 415 => 'invalid',
     404 => 'missing',
     413 => 'size',

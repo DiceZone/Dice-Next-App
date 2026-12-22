@@ -89,6 +89,15 @@ class _FeedbackViewState extends State<FeedbackView> {
       query = '';
   String? attemptId;
   String coreEnvironment = '';
+
+  /// Bots a report can go through; null when the core cannot attach its own
+  /// diagnostics to a report yet.
+  List<Ticket>? bots;
+  String? bot;
+
+  /// A connected core sends the report itself, so the developers also get the
+  /// bot, the host and the core log. Otherwise this app sends it directly.
+  bool get viaCore => online && enabled && bots != null;
   Ticket? selected, source;
   bool get current => mounted && target == widget.api?.baseUrl;
   String t(String k) => context.tr('app_native.feedback.$k');
@@ -141,6 +150,7 @@ class _FeedbackViewState extends State<FeedbackView> {
   Future<void> refresh({bool syncDirect = false}) async {
     final next = <Ticket>[];
     online = false;
+    bots = null;
     if (widget.api != null) {
       try {
         var page = 0;
@@ -148,6 +158,7 @@ class _FeedbackViewState extends State<FeedbackView> {
           final r = await core({'action': 'list', 'page': page++});
           next.addAll((r['items'] as List).cast<Ticket>());
           enabled = r['enabled'] == true;
+          bots = (r['bots'] as List?)?.cast<Ticket>();
           coreEnvironment =
               (r['environment'] as Map?)?.values
                   .whereType<String>()
@@ -227,6 +238,7 @@ class _FeedbackViewState extends State<FeedbackView> {
     files.clear();
     attemptId = null;
     env = true;
+    bot = null;
     category = 'bug';
     module = ticket == null ? 'app' : 'core';
     if (ticket != null) {
@@ -279,6 +291,14 @@ class _FeedbackViewState extends State<FeedbackView> {
       'attachments': files,
       if (env) 'environment': environment,
     };
+    final throughCore = source != null || viaCore;
+    // Exactly what the core will attach; an older core attaches only versions.
+    Ticket? attached;
+    if (throughCore && env && bots != null) {
+      attached = await core({'action': 'preview', 'bot': ?chosenBot?['id']});
+      if (!current) return;
+    }
+    final coreLogs = attached?['logs']?.toString() ?? '';
     if (!await confirmSend(
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -288,12 +308,28 @@ class _FeedbackViewState extends State<FeedbackView> {
               SelectableText(
                 '${data['title']}\n${data['text']}\n${contact.text}',
               ),
+              if (throughCore && chosenBot != null)
+                Text('${t('bot')} ${botLabel(chosenBot!)}'),
               if (env)
                 Text(
-                  source == null
-                      ? environment.values.join(' · ')
-                      : coreEnvironment,
+                  attached != null
+                      ? (attached['environment'] as Map).values
+                            .where((v) => '$v'.isNotEmpty)
+                            .join(' · ')
+                      : throughCore
+                      ? coreEnvironment
+                      : environment.values.join(' · '),
                 ),
+              if (coreLogs.isNotEmpty) ...[
+                const Divider(),
+                Text(t('coreLogs')),
+                SizedBox(
+                  height: 210,
+                  child: SingleChildScrollView(
+                    child: SelectableText(coreLogs),
+                  ),
+                ),
+              ],
               for (final f in files) preview(f),
             ],
           ),
@@ -302,12 +338,15 @@ class _FeedbackViewState extends State<FeedbackView> {
       return;
     }
     Ticket result;
-    if (source != null) {
+    if (throughCore) {
       result = await core({
         ...data,
-        'action': 'forward',
-        'id': source!['id'],
+        'action': source == null ? 'submit' : 'forward',
+        'id': ?source?['id'],
         'environment': env,
+        'diagnostics': env,
+        'app': '$appVersion (${Platform.operatingSystem})',
+        'bot': ?chosenBot?['id'],
       });
     } else {
       attemptId ??= 'D${feedbackRandom(6)}';
@@ -476,6 +515,24 @@ class _FeedbackViewState extends State<FeedbackView> {
     );
   }
 
+  /// The bot picked on the form, else the one that received the forwarded
+  /// message, else the core's first choice.
+  Ticket? get chosenBot {
+    final all = bots ?? const <Ticket>[];
+    for (final id in [bot, source?['adapter']]) {
+      for (final b in all) {
+        if (id != null && b['id'] == id) return b;
+      }
+    }
+    return all.isEmpty ? null : all.first;
+  }
+
+  String botLabel(Ticket b) {
+    final account = '${b['account'] ?? ''}';
+    return '${account.isEmpty ? b['id'] : account}'
+        '${b['trusted'] == true ? ' · ${t('trusted')}' : ''}';
+  }
+
   String moduleLabel(String m) => m == 'app'
       ? 'APP'
       : m == 'web'
@@ -528,7 +585,7 @@ class _FeedbackViewState extends State<FeedbackView> {
   List<Widget> form() => [
     StudioGroupedSection(
       title: t(source == null ? 'new' : 'forward'),
-      footer: t(source == null ? 'direct' : 'forwardHint'),
+      footer: t(source != null ? 'forwardHint' : viaCore ? 'viaCore' : 'direct'),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -563,6 +620,20 @@ class _FeedbackViewState extends State<FeedbackView> {
             }),
           ),
         ),
+        if ((source != null || viaCore) && (bots?.length ?? 0) > 1)
+          StudioGroupedRow(
+            title: t('bot'),
+            trailing: V2Select<String>(
+              value: chosenBot!['id'] as String,
+              width: 200,
+              enabled: !busy,
+              options: [
+                for (final b in bots!)
+                  V2SelectOption(value: b['id'] as String, label: botLabel(b)),
+              ],
+              onChanged: (v) => setState(() => bot = v),
+            ),
+          ),
         field(title, 'subject'),
         field(text, 'details', lines: 5, length: 2000, bytes: 6000),
         field(contact, 'contact'),
@@ -573,7 +644,7 @@ class _FeedbackViewState extends State<FeedbackView> {
       footer: t('privacy'),
       children: [
         StudioGroupedRow(
-          title: t('env'),
+          title: t(bots != null && (source != null || viaCore) ? 'diagnostics' : 'env'),
           leading: const Icon(LucideIcons.monitor, size: 19),
           trailing: V2Switch(
             value: env,

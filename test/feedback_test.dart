@@ -257,4 +257,73 @@ void main() {
     expect(find.text('Private detail'), findsOneWidget);
     expect(find.text('转交开发团队'), findsOneWidget);
   });
+
+  testWidgets('a connected core sends the report with its own diagnostics', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final requests = <Map<String, dynamic>>[];
+    final direct = NoReports();
+    final client = CoreApiClient(
+      baseUrl: 'https://example.invalid',
+      cookieJar: PersistentCookieJar(),
+      httpClient: MockClient((req) async {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        requests.add(body);
+        final data = switch (body['action']) {
+          'list' => {
+            'items': [],
+            'enabled': true,
+            'bots': [
+              {'id': '1', 'account': '90001', 'platform': 'onebot_v11', 'trusted': true},
+              {'id': '2', 'account': '90002', 'platform': 'onebot_v11', 'trusted': false},
+            ],
+          },
+          'preview' => {
+            'environment': {'cpu': 'Ryzen 7'},
+            'logs': '[ERROR] boom',
+          },
+          _ => {'id': 'D1', 'sync': 'queued'},
+        };
+        return http.Response(
+          jsonEncode({'code': 0, 'data': data}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: FeedbackView(api: client, direct: direct),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('给开发团队反馈'));
+    await tester.pumpAndSettle();
+    expect(find.text('经由骰娘'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), '无法连接');
+    await tester.enterText(find.byType(TextField).at(1), '启动后无法连接');
+    await tester.tap(find.text('预览并提交'));
+    await tester.pumpAndSettle();
+    expect(find.text('经由骰娘 90001 · 可信'), findsOneWidget);
+    expect(find.text('Ryzen 7'), findsOneWidget);
+    expect(find.text('[ERROR] boom'), findsOneWidget);
+    await tester.tap(find.text('发送'));
+    await tester.pumpAndSettle();
+    final sent = requests.singleWhere((r) => r['action'] == 'submit');
+    expect(sent['bot'], '1');
+    expect(sent['diagnostics'], isTrue);
+    expect(sent['environment'], isTrue);
+    expect(sent['app'], isNotEmpty);
+    expect(direct.sent, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
 }

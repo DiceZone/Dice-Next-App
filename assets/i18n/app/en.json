@@ -1,5 +1,11 @@
 {
+  "secret_ascii_only": "Only English letters, digits and ASCII symbols can be entered. Other characters were left out.",
   "feedback": {
+    "viaCore": "Sent by the connected core. Developer replies appear under My reports.",
+    "bot": "Sent through",
+    "trusted": "Verified",
+    "diagnostics": "Include versions, hardware and core log",
+    "coreLogs": "Core log (no chat messages; numbers and public IPs are masked)",
     "title": "Feedback",
     "inbox": "Inbox",
     "mine": "My reports",
