@@ -34,7 +34,7 @@ class _AboutBadgeTriggerState extends State<AboutBadgeTrigger> {
     if (_opening) return;
     _reset?.cancel();
     if (++_taps < 5) {
-      _reset = Timer(const Duration(milliseconds: 700), () => _taps = 0);
+      _reset = Timer(const Duration(seconds: 1), () => _taps = 0);
       return;
     }
     _taps = 0;

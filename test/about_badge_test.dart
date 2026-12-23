@@ -173,9 +173,10 @@ void main() {
         }
 
         await tap(3);
-        await tester.pump(const Duration(milliseconds: 750));
+        await tester.pump(const Duration(milliseconds: 1100));
         await tap(4);
         expect(overlay, findsNothing);
+        await tester.pump(const Duration(milliseconds: 850));
         await tap(1);
         await tester.pump(const Duration(milliseconds: 650));
         expect(overlay, findsOneWidget);
