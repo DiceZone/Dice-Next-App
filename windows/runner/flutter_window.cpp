@@ -35,6 +35,9 @@ using EngineForId = FlutterDesktopEngineRef (*)(int64_t);
 using CreateViewController = FlutterDesktopViewControllerRef (*)(
     FlutterDesktopEngineRef, const ViewControllerProperties*);
 
+constexpr UINT kNcUahDrawCaption = 0x00AE;
+constexpr UINT kNcUahDrawFrame = 0x00AF;
+
 LRESULT MainFrameHitTest(HWND window, LPARAM location, int leading_width) {
   RECT client;
   if (!window || !::GetClientRect(window, &client)) return HTCLIENT;
@@ -519,10 +522,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
     return 0;
   }
-  if (message == WM_NCPAINT) return 0;
-  if (message == WM_NCACTIVATE) {
-    // Preserve the activation change without painting the system frame.
-    return ::DefWindowProcW(hwnd, message, wparam, -1);
+  // WindowFrame turns off the DWM frame, so Windows would paint its old-style
+  // frame over the content. DefWindowProc does so on every focus change, even
+  // with an lparam of -1, and on the two undocumented theme messages.
+  if (message == WM_NCACTIVATE) return TRUE;
+  if (message == WM_NCPAINT || message == kNcUahDrawCaption ||
+      message == kNcUahDrawFrame) {
+    return 0;
   }
   if (!settings_owner_ && message == WM_NCHITTEST) {
     return MainFrameHitTest(hwnd, lparam, caption_leading_width_);
