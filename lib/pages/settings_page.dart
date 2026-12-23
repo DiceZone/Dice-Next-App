@@ -21,6 +21,7 @@ import '../theme/app_tokens.dart';
 import '../utils/client_error_logs.dart';
 import '../widgets/about_badge.dart';
 import '../widgets/draggable_panel.dart';
+import '../widgets/overflow_text.dart';
 import '../widgets/secret_text_field.dart';
 import '../widgets/v2_ui.dart';
 import '../widgets/windows_frame_style.dart';
@@ -1229,10 +1230,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         onNativeDrag: widget.onNativeDrag,
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: Text(
+                          child: OverflowText(
                             title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w600,
@@ -2423,11 +2422,9 @@ class _SettingsMobileBar extends StatelessWidget {
           ] else
             const SizedBox(width: 20),
           Expanded(
-            child: Text(
+            child: OverflowText(
               title,
               textAlign: onBack != null ? TextAlign.center : TextAlign.start,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w600,
@@ -2526,10 +2523,8 @@ class _SettingsCategoryTileState extends State<_SettingsCategoryTile> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
+                  child: OverflowText(
                     widget.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight:

@@ -10,6 +10,7 @@ import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/brand_icons.dart';
 import '../../widgets/load_failure_banner.dart';
+import '../../widgets/overflow_text.dart';
 import '../../widgets/v2_ui.dart';
 import 'groups_players_pages.dart';
 
@@ -773,12 +774,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
+                    OverflowText(
                       hovered != null
                           ? context.tr('app_native.ui.statistics.s028', {'p0': '${hovered['date'] ?? hovered['day'] ?? ''}', 'p1': '${hovered['commands'] ?? 0}', 'p2': '${hovered['rolls'] ?? 0}'})
                           : context.tr('app_native.ui.statistics.s029', {'p0': '${daily.length}'}),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
                         fontFamily: hovered != null ? 'monospace' : null,
@@ -895,12 +894,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
             ),
           ),
           const SizedBox(height: 2),
-          Text(
+          OverflowText(
             hovered != null
                 ? context.tr('app_native.ui.statistics.s033', {'p0': hovered['hour'].toString().padLeft(2, '0'), 'p1': '${hovered['commands'] ?? 0}', 'p2': '${hovered['rolls'] ?? 0}'})
                 : context.tr('app_native.ui.statistics.s034'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 12,
               fontFamily: hovered != null ? 'monospace' : null,
@@ -1411,10 +1408,9 @@ class _StatisticsPageState extends State<StatisticsPage> {
                               ),
                               const SizedBox(width: 6),
                               Flexible(
-                                child: Text(
+                                child: OverflowText(
                                   '${inspectedSlot['label']} · ${_availabilityStateLabel(_deriveStatus(inspectedSlot))}'
                                   '${inspectedSlot['total'] != null ? ' (${inspectedSlot['online'] ?? 0}/${inspectedSlot['total']})' : ''}',
-                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontFamily: 'monospace',
@@ -1938,12 +1934,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          OverflowText(
                             '${groups[i]['name'] ?? ''}'.isNotEmpty
                                 ? '${groups[i]['name']}'
                                 : '${groups[i]['group_id'] ?? '—'}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
@@ -1951,10 +1945,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
                             ),
                           ),
                           if ('${groups[i]['group_id'] ?? ''}'.isNotEmpty)
-                            Text(
+                            OverflowText(
                               '${groups[i]['group_id']}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11,
                                 fontFamily: 'monospace',
@@ -1974,12 +1966,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
                           ),
                           const SizedBox(width: 4),
                           Expanded(
-                            child: Text(
+                            child: OverflowText(
                               platformDisplayName(
                                 '${groups[i]['platform'] ?? ''}',
                               ).split(' ').first,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: tokens.mutedForeground,
@@ -2131,12 +2121,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          OverflowText(
                             '${users[i]['nickname'] ?? ''}'.isNotEmpty
                                 ? '${users[i]['nickname']}'
                                 : '${users[i]['user_id'] ?? '—'}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
@@ -2144,10 +2132,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
                             ),
                           ),
                           if ('${users[i]['user_id'] ?? ''}'.isNotEmpty)
-                            Text(
+                            OverflowText(
                               '${users[i]['user_id']}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11,
                                 fontFamily: 'monospace',
@@ -2167,12 +2153,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
                           ),
                           const SizedBox(width: 4),
                           Expanded(
-                            child: Text(
+                            child: OverflowText(
                               platformDisplayName(
                                 '${users[i]['platform'] ?? ''}',
                               ).split(' ').first,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: tokens.mutedForeground,
@@ -2314,10 +2298,8 @@ class _KpiCell extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             Expanded(
-              child: Text(
+              child: OverflowText(
                 label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 12,
                   color: tokens.mutedForeground,
@@ -2327,10 +2309,8 @@ class _KpiCell extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        Text(
+        OverflowText(
           value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 24,
             fontWeight: FontWeight.w700,
@@ -2340,10 +2320,8 @@ class _KpiCell extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 4),
-        Text(
+        OverflowText(
           sub,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 11.5,
             color: tokens.mutedForeground,
@@ -2411,10 +2389,8 @@ class _ProgressMetricRow extends StatelessWidget {
               const SizedBox(width: 7),
             ],
             Expanded(
-              child: Text(
+              child: OverflowText(
                 label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w500,

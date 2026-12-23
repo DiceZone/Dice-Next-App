@@ -408,6 +408,34 @@ class _PersonalizationSettingsViewState
         ),
         const SizedBox(height: 18),
 
+        StudioGroupedSection(
+          footer: context.tr(
+            'app_native.ui.personalization_settings.scroll_long_text_desc',
+          ),
+          children: [
+            StudioGroupedRow(
+              leading: Icon(
+                LucideIcons.moveHorizontal,
+                size: 19,
+                color: iconInk,
+              ),
+              title: context.tr(
+                'app_native.ui.personalization_settings.scroll_long_text',
+              ),
+              onTap: () => app.updatePersonalization(
+                pers.copyWith(scrollLongText: !pers.scrollLongText),
+              ),
+              trailing: V2Switch(
+                value: pers.scrollLongText,
+                onChanged: (on) => app.updatePersonalization(
+                  pers.copyWith(scrollLongText: on),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+
         // 4. Global Component Corner Roundness
         StudioGroupedSection(
           title: context.tr('app_native.ui.personalization_settings.s041'),

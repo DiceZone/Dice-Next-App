@@ -11,6 +11,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
 import 'brand_icons.dart';
+import 'overflow_text.dart';
 import 'secret_text_field.dart';
 import 'studio_form_sheet.dart';
 import '../l10n/app_localizations.dart';
@@ -414,11 +415,8 @@ class StudioGroupedRow extends StatelessWidget {
             flex: 0,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 210),
-              child: Text(
+              child: OverflowText(
                 title,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: titleSize,
                   fontWeight: (tintColor != null || titleColor != null)
@@ -511,10 +509,9 @@ class StudioGroupedRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (badge == null)
-                  Text(
+                  OverflowText(
                     title,
                     maxLines: titleMaxLines ?? (subtitle == null ? 1 : 2),
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: titleSize,
                       fontWeight: tintColor != null
@@ -543,12 +540,9 @@ class StudioGroupedRow extends StatelessWidget {
                   ),
                 if (subtitle != null && subtitle!.isNotEmpty) ...[
                   const SizedBox(height: 3),
-                  Text(
+                  OverflowText(
                     subtitle!,
                     maxLines: subtitleMaxLines,
-                    overflow: subtitleMaxLines == null
-                        ? null
-                        : TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: sheetMode ? 12 : 12.5,
                       height: 1.45,
@@ -563,10 +557,8 @@ class StudioGroupedRow extends StatelessWidget {
             const SizedBox(width: 12),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 160),
-              child: Text(
+              child: OverflowText(
                 value!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight:
@@ -679,10 +671,8 @@ Future<void> showStudioValueDialog(
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
+                      child: OverflowText(
                         title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
@@ -805,12 +795,10 @@ class StudioRowValueText extends StatelessWidget {
           shown = build(lo);
         }
         onTruncated?.call(truncated);
-        return Text(
+        return OverflowText(
           shown,
+          fullText: shown == text ? null : text,
           textAlign: TextAlign.right,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
           style: style,
         );
       },
@@ -2280,10 +2268,8 @@ class _StudioFormRestoreButton extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Flexible(
-            child: Text(
+            child: OverflowText(
               label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: color,
                 fontSize: 12.5,
@@ -3151,10 +3137,8 @@ class StudioInspectorPanel extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      OverflowText(
                         title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
@@ -3163,10 +3147,8 @@ class StudioInspectorPanel extends StatelessWidget {
                       ),
                       if (subtitle != null && subtitle!.isNotEmpty) ...[
                         const SizedBox(height: 2),
-                        Text(
+                        OverflowText(
                           subtitle!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12,
                             color: tokens.mutedForeground,
@@ -3299,10 +3281,8 @@ class V2Badge extends StatelessWidget {
             const SizedBox(width: 4),
           ],
           Flexible(
-            child: Text(
+            child: OverflowText(
               label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: fontSize,
                 fontWeight: FontWeight.w600,
@@ -3433,10 +3413,8 @@ class _V2ButtonState extends State<V2Button> {
             if (widget.label != null)
               Flexible(
                 fit: FlexFit.loose,
-                child: Text(
+                child: OverflowText(
                   widget.label!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: widget.size == V2ButtonSize.sm ? 12.5 : 13,
                     fontWeight: FontWeight.w500,
@@ -3789,10 +3767,8 @@ class _StudioPopoverSurface<T> extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          OverflowText(
                             entry.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 12,
                               fontFamily: entry.monoTitle ? 'monospace' : null,
@@ -3803,10 +3779,8 @@ class _StudioPopoverSurface<T> extends StatelessWidget {
                           if (entry.subtitle != null &&
                               entry.subtitle!.isNotEmpty) ...[
                             const SizedBox(height: 2),
-                            Text(
+                            OverflowText(
                               entry.subtitle!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11,
                                 color: entry.subtitleColor ??
@@ -3903,10 +3877,8 @@ class _StudioPopoverItemTileState<T> extends State<_StudioPopoverItemTile<T>> {
                 const SizedBox(width: 9),
               ],
               Expanded(
-                child: Text(
+                child: OverflowText(
                   e.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: e.selected ? FontWeight.w500 : FontWeight.w400,
@@ -4039,10 +4011,8 @@ class _V2SelectState<T> extends State<V2Select<T>> {
                   const SizedBox(width: 8),
                 ],
                 Expanded(
-                  child: Text(
+                  child: OverflowText(
                     selected.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: widget.fontSize,
                       fontWeight: FontWeight.w400,

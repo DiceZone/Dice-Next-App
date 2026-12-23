@@ -317,6 +317,8 @@
       "s043": "Search box preview",
       "s044": "Button",
       "s045": "Card",
+      "scroll_long_text": "Scroll long text",
+      "scroll_long_text_desc": "When a single line of text does not fit, it scrolls in a loop after 3 seconds to show the rest. When off, the rest is replaced with an ellipsis. Chat messages, message previews and log text do not scroll. Nothing scrolls while the system setting to reduce motion is on.",
       "window_radius": "Window radius scale",
       "s046": "Component radius scale",
       "s047": "Square",

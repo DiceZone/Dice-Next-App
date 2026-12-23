@@ -11,6 +11,7 @@ import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/core_time.dart';
 import '../../utils/local_file_io.dart';
+import '../../widgets/overflow_text.dart';
 import '../../widgets/v2_ui.dart';
 import '../../widgets/studio_pagination.dart';
 import 'data_section_page.dart';
@@ -1772,10 +1773,8 @@ class _FileGridTileState extends State<_FileGridTile> {
                 ),
               ),
               const SizedBox(height: 8),
-              Text(
+              OverflowText(
                 widget.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
@@ -1783,10 +1782,8 @@ class _FileGridTileState extends State<_FileGridTile> {
                 ),
               ),
               const SizedBox(height: 2),
-              Text(
+              OverflowText(
                 widget.sizeLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 11.5,
                   color: tokens.mutedForeground,

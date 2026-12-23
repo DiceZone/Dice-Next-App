@@ -13,6 +13,7 @@ import '../../utils/local_file_io.dart';
 import '../../widgets/brand_icons.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/draggable_panel.dart';
+import '../../widgets/overflow_text.dart';
 import '../../widgets/v2_ui.dart';
 import 'groups_players_pages.dart';
 import '../../l10n/app_localizations.dart';
@@ -86,10 +87,8 @@ Future<T?> showStudioDesktopModal<T>(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
+                                OverflowText(
                                   title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 15.5,
                                     fontWeight: FontWeight.w600,
@@ -99,10 +98,8 @@ Future<T?> showStudioDesktopModal<T>(
                                 if (subtitle != null &&
                                     subtitle.isNotEmpty) ...[
                                   const SizedBox(height: 2),
-                                  Text(
+                                  OverflowText(
                                     subtitle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: tokens.mutedForeground,
@@ -1134,13 +1131,11 @@ class _GroupFilesManagerViewState extends State<GroupFilesManagerView> {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
+                child: OverflowText(
                   [
                     context.tr('groups.files_root'),
                     for (final seg in _folderStack) seg.name,
                   ].join(' / '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12.5, color: tokens.mutedForeground),
                 ),
               ),
@@ -2236,10 +2231,8 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                     Row(
                       children: [
                         Flexible(
-                          child: Text(
+                          child: OverflowText(
                             _nickname,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
@@ -2268,10 +2261,8 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
                         PlatformSvgIcon(platform: widget.platform, size: 13),
                         const SizedBox(width: 6),
                         Flexible(
-                          child: Text(
+                          child: OverflowText(
                             context.tr('app_native.ui.shared_detail.s082', {'p0': widget.userId, 'p1': '$cmdCount', 'p2': '$_favor'}),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 12,
                               fontFamily: 'monospace',

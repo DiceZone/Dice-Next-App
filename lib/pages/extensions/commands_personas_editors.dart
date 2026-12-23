@@ -10,6 +10,7 @@ import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/adapter_sub_page.dart';
+import '../../widgets/overflow_text.dart';
 import '../../widgets/studio_drilldown.dart';
 import '../../widgets/v2_ui.dart';
 import 'modules_rules_decks_pages.dart';
@@ -696,9 +697,8 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                         ])
                           DropdownMenuItem(
                             value: platform,
-                            child: Text(
+                            child: OverflowText(
                               context.tr('commands.preview_platform_$platform'),
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                       ],
@@ -726,9 +726,8 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                         ])
                           DropdownMenuItem(
                             value: style,
-                            child: Text(
+                            child: OverflowText(
                               context.tr('settings.message_style_$style'),
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                       ],

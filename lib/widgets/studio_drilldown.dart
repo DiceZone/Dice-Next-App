@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import '../layout/app_shell.dart';
 import '../theme/app_tokens.dart';
+import 'overflow_text.dart';
 import 'v2_ui.dart';
 
 /// A pushed page in a multi-level drill-down stack.
@@ -175,11 +176,9 @@ class StudioSubPageBar extends StatelessWidget {
     final Widget tail = trailing != null
         ? Padding(padding: const EdgeInsets.only(right: 10), child: trailing!)
         : const SizedBox(width: 48);
-    final titleText = Text(
+    final titleText = OverflowText(
       title,
       textAlign: centered ? TextAlign.center : TextAlign.start,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
       style: TextStyle(
         fontSize: 17,
         fontWeight: FontWeight.w600,
@@ -1141,10 +1140,8 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                                   const SizedBox(width: 6),
                                 ],
                                 Expanded(
-                                  child: Text(
+                                  child: OverflowText(
                                     currentTitle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 15.5,
                                       fontWeight: FontWeight.w600,
@@ -1235,10 +1232,8 @@ class _DesktopCategoryItemState extends State<_DesktopCategoryItem> {
               ),
               const SizedBox(width: 9),
               Expanded(
-                child: Text(
+                child: OverflowText(
                   widget.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight:
@@ -1251,10 +1246,8 @@ class _DesktopCategoryItemState extends State<_DesktopCategoryItem> {
                 const SizedBox(width: 6),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 78),
-                  child: Text(
+                  child: OverflowText(
                     widget.badgeText!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11.5,
                       color: widget.selected

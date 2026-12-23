@@ -19,6 +19,7 @@ import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../theme/dice_logo.dart';
 import '../widgets/brand_icons.dart';
+import '../widgets/overflow_text.dart';
 import '../widgets/studio_form_sheet.dart';
 import '../widgets/v2_ui.dart';
 import '../widgets/windows_caption_bar.dart';
@@ -1173,12 +1174,10 @@ class _LeftNavRail extends StatelessWidget {
                                 const SizedBox(width: 6),
                               ],
                               Flexible(
-                                child: Text(
+                                child: OverflowText(
                                   versionText.isNotEmpty
                                       ? versionText
                                       : 'Dice!Next',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: isDrawer ? 14 : 11.5,
                                     fontFamily: 'monospace',
@@ -1519,10 +1518,8 @@ class _RailGroupHeaderState extends State<_RailGroupHeader> {
                 ),
                 SizedBox(width: widget.large ? 12 : 9),
                 Expanded(
-                  child: Text(
+                  child: OverflowText(
                     widget.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: widget.large ? 15.5 : 13,
                       fontWeight: widget.hasActiveChild
@@ -1721,10 +1718,8 @@ class _RailNavRowState extends State<_RailNavRow> {
                       ),
                       SizedBox(width: widget.large ? 12 : 9),
                       Expanded(
-                        child: Text(
+                        child: OverflowText(
                           label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: widget.large
                                 ? (widget.indent ? 14.5 : 15.5)
@@ -1787,10 +1782,8 @@ class _MobileTabItem extends StatelessWidget {
               color: selected ? tokens.primary : tokens.mutedForeground,
             ),
             const SizedBox(height: 2),
-            Text(
+            OverflowText(
               label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
@@ -2524,10 +2517,8 @@ class _PaletteRow extends StatelessWidget {
             Icon(icon, size: 15.5, color: tokens.mutedForeground),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(
+              child: OverflowText(
                 label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w500,
@@ -2541,10 +2532,8 @@ class _PaletteRow extends StatelessWidget {
                 flex: 0,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 112),
-                  child: Text(
+                  child: OverflowText(
                     trailing!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11.5,
                       fontFamily: 'monospace',

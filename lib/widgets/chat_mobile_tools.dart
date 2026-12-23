@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_tokens.dart';
+import 'overflow_text.dart';
 
 typedef ChatMobileTool = (IconData icon, String label, VoidCallback action);
 
@@ -48,10 +49,8 @@ class _ChatMobileToolsState extends State<ChatMobileTools> {
                             children: [
                               Icon(icon, size: 23, color: tokens.foreground),
                               const SizedBox(height: 5),
-                              Text(
+                              OverflowText(
                                 label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   color: tokens.mutedForeground,

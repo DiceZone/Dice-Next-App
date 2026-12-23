@@ -29,6 +29,7 @@ import '../widgets/chat_message_content.dart';
 import '../widgets/chat_mobile_tools.dart';
 import '../widgets/chat_emoji_picker.dart';
 import '../widgets/entity_avatar.dart';
+import '../widgets/overflow_text.dart';
 import '../widgets/v2_ui.dart';
 import 'data/group_persona_picker.dart';
 import 'data/shared_detail_views.dart';
@@ -3582,12 +3583,10 @@ class _ChatPageState extends State<ChatPage> {
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text(
+                          child: OverflowText(
                             active == null
                                 ? l10n.t('app.chat_bot_default')
                                 : _botSwitcherLabel(active),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w600,
@@ -3839,7 +3838,7 @@ class _ChatPageState extends State<ChatPage> {
             const SizedBox(width: 4),
           ],
           Expanded(
-            child: Text.rich(
+            child: OverflowText.rich(
               TextSpan(
                 text: _roomDisplayName(room),
                 children: [
@@ -3854,8 +3853,6 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                 ],
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 15.5,
                 fontWeight: FontWeight.w600,
@@ -4445,10 +4442,8 @@ class _ChatPageState extends State<ChatPage> {
                       children: [
                         if (isSplit)
                           Expanded(
-                            child: Text(
+                            child: OverflowText(
                               context.tr('app_native.ui.chat.s094'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color:
@@ -4682,10 +4677,8 @@ class _ChatPageState extends State<ChatPage> {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
+                  child: OverflowText(
                     context.tr('app_native.ui.chat.s095', {'p0': '${members.length}'}),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
@@ -4819,10 +4812,8 @@ class _ChatPageState extends State<ChatPage> {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
+                  child: OverflowText(
                     isSim ? context.tr('app_native.ui.chat.s104') : context.tr('app_native.ui.chat.s079'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
@@ -5006,12 +4997,10 @@ class _ChatPageState extends State<ChatPage> {
                               ),
                               const SizedBox(width: 7),
                               Expanded(
-                                child: Text(
+                                child: OverflowText(
                                   '${c['name'] ?? ''}'.isEmpty
                                       ? context.tr('players.default_card')
                                       : '${c['name']}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 12.5,
                                     color: tokens.foreground,
@@ -5136,10 +5125,8 @@ class _ChatPageState extends State<ChatPage> {
                     else
                       const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
+                      child: OverflowText(
                         headerTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
@@ -5251,11 +5238,9 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                   ),
                   Expanded(
-                    child: Text(
+                    child: OverflowText(
                       title,
                       textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w600,
@@ -5583,10 +5568,8 @@ class _ChatPageState extends State<ChatPage> {
                                       child: Icon(icon, size: 19, color: color),
                                     ),
                                     const SizedBox(height: 6),
-                                    Text(
+                                    OverflowText(
                                       label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: tokens.foreground,
@@ -5792,10 +5775,8 @@ class _ChatPageState extends State<ChatPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    OverflowText(
                       room.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
@@ -5823,10 +5804,8 @@ class _ChatPageState extends State<ChatPage> {
                           ),
                           const SizedBox(width: 3),
                           Flexible(
-                            child: Text(
+                            child: OverflowText(
                               idLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontFamily: 'monospace',
@@ -6538,10 +6517,8 @@ class _GroupMemberRailTileState extends State<_GroupMemberRailTile> {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
+                child: OverflowText(
                   widget.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12.5,
                     color: tokens.foreground,
@@ -6730,10 +6707,8 @@ class _ConversationTileState extends State<_ConversationTile> {
                       Row(
                         children: [
                           Expanded(
-                            child: Text(
+                            child: OverflowText(
                               widget.displayName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w500,
@@ -6874,7 +6849,7 @@ class _ForwardMessageDialogState extends State<_ForwardMessageDialog> {
                   dense: true,
                   selected: selected,
                   leading: _CircularRoomAvatar(room: room, size: 32),
-                  title: Text(room.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  title: OverflowText(room.title,),
                   trailing: Icon(selected ? LucideIcons.circleCheck : LucideIcons.circle,
                       size: 17, color: selected ? tokens.primary : tokens.mutedForeground),
                   onTap: () => setState(() {
@@ -6903,7 +6878,7 @@ class _ForwardMessageDialogState extends State<_ForwardMessageDialog> {
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     leading: _CircularRoomAvatar(room: room, size: 28),
-                    title: Text(room.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    title: OverflowText(room.title,),
                     trailing: IconButton(
                       tooltip: context.tr('common.remove'),
                       icon: const Icon(LucideIcons.x, size: 15),
@@ -7595,11 +7570,9 @@ class _VariablePickerDialogState extends State<_VariablePickerDialog> {
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
-                                    child: Text(
+                                    child: OverflowText(
                                       desc,
                                       textAlign: TextAlign.right,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         color: tokens.mutedForeground,
@@ -7704,10 +7677,8 @@ class _PlayerInfoStatRow extends StatelessWidget {
         ),
         const Spacer(),
         Flexible(
-          child: Text(
+          child: OverflowText(
             value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 12.5,
               fontFamily: mono ? 'monospace' : null,

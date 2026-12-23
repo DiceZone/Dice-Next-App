@@ -13,6 +13,7 @@ import '../theme/app_tokens.dart';
 import '../widgets/adapter_avatar.dart';
 import '../widgets/adapter_sub_page.dart';
 import '../widgets/openopq_login_view.dart';
+import '../widgets/overflow_text.dart';
 import '../widgets/secret_text_field.dart';
 import '../widgets/studio_drilldown.dart';
 import '../widgets/bot_api_key.dart';
@@ -1725,10 +1726,8 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        OverflowText(
                           adapter.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w600,
@@ -1737,10 +1736,8 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
                         ),
                         if (loginName.isNotEmpty && loginName != adapter.name) ...[
                           const SizedBox(height: 2),
-                          Text(
+                          OverflowText(
                             loginName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 12,
                               color: tokens.mutedForeground,
@@ -1758,10 +1755,8 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
                 ],
               ),
               const SizedBox(height: 12),
-              Text(
+              OverflowText(
                 adapter.endpoint.isNotEmpty ? adapter.endpoint : transport,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 12,
                   fontFamily: 'monospace',

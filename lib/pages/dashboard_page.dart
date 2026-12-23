@@ -17,6 +17,7 @@ import '../utils/performance_format.dart';
 import '../theme/app_tokens.dart';
 import '../utils/core_time.dart';
 import '../widgets/brand_icons.dart';
+import '../widgets/overflow_text.dart';
 import '../widgets/v2_ui.dart';
 import 'dashboard_actions.dart';
 import 'settings_page.dart';
@@ -483,10 +484,8 @@ class _DashboardPageState extends State<DashboardPage> {
                       Flexible(
                         child: Tooltip(
                           message: title,
-                          child: Text(
+                          child: OverflowText(
                             title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
@@ -540,10 +539,8 @@ class _DashboardPageState extends State<DashboardPage> {
               Icon(icon, size: 15, color: tokens.mutedForeground),
               const SizedBox(width: 7),
               Expanded(
-                child: Text(
+                child: OverflowText(
                   name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
@@ -553,12 +550,10 @@ class _DashboardPageState extends State<DashboardPage> {
               ),
               if (version.isNotEmpty)
                 Expanded(
-                  child: Text(
+                  child: OverflowText(
                     version,
                     textAlign: TextAlign.end,
                     style: subdued,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
             ],
@@ -790,10 +785,8 @@ class _DashboardPageState extends State<DashboardPage> {
                   OsSvgIcon(osId: sys.osId, size: 15),
                   const SizedBox(width: 6),
                   Flexible(
-                    child: Text(
+                    child: OverflowText(
                       sys.os,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
                         color: tokens.mutedForeground,
@@ -896,7 +889,7 @@ class _DashboardPageState extends State<DashboardPage> {
             Tooltip(
               message: details.isEmpty ? mount : '$mount · $details',
               triggerMode: TooltipTriggerMode.tap,
-              child: Text.rich(
+              child: OverflowText.rich(
                 TextSpan(
                   text: mount,
                   children: [
@@ -907,8 +900,6 @@ class _DashboardPageState extends State<DashboardPage> {
                       ),
                   ],
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12, color: tokens.foreground),
               ),
             ),
@@ -982,10 +973,8 @@ class _KpiCellState extends State<_KpiCell> {
                   Icon(widget.icon, size: 13.5, color: tokens.mutedForeground),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: Text(
+                    child: OverflowText(
                       widget.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
@@ -1092,10 +1081,8 @@ class _InteractiveMetricChartState extends State<_InteractiveMetricChart> {
             Icon(widget.icon, size: 14.5, color: tokens.mutedForeground),
             const SizedBox(width: 6),
             Expanded(
-              child: Text(
+              child: OverflowText(
                 widget.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w500,
@@ -1124,10 +1111,9 @@ class _InteractiveMetricChartState extends State<_InteractiveMetricChart> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                OverflowText(
                   subtitle,
                   maxLines: widget.swap == null ? 2 : 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.4,

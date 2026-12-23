@@ -28,6 +28,7 @@ import 'theme/theme_crossfade.dart';
 import 'theme/app_tokens.dart';
 import 'update/app_updater.dart';
 import 'utils/client_error_logs.dart';
+import 'widgets/overflow_text.dart';
 import 'widgets/windows_caption_bar.dart';
 import 'ws/ws_client.dart';
 
@@ -181,9 +182,12 @@ class _DesktopSettingsApp extends StatelessWidget {
             data: MediaQuery.of(context).copyWith(
               textScaler: TextScaler.linear(app.personalization.fontScale),
             ),
-            child: SettingsWindowSurface(
-              nativeFrame: nativeFrame,
-              child: child!,
+            child: OverflowTextScope(
+              scroll: app.personalization.scrollLongText,
+              child: SettingsWindowSurface(
+                nativeFrame: nativeFrame,
+                child: child!,
+              ),
             ),
           );
         },
@@ -330,15 +334,18 @@ class _DiceNextAppState extends State<DiceNextApp> {
                 data: mq.copyWith(
                   textScaler: TextScaler.linear(pers.fontScale),
                 ),
-                child: DesktopShell.supported &&
-                        app.authPhase != AuthGatePhase.authenticated
-                    ? Column(
-                        children: [
-                          const WindowsCaptionBar(),
-                          Expanded(child: content),
-                        ],
-                      )
-                    : content,
+                child: OverflowTextScope(
+                  scroll: pers.scrollLongText,
+                  child: DesktopShell.supported &&
+                          app.authPhase != AuthGatePhase.authenticated
+                      ? Column(
+                          children: [
+                            const WindowsCaptionBar(),
+                            Expanded(child: content),
+                          ],
+                        )
+                      : content,
+                ),
               );
             },
             routerConfig: _router,

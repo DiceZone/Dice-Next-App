@@ -53,6 +53,7 @@ import 'package:dice_next_app/utils/core_time.dart';
 import 'package:dice_next_app/widgets/chat_message_content.dart';
 import 'package:dice_next_app/widgets/chat_emoji_picker.dart';
 import 'package:dice_next_app/widgets/draggable_panel.dart';
+import 'package:dice_next_app/widgets/overflow_text.dart';
 import 'package:dice_next_app/widgets/secret_text_field.dart';
 import 'package:dice_next_app/widgets/studio_drilldown.dart';
 import 'package:dice_next_app/widgets/studio_pagination.dart';
@@ -5167,6 +5168,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.personalization.radiusScale, closeTo(1.6, 0.001));
     expect(state.personalization.fontScale, closeTo(1.12, 0.001));
+
+    // 过长文字自动滚动 applies to the whole App at once.
+    bool scrolls() => OverflowTextScope.scrollOf(
+          tester.element(find.text('过长文字自动滚动')),
+        );
+    expect(scrolls(), isTrue);
+    await tester.ensureVisible(find.text('过长文字自动滚动'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('过长文字自动滚动'));
+    await tester.pumpAndSettle();
+    expect(state.personalization.scrollLongText, isFalse);
+    expect(scrolls(), isFalse);
+    await tester.tap(find.text('过长文字自动滚动'));
+    await tester.pumpAndSettle();
+    expect(scrolls(), isTrue);
 
     // Close Settings modal
     await tester.tap(find.byIcon(LucideIcons.x).first);

@@ -12,6 +12,7 @@ import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../theme/dice_logo.dart';
 import '../widgets/brand_icons.dart';
+import '../widgets/overflow_text.dart';
 import '../widgets/secret_text_field.dart';
 import '../widgets/v2_ui.dart';
 import 'panel_password.dart';
@@ -235,14 +236,12 @@ class _AuthGateState extends State<AuthGate> {
                       SsoProviderLogo(kind: p.kind ?? '', logo: p.logo ?? ''),
                       const SizedBox(width: 8),
                       Flexible(
-                        child: Text(
+                        child: OverflowText(
                           l10n.t('sso.login_with', {
                             'name': p.kind == 'bdc'
                                 ? l10n.t('sso.bdc_name')
                                 : p.name ?? p.id!,
                           }),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
@@ -502,10 +501,8 @@ class _AuthGateState extends State<AuthGate> {
                               ),
                               const SizedBox(width: 7),
                               Flexible(
-                                child: Text(
+                                child: OverflowText(
                                   app.coreUrl,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontFamily: 'monospace',
@@ -705,10 +702,8 @@ class _AuthGateState extends State<AuthGate> {
                   ),
                   const SizedBox(width: 5),
                   Flexible(
-                    child: Text(
+                    child: OverflowText(
                       l10n.t('core.use_local_default'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,

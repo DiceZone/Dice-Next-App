@@ -42,6 +42,7 @@ class PersonalizationConfig {
     this.customFontName = '',
     this.customFontPath = '',
     this.customFontFamily = '',
+    this.scrollLongText = true,
     this._radiusScale,
     this._windowRadiusScale,
   });
@@ -76,6 +77,9 @@ class PersonalizationConfig {
   final String customFontName;
   final String customFontPath;
   final String customFontFamily;
+
+  /// Whether single-line text that does not fit scrolls after a pause.
+  final bool scrollLongText;
   final double? _radiusScale;
   final double? _windowRadiusScale;
   double get radiusScale => _radiusScale ?? (_windowsVersion == null ? 1.0 : 0.7);
@@ -95,6 +99,7 @@ class PersonalizationConfig {
     String? customFontName,
     String? customFontPath,
     String? customFontFamily,
+    bool? scrollLongText,
     double? radiusScale,
     double? windowRadiusScale,
   }) {
@@ -109,6 +114,7 @@ class PersonalizationConfig {
       customFontName: customFontName ?? this.customFontName,
       customFontPath: customFontPath ?? this.customFontPath,
       customFontFamily: customFontFamily ?? this.customFontFamily,
+      scrollLongText: scrollLongText ?? this.scrollLongText,
       radiusScale: (radiusScale ?? this.radiusScale).clamp(0.0, 2.0),
       windowRadiusScale:
           (windowRadiusScale ?? this.windowRadiusScale).clamp(0.0, 2.0),
@@ -125,6 +131,7 @@ class PersonalizationConfig {
         'customFontName': customFontName,
         'customFontPath': customFontPath,
         'customFontFamily': customFontFamily,
+        'scrollLongText': scrollLongText,
         'radiusScale': radiusScale,
         'windowRadiusScale': windowRadiusScale,
       };
@@ -148,6 +155,7 @@ class PersonalizationConfig {
       customFontName: json['customFontName']?.toString() ?? '',
       customFontPath: json['customFontPath']?.toString() ?? '',
       customFontFamily: json['customFontFamily']?.toString() ?? '',
+      scrollLongText: json['scrollLongText'] != false,
       radiusScale: radiusScale,
       // Older profiles had one explicit scale for both components and windows.
       windowRadiusScale:
@@ -179,6 +187,7 @@ class PersonalizationConfig {
         other.customFontName == customFontName &&
         other.customFontPath == customFontPath &&
         other.customFontFamily == customFontFamily &&
+        other.scrollLongText == scrollLongText &&
         other.radiusScale == radiusScale &&
         other.windowRadiusScale == windowRadiusScale;
   }
@@ -194,6 +203,7 @@ class PersonalizationConfig {
         customFontName,
         customFontPath,
         customFontFamily,
+        scrollLongText,
         radiusScale,
         windowRadiusScale,
       );

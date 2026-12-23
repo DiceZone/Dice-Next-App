@@ -19,6 +19,7 @@ import '../update/release_feed.dart';
 import '../utils/core_time.dart';
 import '../widgets/about_badge.dart';
 import '../widgets/draggable_panel.dart';
+import '../widgets/overflow_text.dart';
 import '../widgets/v2_ui.dart';
 import 'project_info_pages.dart';
 
@@ -2055,11 +2056,9 @@ class _AboutScrollHostState extends State<AboutScrollHost> {
                         Expanded(
                           child: Opacity(
                             opacity: t,
-                            child: Text(
+                            child: OverflowText(
                               l10n.t('nav.about'),
                               textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w600,
@@ -2086,10 +2085,8 @@ class _AboutScrollHostState extends State<AboutScrollHost> {
                                 alignment: Alignment.centerLeft,
                                 child: Opacity(
                                   opacity: t,
-                                  child: Text(
+                                  child: OverflowText(
                                     l10n.t('nav.about'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 17,
                                       fontWeight: FontWeight.w600,

@@ -11,6 +11,7 @@ import '../l10n/app_localizations.dart';
 import '../layout/app_shell.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
+import '../widgets/overflow_text.dart';
 import '../widgets/v2_ui.dart';
 import 'settings_page.dart';
 
@@ -373,10 +374,8 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                               ]
                             : null,
                       ),
-                      child: Text(
+                      child: OverflowText(
                         lvl.$2,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: isDesktop ? 12 : 11,
                           fontWeight: _minLevel == lvl.$1
@@ -468,12 +467,10 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                         const SizedBox(width: 6),
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 96),
-                          child: Text(
+                          child: OverflowText(
                             _selectedModule.isEmpty
                                 ? l10n.t('common.all')
                                 : _selectedModule,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: _selectedModule.isNotEmpty

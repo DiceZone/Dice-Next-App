@@ -11,6 +11,7 @@ import '../utils/load_tracker.dart';
 import '../utils/local_file_io.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/load_failure_banner.dart';
+import '../widgets/overflow_text.dart';
 import '../widgets/v2_ui.dart';
 import 'legacy_import_page.dart';
 import 'notice_webhook_editor.dart';
@@ -800,13 +801,12 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
                                       child: Row(
                                         children: [
                                           Expanded(
-                                            child: Text(
+                                            child: OverflowText(
                                               '${t['display_name'] ?? t['name'] ?? t['chat_id']} (${t['chat_id']})',
                                               style: TextStyle(
                                                 fontSize: 12.5,
                                                 color: tokens.foreground,
                                               ),
-                                              overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
                                           Text(

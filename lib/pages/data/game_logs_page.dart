@@ -14,6 +14,7 @@ import '../../theme/app_tokens.dart';
 import '../../utils/core_time.dart';
 import '../../utils/local_file_io.dart';
 import '../../widgets/confirm_dialog.dart';
+import '../../widgets/overflow_text.dart';
 import '../../widgets/studio_drilldown.dart';
 import '../../widgets/v2_ui.dart';
 import 'data_section_page.dart';
@@ -682,10 +683,8 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  OverflowText(
                     record.name(l10n),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
@@ -693,10 +692,8 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  Text(
+                  OverflowText(
                     subMeta.isEmpty ? identifier : '$identifier · $subMeta',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11.5,
                       fontFamily: 'monospace',
@@ -742,10 +739,8 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
                   ),
                   if (storageText.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(
+                    OverflowText(
                       storageText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11.5,
                         color: tokens.mutedForeground,
@@ -761,19 +756,15 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  OverflowText(
                     timePrimary.isEmpty ? '—' : timePrimary,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12, color: tokens.foreground),
                   ),
                   if (timeSecondary.isNotEmpty &&
                       timeSecondary != timePrimary) ...[
                     const SizedBox(height: 2),
-                    Text(
+                    OverflowText(
                       timeSecondary,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11,
                         color: tokens.mutedForeground,

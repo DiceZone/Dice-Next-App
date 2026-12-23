@@ -7,6 +7,7 @@ import '../layout/app_shell.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/draggable_panel.dart';
+import '../widgets/overflow_text.dart';
 import '../widgets/v2_ui.dart';
 import 'settings_page.dart';
 
@@ -355,10 +356,8 @@ class _QuickDrillCardState extends State<_QuickDrillCard> {
               ),
               const SizedBox(width: 9),
               Expanded(
-                child: Text(
+                child: OverflowText(
                   widget.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,

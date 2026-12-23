@@ -11,6 +11,7 @@ import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/local_file_io.dart';
 import '../../widgets/confirm_dialog.dart';
+import '../../widgets/overflow_text.dart';
 import '../../widgets/v2_ui.dart';
 import '../../widgets/studio_drilldown.dart';
 import '../data/qq_material_library.dart';
@@ -769,9 +770,8 @@ class _QqOfficialWorkspaceViewState extends State<QqOfficialWorkspaceView> {
                         for (final a in list)
                           DropdownMenuItem(
                             value: '${a['id'] ?? ''}',
-                            child: Text(
+                            child: OverflowText(
                               '${a['name'] ?? a['id']} (${a['id']})',
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                       ],
@@ -1770,10 +1770,8 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
                     for (final rec in _records)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: Text(
+                        title: OverflowText(
                           rec.remark.isEmpty ? rec.id : '${rec.remark} (${rec.id})',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
                         subtitle: Text(
                           '${rec.scope} · ${rec.targetType} · ${rec.items.length} items',
@@ -2362,12 +2360,8 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                                   final imageId = '${item['image_id'] ?? ''}';
                                   final name = '${item['file_name'] ?? imageId}';
                                   return ListTile(
-                                    title: Text(name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis),
-                                    subtitle: Text(url,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                    title: OverflowText(name),
+                                    subtitle: OverflowText(url,
                                         style: const TextStyle(
                                             fontFamily: 'monospace',
                                             fontSize: 11)),
@@ -2548,16 +2542,14 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                         items: [
                           DropdownMenuItem(
                             value: 'card',
-                            child: Text(
+                            child: OverflowText(
                               context.tr('app_native.qq_bot.mode_card'),
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           DropdownMenuItem(
                             value: 'markdown',
-                            child: Text(
+                            child: OverflowText(
                               context.tr('app_native.qq_bot.mode_markdown'),
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
@@ -2579,16 +2571,14 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                         items: [
                           DropdownMenuItem(
                             value: 'group',
-                            child: Text(
+                            child: OverflowText(
                               context.tr('app_native.qq_bot.scope_group'),
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           DropdownMenuItem(
                             value: 'c2c',
-                            child: Text(
+                            child: OverflowText(
                               context.tr('app_native.qq_bot.scope_c2c'),
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
