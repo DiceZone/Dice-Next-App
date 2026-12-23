@@ -12,7 +12,7 @@ import '../utils/local_file_io.dart';
 import '../widgets/v2_ui.dart';
 import '../l10n/app_localizations.dart';
 
-/// Rich Personalization control sections embedded in Settings -> 外观与语言:
+/// Rich Personalization control sections embedded in Settings -> 界面设置:
 /// - Theme accent color presets + interactive HSV Color Picker
 /// - Surface opacity & frosted-glass blur (`磨砂`)
 /// - Custom background wallpaper (upload + opacity + blur)

@@ -3678,7 +3678,7 @@ void main() {
       '通知设置',
       '定时任务',
       '备份恢复',
-      '外观与语言',
+      '界面设置',
       '核心连接',
       '关于项目',
     ]) {
@@ -4274,14 +4274,14 @@ void main() {
     await tester.tap(find.text('系统设置').first);
     await tester.pumpAndSettle();
 
-    // 外观与语言 closes the 系统设置 group; 核心连接 and 关于项目 share the next one.
+    // 界面设置 closes the 系统设置 group; 核心连接 and 关于项目 share the next one.
     // WebUI 设置 lives inside 核心连接, and 退出程序 sits at the bottom.
     StudioGroupedSection sectionOf(String title) =>
         tester.widget<StudioGroupedSection>(find.ancestor(
           of: find.widgetWithText(StudioGroupedRow, title),
           matching: find.byType(StudioGroupedSection),
         ));
-    expect(sectionOf('外观与语言'), same(sectionOf('基础设置')));
+    expect(sectionOf('界面设置'), same(sectionOf('基础设置')));
     expect(sectionOf('核心连接'), same(sectionOf('关于项目')));
     expect(sectionOf('核心连接'), isNot(same(sectionOf('基础设置'))));
     expect(find.text('客户端与面板'), findsNothing);
@@ -4299,9 +4299,9 @@ void main() {
     await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
     await tester.pumpAndSettle();
 
-    // Verify 外观与语言 has 2 side-by-side cards (浅色 / 深色) + 跟随系统 switch below
-    await tester.ensureVisible(find.text('外观与语言').first);
-    await tester.tap(find.text('外观与语言').first);
+    // Verify 界面设置 has 2 side-by-side cards (浅色 / 深色) + 跟随系统 switch below
+    await tester.ensureVisible(find.text('界面设置').first);
+    await tester.tap(find.text('界面设置').first);
     await tester.pumpAndSettle();
     final lightPos = tester.getTopLeft(find.text('浅色').first);
     final darkPos = tester.getTopLeft(find.text('深色').first);
@@ -5142,8 +5142,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('程序运行日志设置'), findsOneWidget);
 
-    // 3. Personalization UI in 外观与语言 scales accent color & corner radius live
-    await tester.tap(find.text('外观与语言').first);
+    // 3. Personalization UI in 界面设置 scales accent color & corner radius live
+    await tester.tap(find.text('界面设置').first);
     await tester.pumpAndSettle();
     expect(find.text('主题色'), findsOneWidget);
     expect(find.text('背景图片'), findsOneWidget);
