@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 
 import '../../api/core_api_client.dart';
 import '../../l10n/app_localizations.dart';
+import '../../skin/skin_theme.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/core_time.dart';
@@ -424,7 +425,7 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
     final params = {'name': record.name(l10n), 'code': record.id};
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => StudioAlertDialog(
         title: Text(l10n.t('logs.end_session_title')),
         content: Text(l10n.t('logs.end_session_desc', params)),
         actions: [
@@ -543,10 +544,13 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
     );
     return Container(
       key: ValueKey('logs-wide-table-${_tab.name}'),
-      decoration: BoxDecoration(
-        color: StudioGroupedStyleScope.cardColor(context),
-        borderRadius: BorderRadius.circular(tokens.r(14)),
-        border: Border.all(color: tokens.hairline),
+      decoration: tokens.skinned(
+        'card',
+        BoxDecoration(
+          color: StudioGroupedStyleScope.cardColor(context),
+          borderRadius: BorderRadius.circular(tokens.r(14)),
+          border: Border.all(color: tokens.hairline),
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(

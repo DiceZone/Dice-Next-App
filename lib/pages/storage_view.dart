@@ -79,7 +79,7 @@ class _StorageViewState extends State<StorageView> {
     final names = _selected.map((id) => _t(id)).join('\n');
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StudioAlertDialog(
         scrollable: true,
         title: Text(_t('confirmTitle')),
         content: Text(
@@ -137,7 +137,7 @@ class _StorageViewState extends State<StorageView> {
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Column(
             children: [
-              const LinearProgressIndicator(),
+              const StudioProgressBar(),
               const SizedBox(height: 8),
               Text(_t('scanning')),
             ],
@@ -215,7 +215,7 @@ class _StorageViewState extends State<StorageView> {
           ],
         ),
         if (!widget.compact) ...[
-          if (_busy) const LinearProgressIndicator(),
+          if (_busy) const StudioProgressBar(),
           if (_notice != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),

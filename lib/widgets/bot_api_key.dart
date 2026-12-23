@@ -25,7 +25,7 @@ class BotApiKeyHelp extends StatelessWidget {
       constraints: const BoxConstraints.tightFor(width: 32, height: 32),
       onPressed: () => showDialog<void>(
         context: context,
-        builder: (dialog) => AlertDialog(
+        builder: (dialog) => StudioAlertDialog(
           backgroundColor: tokens.card,
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(

@@ -937,13 +937,12 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
                       borderRadius: BorderRadius.circular(999),
                       child: SizedBox(
                         height: 5,
-                        child: LinearProgressIndicator(
+                        child: StudioProgressBar(
                           value: upd.totalBytes > 0
                               ? (upd.downloadedBytes / upd.totalBytes)
                                   .clamp(0.0, 1.0)
                               : null,
                           backgroundColor: tokens.hairline,
-                          valueColor: AlwaysStoppedAnimation(tokens.primary),
                         ),
                       ),
                     ),
@@ -1249,7 +1248,7 @@ class _CoreUpdatePackagePageState extends State<_CoreUpdatePackagePage> {
       context: context,
       builder: (ctx) {
         final tokens = AppTokens.of(ctx);
-        return AlertDialog(
+        return StudioAlertDialog(
           backgroundColor: tokens.card,
           title: Text(
             l10n.t('about.package_delete_confirm_title'),
@@ -1986,8 +1985,9 @@ class _AboutScrollHostState extends State<AboutScrollHost> {
     final tokens = AppTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final canvasBg = StudioGroupedStyleScope.canvasColor(context);
-    final hairline =
-        isDark ? const Color(0xFF242732) : const Color(0xFFE4E6EC);
+    final hairline = AppTokens.of(context).skin != null
+        ? AppTokens.of(context).hairline
+        : isDark ? const Color(0xFF242732) : const Color(0xFFE4E6EC);
     final t = _headerAlpha;
 
     final content = AboutSettingsView(

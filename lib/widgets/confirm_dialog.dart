@@ -20,7 +20,7 @@ Future<bool> showConfirmDialog(
   final res = await showDialog<bool>(
     context: context,
     barrierColor: Colors.black.withValues(alpha: 0.28),
-    builder: (ctx) => Dialog(
+    builder: (ctx) => StudioDialog(
       backgroundColor: tokens.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(tokens.radius2Xl),

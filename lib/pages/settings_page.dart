@@ -16,6 +16,7 @@ import '../platform/android_bridge.dart';
 import '../platform/bundled_core_host.dart';
 import '../platform/core_discovery.dart';
 import '../platform/desktop_windows.dart';
+import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../utils/client_error_logs.dart';
@@ -182,7 +183,7 @@ class _DesktopSettingsHostState extends State<DesktopSettingsHost> {
               bindings: {
                 const SingleActivator(LogicalKeyboardKey.escape): _close,
               },
-              child: Dialog(
+              child: StudioDialog(
                 backgroundColor: Colors.transparent,
                 elevation: 0,
                 insetPadding: EdgeInsets.zero,
@@ -237,7 +238,7 @@ class SettingsWindowSurface extends StatelessWidget {
     final tokens = AppTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     if (nativeFrame) {
-      final sidebar = _settingsSidebarColor(isDark);
+      final sidebar = _settingsSidebarColor(tokens, isDark);
       return WindowsFrameStyle(
         settings: true,
         radius: tokens.windowRadius,
@@ -269,8 +270,12 @@ class SettingsWindowSurface extends StatelessWidget {
   }
 }
 
-Color _settingsSidebarColor(bool isDark) =>
-    isDark ? const Color(0xFF181A20) : Colors.white;
+Color _settingsSidebarColor(AppTokens tokens, bool isDark) =>
+    tokens.skin != null
+        ? tokens.rail
+        : isDark
+            ? const Color(0xFF181A20)
+            : Colors.white;
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
@@ -630,7 +635,7 @@ class _SettingsPageState extends State<SettingsPage> {
       context: dialogCtx,
       builder: (ctx) {
         final tokens = AppTokens.of(ctx);
-        return AlertDialog(
+        return StudioAlertDialog(
           backgroundColor: tokens.card,
           title: Text(
             l10n.t(
@@ -1178,7 +1183,8 @@ class _SettingsPageState extends State<SettingsPage> {
 
             // Desktop two-pane settings with full N-level drill-down support
             // in the right pane + neutral pure-white left sidebar!
-            final sidebarBg = _settingsSidebarColor(isDark);
+            final skinned = tokens.skin != null;
+            final sidebarBg = _settingsSidebarColor(tokens, isDark);
             final subSnapshot = List<_SettingsSubRoute>.unmodifiable(_subPages);
             final isAbout = _activeSection == _SysSection.about;
             final parentSection = _parentSection(_activeSection);
@@ -1192,16 +1198,22 @@ class _SettingsPageState extends State<SettingsPage> {
               return Container(
                 height: 54,
                 padding: EdgeInsets.fromLTRB(showBack ? 14 : 26, 0, 14, 0),
-                decoration: BoxDecoration(
-                  color: canvasBg,
-                  border: Border(
-                    bottom: BorderSide(
-                      color: isDark
-                          ? const Color(0xFF22252F)
-                          : const Color(0xFFE6E8EC),
-                      width: 0.5,
+                decoration: tokens.skinned(
+                  'topbar',
+                  BoxDecoration(
+                    color: skinned ? tokens.card : canvasBg,
+                    border: Border(
+                      bottom: BorderSide(
+                        color: skinned
+                            ? tokens.border
+                            : isDark
+                                ? const Color(0xFF22252F)
+                                : const Color(0xFFE6E8EC),
+                        width: 0.5,
+                      ),
                     ),
                   ),
+                  own: const {'border'},
                 ),
                 child: Row(
                   children: [
@@ -1297,15 +1309,21 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 Container(
                   width: 214,
-                  decoration: BoxDecoration(
-                    color: sidebarBg,
-                    border: Border(
-                      right: BorderSide(
-                        color: isDark
-                            ? const Color(0xFF262934)
-                            : const Color(0xFFEAECEF),
+                  decoration: tokens.skinned(
+                    'sidebar',
+                    BoxDecoration(
+                      color: sidebarBg,
+                      border: Border(
+                        right: BorderSide(
+                          color: skinned
+                              ? tokens.border
+                              : isDark
+                                  ? const Color(0xFF262934)
+                                  : const Color(0xFFEAECEF),
+                        ),
                       ),
                     ),
+                    own: const {'border'},
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1750,6 +1768,9 @@ class _SettingsPageState extends State<SettingsPage> {
   ) {
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
     final followSystem = app.themeMode == ThemeMode.system;
+    final skin = app.skin?.skin;
+    final lockedMode = app.skin?.lockedMode;
+    final fixedMode = followSystem || lockedMode != null;
     final platformDark =
         MediaQuery.platformBrightnessOf(context) == Brightness.dark;
 
@@ -1778,6 +1799,7 @@ class _SettingsPageState extends State<SettingsPage> {
               child: StudioThemePreviewCard(
                 mode: ThemeMode.light,
                 label: l10n.t('settings.theme_light'),
+                skin: skin,
                 selected: !followSystem && app.themeMode == ThemeMode.light,
                 onTap: () => app.setThemeMode(ThemeMode.light),
               ),
@@ -1789,6 +1811,7 @@ class _SettingsPageState extends State<SettingsPage> {
               child: StudioThemePreviewCard(
                 mode: ThemeMode.dark,
                 label: l10n.t('settings.theme_dark'),
+                skin: skin,
                 selected: !followSystem && app.themeMode == ThemeMode.dark,
                 onTap: () => app.setThemeMode(ThemeMode.dark),
               ),
@@ -1803,13 +1826,18 @@ class _SettingsPageState extends State<SettingsPage> {
       children: [
         StudioGroupedSection(
           title: l10n.t('settings.theme'),
+          footer: switch (lockedMode) {
+            ThemeMode.light => l10n.t('skin.only_light'),
+            ThemeMode.dark => l10n.t('skin.only_dark'),
+            _ => null,
+          },
           children: [
             IgnorePointer(
-              ignoring: followSystem,
+              ignoring: fixedMode,
               child: AnimatedOpacity(
                 duration: const Duration(milliseconds: 180),
-                opacity: followSystem ? 0.38 : 1.0,
-                child: followSystem
+                opacity: fixedMode ? 0.38 : 1.0,
+                child: fixedMode
                     ? ColorFiltered(
                         colorFilter: grayscaleFilter,
                         child: previewRow,
@@ -1822,7 +1850,7 @@ class _SettingsPageState extends State<SettingsPage> {
               title: l10n.t('settings.theme_system'),
               trailing: V2Switch(
                 value: followSystem,
-                onChanged: (on) {
+                onChanged: lockedMode != null ? null : (on) {
                   if (on) {
                     app.setThemeMode(ThemeMode.system);
                   } else {
@@ -2494,6 +2522,14 @@ class _SettingsCategoryTileState extends State<_SettingsCategoryTile> {
     final bg = widget.selected
         ? tokens.railActive
         : (_hovered ? tokens.railHover : tokens.railHover.withValues(alpha: 0));
+    final states = {
+      if (_hovered) SkinState.hover,
+      if (widget.selected) SkinState.selected,
+    };
+    // A red action keeps its colour in every skin.
+    final box = widget.destructive
+        ? null
+        : tokens.skinBox('nav.item', states);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1.5),
@@ -2506,9 +2542,13 @@ class _SettingsCategoryTileState extends State<_SettingsCategoryTile> {
           child: Container(
             height: 36,
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(tokens.r(8)),
+            decoration: tokens.skinned(
+              'nav.item',
+              BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(tokens.r(8)),
+              ),
+              states: states,
             ),
             child: Row(
               children: [
@@ -2517,15 +2557,15 @@ class _SettingsCategoryTileState extends State<_SettingsCategoryTile> {
                   size: 16.5,
                   color: widget.destructive
                       ? tokens.destructive
-                      : (widget.selected
+                      : box.ink(widget.selected
                           ? tokens.foreground
                           : tokens.foreground.withValues(alpha: 0.72)),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: OverflowText(
-                    widget.label,
-                    style: TextStyle(
+                    box.label(widget.label),
+                    style: box.style(TextStyle(
                       fontSize: 13.5,
                       fontWeight:
                           widget.selected ? FontWeight.w500 : FontWeight.w400,
@@ -2534,7 +2574,7 @@ class _SettingsCategoryTileState extends State<_SettingsCategoryTile> {
                           : (widget.selected
                               ? tokens.foreground
                               : tokens.foreground.withValues(alpha: 0.84)),
-                    ),
+                    )),
                   ),
                 ),
                 if (widget.badgeDot)
@@ -2822,8 +2862,8 @@ class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
           FractionalTranslation(
             translation: Offset(animValue, 0),
             child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: widget.surfaceColor,
+              decoration: AppTokens.of(context).page(
+                widget.surfaceColor,
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(
@@ -2891,8 +2931,8 @@ class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
         child: FractionalTranslation(
           translation: Offset(dx, 0),
           child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: widget.surfaceColor,
+            decoration: AppTokens.of(context).page(
+              widget.surfaceColor,
               boxShadow: shadowAlpha > 0.001
                   ? [
                       BoxShadow(

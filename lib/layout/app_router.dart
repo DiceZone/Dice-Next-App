@@ -11,6 +11,7 @@ import '../pages/data_pages.dart';
 import '../pages/extensions_hub_page.dart';
 import '../pages/runtime_logs_page.dart';
 import '../pages/settings_page.dart';
+import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import 'app_shell.dart';
@@ -462,8 +463,8 @@ class _StudioPageRoute extends PageRoute<void> {
               child: SlideTransition(
                 position: slideIn,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: pageBg,
+                  decoration: AppTokens.of(context).page(
+                    pageBg,
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black

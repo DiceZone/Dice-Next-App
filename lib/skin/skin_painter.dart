@@ -1,0 +1,368 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:material_ui/material_ui.dart';
+
+import 'skin.dart';
+
+/// 皮肤里引用的图片，键为 `images/...`。
+typedef SkinImages = Map<String, ui.Image>;
+
+/// 按皮肤绘制一个元件。[base] 是元件原有外观，皮肤没有更改的内容沿用它。
+class SkinDecoration extends Decoration {
+  const SkinDecoration(this.box, this.base, this.images);
+
+  final SkinBox box;
+  final BoxDecoration base;
+  final SkinImages images;
+
+  // 外框不影响元件尺寸：内边距始终与原有外观一致。
+  @override
+  EdgeInsetsGeometry get padding => base.padding;
+
+  @override
+  bool get isComplex => true;
+
+  Color? get _color => switch (box.values['fill']) {
+        Color color => color,
+        SkinGradient() => null,
+        _ => box.has('fill') ? null : base.color,
+      };
+
+  SkinBorder? get _border {
+    if (box.has('border')) return box.border;
+    final side = base.border?.top;
+    return side == null || side.style == BorderStyle.none || !base.border!.isUniform ? null : SkinBorder(side.color, side.width);
+  }
+
+  _Outline _outline(Rect rect, [TextDirection? direction]) {
+    final shape = box.shape;
+    if (shape == null) {
+      if (base.shape == BoxShape.circle) return _Outline.round(rect, List.filled(4, rect.shortestSide / 2));
+      final radius = base.borderRadius?.resolve(direction) ?? BorderRadius.zero;
+      return _Outline.round(rect, [radius.topLeft.x, radius.topRight.x, radius.bottomRight.x, radius.bottomLeft.x]);
+    }
+    return switch (shape.style) {
+      'pill' => _Outline.round(rect, List.filled(4, rect.shortestSide / 2)),
+      'cut' => _Outline.cut(rect, shape.corners),
+      _ => _Outline.round(rect, shape.corners),
+    };
+  }
+
+  @override
+  Path getClipPath(Rect rect, TextDirection textDirection) => _outline(rect, textDirection).path;
+
+  @override
+  bool hitTest(Size size, Offset position, {TextDirection? textDirection}) => (Offset.zero & size).contains(position);
+
+  @override
+  Decoration? lerpFrom(Decoration? a, double t) => a is SkinDecoration ? _mix(a, this, t) : this;
+
+  @override
+  Decoration? lerpTo(Decoration? b, double t) => b is SkinDecoration ? _mix(this, b, t) : b ?? this;
+
+  /// 状态切换时，纯色底与外框渐变，其余内容直接换成新的样子。
+  static SkinDecoration _mix(SkinDecoration a, SkinDecoration b, double t) {
+    if (t <= 0) return a;
+    if (t >= 1) return b;
+    final values = {...b.box.values};
+    if (b.box.values['fill'] is! SkinGradient) {
+      values['fill'] = Color.lerp(a._color ?? b._color?.withAlpha(0), b._color ?? a._color?.withAlpha(0), t);
+    }
+    final from = a._border, to = b._border;
+    if (from != null && to != null) values['border'] = SkinBorder(Color.lerp(from.color, to.color, t)!, to.width);
+    return SkinDecoration(SkinBox(values), b.base, b.images);
+  }
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) => _SkinPainter(this);
+
+  /// 只画上层的外框与标记，用于底色由 Material 自己绘制的元件。
+  void paintForeground(Canvas canvas, Rect rect, [TextDirection? direction]) {
+    final shape = _outline(rect, direction);
+    _marks(canvas, rect, shape);
+    _edge(canvas, rect, shape);
+  }
+
+  void paint(Canvas canvas, Rect rect, [TextDirection? direction]) {
+    if (rect.isEmpty) return;
+    final shape = _outline(rect, direction);
+    // 切角零件不绘制阴影，与 WebUI 一致。
+    if (box.shape?.style != 'cut') {
+      if (box.has('shadow')) {
+        if (box.shadow case final shadow?) {
+          _shadow(canvas, shape, BoxShadow(color: shadow.color, offset: Offset(shadow.x, shadow.y), blurRadius: shadow.blur));
+        }
+      } else {
+        for (final shadow in base.boxShadow ?? const <BoxShadow>[]) {
+          _shadow(canvas, shape, shadow);
+        }
+      }
+    }
+    if (_color case final color? when color.a > 0) canvas.drawPath(shape.path, Paint()..color = color);
+    if (box.values['fill'] case final SkinGradient fill) {
+      canvas.drawPath(shape.path, Paint()..shader = _gradient(rect, fill));
+    } else if (!box.has('fill') && base.gradient != null) {
+      canvas.drawPath(shape.path, Paint()..shader = base.gradient!.createShader(rect, textDirection: direction));
+    }
+    if (box.texture case final texture?) {
+      canvas.save();
+      canvas.clipPath(shape.path);
+      _texture(canvas, rect, texture);
+      canvas.restore();
+    }
+    _marks(canvas, rect, shape);
+    _edge(canvas, rect, shape);
+  }
+
+  void _shadow(Canvas canvas, _Outline shape, BoxShadow shadow) =>
+      canvas.drawPath(shape.path.shift(shadow.offset), shadow.toPaint());
+
+  void _edge(Canvas canvas, Rect rect, _Outline shape) {
+    if (box.image case final image?) {
+      if (images[image.src] case final picture?) _nineSlice(canvas, rect, picture, image);
+      return;
+    }
+    if (_border case final border? when border.color.a > 0) {
+      canvas.drawPath(
+        shape.inset(border.width / 2),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = border.width
+          ..color = border.color,
+      );
+    }
+  }
+
+  void _marks(Canvas canvas, Rect rect, _Outline shape) {
+    if (box.marks.isEmpty) return;
+    canvas.save();
+    canvas.clipPath(shape.path);
+    // 靠前的标记画在上层。
+    for (final mark in box.marks.reversed) {
+      final paint = Paint()..color = mark.color;
+      if (mark.kind == 'corner') {
+        final (corner, x, y) = switch (mark.side) {
+          'tl' => (rect.topLeft, 1, 1),
+          'tr' => (rect.topRight, -1, 1),
+          'br' => (rect.bottomRight, -1, -1),
+          _ => (rect.bottomLeft, 1, -1),
+        };
+        canvas.drawPath(
+          Path()..addPolygon([corner, corner.translate(x * mark.size, 0), corner.translate(0, y * mark.size)], true),
+          paint,
+        );
+        continue;
+      }
+      final vertical = mark.side == 'left' || mark.side == 'right';
+      final size = vertical
+          ? Size(mark.size, rect.height * mark.length / 100)
+          : Size(rect.width * mark.length / 100, mark.size);
+      final along = switch (mark.align) { 'start' => -1.0, 'end' => 1.0, _ => 0.0 };
+      final across = mark.side == 'left' || mark.side == 'top' ? -1.0 : 1.0;
+      final bar = (vertical ? Alignment(across, along) : Alignment(along, across)).inscribe(size, rect);
+      if (!mark.stripes) {
+        canvas.drawRect(bar, paint);
+      } else {
+        canvas.save();
+        canvas.clipRect(bar);
+        _diagonals(canvas, bar, 4, 8, mark.color);
+        canvas.restore();
+      }
+    }
+    canvas.restore();
+  }
+
+  void _texture(Canvas canvas, Rect rect, SkinTexture texture) {
+    if (texture.kind == 'image') {
+      final image = images[texture.src];
+      if (image == null) return;
+      final matrix = Matrix4.identity()
+        ..translateByDouble(rect.left, rect.top, 0, 1)
+        ..scaleByDouble(1 / texture.scale, 1 / texture.scale, 1, 1);
+      canvas.drawRect(rect, Paint()..shader = ImageShader(image, TileMode.repeated, TileMode.repeated, matrix.storage));
+      return;
+    }
+    final size = texture.size, color = texture.color!;
+    if (texture.kind == 'stripes') return _diagonals(canvas, rect, 1, size, color);
+    final points = <double>[];
+    if (texture.kind == 'grid') {
+      for (var x = rect.left + 0.5; x < rect.right; x += size) {
+        points.addAll([x, rect.top, x, rect.bottom]);
+      }
+      for (var y = rect.top + 0.5; y < rect.bottom; y += size) {
+        points.addAll([rect.left, y, rect.right, y]);
+      }
+    } else {
+      for (var y = rect.top + size / 2; y < rect.bottom + 1; y += size) {
+        for (var x = rect.left + size / 2; x < rect.right + 1; x += size) {
+          points..add(x)..add(y);
+        }
+      }
+    }
+    canvas.drawRawPoints(
+      texture.kind == 'grid' ? ui.PointMode.lines : ui.PointMode.points,
+      Float32List.fromList(points),
+      Paint()
+        ..color = color
+        ..strokeWidth = texture.kind == 'grid' ? 1 : 2.5
+        ..strokeCap = texture.kind == 'grid' ? StrokeCap.butt : StrokeCap.round,
+    );
+  }
+
+  /// 自左上角起、向右上倾斜的平行线，[width] 为线宽，[period] 为间距。
+  static void _diagonals(Canvas canvas, Rect rect, double width, double period, Color color) {
+    final points = <double>[];
+    final end = (rect.width + rect.height) / math.sqrt2;
+    for (var offset = width / 2; offset - width / 2 < end; offset += period) {
+      final reach = offset * math.sqrt2;
+      points.addAll([rect.left + reach + width, rect.top - width, rect.left - width, rect.top + reach + width]);
+    }
+    canvas.drawRawPoints(ui.PointMode.lines, Float32List.fromList(points), Paint()
+      ..color = color
+      ..strokeWidth = width);
+  }
+
+  static ui.Gradient _gradient(Rect rect, SkinGradient fill) {
+    final angle = fill.angle * math.pi / 180;
+    final direction = Offset(math.sin(angle), -math.cos(angle));
+    final reach = direction * ((rect.width * direction.dx).abs() + (rect.height * direction.dy).abs()) / 2;
+    return ui.Gradient.linear(rect.center - reach, rect.center + reach, [fill.from, fill.to]);
+  }
+
+  static void _nineSlice(Canvas canvas, Rect rect, ui.Image picture, SkinImage image) {
+    final [top, right, bottom, left] = image.slice;
+    final center = Rect.fromLTRB(left, top, picture.width - right, picture.height - bottom);
+    if (center.width < 1 || center.height < 1) return;
+    canvas.save();
+    canvas.translate(rect.left, rect.top);
+    canvas.scale(1 / image.scale);
+    canvas.drawImageNine(picture, center, Offset.zero & (rect.size * image.scale), Paint()..filterQuality = FilterQuality.medium);
+    canvas.restore();
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is SkinDecoration && identical(other.box, box) && other.base == base && identical(other.images, images);
+
+  @override
+  int get hashCode => Object.hash(identityHashCode(box), base);
+}
+
+class _SkinPainter extends BoxPainter {
+  _SkinPainter(this.decoration);
+  final SkinDecoration decoration;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) =>
+      decoration.paint(canvas, offset & configuration.size!, configuration.textDirection);
+}
+
+/// 元件外形：圆角或 45 度切角。
+class _Outline {
+  const _Outline.round(this.rect, this.corners) : cut = false;
+  const _Outline.cut(this.rect, this.corners) : cut = true;
+
+  final Rect rect;
+  final List<double> corners;
+  final bool cut;
+
+  Path get path => inset(0);
+
+  Path inset(double by) {
+    final area = rect.deflate(by);
+    if (area.isEmpty) return Path();
+    if (!cut) {
+      final [tl, tr, br, bl] = [for (final corner in corners) Radius.circular(math.max(0, corner - by))];
+      return Path()..addRRect(RRect.fromRectAndCorners(area, topLeft: tl, topRight: tr, bottomRight: br, bottomLeft: bl).scaleRadii());
+    }
+    // 直边内缩时，斜边与直边的交点要多移动 by × (√2 − 1)；相邻切角之和不超过边长。
+    final limit = math.min(rect.width, rect.height);
+    final scale = math.min(1.0, limit / math.max(1, 2 * corners.reduce(math.max)));
+    final [tl, tr, br, bl] = [
+      for (final corner in corners) corner == 0 ? 0.0 : math.max(0.0, corner * scale - by * (2 - math.sqrt2)),
+    ];
+    return Path()
+      ..addPolygon([
+        Offset(area.left + tl, area.top),
+        Offset(area.right - tr, area.top),
+        if (tr > 0) Offset(area.right, area.top + tr),
+        Offset(area.right, area.bottom - br),
+        if (br > 0) Offset(area.right - br, area.bottom),
+        Offset(area.left + bl, area.bottom),
+        if (bl > 0) Offset(area.left, area.bottom - bl),
+        if (tl > 0) Offset(area.left, area.top + tl),
+      ], true);
+  }
+}
+
+/// 供弹窗、通知等使用 Material 外形的元件。底色由 Material 绘制，
+/// [foreground] 为真时在上层画出外框与标记。
+class SkinShapeBorder extends OutlinedBorder {
+  const SkinShapeBorder(this.decoration, {this.foreground = true});
+
+  final SkinDecoration decoration;
+  final bool foreground;
+
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) => decoration.getClipPath(rect, textDirection ?? TextDirection.ltr);
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) => getOuterPath(rect, textDirection: textDirection);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    if (foreground) decoration.paintForeground(canvas, rect, textDirection);
+  }
+
+  @override
+  OutlinedBorder copyWith({BorderSide? side}) => this;
+
+  @override
+  ShapeBorder scale(double t) => this;
+
+  @override
+  bool operator ==(Object other) => other is SkinShapeBorder && other.decoration == decoration && other.foreground == foreground;
+
+  @override
+  int get hashCode => Object.hash(decoration, foreground);
+}
+
+/// 输入框。整个外观都由它绘制，因此输入框自身不再填充底色。
+class SkinInputBorder extends InputBorder {
+  const SkinInputBorder(this.decoration, {super.borderSide = const BorderSide()});
+
+  final SkinDecoration decoration;
+
+  @override
+  bool get isOutline => true;
+
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.all(borderSide.width);
+
+  @override
+  SkinInputBorder copyWith({BorderSide? borderSide}) => SkinInputBorder(decoration, borderSide: borderSide ?? this.borderSide);
+
+  @override
+  ShapeBorder scale(double t) => this;
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) => decoration.getClipPath(rect, textDirection ?? TextDirection.ltr);
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) => getOuterPath(rect, textDirection: textDirection);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {double? gapStart, double gapExtent = 0, double gapPercentage = 0, TextDirection? textDirection}) =>
+      decoration.paint(canvas, rect, textDirection);
+
+  @override
+  bool operator ==(Object other) => other is SkinInputBorder && other.decoration == decoration && other.borderSide == borderSide;
+
+  @override
+  int get hashCode => Object.hash(decoration, borderSide);
+}

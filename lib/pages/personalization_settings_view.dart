@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../platform/desktop_shell.dart';
+import '../skin/skin_store.dart';
+import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../theme/personalization.dart';
@@ -13,6 +15,7 @@ import '../widgets/v2_ui.dart';
 import '../l10n/app_localizations.dart';
 
 /// Rich Personalization control sections embedded in Settings -> 界面设置:
+/// - Skin (the look of buttons, cards, menus and other controls)
 /// - Theme accent color presets + interactive HSV Color Picker
 /// - Surface opacity & frosted-glass blur (`磨砂`)
 /// - Custom background wallpaper (upload + opacity + blur)
@@ -29,6 +32,7 @@ class PersonalizationSettingsView extends StatefulWidget {
 class _PersonalizationSettingsViewState
     extends State<PersonalizationSettingsView> {
   bool _importing = false;
+  late final Future<List<Skin>> _skins = builtinSkins();
 
   void _toast(String msg) {
     if (!mounted) return;
@@ -96,6 +100,73 @@ class _PersonalizationSettingsViewState
     }
   }
 
+  Future<void> _selectSkin(AppState app, String id) async {
+    try {
+      await app.setSkin(id);
+    } catch (e) {
+      debugPrint('Skin $id not loaded: $e');
+      if (mounted) _toast(context.tr('common.load_fail'));
+    }
+  }
+
+  String _skinName(Skin skin, String language) =>
+      skin.name[language] ?? skin.name['zh-Hans'] ?? skin.name.values.first;
+
+  Widget _skinSection(AppState app) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final mode = dark ? ThemeMode.dark : ThemeMode.light;
+    return StudioGroupedSection(
+      title: context.tr('skin.title'),
+      footer: context.tr('app_native.ui.personalization_settings.skin_desc'),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+          child: FutureBuilder<List<Skin>>(
+            future: _skins,
+            builder: (context, skins) => Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 24,
+              runSpacing: 14,
+              children: [
+                StudioThemePreviewCard(
+                  mode: mode,
+                  label: context.tr('common.default'),
+                  radiusScale: app.personalization.radiusScale,
+                  selected: app.skin == null,
+                  onTap: () => _selectSkin(app, ''),
+                ),
+                for (final skin in skins.data ?? const <Skin>[])
+                  StudioThemePreviewCard(
+                    mode: switch (LoadedSkin(skin).lockedMode) {
+                      final only? => only,
+                      null => mode,
+                    },
+                    label: _skinName(skin, app.languageCode),
+                    skin: skin,
+                    selected: app.skin?.skin.id == skin.id,
+                    onTap: () => _selectSkin(app, skin.id),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Settings that the active skin decides are shown but cannot be changed.
+  Widget _unlessSkinned(AppState app, Widget child) => IgnorePointer(
+        ignoring: app.skin != null,
+        child: ExcludeFocus(
+          excluding: app.skin != null,
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 180),
+            opacity: app.skin != null ? 0.38 : 1,
+            child: child,
+          ),
+        ),
+      );
+
   void _openColorPickerPage(BuildContext ctx, AppState app) {
     final nav = StudioSettingsNavScope.maybeOf(ctx);
     if (nav == null) return;
@@ -162,14 +233,20 @@ class _PersonalizationSettingsViewState
     final tokens = AppTokens.of(context);
     final pers = app.personalization;
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
+    final skinNote = app.skin == null
+        ? null
+        : context.tr('app_native.ui.personalization_settings.skin_owned');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _skinSection(app),
+        const SizedBox(height: 18),
         StudioGroupedSection(
           title: context.tr('app_native.ui.personalization_settings.s019'),
+          footer: skinNote,
           children: [
-            Padding(
+            _unlessSkinned(app, Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -258,15 +335,15 @@ class _PersonalizationSettingsViewState
                   ),
                 ],
               ),
-            ),
-            StudioGroupedRow(
+            )),
+            _unlessSkinned(app, StudioGroupedRow(
               leading: Icon(LucideIcons.palette, size: 19, color: iconInk),
               title: context.tr('app_native.ui.personalization_settings.s012'),
               value: _colorHex(pers.accentColor),
               valueMono: true,
               showChevron: true,
               onTap: () => _openColorPickerPage(context, app),
-            ),
+            )),
           ],
         ),
         const SizedBox(height: 18),
@@ -439,9 +516,10 @@ class _PersonalizationSettingsViewState
         // 4. Global Component Corner Roundness
         StudioGroupedSection(
           title: context.tr('app_native.ui.personalization_settings.s041'),
-          footer: context.tr('app_native.ui.personalization_settings.s042'),
+          footer: skinNote ??
+              context.tr('app_native.ui.personalization_settings.s042'),
           children: [
-            Padding(
+            _unlessSkinned(app, Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
               child: Row(
                 children: [
@@ -477,7 +555,7 @@ class _PersonalizationSettingsViewState
                     height: studioControlHeight,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
-                      color: tokens.primary,
+                      color: tokens.primaryFill,
                       borderRadius: BorderRadius.circular(tokens.r(8)),
                     ),
                     alignment: Alignment.center,
@@ -510,8 +588,8 @@ class _PersonalizationSettingsViewState
                   ),
                 ],
               ),
-            ),
-            _SliderSettingRow(
+            )),
+            _unlessSkinned(app, _SliderSettingRow(
               icon: LucideIcons.squareRoundCorner,
               title: context.tr('app_native.ui.personalization_settings.s046'),
               valueLabel: '${pers.radiusScale.toStringAsFixed(2)}×',
@@ -529,7 +607,7 @@ class _PersonalizationSettingsViewState
                 (context.tr('app_native.ui.personalization_settings.s049'), 1.4),
                 (context.tr('app_native.ui.personalization_settings.s050'), 1.9),
               ],
-            ),
+            )),
             if (DesktopShell.supported)
               _SliderSettingRow(
                 icon: LucideIcons.squareRoundCorner,

@@ -1081,7 +1081,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
     });
     await showDialog<void>(
       context: context,
-      builder: (ctx) => Dialog(
+      builder: (ctx) => StudioDialog(
         backgroundColor: tokens.card,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(tokens.radius2Xl),
@@ -1754,7 +1754,7 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
-    return Dialog(
+    return StudioDialog(
       backgroundColor: tokens.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(tokens.radius2Xl),

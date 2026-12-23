@@ -619,7 +619,7 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
     final levelMask = (policy['level_mask'] as num?)?.toInt() ?? 15;
     final selectedEvents = (policy['events'] as List).cast<String>();
 
-    return Dialog(
+    return StudioDialog(
       backgroundColor: tokens.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(tokens.radius2Xl),
@@ -1437,7 +1437,7 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
     if (t['action'] == 'leave') {
       final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => StudioAlertDialog(
           title: Text(context.tr('schedules.run_now')),
           content: Text(context.tr('schedules.run_leave_confirm', {'id': '${t['targetId'] ?? ''}'})),
           actions: [
@@ -1797,7 +1797,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
-    return Dialog(
+    return StudioDialog(
       backgroundColor: tokens.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(tokens.radius2Xl),

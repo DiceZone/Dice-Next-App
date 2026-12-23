@@ -9,12 +9,16 @@ import 'package:provider/provider.dart';
 import '../layout/app_shell.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../skin/skin_theme.dart';
+import '../skin/skin_widgets.dart';
 import '../theme/app_tokens.dart';
 import 'brand_icons.dart';
 import 'overflow_text.dart';
 import 'secret_text_field.dart';
 import 'studio_form_sheet.dart';
 import '../l10n/app_localizations.dart';
+
+export '../skin/skin_widgets.dart' show StudioAlertDialog, StudioDialog, StudioProgressBar;
 
 /// Brand wordmark `Dice!Next` with electric indigo exclamation mark.
 ///
@@ -82,12 +86,19 @@ class V2Card extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     return Container(
-      decoration: BoxDecoration(
-        color: color ?? (tonal ? tokens.surface : tokens.card),
-        borderRadius: BorderRadius.circular(
-          radius != null ? tokens.r(radius!) : tokens.radiusXl,
+      decoration: tokens.skinned(
+        'card',
+        BoxDecoration(
+          color: color ?? (tonal ? tokens.surface : tokens.card),
+          borderRadius: BorderRadius.circular(
+            radius != null ? tokens.r(radius!) : tokens.radiusXl,
+          ),
+          border: Border.all(color: borderColor ?? tokens.hairline, width: 1),
         ),
-        border: Border.all(color: borderColor ?? tokens.hairline, width: 1),
+        own: {
+          if (color != null) 'fill',
+          if (borderColor != null) 'border',
+        },
       ),
       clipBehavior: Clip.antiAlias,
       child: StudioSurface(
@@ -202,8 +213,9 @@ class StudioCanvas extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-        color: color ?? AppTokens.of(context).canvasGrouped,
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: AppTokens.of(context)
+            .page(color ?? AppTokens.of(context).canvasGrouped),
         child: StudioSurface(onCanvas: true, child: child),
       );
 }
@@ -234,7 +246,7 @@ class StudioGroupedSection extends StatelessWidget {
     final cardFill = sheetMode
         ? StudioGroupedStyleScope.cardColor(context)
         : (isDark ? tokens.surface : tokens.card);
-    final dividerColor = sheetMode
+    final dividerColor = sheetMode && tokens.skin == null
         ? (isDark ? const Color(0xFF2A2D36) : const Color(0xFFEFEFF2))
         : tokens.hairline;
 
@@ -247,7 +259,8 @@ class StudioGroupedSection extends StatelessWidget {
               left: flat ? 0 : (sheetMode ? 14 : 2),
               bottom: 8,
             ),
-            child: Text(
+            child: SkinTitle(
+              'section.title',
               title!,
               style: TextStyle(
                 fontSize: sheetMode ? 12.5 : 13,
@@ -259,11 +272,14 @@ class StudioGroupedSection extends StatelessWidget {
         Container(
           decoration: flat
               ? null
-              : BoxDecoration(
-                  color: cardFill,
-                  borderRadius:
-                      BorderRadius.circular(tokens.r(sheetMode ? 12 : 10)),
-                  border: sheetMode ? null : Border.all(color: tokens.border),
+              : tokens.skinned(
+                  'card',
+                  BoxDecoration(
+                    color: cardFill,
+                    borderRadius:
+                        BorderRadius.circular(tokens.r(sheetMode ? 12 : 10)),
+                    border: sheetMode ? null : Border.all(color: tokens.border),
+                  ),
                 ),
           clipBehavior: flat ? Clip.none : Clip.antiAlias,
           child: StudioSurface(
@@ -580,29 +596,42 @@ class StudioGroupedRow extends StatelessWidget {
     // Feedback fills the whole row and is clipped by the card's outline: the
     // first and last rows inherit the card's corners, middle rows stay square
     // (§3), so no inner rounded shape is painted here.
-    final row = Container(
-      decoration: tintColor == null
+    Widget row(Set<SkinState> states) {
+      final fill = tintColor == null
           ? null
-          : BoxDecoration(color: tintColor!.withValues(alpha: 0.06)),
-      constraints: BoxConstraints(minHeight: minHeight > 0 ? minHeight : rowHeight),
-      alignment: AlignmentDirectional.centerStart,
-      padding: padding ?? defaultPad,
-      child: content,
-    );
-    if (tap == null) return row;
+          : BoxDecoration(color: tintColor!.withValues(alpha: 0.06));
+      return Container(
+        decoration: tokens.skinBox('row') == null
+            ? fill
+            : tokens.skinned(
+                'row',
+                fill ?? const BoxDecoration(),
+                states: states,
+                own: {if (tintColor != null) 'fill'},
+              ),
+        constraints: BoxConstraints(minHeight: minHeight > 0 ? minHeight : rowHeight),
+        alignment: AlignmentDirectional.centerStart,
+        padding: padding ?? defaultPad,
+        child: content,
+      );
+    }
+
+    if (tap == null) return row(const {});
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final rowHover = tintColor != null
         ? tintColor!.withValues(alpha: 0.10)
-        : (isDark
-            ? Colors.white.withValues(alpha: 0.055)
-            : Colors.black.withValues(alpha: 0.04));
+        : tokens.skinBox('row') != null
+            ? Colors.transparent
+            : (isDark
+                ? Colors.white.withValues(alpha: 0.055)
+                : Colors.black.withValues(alpha: 0.04));
     return Material(
       color: Colors.transparent,
       child: InkWell(
         hoverColor: rowHover,
         highlightColor: rowHover,
         onTap: tap,
-        child: row,
+        child: SkinTracker(builder: (context, states) => row(states)),
       ),
     );
   }
@@ -659,7 +688,7 @@ Future<void> showStudioValueDialog(
     context: context,
     builder: (ctx) {
       final tokens = AppTokens.of(ctx);
-      return Dialog(
+      return StudioDialog(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
           child: Padding(
@@ -869,7 +898,8 @@ class V2PageHeader extends StatelessWidget {
               const SizedBox(width: 8),
             ],
             Flexible(
-              child: Text(
+              child: SkinTitle(
+                'page.title',
                 title,
                 style: TextStyle(
                   fontSize: wide ? 21 : 22,
@@ -1136,8 +1166,8 @@ class _StudioDirectionalSwitcherState extends State<StudioDirectionalSwitcher>
         child: IgnorePointer(
           ignoring: ignorePointer,
           child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: bg,
+            decoration: AppTokens.of(context).page(
+              bg,
               boxShadow: shadowAlpha > 0.001
                   ? [
                       BoxShadow(
@@ -1220,9 +1250,9 @@ class _StudioDirectionalSwitcherState extends State<StudioDirectionalSwitcher>
                         child: widget.underlyingChild!,
                       )
                     else
-                      ColoredBox(
+                      DecoratedBox(
                         key: const ValueKey<String>('__studio_backdrop__'),
-                        color: bg,
+                        decoration: tokens.page(bg),
                       ),
                     _buildSlotLayer(
                       slotKey: activeKey,
@@ -1252,9 +1282,9 @@ class _StudioDirectionalSwitcherState extends State<StudioDirectionalSwitcher>
                         curve: Curves.easeOutSine).transform(progress);
                     layers = [
                       if (bg != Colors.transparent)
-                        ColoredBox(
+                        DecoratedBox(
                           key: const ValueKey<String>('__studio_backdrop__'),
-                          color: bg,
+                          decoration: tokens.page(bg),
                         ),
                       _buildSlotLayer(
                         slotKey: prevKey,
@@ -1771,6 +1801,7 @@ class _StudioSettingsFormPageState extends State<StudioSettingsFormPage>
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final skinned = tokens.skin != null;
     final fieldFill =
         isDark ? const Color(0xFF232631) : const Color(0xFFF6F7F9);
     final fieldBorder =
@@ -1823,23 +1854,29 @@ class _StudioSettingsFormPageState extends State<StudioSettingsFormPage>
                         ),
                         decoration: InputDecoration(
                           hintText: f.hintText,
-                          filled: true,
-                          fillColor: fieldFill,
+                          filled: skinned ? null : true,
+                          fillColor: skinned ? null : fieldFill,
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 14,
                             vertical: 12,
                           ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(tokens.r(10)),
-                            borderSide: BorderSide(color: fieldBorder),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(tokens.r(10)),
-                            borderSide: BorderSide(
-                              color: tokens.primary,
-                              width: 1.4,
-                            ),
-                          ),
+                          enabledBorder: skinned
+                              ? null
+                              : OutlineInputBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(tokens.r(10)),
+                                  borderSide: BorderSide(color: fieldBorder),
+                                ),
+                          focusedBorder: skinned
+                              ? null
+                              : OutlineInputBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(tokens.r(10)),
+                                  borderSide: BorderSide(
+                                    color: tokens.primary,
+                                    width: 1.4,
+                                  ),
+                                ),
                         ),
                         onChanged: (_) {
                           if (_error != null) setState(() => _error = null);
@@ -2051,35 +2088,42 @@ class _StudioFormDialogState extends State<_StudioFormDialog> {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final dialogBg =
-        isDark ? const Color(0xFF1C1F28) : const Color(0xFFFFFFFF);
+    final skinned = tokens.skin != null;
+    final dialogBg = skinned
+        ? tokens.card
+        : isDark ? const Color(0xFF1C1F28) : const Color(0xFFFFFFFF);
     final fieldFill =
         isDark ? const Color(0xFF242834) : const Color(0xFFF6F7F9);
     final fieldBorder =
         isDark ? const Color(0xFF34394A) : const Color(0xFFE3E5EA);
 
-    return Dialog(
+    return StudioDialog(
       backgroundColor: Colors.transparent,
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 420, maxWidth: 480),
         child: Container(
-          decoration: BoxDecoration(
-            color: dialogBg,
-            borderRadius: BorderRadius.circular(tokens.r(16)),
-            border: Border.all(
-              color: isDark
-                  ? const Color(0xFF2D3140)
-                  : const Color(0xFFE6E8EE),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.14),
-                blurRadius: 36,
-                offset: const Offset(0, 14),
+          decoration: tokens.skinned(
+            'dialog',
+            BoxDecoration(
+              color: dialogBg,
+              borderRadius: BorderRadius.circular(tokens.r(16)),
+              border: Border.all(
+                color: skinned
+                    ? tokens.border
+                    : isDark
+                        ? const Color(0xFF2D3140)
+                        : const Color(0xFFE6E8EE),
               ),
-            ],
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.14),
+                  blurRadius: 36,
+                  offset: const Offset(0, 14),
+                ),
+              ],
+            ),
           ),
           padding: const EdgeInsets.fromLTRB(24, 22, 24, 22),
           child: Column(
@@ -2156,23 +2200,27 @@ class _StudioFormDialogState extends State<_StudioFormDialog> {
                     ),
                     decoration: InputDecoration(
                       hintText: widget.fields[i].hintText,
-                      filled: true,
-                      fillColor: fieldFill,
+                      filled: skinned ? null : true,
+                      fillColor: skinned ? null : fieldFill,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 14,
                         vertical: 13,
                       ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(tokens.r(10)),
-                        borderSide: BorderSide(color: fieldBorder),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(tokens.r(10)),
-                        borderSide: BorderSide(
-                          color: tokens.primary,
-                          width: 1.4,
-                        ),
-                      ),
+                      enabledBorder: skinned
+                          ? null
+                          : OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(tokens.r(10)),
+                              borderSide: BorderSide(color: fieldBorder),
+                            ),
+                      focusedBorder: skinned
+                          ? null
+                          : OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(tokens.r(10)),
+                              borderSide: BorderSide(
+                                color: tokens.primary,
+                                width: 1.4,
+                              ),
+                            ),
                     ),
                     onChanged: (_) {
                       if (_error != null) setState(() => _error = null);
@@ -2394,9 +2442,12 @@ class StudioSegmentedControl<T> extends StatelessWidget {
     return Container(
       height: studioControlHeight,
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: StudioSurface.fill(context, tokens.tonalFill),
-        borderRadius: BorderRadius.circular(tokens.r(9)),
+      decoration: tokens.skinned(
+        'tabs',
+        BoxDecoration(
+          color: StudioSurface.fill(context, tokens.tonalFill),
+          borderRadius: BorderRadius.circular(tokens.r(9)),
+        ),
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -2446,40 +2497,52 @@ class _SegmentButton<T> extends StatelessWidget {
         child: Semantics(
           selected: selected,
           button: true,
-          child: Container(
-            padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: selected ? activeBg : activeBg.withValues(alpha: 0),
-              borderRadius: BorderRadius.circular(tokens.r(7)),
-              boxShadow: selected && !isDark && !onCanvas
-                  ? [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.06),
-                        blurRadius: 3,
-                        offset: const Offset(0, 1),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (option.leading != null) ...[
-                  option.leading!,
-                  const SizedBox(width: 5),
-                ],
-                Text(
-                  option.label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    color: selected ? tokens.foreground : tokens.mutedForeground,
-                  ),
+          child: SkinTracker(builder: (context, tracked) {
+            final states = {
+              if (tracked.contains(SkinState.hover)) SkinState.hover,
+              if (selected) SkinState.selected,
+            };
+            final box = tokens.skinBox('tabs.item', states);
+            return Container(
+              padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+              alignment: Alignment.center,
+              decoration: tokens.skinned(
+                'tabs.item',
+                BoxDecoration(
+                  color: selected ? activeBg : activeBg.withValues(alpha: 0),
+                  borderRadius: BorderRadius.circular(tokens.r(7)),
+                  boxShadow: selected && !isDark && !onCanvas
+                      ? [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.06),
+                            blurRadius: 3,
+                            offset: const Offset(0, 1),
+                          ),
+                        ]
+                      : null,
                 ),
-              ],
-            ),
-          ),
+                states: states,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (option.leading != null) ...[
+                    option.leading!,
+                    const SizedBox(width: 5),
+                  ],
+                  Text(
+                    box.label(option.label),
+                    style: box.style(TextStyle(
+                      fontSize: 13,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color:
+                          selected ? tokens.foreground : tokens.mutedForeground,
+                    )),
+                  ),
+                ],
+              ),
+            );
+          }),
         ),
       ),
     );
@@ -2511,6 +2574,11 @@ class _StudioCheckboxState extends State<StudioCheckbox> {
     final tokens = AppTokens.of(context);
     final enabled = widget.onChanged != null;
     final checked = widget.value;
+    final states = {
+      if (_hovered && enabled) SkinState.hover,
+      if (checked) SkinState.selected,
+      if (!enabled) SkinState.disabled,
+    };
 
     return MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -2525,26 +2593,32 @@ class _StudioCheckboxState extends State<StudioCheckbox> {
             duration: const Duration(milliseconds: 110),
             width: widget.size,
             height: widget.size,
-            decoration: BoxDecoration(
-              color: checked
-                  ? tokens.primary
-                  : (_hovered
-                      ? tokens.primary.withValues(alpha: 0.08)
-                      : tokens.primary.withValues(alpha: 0)),
-              borderRadius: BorderRadius.circular(tokens.r(5)),
-              border: Border.all(
+            decoration: tokens.skinned(
+              'checkbox',
+              BoxDecoration(
                 color: checked
-                    ? tokens.primary
-                    : (_hovered ? tokens.primary.withValues(alpha: 0.7) : tokens.input),
-                width: 1.4,
+                    ? tokens.primaryFill
+                    : (_hovered
+                        ? tokens.primary.withValues(alpha: 0.08)
+                        : tokens.primary.withValues(alpha: 0)),
+                borderRadius: BorderRadius.circular(tokens.r(5)),
+                border: Border.all(
+                  color: checked
+                      ? tokens.primary
+                      : (_hovered ? tokens.primary.withValues(alpha: 0.7) : tokens.input),
+                  width: 1.4,
+                ),
               ),
+              states: states,
             ),
             alignment: Alignment.center,
             child: checked
                 ? Icon(
                     LucideIcons.check,
                     size: widget.size * 0.72,
-                    color: tokens.primaryForeground,
+                    color: tokens
+                        .skinBox('checkbox', states)
+                        .ink(tokens.primaryForeground),
                   )
                 : null,
           ),
@@ -2762,15 +2836,22 @@ class _StudioSearchFieldState extends State<StudioSearchField> {
         child: Container(
           height: studioControlHeight,
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: _focused ? focusBg : (_hovered ? hoverBg : baseBg),
-            borderRadius: BorderRadius.circular(tokens.r(9)),
-            border: Border.all(
-              color: _focused
-                  ? tokens.primary.withValues(alpha: 0.72)
-                  : tokens.primary.withValues(alpha: 0),
-              width: 1.2,
+          decoration: tokens.skinned(
+            'input',
+            BoxDecoration(
+              color: _focused ? focusBg : (_hovered ? hoverBg : baseBg),
+              borderRadius: BorderRadius.circular(tokens.r(9)),
+              border: Border.all(
+                color: _focused
+                    ? tokens.primary.withValues(alpha: 0.72)
+                    : tokens.primary.withValues(alpha: 0),
+                width: 1.2,
+              ),
             ),
+            states: {
+              if (_hovered) SkinState.hover,
+              if (_focused) SkinState.focus,
+            },
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -3216,7 +3297,16 @@ class V2Badge extends StatelessWidget {
     final tokens = AppTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final (Color bg, Color fg, Color border) = switch (variant) {
+    final part = switch (variant) {
+      V2BadgeVariant.primary => 'badge.primary',
+      V2BadgeVariant.success => 'badge.success',
+      V2BadgeVariant.warning => 'badge.warning',
+      V2BadgeVariant.danger => 'badge.danger',
+      V2BadgeVariant.info => 'badge.info',
+      _ => 'badge.neutral',
+    };
+    final box = tokens.skinBox(part);
+    final (Color bg, Color baseFg, Color border) = switch (variant) {
       V2BadgeVariant.primary => (
           tokens.primary.withValues(alpha: isDark ? 0.22 : 0.12),
           tokens.primary,
@@ -3234,22 +3324,38 @@ class V2Badge extends StatelessWidget {
         ),
       V2BadgeVariant.success => (
           tokens.success.withValues(alpha: isDark ? 0.18 : 0.11),
-          isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D),
+          tokens.statusInk(
+            tokens.success,
+            isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D),
+            isDark: isDark,
+          ),
           Colors.transparent,
         ),
       V2BadgeVariant.warning => (
           tokens.warning.withValues(alpha: isDark ? 0.18 : 0.12),
-          isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
+          tokens.statusInk(
+            tokens.warning,
+            isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
+            isDark: isDark,
+          ),
           Colors.transparent,
         ),
       V2BadgeVariant.info => (
           tokens.info.withValues(alpha: isDark ? 0.18 : 0.11),
-          isDark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8),
+          tokens.statusInk(
+            tokens.info,
+            isDark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8),
+            isDark: isDark,
+          ),
           Colors.transparent,
         ),
       V2BadgeVariant.danger => (
           tokens.destructive.withValues(alpha: isDark ? 0.20 : 0.11),
-          isDark ? const Color(0xFFF87171) : const Color(0xFFB91C1C),
+          tokens.statusInk(
+            tokens.destructive,
+            isDark ? const Color(0xFFF87171) : const Color(0xFFB91C1C),
+            isDark: isDark,
+          ),
           Colors.transparent,
         ),
       V2BadgeVariant.neutral => (
@@ -3259,12 +3365,16 @@ class V2Badge extends StatelessWidget {
         ),
     };
 
+    final fg = box.ink(baseFg);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-        border: border == Colors.transparent ? null : Border.all(color: border),
+      decoration: tokens.skinned(
+        part,
+        BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(999),
+          border: border == Colors.transparent ? null : Border.all(color: border),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -3282,14 +3392,14 @@ class V2Badge extends StatelessWidget {
           ],
           Flexible(
             child: OverflowText(
-              label,
-              style: TextStyle(
+              box.label(label),
+              style: box.style(TextStyle(
                 fontSize: fontSize,
                 fontWeight: FontWeight.w600,
                 color: fg,
                 fontFamily: mono ? 'monospace' : null,
                 height: 1.2,
-              ),
+              )),
             ),
           ),
         ],
@@ -3336,6 +3446,7 @@ class V2Button extends StatefulWidget {
 
 class _V2ButtonState extends State<V2Button> {
   bool _hovered = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -3343,11 +3454,11 @@ class _V2ButtonState extends State<V2Button> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final enabled = widget.onPressed != null && !widget.loading;
 
-    final (Color bg, Color hoverBg, Color fg, Color? border) =
+    final (Color bg, Color hoverBg, Color baseFg, Color? border) =
         switch (widget.variant) {
       V2ButtonVariant.primary => (
-          tokens.primary,
-          tokens.primary.withValues(alpha: 0.88),
+          tokens.primaryFill,
+          tokens.primaryFill.withValues(alpha: 0.88),
           tokens.primaryForeground,
           null,
         ),
@@ -3376,6 +3487,22 @@ class _V2ButtonState extends State<V2Button> {
           null,
         ),
     };
+
+    final part = switch (widget.variant) {
+      V2ButtonVariant.primary => 'button.primary',
+      V2ButtonVariant.destructive => 'button.destructive',
+      V2ButtonVariant.outline => 'button.outline',
+      V2ButtonVariant.secondary => 'button.secondary',
+      V2ButtonVariant.ghost => 'button.ghost',
+    };
+    final states = {
+      if (_hovered && enabled) SkinState.hover,
+      if (_pressed && enabled) SkinState.pressed,
+      if (!enabled) SkinState.disabled,
+    };
+    final box = tokens.skinBox(part, states);
+    // A red action keeps its colour in every skin.
+    final fg = widget.destructiveText ? baseFg : box.ink(baseFg);
 
     final height = studioControlHeight;
     final double radius = tokens.radiusLg;
@@ -3414,13 +3541,14 @@ class _V2ButtonState extends State<V2Button> {
               Flexible(
                 fit: FlexFit.loose,
                 child: OverflowText(
-                  widget.label!,
-                  style: TextStyle(
-                    fontSize: widget.size == V2ButtonSize.sm ? 12.5 : 13,
-                    fontWeight: FontWeight.w500,
-                    color: fg,
-                    height: 1.2,
-                  ),
+                  box.label(widget.label!),
+                  style: box
+                      .style(TextStyle(
+                        fontSize: widget.size == V2ButtonSize.sm ? 12.5 : 13,
+                        fontWeight: FontWeight.w500,
+                        height: 1.2,
+                      ))
+                      .copyWith(color: fg),
                 ),
               ),
             if (widget.trailingIcon != null) ...[
@@ -3436,6 +3564,10 @@ class _V2ButtonState extends State<V2Button> {
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         onTap: enabled ? widget.onPressed : null,
+        onTapDown: box == null ? null : (_) => setState(() => _pressed = true),
+        onTapUp: box == null ? null : (_) => setState(() => _pressed = false),
+        onTapCancel:
+            box == null ? null : () => setState(() => _pressed = false),
         child: AnimatedOpacity(
           duration: const Duration(milliseconds: 120),
           opacity: enabled ? 1.0 : 0.45,
@@ -3448,10 +3580,14 @@ class _V2ButtonState extends State<V2Button> {
               duration: const Duration(milliseconds: 120),
               padding: padding,
               alignment: expandWidth ? Alignment.center : null,
-              decoration: BoxDecoration(
-                color: (_hovered && enabled) ? hoverBg : bg,
-                borderRadius: BorderRadius.circular(radius),
-                border: border != null ? Border.all(color: border) : null,
+              decoration: tokens.skinned(
+                part,
+                BoxDecoration(
+                  color: (_hovered && enabled) ? hoverBg : bg,
+                  borderRadius: BorderRadius.circular(radius),
+                  border: border != null ? Border.all(color: border) : null,
+                ),
+                states: states,
               ),
               child: content,
             ),
@@ -3486,6 +3622,10 @@ class V2Switch extends StatelessWidget {
     // The thumb leaves 2 on every side; both shapes stay a capsule and a
     // circle at every component scale (§4).
     final thumb = track.height - 4;
+    final states = {
+      if (value) SkinState.selected,
+      if (!enabled) SkinState.disabled,
+    };
     return Semantics(
       toggled: value,
       enabled: enabled,
@@ -3502,9 +3642,13 @@ class V2Switch extends StatelessWidget {
               width: track.width,
               height: track.height,
               padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                color: value ? tokens.primary : tokens.input,
-                borderRadius: BorderRadius.circular(track.height / 2),
+              decoration: tokens.skinned(
+                'switch',
+                BoxDecoration(
+                  color: value ? tokens.primaryFill : tokens.input,
+                  borderRadius: BorderRadius.circular(track.height / 2),
+                ),
+                states: states,
               ),
               child: AnimatedAlign(
                 duration: const Duration(milliseconds: 160),
@@ -3514,16 +3658,20 @@ class V2Switch extends StatelessWidget {
                 child: Container(
                   width: thumb,
                   height: thumb,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.14),
-                        blurRadius: 2,
-                        offset: const Offset(0, 1),
-                      ),
-                    ],
+                  decoration: tokens.skinned(
+                    'switch.thumb',
+                    BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.14),
+                          blurRadius: 2,
+                          offset: const Offset(0, 1),
+                        ),
+                      ],
+                    ),
+                    states: states,
                   ),
                 ),
               ),
@@ -3735,22 +3883,25 @@ class _StudioPopoverSurface<T> extends StatelessWidget {
       color: Colors.transparent,
       child: Container(
         constraints: BoxConstraints(maxHeight: maxHeight),
-        decoration: BoxDecoration(
-          color: tokens.popover,
-          borderRadius: BorderRadius.circular(tokens.r(11)),
-          border: Border.all(color: tokens.border),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.48 : 0.10),
-              blurRadius: 22,
-              offset: const Offset(0, 6),
-            ),
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.04),
-              blurRadius: 4,
-              offset: const Offset(0, 1),
-            ),
-          ],
+        decoration: tokens.skinned(
+          'menu',
+          BoxDecoration(
+            color: tokens.popover,
+            borderRadius: BorderRadius.circular(tokens.r(11)),
+            border: Border.all(color: tokens.border),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.48 : 0.10),
+                blurRadius: 22,
+                offset: const Offset(0, 6),
+              ),
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.04),
+                blurRadius: 4,
+                offset: const Offset(0, 1),
+              ),
+            ],
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: SingleChildScrollView(
@@ -3840,11 +3991,20 @@ class _StudioPopoverItemTileState<T> extends State<_StudioPopoverItemTile<T>> {
         : (e.selected
             ? tokens.surfaceHover.withValues(alpha: 0.55)
             : hoverFill.withValues(alpha: 0));
-    final fg = !e.enabled
-        ? tokens.mutedForeground.withValues(alpha: 0.58)
-        : e.destructive
-        ? tokens.destructive
-        : (e.selected ? tokens.foreground : tokens.popoverForeground);
+    final states = {
+      if (_hovered) SkinState.hover,
+      if (e.selected) SkinState.selected,
+      if (!e.enabled) SkinState.disabled,
+    };
+    final box = tokens.skinBox('menu.item', states);
+    // A red action keeps its colour in every skin.
+    final ink = e.destructive ? null : box?.text;
+    final fg = ink ??
+        (!e.enabled
+            ? tokens.mutedForeground.withValues(alpha: 0.58)
+            : e.destructive
+                ? tokens.destructive
+                : (e.selected ? tokens.foreground : tokens.popoverForeground));
 
     return MouseRegion(
       cursor: e.enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -3857,9 +4017,14 @@ class _StudioPopoverItemTileState<T> extends State<_StudioPopoverItemTile<T>> {
           duration: const Duration(milliseconds: 90),
           height: 33,
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(tokens.r(7)),
+          decoration: tokens.skinned(
+            'menu.item',
+            BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(tokens.r(7)),
+            ),
+            states: states,
+            own: {if (e.destructive) 'fill'},
           ),
           child: Row(
             children: [
@@ -3870,25 +4035,28 @@ class _StudioPopoverItemTileState<T> extends State<_StudioPopoverItemTile<T>> {
                 Icon(
                   e.icon,
                   size: 14.5,
-                  color: !e.enabled || e.destructive
-                      ? tokens.destructive
-                      : tokens.mutedForeground,
+                  color: ink ??
+                      (!e.enabled || e.destructive
+                          ? tokens.destructive
+                          : tokens.mutedForeground),
                 ),
                 const SizedBox(width: 9),
               ],
               Expanded(
                 child: OverflowText(
-                  e.label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: e.selected ? FontWeight.w500 : FontWeight.w400,
-                    color: fg,
-                  ),
+                  box.label(e.label),
+                  style: box
+                      .style(TextStyle(
+                        fontSize: 13,
+                        fontWeight:
+                            e.selected ? FontWeight.w500 : FontWeight.w400,
+                      ))
+                      .copyWith(color: fg),
                 ),
               ),
               if (e.selected) ...[
                 const SizedBox(width: 8),
-                Icon(LucideIcons.check, size: 14, color: tokens.primary),
+                Icon(LucideIcons.check, size: 14, color: ink ?? tokens.primary),
               ],
             ],
           ),
@@ -3994,15 +4162,23 @@ class _V2SelectState<T> extends State<V2Select<T>> {
           child: Container(
             height: studioControlHeight,
             padding: const EdgeInsets.symmetric(horizontal: 11),
-            decoration: BoxDecoration(
-              color: bgColor,
-              borderRadius: BorderRadius.circular(
-                tokens.r(widget.tonal ? 9 : 8),
+            decoration: tokens.skinned(
+              'input',
+              BoxDecoration(
+                color: bgColor,
+                borderRadius: BorderRadius.circular(
+                  tokens.r(widget.tonal ? 9 : 8),
+                ),
+                border: Border.all(
+                  color: borderColor,
+                  width: widget.tonal && _open ? 1.2 : 1,
+                ),
               ),
-              border: Border.all(
-                color: borderColor,
-                width: widget.tonal && _open ? 1.2 : 1,
-              ),
+              states: {
+                if (_hovered && isEnabled) SkinState.hover,
+                if (_open) SkinState.focus,
+                if (!isEnabled) SkinState.disabled,
+              },
             ),
             child: Row(
               children: [
@@ -4061,9 +4237,17 @@ class StudioThemePreviewCard extends StatefulWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.skin,
+    this.radiusScale,
   });
 
   final ThemeMode mode;
+
+  /// Shows this skin's colours; null shows the App's own look.
+  final Skin? skin;
+
+  /// The user's own roundness, for the App's own look while a skin is active.
+  final double? radiusScale;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -4078,6 +4262,15 @@ class _StudioThemePreviewCardState extends State<StudioThemePreviewCard> {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
+    final skinMode =
+        widget.mode == ThemeMode.dark ? SkinMode.dark : SkinMode.light;
+    final skinColors = widget.skin?.colors[skinMode];
+    final shape = tokens.copyWith(
+      radiusScale: switch (widget.skin) {
+        final skin? => SkinTheme.radiusScale(skin, skinMode),
+        null => widget.radiusScale,
+      },
+    );
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
@@ -4093,10 +4286,11 @@ class _StudioThemePreviewCardState extends State<StudioThemePreviewCard> {
               height: 70,
               padding: const EdgeInsets.all(5),
               decoration: BoxDecoration(
-                color: widget.mode == ThemeMode.dark
-                    ? const Color(0xFF0C0E13)
-                    : const Color(0xFFF3F4F7),
-                borderRadius: BorderRadius.circular(tokens.r(10)),
+                color: skinColors?['background'] ??
+                    (widget.mode == ThemeMode.dark
+                        ? const Color(0xFF0C0E13)
+                        : const Color(0xFFF3F4F7)),
+                borderRadius: BorderRadius.circular(shape.r(10)),
                 border: Border.all(
                   color: widget.selected
                       ? tokens.primary
@@ -4107,12 +4301,16 @@ class _StudioThemePreviewCardState extends State<StudioThemePreviewCard> {
               child: widget.mode == ThemeMode.system
                   ? Row(
                       children: [
-                        Expanded(child: _miniCanvas(tokens, dark: false)),
+                        Expanded(child: _miniCanvas(shape, dark: false)),
                         const SizedBox(width: 3),
-                        Expanded(child: _miniCanvas(tokens, dark: true)),
+                        Expanded(child: _miniCanvas(shape, dark: true)),
                       ],
                     )
-                  : _miniCanvas(tokens, dark: widget.mode == ThemeMode.dark),
+                  : _miniCanvas(
+                      shape,
+                      dark: widget.mode == ThemeMode.dark,
+                      colors: skinColors,
+                    ),
             ),
             const SizedBox(height: 6),
             Text(
@@ -4130,10 +4328,17 @@ class _StudioThemePreviewCardState extends State<StudioThemePreviewCard> {
     );
   }
 
-  Widget _miniCanvas(AppTokens tokens, {required bool dark}) {
-    final railBg = dark ? const Color(0xFF12151C) : const Color(0xFFEAECEF);
-    final canvasBg = dark ? const Color(0xFF181C26) : const Color(0xFFFFFFFF);
-    final barColor = dark ? const Color(0xFF2B3142) : const Color(0xFFE3E6ED);
+  Widget _miniCanvas(
+    AppTokens tokens, {
+    required bool dark,
+    Map<String, Color>? colors,
+  }) {
+    final railBg = colors?['sidebar'] ??
+        (dark ? const Color(0xFF12151C) : const Color(0xFFEAECEF));
+    final canvasBg = colors?['card'] ??
+        (dark ? const Color(0xFF181C26) : const Color(0xFFFFFFFF));
+    final barColor = colors?['border'] ??
+        (dark ? const Color(0xFF2B3142) : const Color(0xFFE3E6ED));
     return Row(
       children: [
         Container(
@@ -4148,7 +4353,7 @@ class _StudioThemePreviewCardState extends State<StudioThemePreviewCard> {
               Container(
                 height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF5250F5),
+                  color: colors?['primary'] ?? const Color(0xFF5250F5),
                   borderRadius: BorderRadius.circular(tokens.r(2)),
                 ),
               ),
@@ -4228,10 +4433,13 @@ class V2EmptyState extends StatelessWidget {
     final tokens = AppTokens.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
-      decoration: BoxDecoration(
-        color: StudioSurface.fill(context, tokens.surface),
-        borderRadius: BorderRadius.circular(tokens.r(14)),
-        border: Border.all(color: tokens.hairline),
+      decoration: tokens.skinned(
+        'card',
+        BoxDecoration(
+          color: StudioSurface.fill(context, tokens.surface),
+          borderRadius: BorderRadius.circular(tokens.r(14)),
+          border: Border.all(color: tokens.hairline),
+        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

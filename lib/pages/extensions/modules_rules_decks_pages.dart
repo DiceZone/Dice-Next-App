@@ -172,7 +172,7 @@ class _ModulesPageState extends State<ModulesPage> {
         if (notices.isNotEmpty) {
           final ok = await showDialog<bool>(
             context: context,
-            builder: (ctx) => AlertDialog(
+            builder: (ctx) => StudioAlertDialog(
               title: Text(context.tr('app_native.ui.modules_rules_decks.s005')),
               content: SingleChildScrollView(
                 child: Text(
@@ -255,7 +255,7 @@ class _ModulesPageState extends State<ModulesPage> {
       final detailNote = '${res['changelog'] ?? (currentVer.isNotEmpty ? '$currentVer → $latestVer' : '')}';
       final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => StudioAlertDialog(
           title: Text(context.tr('app_native.ui.modules_rules_decks.s013', {'p0': '${item['name'] ?? file}'})),
           content: Text(
             context.tr('app_native.ui.modules_rules_decks.s014', {'p0': latestVer, 'p1': detailNote}),
@@ -294,7 +294,7 @@ class _ModulesPageState extends State<ModulesPage> {
         item['filename']?.toString() ?? item['file']?.toString() ?? name;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StudioAlertDialog(
         title: Text(l10n.t('common.delete')),
         content: Text(context.tr('app_native.ui.modules_rules_decks.s019', {'p0': name})),
         actions: [

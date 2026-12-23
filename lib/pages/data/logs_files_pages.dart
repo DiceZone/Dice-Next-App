@@ -207,7 +207,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
   Future<bool> _confirmOverwrite(String title, String hint) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StudioAlertDialog(
         title: Text(title),
         content: Text(hint),
         actions: [
@@ -451,7 +451,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
     if (paths.isEmpty) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StudioAlertDialog(
         title: Text(purge ? context.tr('app_native.ui.logs_files.s049', {'p0': '${paths.length}'}) : context.tr('app_native.ui.logs_files.s050', {'p0': '${paths.length}'})),
         content: Text(
           purge
@@ -672,7 +672,9 @@ class _FilesPageState extends DataSectionState<FilesPage> {
     final segments = _directory.isEmpty
         ? const <String>[]
         : _directory.split('/').where((s) => s.isNotEmpty).toList();
-    final bg = isDark ? const Color(0xFF1A1D26) : const Color(0xFFF6F7F9);
+    final bg = tokens.skin != null
+        ? tokens.tonalFill
+        : isDark ? const Color(0xFF1A1D26) : const Color(0xFFF6F7F9);
 
     return Container(
       height: studioControlHeight,

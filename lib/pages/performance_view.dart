@@ -344,7 +344,7 @@ class _PerformanceViewState extends State<PerformanceView> {
         ] else if (!_failed)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
-            child: LinearProgressIndicator(),
+            child: StudioProgressBar(),
           ),
         ListenableBuilder(
           listenable: _app,
@@ -635,7 +635,7 @@ class _MetricRowState extends State<_MetricRow> {
               padding: const EdgeInsets.only(top: 6),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(colors.r(3)),
-                child: LinearProgressIndicator(
+                child: StudioProgressBar(
                   minHeight: 4,
                   value: ratio,
                   color: palette.first,

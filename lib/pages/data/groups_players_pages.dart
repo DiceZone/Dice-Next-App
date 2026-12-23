@@ -404,7 +404,7 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
     if (gid.isEmpty) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StudioAlertDialog(
         title: Text(leave ? context.tr('app_native.ui.groups_players.s002') : context.tr('app_native.ui.groups_players.s003')),
         content: Text(
           leave

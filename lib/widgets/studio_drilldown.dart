@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../skin/skin_theme.dart';
 import '../l10n/app_localizations.dart';
 import '../layout/app_shell.dart';
 import '../theme/app_tokens.dart';
@@ -751,6 +752,11 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
         ? StudioGroupedStyleScope.areaColor(context)
         : tokens.canvasGrouped.withValues(alpha: 1);
     final sidebarBg = tokens.rail;
+    final paneEdge = tokens.skin != null
+        ? tokens.border
+        : isDark
+            ? const Color(0xFF22252F)
+            : const Color(0xFFE6E8EC);
     final iconInk = tokens.foreground.withValues(alpha: 0.82);
 
     // Group categories in insertion order
@@ -1027,16 +1033,15 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                 // Left neutral category rail
                 Container(
                   width: constraints.maxWidth < 760 ? 184 : 214,
-                  decoration: BoxDecoration(
-                    color: sidebarBg,
-                    border: Border(
-                      right: BorderSide(
-                        color: isDark
-                            ? const Color(0xFF22252F)
-                            : const Color(0xFFE6E8EC),
-                        width: 0.5,
+                  decoration: tokens.skinned(
+                    'sidebar',
+                    BoxDecoration(
+                      color: sidebarBg,
+                      border: Border(
+                        right: BorderSide(color: paneEdge, width: 0.5),
                       ),
                     ),
+                    own: const {'border'},
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1111,16 +1116,18 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                               16,
                               0,
                             ),
-                            decoration: BoxDecoration(
-                              color: canvasBg,
-                              border: Border(
-                                bottom: BorderSide(
-                                  color: isDark
-                                      ? const Color(0xFF22252F)
-                                      : const Color(0xFFE6E8EC),
-                                  width: 0.5,
+                            decoration: tokens.skinned(
+                              'topbar',
+                              BoxDecoration(
+                                color: tokens.skin == null
+                                    ? canvasBg
+                                    : tokens.card,
+                                border: Border(
+                                  bottom:
+                                      BorderSide(color: paneEdge, width: 0.5),
                                 ),
                               ),
+                              own: const {'border'},
                             ),
                             child: Row(
                               children: [
@@ -1205,6 +1212,11 @@ class _DesktopCategoryItemState extends State<_DesktopCategoryItem> {
     final bg = widget.selected
         ? tokens.accent
         : (_hovered ? tokens.surfaceHover : tokens.card.withValues(alpha: 0));
+    final states = {
+      if (_hovered) SkinState.hover,
+      if (widget.selected) SkinState.selected,
+    };
+    final box = tokens.skinBox('nav.item', states);
     final fg = widget.selected ? tokens.primary : tokens.foreground;
 
     return MouseRegion(
@@ -1217,29 +1229,33 @@ class _DesktopCategoryItemState extends State<_DesktopCategoryItem> {
           height: 36,
           margin: const EdgeInsets.symmetric(vertical: 1.5),
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(tokens.r(8)),
+          decoration: tokens.skinned(
+            'nav.item',
+            BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(tokens.r(8)),
+            ),
+            states: states,
           ),
           child: Row(
             children: [
               Icon(
                 widget.icon,
                 size: 16,
-                color: widget.selected
+                color: box.ink(widget.selected
                     ? tokens.primary
-                    : tokens.foreground.withValues(alpha: 0.72),
+                    : tokens.foreground.withValues(alpha: 0.72)),
               ),
               const SizedBox(width: 9),
               Expanded(
                 child: OverflowText(
-                  widget.label,
-                  style: TextStyle(
+                  box.label(widget.label),
+                  style: box.style(TextStyle(
                     fontSize: 13.5,
                     fontWeight:
                         widget.selected ? FontWeight.w600 : FontWeight.w400,
                     color: fg,
-                  ),
+                  )),
                 ),
               ),
               if (widget.badgeText != null && widget.badgeText!.isNotEmpty) ...[
@@ -1250,9 +1266,9 @@ class _DesktopCategoryItemState extends State<_DesktopCategoryItem> {
                     widget.badgeText!,
                     style: TextStyle(
                       fontSize: 11.5,
-                      color: widget.selected
+                      color: box.ink(widget.selected
                           ? tokens.primary
-                          : tokens.mutedForeground,
+                          : tokens.mutedForeground),
                     ),
                   ),
                 ),

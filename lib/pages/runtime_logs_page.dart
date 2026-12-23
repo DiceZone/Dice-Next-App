@@ -9,6 +9,7 @@ import '../api/api_models.dart';
 import '../api/dashboard_log_feed.dart';
 import '../l10n/app_localizations.dart';
 import '../layout/app_shell.dart';
+import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/overflow_text.dart';
@@ -313,13 +314,16 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
     final onCanvas = StudioSurface.isCanvas(context);
     final pageBg = StudioSurface.page(context, tokens.background);
     final listBg = StudioSurface.fill(context, tokens.background);
+    final skinned = tokens.skin != null;
     final controlBg = StudioSurface.fill(
-        context, isDark ? const Color(0xFF1F222C) : const Color(0xFFF3F4F6));
+        context, skinned ? tokens.tonalFill : isDark ? const Color(0xFF1F222C) : const Color(0xFFF3F4F6));
     final trackBg = StudioSurface.fill(
-        context, isDark ? const Color(0xFF1D202A) : const Color(0xFFF1F2F5));
+        context, skinned ? tokens.tonalFill : isDark ? const Color(0xFF1D202A) : const Color(0xFFF1F2F5));
     final pillActiveBg = onCanvas
         ? tokens.tonalHover
-        : isDark ? const Color(0xFF2D313F) : const Color(0xFFFFFFFF);
+        : skinned
+            ? tokens.card
+            : isDark ? const Color(0xFF2D313F) : const Color(0xFFFFFFFF);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -336,12 +340,18 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
           ('error', 'ERROR'),
         ];
 
+        Set<SkinState> levelStates(String level) =>
+            {if (_minLevel == level) SkinState.selected};
+
         final segmentedLevels = Container(
           height: studioControlHeight,
           padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            color: trackBg,
-            borderRadius: BorderRadius.circular(tokens.r(10)),
+          decoration: tokens.skinned(
+            'tabs',
+            BoxDecoration(
+              color: trackBg,
+              borderRadius: BorderRadius.circular(tokens.r(10)),
+            ),
           ),
           child: Row(
             mainAxisSize: isDesktop ? MainAxisSize.min : MainAxisSize.max,
@@ -359,32 +369,38 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                         horizontal: isDesktop ? 12 : 4,
                       ),
                       alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: _minLevel == lvl.$1
-                            ? pillActiveBg
-                            : pillActiveBg.withValues(alpha: 0),
-                        borderRadius: BorderRadius.circular(tokens.r(7.5)),
-                        boxShadow: _minLevel == lvl.$1 && !isDark && !onCanvas
-                            ? [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.06),
-                                  blurRadius: 4,
-                                  offset: const Offset(0, 1),
-                                ),
-                              ]
-                            : null,
+                      decoration: tokens.skinned(
+                        'tabs.item',
+                        BoxDecoration(
+                          color: _minLevel == lvl.$1
+                              ? pillActiveBg
+                              : pillActiveBg.withValues(alpha: 0),
+                          borderRadius: BorderRadius.circular(tokens.r(7.5)),
+                          boxShadow: _minLevel == lvl.$1 && !isDark && !onCanvas
+                              ? [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.06),
+                                    blurRadius: 4,
+                                    offset: const Offset(0, 1),
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        states: levelStates(lvl.$1),
                       ),
                       child: OverflowText(
                         lvl.$2,
-                        style: TextStyle(
-                          fontSize: isDesktop ? 12 : 11,
-                          fontWeight: _minLevel == lvl.$1
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: _minLevel == lvl.$1
-                              ? tokens.foreground
-                              : tokens.mutedForeground,
-                        ),
+                        style: tokens
+                            .skinBox('tabs.item', levelStates(lvl.$1))
+                            .style(TextStyle(
+                              fontSize: isDesktop ? 12 : 11,
+                              fontWeight: _minLevel == lvl.$1
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              color: _minLevel == lvl.$1
+                                  ? tokens.foreground
+                                  : tokens.mutedForeground,
+                            )),
                       ),
                     ),
                   ),
@@ -395,9 +411,12 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
 
         final searchField = Container(
           height: studioControlHeight,
-          decoration: BoxDecoration(
-            color: controlBg,
-            borderRadius: BorderRadius.circular(tokens.r(10)),
+          decoration: tokens.skinned(
+            'input',
+            BoxDecoration(
+              color: controlBg,
+              borderRadius: BorderRadius.circular(tokens.r(10)),
+            ),
           ),
           alignment: Alignment.center,
           child: TextField(

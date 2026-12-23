@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../skin/skin_theme.dart';
 import '../api/api_models.dart';
 import '../api/core_api_client.dart';
 import '../l10n/app_localizations.dart';
@@ -21,6 +22,15 @@ import '../widgets/overflow_text.dart';
 import '../widgets/v2_ui.dart';
 import 'dashboard_actions.dart';
 import 'settings_page.dart';
+
+Decoration _cardDecoration(AppTokens tokens) => tokens.skinned(
+      'card',
+      BoxDecoration(
+        color: tokens.card,
+        borderRadius: BorderRadius.circular(tokens.r(14)),
+        border: Border.all(color: tokens.border),
+      ),
+    );
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -310,11 +320,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
     if (isWide) {
       return Container(
-        decoration: BoxDecoration(
-          color: tokens.card,
-          borderRadius: BorderRadius.circular(tokens.r(14)),
-          border: Border.all(color: tokens.border),
-        ),
+        decoration: _cardDecoration(tokens),
         clipBehavior: Clip.antiAlias,
         child: IntrinsicHeight(
           child: Row(
@@ -364,11 +370,7 @@ class _DashboardPageState extends State<DashboardPage> {
           children: [
             Expanded(
               child: Container(
-                decoration: BoxDecoration(
-                  color: tokens.card,
-                  borderRadius: BorderRadius.circular(tokens.r(14)),
-                  border: Border.all(color: tokens.border),
-                ),
+                decoration: _cardDecoration(tokens),
                 clipBehavior: Clip.antiAlias,
                 child: _KpiCell(
                   icon: metrics[i].$1,
@@ -381,11 +383,7 @@ class _DashboardPageState extends State<DashboardPage> {
             const SizedBox(width: 10),
             Expanded(
               child: Container(
-                decoration: BoxDecoration(
-                  color: tokens.card,
-                  borderRadius: BorderRadius.circular(tokens.r(14)),
-                  border: Border.all(color: tokens.border),
-                ),
+                decoration: _cardDecoration(tokens),
                 clipBehavior: Clip.antiAlias,
                 child: _KpiCell(
                   icon: metrics[i + 1].$1,
@@ -463,11 +461,7 @@ class _DashboardPageState extends State<DashboardPage> {
   }) {
     final tokens = AppTokens.of(context);
     return Container(
-      decoration: BoxDecoration(
-        color: tokens.card,
-        border: Border.all(color: tokens.border),
-        borderRadius: BorderRadius.circular(tokens.r(14)),
-      ),
+      decoration: _cardDecoration(tokens),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -918,10 +912,10 @@ class _DashboardPageState extends State<DashboardPage> {
           borderRadius: BorderRadius.circular(999),
           child: SizedBox(
             height: 6,
-            child: LinearProgressIndicator(
+            child: StudioProgressBar(
               value: pct / 100.0,
               backgroundColor: tokens.muted,
-              valueColor: AlwaysStoppedAnimation(barColor),
+              color: barColor,
             ),
           ),
         ),
@@ -1145,10 +1139,10 @@ class _InteractiveMetricChartState extends State<_InteractiveMetricChart> {
           borderRadius: BorderRadius.circular(999),
           child: SizedBox(
             height: 4.5,
-            child: LinearProgressIndicator(
+            child: StudioProgressBar(
               value: percent / 100.0,
               backgroundColor: tokens.muted,
-              valueColor: AlwaysStoppedAnimation(widget.color),
+              color: widget.color,
             ),
           ),
         ),

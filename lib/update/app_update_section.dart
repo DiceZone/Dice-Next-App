@@ -311,14 +311,12 @@ class _AppUpdateSectionState extends State<AppUpdateSection> {
                           borderRadius: BorderRadius.circular(999),
                           child: SizedBox(
                             height: 5,
-                            child: LinearProgressIndicator(
+                            child: StudioProgressBar(
                               value: _updater.total > 0
                                   ? (_updater.received / _updater.total)
                                       .clamp(0.0, 1.0)
                                   : null,
                               backgroundColor: tokens.hairline,
-                              valueColor:
-                                  AlwaysStoppedAnimation(tokens.primary),
                             ),
                           ),
                         ),
@@ -662,7 +660,7 @@ class _AppPackageDetailPageState extends State<_AppPackageDetailPage> {
       context: context,
       builder: (ctx) {
         final tokens = AppTokens.of(ctx);
-        return AlertDialog(
+        return StudioAlertDialog(
           backgroundColor: tokens.card,
           title: Text(
             l10n.t('about.package_delete_confirm_title'),

@@ -54,6 +54,7 @@ flutter:
     - assets/svg/theme-icons/
     - assets/svg/icons/
     - assets/tray/
+    - assets/skins/industrial/
   fonts:
     - family: DiceNextSans
       fonts:

@@ -3267,7 +3267,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                   if (v) {
                     final confirm = await showDialog<bool>(
                       context: ctx,
-                      builder: (dCtx) => Dialog(
+                      builder: (dCtx) => StudioDialog(
                         backgroundColor: tokens.card,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(tokens.radius2Xl),

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../skin/skin_theme.dart';
 import 'personalization.dart';
 
 // Control sizes from DESIGN_GUIDELINES.md §2. Desktop and mobile differ by
@@ -88,7 +89,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
     this.shortcutTint = 0.08,
     this.radiusScale = 1.0,
     this.windowRadius = 12.0,
-  });
+    Color? primaryFill,
+    this.skin,
+  }) : primaryFill = primaryFill ?? primary;
 
   final Color rail;
   final Color railHover;
@@ -106,7 +109,13 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final Color cardForeground;
   final Color popover;
   final Color popoverForeground;
+
+  /// The accent as text, icons and lines.
   final Color primary;
+
+  /// The accent as a solid fill that carries [primaryForeground]. The same as
+  /// [primary] unless a skin sets a separate readable text colour.
+  final Color primaryFill;
   final Color primaryForeground;
   final Color secondary;
   final Color secondaryForeground;
@@ -128,6 +137,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final double shortcutTint;
   final double radiusScale;
   final double windowRadius;
+
+  /// The active skin, or null for the default look.
+  final SkinTheme? skin;
 
   /// Scales any component corner radius by the user's global roundness setting.
   double r(double base) => (base * radiusScale).clamp(0.0, 28.0);
@@ -242,18 +254,22 @@ class AppTokens extends ThemeExtension<AppTokens> {
   static AppTokens resolve({
     required Brightness brightness,
     PersonalizationConfig config = const PersonalizationConfig(),
+    LoadedSkin? skin,
   }) {
     final isDark = brightness == Brightness.dark;
     final base = isDark ? dark : light;
     final accent = _adaptAccent(config.accentColor, isDark);
 
-    return base.copyWith(
+    final personalized = base.copyWith(
       primary: accent,
       primaryForeground: _foregroundFor(accent),
       ring: accent,
       radiusScale: config.radiusScale,
       windowRadius: 12 * config.windowRadiusScale,
     );
+    if (skin == null) return personalized;
+    return SkinTheme(skin, isDark ? SkinMode.dark : SkinMode.light)
+        .tokens(personalized);
   }
 
   static AppTokens of(BuildContext context) {
@@ -301,6 +317,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
     double? shortcutTint,
     double? radiusScale,
     double? windowRadius,
+    Color? primaryFill,
+    SkinTheme? skin,
   }) {
     return AppTokens(
       rail: rail ?? this.rail,
@@ -342,6 +360,10 @@ class AppTokens extends ThemeExtension<AppTokens> {
       shortcutTint: shortcutTint ?? this.shortcutTint,
       radiusScale: radiusScale ?? this.radiusScale,
       windowRadius: windowRadius ?? this.windowRadius,
+      // Follows a new [primary] unless it is set separately.
+      primaryFill:
+          primaryFill ?? (primary == null ? this.primaryFill : null),
+      skin: skin ?? this.skin,
     );
   }
 
@@ -392,6 +414,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
       shortcutTint: shortcutTint + (other.shortcutTint - shortcutTint) * t,
       radiusScale: radiusScale + (other.radiusScale - radiusScale) * t,
       windowRadius: windowRadius + (other.windowRadius - windowRadius) * t,
+      primaryFill: Color.lerp(primaryFill, other.primaryFill, t)!,
+      skin: t < 0.5 ? skin : other.skin,
     );
   }
 }

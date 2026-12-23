@@ -1,0 +1,326 @@
+import 'dart:math' as math;
+import 'dart:ui' show Color;
+
+import 'skin.dart';
+import 'skin_spec.dart';
+
+typedef _Report = void Function(String level, String path, String code, [String? detail]);
+
+/// 读取一份 skin.json，规则与 WebUI 的 `src/skin/parse.ts` 相同。
+///
+/// - error：整份皮肤不能使用。
+/// - warning：忽略有问题的那一项，其余照常使用。新版本才有的零件也按此处理。
+({Skin? skin, List<SkinIssue> issues}) parseSkin(Object? input) {
+  final issues = <SkinIssue>[];
+  void report(String level, String path, String code, [String? detail]) => issues.add(SkinIssue(level, path, code, detail));
+
+  if (input is! Map<String, dynamic>) {
+    report('error', '', 'not_object');
+    return (skin: null, issues: issues);
+  }
+  if (input['format'] != skinFormat) {
+    report('error', 'format', 'format', '${input['format'] ?? 'undefined'}');
+    return (skin: null, issues: issues);
+  }
+  final rawId = input['id'];
+  final id = rawId is String && RegExp(r'^[a-z0-9][a-z0-9-]{1,47}$').hasMatch(rawId) ? rawId : '';
+  if (id.isEmpty) report('error', 'id', 'id');
+  final name = _localized(input['name']);
+  if (name.isEmpty) report('error', 'name', 'name');
+
+  final source = _object(input['colors']) ?? const {};
+  final modes = [for (final mode in SkinMode.values) if (_object(source[mode.name]) != null) mode];
+  if (modes.isEmpty) report('error', 'colors', 'colors');
+  if (issues.isNotEmpty) return (skin: null, issues: issues);
+
+  final colors = <SkinMode, Map<String, Color>>{};
+  for (final mode in SkinMode.values) {
+    // 只提供一种明暗时，另一种沿用它：App 会固定在该模式。
+    final from = modes.contains(mode) ? mode : modes.first;
+    colors[mode] = _palette(_object(source[from.name])!, from, mode == from ? report : _silent);
+  }
+
+  final rawParts = _object(input['parts']) ?? const {};
+  for (final key in rawParts.keys) {
+    if (!skinParts.containsKey(key) && !skinGroups.contains(key)) report('warning', 'parts.$key', 'unknown_part');
+  }
+
+  final parts = <String, Map<SkinMode, SkinPart>>{};
+  for (final MapEntry(key: part, value: spec) in skinParts.entries) {
+    final group = part.contains('.') ? part.substring(0, part.indexOf('.')) : '';
+    final own = _object(rawParts[part]);
+    final layers = [
+      if (skinGroups.contains(group)) ?_object(rawParts[group]),
+      ?own,
+    ];
+    if (layers.isEmpty) continue;
+    parts[part] = {
+      for (final mode in SkinMode.values)
+        mode: _part(part, spec, layers, own,
+            _Reader(modes.contains(mode) ? mode : modes.first, colors[mode]!, spec.allows, mode == modes.first ? report : _silent)),
+    };
+  }
+
+  final skin = Skin(
+    id: id,
+    name: name,
+    version: _text(input['version'], 32),
+    author: _text(input['author'], 64),
+    description: _localized(input['description'], 300),
+    modes: modes,
+    colors: colors,
+    parts: parts,
+  );
+  for (final mode in modes) {
+    _checkContrast(skin, mode, report);
+  }
+  // 同一处问题在继承它的每个零件上都会出现一次，只保留第一条。
+  final seen = <String>{};
+  return (skin: skin, issues: [for (final issue in issues) if (seen.add('${issue.level}|${issue.path}|${issue.code}')) issue]);
+}
+
+void _silent(String level, String path, String code, [String? detail]) {}
+
+SkinPart _part(String part, SkinPartSpec spec, List<Map<String, dynamic>> layers, Map<String, dynamic>? own, _Reader reader) {
+  var normal = SkinBox.empty;
+  for (final layer in layers) {
+    normal = normal.merge(reader.box(layer, 'parts.$part'));
+  }
+  final states = <SkinState, SkinBox>{};
+  for (final state in spec.states) {
+    final overrides = [for (final layer in layers) ?_object(_object(layer['states'])?[state.name])];
+    if (overrides.isEmpty) continue;
+    var result = normal;
+    for (final override in overrides) {
+      result = result.merge(reader.box(override, 'parts.$part.states.${state.name}'));
+    }
+    states[state] = result;
+  }
+  for (final layer in layers) {
+    for (final name in (_object(layer['states']) ?? const {}).keys) {
+      final state = SkinState.values.where((item) => item.name == name).firstOrNull;
+      if (state == null || (identical(layer, own) && !spec.states.contains(state))) {
+        reader.report('warning', 'parts.$part.states.$name', 'unknown_state');
+      }
+    }
+  }
+  return SkinPart(normal, states);
+}
+
+Map<String, dynamic>? _object(Object? value) => value is Map<String, dynamic> ? value : null;
+
+String _text(Object? value, int max) {
+  if (value is! String) return '';
+  final trimmed = value.trim();
+  return trimmed.length > max ? trimmed.substring(0, max) : trimmed;
+}
+
+Map<String, String> _localized(Object? value, [int max = 40]) {
+  if (value is String) return _text(value, max).isEmpty ? const {} : {'zh-Hans': _text(value, max)};
+  final map = _object(value) ?? const {};
+  return {
+    for (final MapEntry(:key, value: item) in map.entries)
+      if (const ['zh-Hans', 'zh-Hant', 'en', 'ja'].contains(key) && _text(item, max).isNotEmpty) key: _text(item, max),
+  };
+}
+
+Map<String, Color> _palette(Map<String, dynamic> raw, SkinMode mode, _Report report) {
+  final result = <String, Color>{};
+  for (final key in skinColorKeys) {
+    final color = parseSkinHex(raw[key]);
+    if (raw[key] != null && color == null) report('warning', 'colors.${mode.name}.$key', 'color');
+    result[key] = color ?? (key == 'primaryText' ? result['primary']! : parseSkinHex(skinDefaultColors[mode]![key])!);
+  }
+  for (final key in raw.keys) {
+    if (!skinColorKeys.contains(key)) report('warning', 'colors.${mode.name}.$key', 'unknown_color');
+  }
+  return result;
+}
+
+final _reference = RegExp(r'^\$([a-zA-Z]+)(?:/(\d{1,3}))?$');
+final _imagePath = RegExp(r'^images/[A-Za-z0-9][A-Za-z0-9._-]{0,79}\.(?:png|webp|jpe?g)$');
+
+double _number(Object? value, double min, double max, double fallback) =>
+    value is num && value.isFinite ? math.min(max, math.max(min, value.toDouble())) : fallback;
+
+String? _image(Object? value) => value is String && _imagePath.hasMatch(value) && !value.contains('..') ? value : null;
+
+class _Reader {
+  const _Reader(this.mode, this.palette, this.allows, this.report);
+  final SkinMode mode;
+  final Map<String, Color> palette;
+  final List<String> allows;
+  final _Report report;
+
+  /// "#RRGGBB"、"#RRGGBBAA"、"$token"、"$token/60"，或 { light, dark }。
+  Color? color(Object? value, String path) {
+    final picked = value is Map<String, dynamic> ? value[mode.name] : value;
+    final direct = parseSkinHex(picked);
+    if (direct != null) return direct;
+    final match = picked is String ? _reference.firstMatch(picked) : null;
+    final base = palette[match?.group(1)];
+    final percent = int.parse(match?.group(2) ?? '100');
+    if (base == null || percent > 100) {
+      report('warning', path, 'color');
+      return null;
+    }
+    return base.withAlpha((base.a * 255 * percent / 100).round());
+  }
+
+  SkinBox box(Map<String, dynamic> source, String path) {
+    final result = <String, Object?>{};
+    void bad(String key, [String code = 'value']) => report('warning', '$path.$key', code);
+    final raw = <String, dynamic>{};
+    for (final MapEntry(:key, :value) in source.entries) {
+      if (allows.contains(key)) {
+        raw[key] = value;
+      } else if (key != 'states') {
+        bad(key, 'unknown_property');
+      }
+    }
+
+    /// 写明为 null 时记为“去掉”；不是对象时报告错误；否则交给 [read]。
+    void property(String key, Object? Function(Map<String, dynamic> value) read) {
+      if (!raw.containsKey(key)) return;
+      final value = raw[key];
+      if (value == null) {
+        result[key] = null;
+      } else if (value is Map<String, dynamic>) {
+        final parsed = read(value);
+        if (parsed != null) result[key] = parsed;
+      } else {
+        bad(key);
+      }
+    }
+
+    if (raw.containsKey('fill')) {
+      final fill = raw['fill'];
+      if (fill == null) {
+        result['fill'] = null;
+      } else if (fill is Map<String, dynamic> && fill.containsKey('from')) {
+        final from = color(fill['from'], '$path.fill.from'), to = color(fill['to'], '$path.fill.to');
+        if (from != null && to != null) result['fill'] = SkinGradient(from, to, _number(fill['angle'], 0, 360, 180));
+      } else if (color(fill, '$path.fill') case final value?) {
+        result['fill'] = value;
+      }
+    }
+    if (raw.containsKey('text')) {
+      if (color(raw['text'], '$path.text') case final value?) result['text'] = value;
+    }
+    property('border', (border) {
+      final value = color(border['color'] ?? r'$border', '$path.border.color');
+      return value == null ? null : SkinBorder(value, _number(border['width'], 0.5, 4, 1));
+    });
+    if (raw.containsKey('shape')) {
+      final shape = _object(raw['shape']);
+      if (const ['round', 'cut', 'pill'].contains(shape?['style'])) {
+        final size = shape!['size'];
+        final corners = size is List && size.length == 4 ? size : [size, size, size, size];
+        result['shape'] = SkinShape(shape['style'] as String, [for (final corner in corners) _number(corner, 0, 32, 0)]);
+      } else {
+        bad('shape');
+      }
+    }
+    property('image', (image) {
+      final src = _image(image['src']), slice = image['slice'];
+      if (src == null || slice is! List || slice.length != 4 || !slice.every((edge) => edge is num && edge >= 0 && edge <= 512)) {
+        bad('image');
+        return null;
+      }
+      return SkinImage(src, [for (final edge in slice) (edge as num).toDouble()], _number(image['scale'], 1, 4, 1));
+    });
+    property('texture', (texture) {
+      final parsed = _texture(texture, '$path.texture');
+      if (parsed == null) bad('texture');
+      return parsed;
+    });
+    if (raw.containsKey('marks')) {
+      final marks = raw['marks'];
+      if (marks == null) {
+        result['marks'] = null;
+      } else if (marks is List) {
+        result['marks'] = [for (final (i, mark) in marks.take(4).indexed) ?_mark(mark, '$path.marks.$i')];
+        if (marks.length > 4) bad('marks', 'too_many');
+      } else {
+        bad('marks');
+      }
+    }
+    property('shadow', (shadow) {
+      final value = color(shadow['color'], '$path.shadow.color');
+      return value == null ? null : SkinShadow(value, _number(shadow['x'], -16, 16, 0), _number(shadow['y'], -16, 16, 0), _number(shadow['blur'], 0, 48, 0));
+    });
+    if (raw.containsKey('font')) {
+      if (_object(raw['font']) case final font?) {
+        result['font'] = SkinFont(
+          weight: font.containsKey('weight') ? (_number(font['weight'], 400, 800, 500) / 100).round() * 100.0 : null,
+          spacing: font.containsKey('spacing') ? _number(font['spacing'], 0, 0.2, 0) : null,
+          upper: font.containsKey('upper') ? font['upper'] == true : null,
+        );
+      } else {
+        bad('font');
+      }
+    }
+    if (raw.containsKey('pad')) {
+      final pad = raw['pad'];
+      result['pad'] = [for (final side in pad is List && pad.length == 4 ? pad : [pad, pad, pad, pad]) _number(side, 0, 24, 0)];
+    }
+    return SkinBox(result);
+  }
+
+  SkinTexture? _texture(Map<String, dynamic> raw, String path) {
+    final kind = raw['kind'];
+    if (kind == 'image') {
+      final src = _image(raw['src']);
+      return src == null ? null : SkinTexture('image', src: src, scale: _number(raw['scale'], 1, 4, 1));
+    }
+    if (!const ['dots', 'grid', 'stripes'].contains(kind)) return null;
+    final value = color(raw['color'] ?? r'$foreground/8', '$path.color');
+    return value == null ? null : SkinTexture(kind as String, color: value, size: _number(raw['size'], 3, 64, 12));
+  }
+
+  SkinMark? _mark(Object? source, String path) {
+    final raw = _object(source);
+    final value = raw == null ? null : color(raw['color'] ?? r'$primary', '$path.color');
+    if (raw != null && value != null) {
+      if (raw['kind'] == 'corner' && const ['tl', 'tr', 'br', 'bl'].contains(raw['at'])) {
+        return SkinMark.corner(raw['at'] as String, _number(raw['size'], 2, 32, 8), value);
+      }
+      if (raw['kind'] == 'bar' && const ['left', 'right', 'top', 'bottom'].contains(raw['side'])) {
+        return SkinMark.bar(raw['side'] as String, const ['start', 'end'].contains(raw['align']) ? raw['align'] as String : 'center',
+            _number(raw['size'], 1, 16, 3), _number(raw['length'], 5, 100, 100), raw['pattern'] == 'stripes', value);
+      }
+    }
+    report('warning', path, 'value');
+    return null;
+  }
+}
+
+const _surfaces = {
+  'page': 'background', 'page.title': 'background', 'topbar': 'card', 'sidebar': 'sidebar', 'nav.item': 'sidebar',
+  'dialog': 'card', 'menu': 'popover', 'menu.item': 'popover', 'tooltip': 'popover',
+};
+
+void _checkContrast(Skin skin, SkinMode mode, _Report report) {
+  final colors = skin.colors[mode]!;
+  for (final (front, back, least) in const [
+    ('foreground', 'background', 4.5), ('cardForeground', 'card', 4.5), ('popoverForeground', 'popover', 4.5),
+    ('foreground', 'sidebar', 4.5), ('primaryForeground', 'primary', 4.5), ('primaryText', 'card', 4.5),
+    ('mutedForeground', 'card', 4.5), ('mutedForeground', 'background', 4.5), ('destructiveForeground', 'destructive', 3.0),
+  ]) {
+    final under = skinFlatten(colors[back]!, colors['background']!);
+    final ratio = skinContrast(skinFlatten(colors[front]!, under), under);
+    if (ratio < least) report('warning', 'colors.${mode.name}.$front', 'contrast', '$back ${ratio.toStringAsFixed(1)}');
+  }
+  for (final MapEntry(key: part, value: entry) in skin.parts.entries) {
+    final under = colors[_surfaces[part] ?? 'card']!;
+    for (final (state, box) in [('', entry[mode]!.normal), for (final item in entry[mode]!.states.entries) (item.key.name, item.value)]) {
+      if (box.text == null || box.image != null || state == 'disabled') continue;
+      final fill = box.values['fill'];
+      final ratio = [
+        for (final color in switch (fill) { SkinGradient() => [fill.from, fill.to], Color() => [fill], _ => [under] })
+          skinContrast(skinFlatten(box.text!, skinFlatten(color, under)), skinFlatten(color, under)),
+      ].reduce(math.min);
+      if (ratio < 4.5) report('warning', 'parts.$part${state.isEmpty ? '' : '.states.$state'}.${mode.name}', 'contrast', ratio.toStringAsFixed(1));
+    }
+  }
+}

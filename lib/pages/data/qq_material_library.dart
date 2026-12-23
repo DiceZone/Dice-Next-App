@@ -253,7 +253,7 @@ class _QqMaterialLibraryState extends State<QqMaterialLibrary> {
         const StudioFilterToolbar(),
         const SizedBox(height: 16),
       ],
-      if (_busy) const LinearProgressIndicator(),
+      if (_busy) const StudioProgressBar(),
       if (_busy && _qqMaterials.isEmpty) const SizedBox.shrink()
                       else if (_qqMaterials.isEmpty)
                         V2EmptyState(

@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../skin/skin_theme.dart';
 import '../../state/app_state.dart';
 import '../../api/qq_group.dart';
 import '../../theme/app_tokens.dart';
@@ -52,19 +53,22 @@ Future<T?> showStudioDesktopModal<T>(
         child: Material(
           color: Colors.transparent,
           child: Container(
-            decoration: BoxDecoration(
-              color: canvasBg,
-              borderRadius: BorderRadius.circular(tokens.r(16)),
-              border: Border.all(
-                color: isDark ? const Color(0xFF282C38) : tokens.hairline,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.16),
-                  blurRadius: 34,
-                  offset: const Offset(0, 12),
+            decoration: tokens.skinned(
+              'dialog',
+              BoxDecoration(
+                color: canvasBg,
+                borderRadius: BorderRadius.circular(tokens.r(16)),
+                border: Border.all(
+                  color: isDark ? const Color(0xFF282C38) : tokens.hairline,
                 ),
-              ],
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.16),
+                    blurRadius: 34,
+                    offset: const Offset(0, 12),
+                  ),
+                ],
+              ),
             ),
             clipBehavior: Clip.antiAlias,
             child: StudioGroupedStyleScope(
@@ -410,7 +414,7 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
   Future<void> _clear() async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StudioAlertDialog(
         title: Text(context.tr('groups.ai_clear')),
         content: Text(
           context.tr('groups.ai_clear_confirm', {'name': widget.groupName.isNotEmpty ? widget.groupName : widget.groupId}),
@@ -622,7 +626,7 @@ class _LogUploadResultDialogState extends State<_LogUploadResultDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final confirmed = _copyConfirmation != null;
-    return AlertDialog(
+    return StudioAlertDialog(
       title: Text(l10n.t('app_native.ui.logs_files.s003')),
       content: SizedBox(
         width: 440,
@@ -765,7 +769,7 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
     if (id.isEmpty) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StudioAlertDialog(
         title: Text(context.tr('logs.delete_log_title')),
         content: Text(context.tr('app_native.ui.shared_detail.s027', {'p0': '${item['name'] ?? '#$id'}'})),
         actions: [
@@ -1452,7 +1456,7 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
     } else if (choice == 'kick') {
       final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => StudioAlertDialog(
           title: Text(context.tr('groups.act_kick')),
           content: Text(
             context.tr('app_native.ui.shared_detail.s055', {'p0': '${m['card'] ?? m['nickname'] ?? uid}'}),
@@ -1933,7 +1937,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
     final name = '${card['name'] ?? ''}';
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StudioAlertDialog(
         title: Text(context.tr('players.del_card')),
         content: Text(context.tr('app_native.ui.shared_detail.s027', {'p0': name.isEmpty ? context.tr('players.default_card') : name})),
         actions: [
@@ -2119,7 +2123,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
   Future<void> _deleteFriendOrRecord({required bool deleteFriend}) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StudioAlertDialog(
         title: Text(deleteFriend ? context.tr('players.del_friend') : context.tr('players.del_record')),
         content: Text(
           deleteFriend
@@ -2208,9 +2212,12 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
         // Hero Identity Card
         Container(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: StudioGroupedStyleScope.cardColor(context),
-            borderRadius: BorderRadius.circular(tokens.r(12)),
+          decoration: tokens.skinned(
+            'card',
+            BoxDecoration(
+              color: StudioGroupedStyleScope.cardColor(context),
+              borderRadius: BorderRadius.circular(tokens.r(12)),
+            ),
           ),
           child: Row(
             children: [

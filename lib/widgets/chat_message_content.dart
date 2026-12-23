@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'v2_ui.dart' show StudioDialog;
 import '../api/core_api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
@@ -342,7 +343,7 @@ class _ChatImageState extends State<_ChatImage> {
   Future<void> _preview(ImageProvider provider) => showDialog<void>(
     context: context,
     barrierColor: Colors.black87,
-    builder: (dialogContext) => Dialog(
+    builder: (dialogContext) => StudioDialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.all(14),
       child: Stack(

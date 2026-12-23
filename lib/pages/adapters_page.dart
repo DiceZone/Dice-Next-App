@@ -8,6 +8,7 @@ import '../api/api_models.dart';
 import '../api/core_api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../layout/app_shell.dart';
+import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/adapter_avatar.dart';
@@ -1676,24 +1677,31 @@ class _StudioAdapterCardState extends State<_StudioAdapterCard> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 130),
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            // Opaque even when selected: the card sits on the canvas, which
-            // may show the wallpaper.
-            color: widget.selected
-                ? Color.alphaBlend(
-                    tokens.primary.withValues(alpha: 0.06),
-                    cardBg,
-                  )
-                : (_hovered
-                    ? StudioSurface.hover(context, tokens.surfaceHover)
-                    : cardBg),
-            borderRadius: BorderRadius.circular(tokens.r(14)),
-            border: Border.all(
+          decoration: tokens.skinned(
+            'card',
+            BoxDecoration(
+              // Opaque even when selected: the card sits on the canvas, which
+              // may show the wallpaper.
               color: widget.selected
-                  ? tokens.primary.withValues(alpha: 0.55)
-                  : tokens.hairline,
-              width: widget.selected ? 1.5 : 1,
+                  ? Color.alphaBlend(
+                      tokens.primary.withValues(alpha: 0.06),
+                      cardBg,
+                    )
+                  : (_hovered
+                      ? StudioSurface.hover(context, tokens.surfaceHover)
+                      : cardBg),
+              borderRadius: BorderRadius.circular(tokens.r(14)),
+              border: Border.all(
+                color: widget.selected
+                    ? tokens.primary.withValues(alpha: 0.55)
+                    : tokens.hairline,
+                width: widget.selected ? 1.5 : 1,
+              ),
             ),
+            own: {
+              if (widget.selected || _hovered) 'fill',
+              if (widget.selected) 'border',
+            },
           ),
           child: StudioSurface(
             onCanvas: false,

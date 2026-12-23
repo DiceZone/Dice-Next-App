@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../api/api_models.dart';
 import '../../l10n/app_localizations.dart';
+import '../../skin/skin_theme.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/brand_icons.dart';
@@ -2414,14 +2415,21 @@ class _ProgressMetricRow extends StatelessWidget {
           borderRadius: BorderRadius.circular(tokens.r(4)),
           child: Container(
             height: 6,
-            color: tokens.tonalFill,
+            decoration: tokens.skinned(
+              'progress',
+              BoxDecoration(color: tokens.tonalFill),
+            ),
             alignment: Alignment.centerLeft,
             child: FractionallySizedBox(
               widthFactor: ratio.clamp(0.0, 1.0),
               child: Container(
-                decoration: BoxDecoration(
-                  color: barColor,
-                  borderRadius: BorderRadius.circular(tokens.r(4)),
+                decoration: tokens.skinned(
+                  'progress.bar',
+                  BoxDecoration(
+                    color: barColor,
+                    borderRadius: BorderRadius.circular(tokens.r(4)),
+                  ),
+                  own: const {'fill'},
                 ),
               ),
             ),

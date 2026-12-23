@@ -411,7 +411,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
     final ctrl = TextEditingController(text: initial);
     final res = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StudioAlertDialog(
         title: Text(title),
         content: TextField(
           controller: ctrl,
@@ -851,7 +851,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
               style: TextStyle(fontSize: 12.5, color: tokens.destructive),
             ),
           ),
-        if (busy.isNotEmpty) const LinearProgressIndicator(),
+        if (busy.isNotEmpty) const StudioProgressBar(),
         if (widget.section == 'status') ...[
           if (errors.containsKey('botState')) notice('botState'),
           if (data['botState'] case final state?) status(state),

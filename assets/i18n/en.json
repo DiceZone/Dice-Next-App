@@ -4251,5 +4251,14 @@
     "overview_failed": "Could not load the overview",
     "replies_failed": "Could not load reply rules",
     "log_system": "System"
+  },
+  "skin": {
+    "title": "Skin",
+    "desc": "Change how buttons, cards, menus and other controls look. Applies to this browser only.",
+    "help": "A skin changes colors, outlines, textures and markers. Page layout and features stay the same. Light and dark are still set under Theme.",
+    "recover": "Open the address with ?skin=off at the end to return to the default skin.",
+    "default_desc": "The original panel look.",
+    "only_light": "This skin only has a light mode.",
+    "only_dark": "This skin only has a dark mode."
   }
 }

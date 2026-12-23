@@ -278,7 +278,7 @@ class _OpenOpqLoginPageState extends State<OpenOpqLoginPage> {
               ),
               if (dlProgress != null) ...[
                 const SizedBox(height: 12),
-                LinearProgressIndicator(value: dlProgress),
+                StudioProgressBar(value: dlProgress),
                 const SizedBox(height: 6),
                 Text(
                   '${(dlBytes / 1024 / 1024).toStringAsFixed(1)} MB / ${(dlTotal / 1024 / 1024).toStringAsFixed(1)} MB (${(dlProgress * 100).round()}%)',

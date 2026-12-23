@@ -15,6 +15,8 @@ import '../l10n/app_localizations.dart';
 import '../platform/android_bridge.dart';
 import '../platform/bundled_core_host.dart';
 import '../platform/core_discovery.dart';
+import '../skin/skin_store.dart';
+import '../skin/skin_theme.dart';
 import '../theme/personalization.dart';
 import '../update/app_updater.dart';
 import '../utils/core_time.dart';
@@ -265,6 +267,12 @@ class AppState extends ChangeNotifier {
   ThemeMode _themeMode = ThemeMode.system;
   ThemeMode get themeMode => _themeMode;
 
+  LoadedSkin? _skin;
+  LoadedSkin? get skin => _skin;
+
+  /// The mode on screen: a skin made for one mode only decides it.
+  ThemeMode get shownThemeMode => _skin?.lockedMode ?? _themeMode;
+
   String _languageCode = 'zh-Hans';
   String get languageCode => _languageCode;
   Locale get locale => languageFromCode(_languageCode).locale;
@@ -357,6 +365,14 @@ class AppState extends ChangeNotifier {
       await PersonalizationAssetStore.ensurePersistedFontLoaded(
         _personalization,
       );
+      if (_personalization.skinId.isNotEmpty) {
+        try {
+          _skin = await loadBuiltinSkin(_personalization.skinId);
+        } catch (e) {
+          debugPrint('Skin ${_personalization.skinId} not loaded: $e');
+          _personalization = _personalization.copyWith(skinId: '');
+        }
+      }
     }
 
     if (discoverLocalCore) {
@@ -1211,7 +1227,21 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Switches to a built-in skin; an empty [id] returns to the App's own look.
+  Future<void> setSkin(String id) async {
+    final change = ++_skinChange;
+    final next = id.isEmpty ? null : await loadBuiltinSkin(id);
+    // Another choice was made while the images were loading.
+    if (change != _skinChange) return;
+    _skin = next;
+    await updatePersonalization(_personalization.copyWith(skinId: id));
+  }
+
+  int _skinChange = 0;
+
   Future<void> resetPersonalization() async {
+    _skinChange++;
+    _skin = null;
     await updatePersonalization(const PersonalizationConfig());
   }
 

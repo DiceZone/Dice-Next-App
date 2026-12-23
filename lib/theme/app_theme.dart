@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../skin/skin_painter.dart';
+import '../skin/skin_theme.dart';
 import 'app_tokens.dart';
 import 'personalization.dart';
 
@@ -67,19 +69,23 @@ class AppTheme {
 
   static ThemeData light([
     PersonalizationConfig config = const PersonalizationConfig(),
+    LoadedSkin? skin,
   ]) =>
       _build(
         Brightness.light,
-        AppTokens.resolve(brightness: Brightness.light, config: config),
+        AppTokens.resolve(
+            brightness: Brightness.light, config: config, skin: skin),
         config,
       );
 
   static ThemeData dark([
     PersonalizationConfig config = const PersonalizationConfig(),
+    LoadedSkin? skin,
   ]) =>
       _build(
         Brightness.dark,
-        AppTokens.resolve(brightness: Brightness.dark, config: config),
+        AppTokens.resolve(
+            brightness: Brightness.dark, config: config, skin: skin),
         config,
       );
 
@@ -113,7 +119,7 @@ class AppTheme {
     final lgRadius = BorderRadius.circular(t.radiusLg);
     final mdRadius = BorderRadius.circular(t.radiusMd);
 
-    return ThemeData(
+    final theme = ThemeData(
       useMaterial3: true,
       brightness: brightness,
       fontFamily: _resolveFontFamily(config),
@@ -350,6 +356,142 @@ class AppTheme {
           letterSpacing: 0.45,
         ),
       ),
+    );
+    return t.skin == null ? theme : _skinned(theme, t);
+  }
+
+  /// Material widgets that take their look from the theme instead of from
+  /// the shared widgets. Only used while a skin is active.
+  static ThemeData _skinned(ThemeData theme, AppTokens t) {
+    SkinDecoration? decoration(String part, BoxDecoration base,
+            [Set<SkinState> states = const {}]) =>
+        switch (t.skinned(part, base, states: states)) {
+          SkinDecoration skinned => skinned,
+          _ => null,
+        };
+    final radius = BorderRadius.circular(t.radiusLg);
+    final popover = BoxDecoration(
+      color: t.popover,
+      borderRadius: BorderRadius.circular(t.r(10)),
+      border: Border.all(color: t.border),
+    );
+
+    SkinInputBorder? input(Set<SkinState> states, Color line) {
+      final skinned = decoration(
+        'input',
+        BoxDecoration(
+          color: t.card,
+          borderRadius: radius,
+          border: Border.all(color: line),
+        ),
+        states,
+      );
+      return skinned == null ? null : SkinInputBorder(skinned);
+    }
+
+    final toast = decoration('toast', popover);
+    final toastFill = t.skinBox('toast')?.values['fill'];
+    final tooltip = t.skinBox('tooltip');
+    final checkbox = t.skinBox('checkbox');
+    final checked = t.skinBox('checkbox', const {SkinState.selected});
+    Color? solid(SkinBox? box) => switch (box?.values['fill']) {
+          Color color => color,
+          SkinGradient gradient => gradient.from,
+          _ => null,
+        };
+    final ghost = t.skinBox('button.ghost');
+
+    return theme.copyWith(
+      colorScheme: theme.colorScheme.copyWith(primary: t.primary),
+      progressIndicatorTheme: theme.progressIndicatorTheme.copyWith(
+        color: t.primaryFill,
+        linearTrackColor: t.tonalHover,
+      ),
+      snackBarTheme: theme.snackBarTheme.copyWith(
+        backgroundColor: switch (toastFill) {
+          Color color => color,
+          SkinGradient gradient => gradient.from,
+          _ => t.popover,
+        },
+        contentTextStyle: t.skinBox('toast').style(
+            theme.snackBarTheme.contentTextStyle!
+                .copyWith(color: t.popoverForeground)),
+        actionTextColor: t.primary,
+        closeIconColor: t.mutedForeground,
+        shape: toast == null ? null : SkinShapeBorder(toast),
+      ),
+      tooltipTheme: theme.tooltipTheme.copyWith(
+        decoration: decoration('tooltip', popover) ?? popover,
+        textStyle: tooltip.style(theme.tooltipTheme.textStyle!
+            .copyWith(color: t.popoverForeground)),
+      ),
+      textButtonTheme: ghost == null
+          ? null
+          : TextButtonThemeData(
+              style: theme.textButtonTheme.style!.copyWith(
+                overlayColor:
+                    const WidgetStatePropertyAll(Colors.transparent),
+                backgroundBuilder: (context, states, child) => DecoratedBox(
+                  decoration: t.skinned(
+                    'button.ghost',
+                    BoxDecoration(borderRadius: radius),
+                    states: {
+                      if (states.contains(WidgetState.hovered)) SkinState.hover,
+                      if (states.contains(WidgetState.pressed))
+                        SkinState.pressed,
+                      if (states.contains(WidgetState.focused)) SkinState.focus,
+                      if (states.contains(WidgetState.disabled))
+                        SkinState.disabled,
+                    },
+                  ),
+                  child: child,
+                ),
+              ),
+            ),
+      inputDecorationTheme: input(const {}, t.input) == null
+          ? null
+          : InputDecorationThemeData(
+              isDense: theme.inputDecorationTheme.isDense,
+              contentPadding: theme.inputDecorationTheme.contentPadding,
+              hintStyle: theme.inputDecorationTheme.hintStyle,
+              labelStyle: theme.inputDecorationTheme.labelStyle,
+              // The state chooses the outline, so one border covers them all.
+              border: WidgetStateInputBorder.resolveWith((states) {
+                final line = states.contains(WidgetState.error)
+                    ? t.destructive
+                    : states.contains(WidgetState.focused)
+                        ? t.ring
+                        : t.input;
+                return input({
+                  if (states.contains(WidgetState.hovered)) SkinState.hover,
+                  if (states.contains(WidgetState.focused)) SkinState.focus,
+                  if (states.contains(WidgetState.disabled)) SkinState.disabled,
+                }, line)!;
+              }),
+            ),
+      checkboxTheme: checkbox == null
+          ? null
+          : theme.checkboxTheme.copyWith(
+              shape: SkinShapeBorder(
+                decoration('checkbox', const BoxDecoration())!,
+                foreground: false,
+              ),
+              side: WidgetStateBorderSide.resolveWith((states) {
+                final line = (states.contains(WidgetState.selected)
+                        ? checked
+                        : checkbox)
+                    ?.border;
+                return line == null
+                    ? null
+                    : BorderSide(color: line.color, width: line.width);
+              }),
+              fillColor: WidgetStateProperty.resolveWith((states) =>
+                  states.contains(WidgetState.selected)
+                      ? solid(checked) ?? t.primaryFill
+                      : solid(checkbox) ?? Colors.transparent),
+              checkColor: WidgetStatePropertyAll(
+                  checked.ink(t.primaryForeground)),
+            ),
     );
   }
 }

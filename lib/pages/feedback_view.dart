@@ -944,7 +944,7 @@ class _FeedbackViewState extends State<FeedbackView> {
             centered: false,
             onBack: busy ? null : back,
           ),
-        if (busy && !confirming) const LinearProgressIndicator(),
+        if (busy && !confirming) const StudioProgressBar(),
         if (notice.isNotEmpty)
           Padding(
             padding: const EdgeInsets.all(12),

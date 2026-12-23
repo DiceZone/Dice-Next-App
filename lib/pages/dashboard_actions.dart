@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
 import '../layout/app_shell.dart';
+import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/draggable_panel.dart';
@@ -205,9 +206,14 @@ class _ActionPickerState extends State<_ActionPicker> {
 
     return StudioDraggablePanel(
       margin: const EdgeInsets.all(14),
-      child: Material(
-        color: tokens.card,
-        borderRadius: BorderRadius.circular(tokens.r(16)),
+      child: DecoratedBox(
+        decoration: tokens.skinned(
+          'dialog',
+          BoxDecoration(
+            color: tokens.card,
+            borderRadius: BorderRadius.circular(tokens.r(16)),
+          ),
+        ),
         child: Container(
           constraints: const BoxConstraints(maxWidth: 410, maxHeight: 540),
           padding: const EdgeInsets.all(16),
@@ -333,12 +339,16 @@ class _QuickDrillCardState extends State<_QuickDrillCard> {
           tween: Tween(end: _hovered ? 0.07 : 0.0),
           builder: (context, hover, child) => Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
-            decoration: BoxDecoration(
-              color: Color.alphaBlend(
-                accent.withValues(alpha: tokens.shortcutTint + hover),
-                tokens.card,
+            decoration: tokens.skinned(
+              'card',
+              BoxDecoration(
+                color: Color.alphaBlend(
+                  accent.withValues(alpha: (tokens.skin == null ? tokens.shortcutTint : 0) + hover),
+                  tokens.card,
+                ),
+                borderRadius: BorderRadius.circular(tokens.r(14)),
               ),
-              borderRadius: BorderRadius.circular(tokens.r(14)),
+              own: const {'fill'},
             ),
             child: child,
           ),

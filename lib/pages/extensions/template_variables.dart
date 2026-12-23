@@ -275,7 +275,7 @@ class _VariablePickerState extends State<_VariablePicker> {
     final matches = widget.options.entries
         .where((e) => '${e.key} ${e.value}'.toLowerCase().contains(query))
         .toList();
-    return Dialog(
+    return StudioDialog(
       backgroundColor: tokens.card,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: SizedBox(

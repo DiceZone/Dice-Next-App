@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../skin/skin_theme.dart';
 import '../api/api_compat.dart';
 import '../l10n/app_localizations.dart';
 import '../pages/settings_page.dart';
@@ -764,6 +765,8 @@ class _AppShellState extends State<AppShell> {
                   ? Colors.transparent
                   : isDesktop
                   ? tokens.rail.withValues(alpha: 1)
+                  : tokens.skin != null
+                  ? tokens.background
                   : (isDark ? Colors.black : const Color(0xFFE6E7EE)),
               body: workspace,
             ),
@@ -804,8 +807,12 @@ class _AppShellState extends State<AppShell> {
           curve: Curves.easeOutCubic,
           width: (_collapsed ? 66 : 240) + touchInsets.left,
           child: ClipRect(
-            child: ColoredBox(
-              color: railBackground,
+            child: DecoratedBox(
+              decoration: tokens.skinned(
+                'sidebar',
+                BoxDecoration(color: railBackground),
+                own: {if (hasWallpaper) 'fill'},
+              ),
               child: Padding(
                 key: hasInsets ? const ValueKey('touch-status-gap') : null,
                 padding: touchInsets.copyWith(right: 0),
@@ -851,12 +858,19 @@ class _AppShellState extends State<AppShell> {
                   key: hasInsets
                       ? const ValueKey('touch-workspace-surface')
                       : null,
-                  decoration: BoxDecoration(
-                    color: workspaceBackground,
-                    borderRadius: workspaceRadius,
-                    border: Border.all(
-                      color: tokens.hairline.withValues(alpha: 0.68),
+                  decoration: tokens.skinned(
+                    'page',
+                    BoxDecoration(
+                      color: workspaceBackground,
+                      borderRadius: workspaceRadius,
+                      border: Border.all(
+                        color: tokens.hairline.withValues(alpha: 0.68),
+                      ),
                     ),
+                    own: {
+                      'border',
+                      if (hasWallpaper) ...['fill', 'texture'],
+                    },
                   ),
                   child: Column(
                     children: [
@@ -1259,6 +1273,11 @@ class _LeftNavRail extends StatelessWidget {
   }
 }
 
+Set<SkinState> _navStates({bool hovered = false, bool selected = false}) => {
+      if (hovered) SkinState.hover,
+      if (selected) SkinState.selected,
+    };
+
 class _RailCollapsedGroupButton extends StatefulWidget {
   const _RailCollapsedGroupButton({
     required this.group,
@@ -1318,6 +1337,7 @@ class _RailCollapsedGroupButtonState extends State<_RailCollapsedGroupButton> {
     final bg = widget.selected
         ? tokens.railActive
         : (_hovered ? tokens.railHover : tokens.railHover.withValues(alpha: 0));
+    final states = _navStates(hovered: _hovered, selected: widget.selected);
     return Builder(
       builder: (btnCtx) => Tooltip(
         message: label,
@@ -1336,16 +1356,21 @@ class _RailCollapsedGroupButtonState extends State<_RailCollapsedGroupButton> {
                   width: 40,
                   height: 40,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: bg,
-                    borderRadius: BorderRadius.circular(tokens.r(10)),
+                  decoration: tokens.skinned(
+                    'nav.item',
+                    BoxDecoration(
+                      color: bg,
+                      borderRadius: BorderRadius.circular(tokens.r(10)),
+                    ),
+                    states: states,
                   ),
                   child: Icon(
                     widget.group.icon,
                     size: 17.5,
-                    color: widget.selected
-                        ? tokens.primary
-                        : tokens.mutedForeground,
+                    color: tokens.skinBox('nav.item', states).ink(
+                        widget.selected
+                            ? tokens.primary
+                            : tokens.mutedForeground),
                   ),
                 ),
               ),
@@ -1381,9 +1406,11 @@ class _ThemeSvgButtonState extends State<_ThemeSvgButton> {
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
-          onTap: () => widget.app.cycleThemeMode(
-            MediaQuery.platformBrightnessOf(context),
-          ),
+          onTap: widget.app.skin?.lockedMode != null
+              ? null
+              : () => widget.app.cycleThemeMode(
+                    MediaQuery.platformBrightnessOf(context),
+                  ),
           child: Container(
             width: widget.large ? 44 : 30,
             height: widget.large ? 44 : 30,
@@ -1395,7 +1422,7 @@ class _ThemeSvgButtonState extends State<_ThemeSvgButton> {
               borderRadius: BorderRadius.circular(tokens.r(widget.large ? 10 : 7)),
             ),
             child: ThemeSvgIcon(
-              mode: widget.app.themeMode,
+              mode: widget.app.shownThemeMode,
               size: widget.large ? 21 : 15.5,
               color: tokens.mutedForeground,
             ),
@@ -1435,6 +1462,7 @@ class _RailPinnedSettingsButtonState extends State<_RailPinnedSettingsButton> {
     final bg = widget.selected
         ? tokens.railActive
         : (_hovered ? tokens.railHover : tokens.railHover.withValues(alpha: 0));
+    final states = _navStates(hovered: _hovered, selected: widget.selected);
     return Tooltip(
       message: widget.tooltip,
       child: MouseRegion(
@@ -1447,14 +1475,19 @@ class _RailPinnedSettingsButtonState extends State<_RailPinnedSettingsButton> {
             width: 40,
             height: 40,
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(tokens.r(10)),
+            decoration: tokens.skinned(
+              'nav.item',
+              BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(tokens.r(10)),
+              ),
+              states: states,
             ),
             child: Icon(
               widget.icon,
               size: 18,
-              color: widget.selected ? tokens.primary : tokens.mutedForeground,
+              color: tokens.skinBox('nav.item', states).ink(
+                  widget.selected ? tokens.primary : tokens.mutedForeground),
             ),
           ),
         ),
@@ -1490,6 +1523,8 @@ class _RailGroupHeaderState extends State<_RailGroupHeader> {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
+    final states = _navStates(hovered: _hovered);
+    final box = tokens.skinBox('nav.item', states);
     return Padding(
       padding: EdgeInsets.symmetric(vertical: widget.large ? 2.5 : 1.5),
       child: MouseRegion(
@@ -1501,26 +1536,30 @@ class _RailGroupHeaderState extends State<_RailGroupHeader> {
           child: Container(
             height: widget.large ? 44 : 34,
             padding: EdgeInsets.symmetric(horizontal: widget.large ? 12 : 10),
-            decoration: BoxDecoration(
-              color: _hovered
-                  ? tokens.railHover
-                  : tokens.railHover.withValues(alpha: 0),
-              borderRadius: BorderRadius.circular(tokens.r(8)),
+            decoration: tokens.skinned(
+              'nav.item',
+              BoxDecoration(
+                color: _hovered
+                    ? tokens.railHover
+                    : tokens.railHover.withValues(alpha: 0),
+                borderRadius: BorderRadius.circular(tokens.r(8)),
+              ),
+              states: states,
             ),
             child: Row(
               children: [
                 Icon(
                   widget.icon,
                   size: widget.large ? 19 : 15.5,
-                  color: widget.hasActiveChild
+                  color: box.ink(widget.hasActiveChild
                       ? tokens.primary
-                      : tokens.mutedForeground,
+                      : tokens.mutedForeground),
                 ),
                 SizedBox(width: widget.large ? 12 : 9),
                 Expanded(
                   child: OverflowText(
-                    widget.label,
-                    style: TextStyle(
+                    box.label(widget.label),
+                    style: box.style(TextStyle(
                       fontSize: widget.large ? 15.5 : 13,
                       fontWeight: widget.hasActiveChild
                           ? FontWeight.w600
@@ -1528,7 +1567,7 @@ class _RailGroupHeaderState extends State<_RailGroupHeader> {
                       color: widget.hasActiveChild
                           ? tokens.foreground
                           : tokens.foreground.withValues(alpha: 0.80),
-                    ),
+                    )),
                   ),
                 ),
                 Icon(
@@ -1579,10 +1618,14 @@ class _RailSearchPillState extends State<_RailSearchPill> {
         child: Container(
           height: studioControlHeight,
           padding: EdgeInsets.symmetric(horizontal: widget.large ? 12 : 10),
-          decoration: BoxDecoration(
-            color: _hovered ? tokens.tonalHover : tokens.card.withValues(alpha: 0.88),
-            borderRadius: BorderRadius.circular(tokens.r(widget.large ? 10 : 8)),
-            border: Border.all(color: tokens.border),
+          decoration: tokens.skinned(
+            'input',
+            BoxDecoration(
+              color: _hovered ? tokens.tonalHover : tokens.card.withValues(alpha: 0.88),
+              borderRadius: BorderRadius.circular(tokens.r(widget.large ? 10 : 8)),
+              border: Border.all(color: tokens.border),
+            ),
+            states: {if (_hovered) SkinState.hover},
           ),
           child: Row(
             children: [
@@ -1655,6 +1698,9 @@ class _RailNavRowState extends State<_RailNavRow> {
         ? tokens.railActive
         : (_hovered ? tokens.railHover : tokens.railHover.withValues(alpha: 0));
 
+    final states = _navStates(hovered: _hovered, selected: widget.selected);
+    final box = tokens.skinBox('nav.item', states);
+
     final row = Padding(
       padding: EdgeInsets.symmetric(
         vertical: widget.collapsed ? 2.5 : (widget.large ? 2.5 : 1.5),
@@ -1671,16 +1717,20 @@ class _RailNavRowState extends State<_RailNavRow> {
                     width: 40,
                     height: 40,
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: bg,
-                      borderRadius: BorderRadius.circular(tokens.r(10)),
+                    decoration: tokens.skinned(
+                      'nav.item',
+                      BoxDecoration(
+                        color: bg,
+                        borderRadius: BorderRadius.circular(tokens.r(10)),
+                      ),
+                      states: states,
                     ),
                     child: Icon(
                       widget.item.icon,
                       size: 17.5,
-                      color: widget.selected
+                      color: box.ink(widget.selected
                           ? tokens.primary
-                          : tokens.mutedForeground,
+                          : tokens.mutedForeground),
                     ),
                   ),
                 ),
@@ -1700,10 +1750,14 @@ class _RailNavRowState extends State<_RailNavRow> {
                         : (widget.large ? 12 : 10),
                     right: widget.large ? 12 : 10,
                   ),
-                  decoration: BoxDecoration(
-                    color: bg,
-                    borderRadius:
-                        BorderRadius.circular(tokens.r(widget.large ? 10 : 8)),
+                  decoration: tokens.skinned(
+                    'nav.item',
+                    BoxDecoration(
+                      color: bg,
+                      borderRadius:
+                          BorderRadius.circular(tokens.r(widget.large ? 10 : 8)),
+                    ),
+                    states: states,
                   ),
                   child: Row(
                     children: [
@@ -1712,15 +1766,15 @@ class _RailNavRowState extends State<_RailNavRow> {
                         size: widget.large
                             ? (widget.indent ? 17 : 19)
                             : (widget.indent ? 14.5 : 16),
-                        color: widget.selected
+                        color: box.ink(widget.selected
                             ? tokens.primary
-                            : tokens.mutedForeground,
+                            : tokens.mutedForeground),
                       ),
                       SizedBox(width: widget.large ? 12 : 9),
                       Expanded(
                         child: OverflowText(
-                          label,
-                          style: TextStyle(
+                          box.label(label),
+                          style: box.style(TextStyle(
                             fontSize: widget.large
                                 ? (widget.indent ? 14.5 : 15.5)
                                 : (widget.indent ? 12.5 : 13.5),
@@ -1730,7 +1784,7 @@ class _RailNavRowState extends State<_RailNavRow> {
                             color: widget.selected
                                 ? tokens.foreground
                                 : tokens.foreground.withValues(alpha: 0.84),
-                          ),
+                          )),
                         ),
                       ),
                     ],
@@ -1760,6 +1814,8 @@ class _MobileTabItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
+    final states = _navStates(selected: selected);
+    final box = tokens.skinBox('nav.item', states);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -1767,11 +1823,15 @@ class _MobileTabItem extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOutCubic,
         margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 3),
-        decoration: BoxDecoration(
-          color: selected
-              ? tokens.primary.withValues(alpha: 0.12)
-              : tokens.primary.withValues(alpha: 0),
-          borderRadius: BorderRadius.circular(tokens.r(18)),
+        decoration: tokens.skinned(
+          'nav.item',
+          BoxDecoration(
+            color: selected
+                ? tokens.primary.withValues(alpha: 0.12)
+                : tokens.primary.withValues(alpha: 0),
+            borderRadius: BorderRadius.circular(tokens.r(18)),
+          ),
+          states: states,
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -1779,16 +1839,17 @@ class _MobileTabItem extends StatelessWidget {
             Icon(
               icon,
               size: 19,
-              color: selected ? tokens.primary : tokens.mutedForeground,
+              color: box
+                  .ink(selected ? tokens.primary : tokens.mutedForeground),
             ),
             const SizedBox(height: 2),
             OverflowText(
-              label,
-              style: TextStyle(
+              box.label(label),
+              style: box.style(TextStyle(
                 fontSize: 11,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 color: selected ? tokens.primary : tokens.mutedForeground,
-              ),
+              )),
             ),
           ],
         ),
@@ -2315,7 +2376,7 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
         ? quickActions
         : quickActions.where((a) => a.$2.toLowerCase().contains(q)).toList();
 
-    return Dialog(
+    return StudioDialog(
       insetPadding: const EdgeInsets.fromLTRB(20, 48, 20, 16),
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -2590,8 +2651,10 @@ class StudioMobileRouteChrome extends StatelessWidget {
       final mobile = width < 860;
       return StudioRouteChromeScope(
         showInlineBack: mobile && routeShowBack,
-        child: ColoredBox(
-          color: mobile ? StudioGroupedStyleScope.canvasColor(context) : Colors.transparent,
+        child: DecoratedBox(
+          decoration: AppTokens.of(context).page(mobile
+              ? StudioGroupedStyleScope.canvasColor(context)
+              : Colors.transparent),
           child: Padding(
             padding: EdgeInsets.only(bottom: mobile ? keyboardInset : 0),
             child: MediaQuery.removeViewInsets(
@@ -2866,8 +2929,8 @@ class StudioMobilePrimaryShell extends StatelessWidget {
     final activeTab = _effectivePrimaryTab(currentPath);
     final showBottomBar = activeTab != '/chat' || shell?.hideBottomBar != true;
 
-    final Widget tabContent = ColoredBox(
-      color: pageBg,
+    final Widget tabContent = DecoratedBox(
+      decoration: tokens.page(pageBg),
       child: Stack(
         fit: StackFit.expand,
         children: [

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../skin/skin_theme.dart';
 import '../l10n/app_localizations.dart';
 import '../layout/app_shell.dart';
 import '../theme/app_tokens.dart';
@@ -630,7 +631,7 @@ class _StudioFormDialogShellState extends State<_StudioFormDialogShell> {
       ),
     );
 
-    return Dialog(
+    return StudioDialog(
       backgroundColor: Colors.transparent,
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
@@ -639,17 +640,20 @@ class _StudioFormDialogShellState extends State<_StudioFormDialogShell> {
         child: Container(
           height: height,
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: tokens.surface,
-            borderRadius: BorderRadius.circular(tokens.r(16)),
-            border: Border.all(color: tokens.hairline),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.14),
-                blurRadius: 36,
-                offset: const Offset(0, 14),
-              ),
-            ],
+          decoration: tokens.skinned(
+            'dialog',
+            BoxDecoration(
+              color: tokens.surface,
+              borderRadius: BorderRadius.circular(tokens.r(16)),
+              border: Border.all(color: tokens.hairline),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.14),
+                  blurRadius: 36,
+                  offset: const Offset(0, 14),
+                ),
+              ],
+            ),
           ),
           child: HeroControllerScope.none(
             child: Navigator(

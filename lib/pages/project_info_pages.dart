@@ -216,11 +216,10 @@ class _RoadmapPageState extends State<RoadmapPage> {
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
+                    child: StudioProgressBar(
                       value: percent,
                       minHeight: 5,
                       backgroundColor: tokens.hairline,
-                      valueColor: AlwaysStoppedAnimation(tokens.primary),
                     ),
                   ),
                 ),

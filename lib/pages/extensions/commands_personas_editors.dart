@@ -772,7 +772,7 @@ class _TemplateKeyEditorSubPageState extends State<TemplateKeyEditorSubPage> {
                   style: TextStyle(color: tokens.destructive),
                 )
               else if (running)
-                const LinearProgressIndicator()
+                const StudioProgressBar()
               else if (result.hasError)
                 Text(
                   context.tr('commands.preview_unavailable'),
@@ -839,7 +839,7 @@ Future<bool> showBatchMarkdownConvertDialog(
           initialized = true;
           Future.microtask(() => runDryRun(setDlg));
         }
-        return AlertDialog(
+        return StudioAlertDialog(
           title: Text(context.tr('visual_editor.convert_all')),
           content: SizedBox(
             width: 440,

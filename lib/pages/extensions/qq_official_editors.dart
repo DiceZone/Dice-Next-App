@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../api/core_api_client.dart';
 import '../../l10n/app_localizations.dart';
 import '../../layout/app_shell.dart';
+import '../../skin/skin_theme.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/local_file_io.dart';
@@ -1015,10 +1016,13 @@ class _QqMenuEditorSectionState extends State<QqMenuEditorSection> {
     return Container(
       margin: EdgeInsets.only(bottom: 10, left: isChild ? 16 : 0),
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: tokens.card,
-        borderRadius: BorderRadius.circular(tokens.r(10)),
-        border: Border.all(color: tokens.border),
+      decoration: tokens.skinned(
+        'card',
+        BoxDecoration(
+          color: tokens.card,
+          borderRadius: BorderRadius.circular(tokens.r(10)),
+          border: Border.all(color: tokens.border),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1552,7 +1556,7 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
+        builder: (ctx, setDlg) => StudioAlertDialog(
           title: Text(context.tr('app_native.qq_bot.manage_targets')),
           content: SizedBox(
             width: 440,
@@ -2041,10 +2045,13 @@ class _QqPanelEditorSectionState extends State<QqPanelEditorSection> {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: tokens.card,
-        borderRadius: BorderRadius.circular(tokens.r(10)),
-        border: Border.all(color: tokens.border),
+      decoration: tokens.skinned(
+        'card',
+        BoxDecoration(
+          color: tokens.card,
+          borderRadius: BorderRadius.circular(tokens.r(10)),
+          border: Border.all(color: tokens.border),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2270,7 +2277,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
             initialized = true;
             Future.microtask(() => loadList(setDlg));
           }
-          return AlertDialog(
+          return StudioAlertDialog(
             title: Text(context.tr('image_resources.officialHost')),
             content: SizedBox(
               width: 500,

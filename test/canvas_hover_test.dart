@@ -45,16 +45,17 @@ void main() {
             ),
           );
           final button = find.byType(V2Button);
-          final canvas = tester
-              .widget<ColoredBox>(
+          final canvasBox = tester
+              .widget<DecoratedBox>(
                 find
                     .descendant(
                       of: find.byType(StudioCanvas),
-                      matching: find.byType(ColoredBox),
+                      matching: find.byType(DecoratedBox),
                     )
                     .first,
               )
-              .color;
+              .decoration as BoxDecoration;
+          final canvas = canvasBox.color!;
           Color fill() {
             final box = tester.widget<AnimatedContainer>(
               find.descendant(

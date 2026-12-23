@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../skin/skin_theme.dart';
 import '../theme/app_tokens.dart';
 import 'windows_frame_style.dart';
 
@@ -120,16 +121,20 @@ class _WindowsCaptionBarState extends State<WindowsCaptionBar> {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final topbar = tokens.skinBox('topbar')?.values['fill'];
     final captionColor = Color.alphaBlend(
-      Colors.black.withValues(alpha: isDark ? 0.22 : 0.035),
+      topbar is Color
+          ? topbar
+          : Colors.black.withValues(alpha: isDark ? 0.22 : 0.035),
       widget.railColor ?? tokens.rail,
     );
     final lowerEdge = widget.railColor ??
         (widget.leading == null ? tokens.background : tokens.rail);
     final bar = Material(
       color: captionColor,
-      child: SizedBox(
+      child: Container(
         height: _height,
+        decoration: tokens.skinned('topbar', const BoxDecoration()),
         child: Row(
           textDirection: TextDirection.ltr,
           children: [

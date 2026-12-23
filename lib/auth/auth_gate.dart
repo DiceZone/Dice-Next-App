@@ -8,6 +8,7 @@ import '../l10n/app_localizations.dart';
 import '../pages/feedback_view.dart';
 import '../widgets/adapter_sub_page.dart';
 import '../platform/core_discovery.dart';
+import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../theme/dice_logo.dart';
@@ -441,27 +442,30 @@ class _AuthGateState extends State<AuthGate> {
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.fromLTRB(28, 30, 28, 26),
-                      decoration: BoxDecoration(
-                        color: tokens.card,
-                        borderRadius: BorderRadius.circular(tokens.r(16)),
-                        border: Border.all(color: tokens.hairline),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(
-                              alpha: isDark ? 0.45 : 0.06,
+                      decoration: tokens.skinned(
+                        'card',
+                        BoxDecoration(
+                          color: tokens.card,
+                          borderRadius: BorderRadius.circular(tokens.r(16)),
+                          border: Border.all(color: tokens.hairline),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: isDark ? 0.45 : 0.06,
+                              ),
+                              blurRadius: 32,
+                              spreadRadius: -6,
+                              offset: const Offset(0, 18),
                             ),
-                            blurRadius: 32,
-                            spreadRadius: -6,
-                            offset: const Offset(0, 18),
-                          ),
-                          BoxShadow(
-                            color: Colors.black.withValues(
-                              alpha: isDark ? 0.25 : 0.03,
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: isDark ? 0.25 : 0.03,
+                              ),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
                             ),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       child: cardContent,
                     ),
@@ -611,7 +615,11 @@ class _AuthGateState extends State<AuthGate> {
         const SizedBox(width: 8),
         InkWell(
           borderRadius: BorderRadius.circular(tokens.r(15)),
-          onTap: () => app.cycleThemeMode(MediaQuery.platformBrightnessOf(context)),
+          onTap: app.skin?.lockedMode != null
+              ? null
+              : () => app.cycleThemeMode(
+                    MediaQuery.platformBrightnessOf(context),
+                  ),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
@@ -620,7 +628,7 @@ class _AuthGateState extends State<AuthGate> {
               border: Border.all(color: tokens.hairline),
             ),
             child: ThemeSvgIcon(
-              mode: app.themeMode,
+              mode: app.shownThemeMode,
               size: 14,
               color: tokens.mutedForeground,
             ),

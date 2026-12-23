@@ -196,7 +196,7 @@ class _ClientErrorLogsViewState extends State<ClientErrorLogsView> {
   Future<void> _delete(ClientErrorLogFile file) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StudioAlertDialog(
         title: Text(ctx.tr('app_native.error_logs.delete_title')),
         content: Text(file.name),
         actions: [
@@ -250,7 +250,7 @@ class _ClientErrorLogsViewState extends State<ClientErrorLogsView> {
           future: _files,
           builder: (context, snapshot) {
             if (snapshot.connectionState != ConnectionState.done) {
-              return const LinearProgressIndicator();
+              return const StudioProgressBar();
             }
             final files = snapshot.data;
             if (files == null || files.isEmpty) {

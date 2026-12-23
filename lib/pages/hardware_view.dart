@@ -111,7 +111,7 @@ class _HardwareViewState extends State<HardwareView> {
               ? error()
               : state.data != null
               ? _sections(hostHardware(state.data!, context.tr))
-              : const LinearProgressIndicator(),
+              : const StudioProgressBar(),
         ),
         FutureBuilder<Map<String, Object?>>(
           future: _device,
@@ -125,7 +125,7 @@ class _HardwareViewState extends State<HardwareView> {
                     context.tr,
                   ),
                 )
-              : const LinearProgressIndicator(),
+              : const StudioProgressBar(),
         ),
         StudioGroupedSection(
           children: [

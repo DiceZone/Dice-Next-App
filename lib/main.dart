@@ -166,11 +166,11 @@ class _DesktopSettingsApp extends StatelessWidget {
     value: appState,
     child: Consumer<AppState>(
       builder: (context, app, _) => ThemeModeCrossfade(
-        themeMode: app.themeMode,
+        themeMode: app.shownThemeMode,
         builder: (context, themeMode, themeDuration) => MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.light(app.personalization),
-        darkTheme: AppTheme.dark(app.personalization),
+        theme: AppTheme.light(app.personalization, app.skin),
+        darkTheme: AppTheme.dark(app.personalization, app.skin),
         themeMode: themeMode,
         themeAnimationDuration: themeDuration,
         themeAnimationCurve: AppTheme.transitionCurve,
@@ -260,12 +260,12 @@ class _DiceNextAppState extends State<DiceNextApp> {
         builder: (context, app, _) {
           final pers = app.personalization;
           return ThemeModeCrossfade(
-            themeMode: app.themeMode,
+            themeMode: app.shownThemeMode,
             builder: (context, themeMode, themeDuration) => MaterialApp.router(
             title: 'Dice!Next',
             debugShowCheckedModeBanner: false,
-            theme: AppTheme.light(pers),
-            darkTheme: AppTheme.dark(pers),
+            theme: AppTheme.light(pers, app.skin),
+            darkTheme: AppTheme.dark(pers, app.skin),
             themeMode: themeMode,
             themeAnimationDuration: themeDuration,
             themeAnimationCurve: AppTheme.transitionCurve,

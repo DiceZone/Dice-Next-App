@@ -13,6 +13,7 @@ import '../api/core_api_client.dart';
 import '../api/qq_group.dart';
 import '../l10n/app_localizations.dart';
 import '../layout/app_shell.dart';
+import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../state/conversation_activity.dart';
 import '../theme/app_tokens.dart';
@@ -35,6 +36,18 @@ import 'data/group_persona_picker.dart';
 import 'data/shared_detail_views.dart';
 import 'data/qq_group_view.dart';
 import 'settings_page.dart';
+
+Color _chatCanvas(AppTokens tokens, bool isDark) => tokens.skin != null
+    ? tokens.background
+    : isDark
+        ? tokens.rail
+        : const Color(0xFFF4F5F7);
+
+Color _chatPanel(AppTokens tokens, bool isDark) =>
+    isDark || tokens.skin != null ? tokens.card : Colors.white;
+
+Color _chatFill(AppTokens tokens, bool isDark) =>
+    isDark || tokens.skin != null ? tokens.surface : const Color(0xFFF2F3F5);
 
 enum _RoomKind { simGroup, simPrivate, group, player }
 
@@ -1642,7 +1655,7 @@ class _ChatPageState extends State<ChatPage> {
     final res = await showDialog<bool>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.28),
-      builder: (ctx) => Dialog(
+      builder: (ctx) => StudioDialog(
         backgroundColor: tokens.card,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(tokens.radius2Xl),
@@ -2100,7 +2113,7 @@ class _ChatPageState extends State<ChatPage> {
     if (!mounted || _account != account) return;
     await showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => StudioAlertDialog(
         title: Text(dialogContext.tr('app_native.chat.show_favorites')),
         content: SizedBox(
           width: 460,
@@ -2950,9 +2963,12 @@ class _ChatPageState extends State<ChatPage> {
       child: Material(
         color: tokens.card,
         elevation: 9,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tokens.r(9)),
-          side: BorderSide(color: tokens.hairline),
+        shape: tokens.skinnedShape(
+          'menu',
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(tokens.r(9)),
+            side: BorderSide(color: tokens.hairline),
+          ),
         ),
         child: SizedBox(
           width: 174,
@@ -3420,9 +3436,9 @@ class _ChatPageState extends State<ChatPage> {
             Expanded(
               child: room == null
                   ? Container(
-                      color: hasWallpaper
+                      decoration: tokens.page(hasWallpaper
                           ? Colors.transparent
-                          : (isDark ? tokens.rail : const Color(0xFFF4F5F7)),
+                          : _chatCanvas(tokens, isDark)),
                       alignment: Alignment.center,
                       child: Text(
                         l10n.t('app.chat_empty_select'),
@@ -3516,7 +3532,7 @@ class _ChatPageState extends State<ChatPage> {
     final active = _activeBot;
     final rooms = _visibleRooms();
     final searchFill = StudioSurface.fill(
-      context, isDark ? tokens.surface : const Color(0xFFF2F3F5));
+      context, _chatFill(tokens, isDark));
 
     return Container(
       color: showWallpaper
@@ -3608,9 +3624,12 @@ class _ChatPageState extends State<ChatPage> {
                 SizedBox(
                   height: studioControlHeight,
                   child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: searchFill,
-                      borderRadius: BorderRadius.circular(tokens.r(6)),
+                    decoration: tokens.skinned(
+                      'input',
+                      BoxDecoration(
+                        color: searchFill,
+                        borderRadius: BorderRadius.circular(tokens.r(6)),
+                      ),
                     ),
                     child: Row(
                       key: const ValueKey('chat-conversation-search-bar'),
@@ -3804,7 +3823,7 @@ class _ChatPageState extends State<ChatPage> {
     required bool canShowMembersRail,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final canvasBg = !isSplit ? StudioSurface.page(context, tokens.background) : isDark ? tokens.rail : const Color(0xFFF4F5F7);
+    final canvasBg = !isSplit ? StudioSurface.page(context, tokens.background) : _chatCanvas(tokens, isDark);
     final isSim =
         room.kind == _RoomKind.simGroup || room.kind == _RoomKind.simPrivate;
     final isGroupRoom =
@@ -4043,7 +4062,7 @@ class _ChatPageState extends State<ChatPage> {
     final canvasBg = showWallpaper
         ? Colors.transparent
         : StudioSurface.page(
-            context, isDark ? tokens.rail : const Color(0xFFF4F5F7));
+            context, _chatCanvas(tokens, isDark));
     final history = _messagesByRoom[room.id] ?? const <_ChatBubble>[];
     final outgoingMessages = <_ChatBubble>[
       for (final outgoing in _account._outgoing[room.id] ?? const [])
@@ -4076,7 +4095,7 @@ class _ChatPageState extends State<ChatPage> {
     };
 
     return Container(
-      color: canvasBg,
+      decoration: tokens.page(canvasBg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -4666,7 +4685,7 @@ class _ChatPageState extends State<ChatPage> {
     return Container(
       width: 232,
       decoration: BoxDecoration(
-        color: isDark ? tokens.card : Colors.white,
+        color: _chatPanel(tokens, isDark),
         border: Border(left: BorderSide(color: tokens.hairline)),
       ),
       child: Column(
@@ -4708,9 +4727,12 @@ class _ChatPageState extends State<ChatPage> {
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: Container(
                 height: studioControlHeight,
-                decoration: BoxDecoration(
-                  color: isDark ? tokens.surface : const Color(0xFFF2F3F5),
-                  borderRadius: BorderRadius.circular(tokens.r(7)),
+                decoration: tokens.skinned(
+                  'input',
+                  BoxDecoration(
+                    color: _chatFill(tokens, isDark),
+                    borderRadius: BorderRadius.circular(tokens.r(7)),
+                  ),
                 ),
                 child: TextField(
                   controller: _memberSearchCtrl,
@@ -4801,7 +4823,7 @@ class _ChatPageState extends State<ChatPage> {
     return Container(
       width: 232,
       decoration: BoxDecoration(
-        color: isDark ? tokens.card : Colors.white,
+        color: _chatPanel(tokens, isDark),
         border: Border(left: BorderSide(color: tokens.hairline)),
       ),
       child: Column(
@@ -5090,19 +5112,22 @@ class _ChatPageState extends State<ChatPage> {
       groupedSheet: true,
       child: Container(
         width: 348,
-        decoration: BoxDecoration(
-          color: canvasBg,
-          borderRadius: BorderRadius.circular(tokens.r(14)),
-          border: Border.all(
-            color: isDark ? const Color(0xFF282C38) : tokens.hairline,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.14),
-              blurRadius: 28,
-              offset: const Offset(-4, 6),
+        decoration: tokens.skinned(
+          'dialog',
+          BoxDecoration(
+            color: canvasBg,
+            borderRadius: BorderRadius.circular(tokens.r(14)),
+            border: Border.all(
+              color: isDark ? const Color(0xFF282C38) : tokens.hairline,
             ),
-          ],
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.14),
+                blurRadius: 28,
+                offset: const Offset(-4, 6),
+              ),
+            ],
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -5791,7 +5816,7 @@ class _ChatPageState extends State<ChatPage> {
                       ),
                       decoration: BoxDecoration(
                         color:
-                            isDark ? tokens.surface : const Color(0xFFF2F3F5),
+                            _chatFill(tokens, isDark),
                         borderRadius: BorderRadius.circular(tokens.r(5)),
                       ),
                       child: Row(
@@ -6489,7 +6514,7 @@ class _GroupMemberRailTileState extends State<_GroupMemberRailTile> {
     final tokens = AppTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final hoverBg = StudioSurface.hover(
-        context, isDark ? tokens.surface : const Color(0xFFF2F3F5));
+        context, _chatFill(tokens, isDark));
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -6923,7 +6948,7 @@ class _ForwardMessageDialogState extends State<_ForwardMessageDialog> {
         ],
       ),
     );
-    return Dialog(
+    return StudioDialog(
       insetPadding: const EdgeInsets.all(16),
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
@@ -7231,7 +7256,7 @@ class _MessageBubbleWidget extends StatelessWidget {
                       vertical: 9,
                     ),
                       decoration: BoxDecoration(
-                        color: tokens.primary,
+                        color: tokens.primaryFill,
                         borderRadius: BorderRadius.circular(tokens.r(10)),
                         border: highlight ?? (selected ? Border.all(color: tokens.foreground, width: 2) : null),
                       ),
@@ -7320,7 +7345,7 @@ class _MessageBubbleWidget extends StatelessWidget {
                         vertical: 9,
                       ),
                       decoration: BoxDecoration(
-                        color: isDark ? tokens.card : Colors.white,
+                        color: _chatPanel(tokens, isDark),
                         borderRadius: BorderRadius.circular(tokens.r(10)),
                         border: highlight ?? (selected ? Border.all(color: tokens.primary, width: 2) : null),
                       ),
@@ -7481,7 +7506,7 @@ class _VariablePickerDialogState extends State<_VariablePickerDialog> {
           pair.$2.toLowerCase().contains(q);
     }).toList();
 
-    return Dialog(
+    return StudioDialog(
       backgroundColor: tokens.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(tokens.r(16)),
