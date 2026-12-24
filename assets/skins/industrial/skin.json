@@ -51,6 +51,7 @@
     "login.card": { "marks": [
       { "kind": "bar", "side": "left", "size": 6, "color": "$primary" }, { "kind": "corner", "at": "br", "size": 12, "color": "$foreground/45" }
     ] },
+    "scrollbar": { "fill": "$primary", "shape": { "style": "round", "size": 0 }, "states": { "hover": { "fill": { "light": "#D9C400", "dark": "#FFF27A" } } } },
     "loading": { "text": { "light": "$foreground", "dark": "$primary" }, "spinner": "blocks", "label": "LOADING" },
     "page.header": {
       "marks": [{ "kind": "text", "text": "{page}", "at": "tr", "size": 56, "stretch": 1.1, "color": { "light": "$foreground/10", "dark": "$foreground/12" } }]

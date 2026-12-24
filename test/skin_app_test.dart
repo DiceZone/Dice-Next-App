@@ -169,6 +169,22 @@ void main() {
     expect(look(), isNot(normal));
   });
 
+  testWidgets('scrollbars follow the skin', (tester) async {
+    final app = _app();
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: false, discoverLocalCore: false));
+    await tester.pumpWidget(_host(app, const Text('x')));
+    ScrollbarThemeData bar() => Theme.of(tester.element(find.text('x'))).scrollbarTheme;
+    expect(bar().radius, const Radius.circular(999));
+
+    await tester.runAsync(() => app.setSkin('terminal'));
+    await tester.pumpAndSettle();
+    expect(bar().radius, Radius.zero);
+    expect(bar().thickness!.resolve({}), 5);
+    expect(bar().thumbColor!.resolve({}), const Color(0xFF33D1FF));
+    expect(bar().thumbColor!.resolve({WidgetState.hovered}), isNot(const Color(0xFF33D1FF)));
+  });
+
   testWidgets('an empty checkbox keeps its border', (tester) async {
     final app = _app();
     addTearDown(app.dispose);
@@ -247,30 +263,30 @@ void main() {
     ));
     final backdrop = find.descendant(of: find.byWidgetPredicate((widget) => '${widget.runtimeType}' == '_Backdrop'), matching: find.byType(CustomPaint));
     bool playing() => tester.widget<CustomPaint>(backdrop).willChange;
-    final dots = paints..something((method, _) => method == #drawRawPoints);
+    final letters = paints..path(style: PaintingStyle.fill);
     await tester.enterText(find.byType(TextField), '希亚');
     expect(button, isNull);
     expect(backdrop, findsNothing);
 
-    await tester.runAsync(() => app.setSkin('tactical'));
+    await tester.runAsync(() => app.setSkin('terminal'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(playing(), isTrue);
-    expect(backdrop, dots);
+    expect(backdrop, letters);
     expect(button!.label, '停止特效');
     expect(find.text('希亚'), findsOneWidget);
 
     button!.toggle();
-    // The dots stay, but nothing keeps drawing once the effects are stopped.
+    // The large letters stay, but nothing keeps drawing once the effects are stopped.
     await tester.pumpAndSettle();
     expect(playing(), isFalse);
-    expect(backdrop, dots);
+    expect(backdrop, letters);
     expect(button!.label, '播放特效');
     expect(find.text('希亚'), findsOneWidget);
     final next = _app();
     addTearDown(next.dispose);
     await tester.runAsync(() => next.initialize(autoProbe: false, discoverLocalCore: false));
-    expect(next.skin?.skin.id, 'tactical');
+    expect(next.skin?.skin.id, 'terminal');
     expect(next.personalization.skinStill, isTrue);
 
     button!.toggle();
@@ -299,10 +315,15 @@ void main() {
     expect(password, findsOneWidget);
     expect(tester.getCenter(password).dx, closeTo(640, 60));
 
-    await tester.runAsync(() => app.setSkin('tactical'));
+    await tester.runAsync(() => app.setSkin('terminal'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(tester.getCenter(password).dx, greaterThan(800));
+    // The dice made of particles are still drawn while the effects are stopped.
+    expect(
+      find.descendant(of: find.byWidgetPredicate((widget) => '${widget.runtimeType}' == '_Backdrop'), matching: find.byType(CustomPaint)),
+      paints..something((method, _) => method == #drawRawPoints),
+    );
     expect(
       find.byWidgetPredicate((widget) => widget is SkinSurface && widget.decoration is SkinDecoration && (widget.decoration as SkinDecoration).pageName == skinLoginName),
       findsOneWidget,

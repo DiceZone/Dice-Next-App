@@ -4491,8 +4491,20 @@
     "part_loading": "载入动画",
     "part_login": "登录页背景",
     "part_login_card": "登录页卡片",
-    "opt_flow": "流动网点",
     "state_scrolled": "页面滚动后",
-    "prop_blur": "模糊下方内容"
+    "prop_blur": "模糊下方内容",
+    "opt_lattice": "方格与对角线",
+    "opt_marquee": "背景大字",
+    "opt_figure": "粒子骰子",
+    "opt_d20": "D20",
+    "opt_d12": "D12",
+    "opt_d10": "D10",
+    "opt_d8": "D8",
+    "opt_d6": "D6",
+    "opt_d4": "D4",
+    "opt_all": "依次变换",
+    "field_x_percent": "水平位置（%）",
+    "field_y_percent": "垂直位置（%）",
+    "part_scrollbar": "滚动条"
   }
 }

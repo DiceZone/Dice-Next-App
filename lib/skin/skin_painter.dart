@@ -249,7 +249,7 @@ class SkinDecoration extends Decoration {
     final text = named ? pageName : mark.text;
     if (text.isEmpty) return;
     (Size, Path) letters(double size) =>
-        skinLetters(text, size, mono: mark.face == 'mono', stretch: mark.stretch, spacing: mark.spacing, italic: mark.italic);
+        skinLetters(text, size, face: mark.face, stretch: mark.stretch, spacing: mark.spacing, italic: mark.italic);
     var (size, path) = letters(mark.size);
     final limit = rect.width * skinPageNameSpan;
     if (named && size.width > limit) (size, path) = letters(mark.size * limit / size.width);
@@ -277,16 +277,18 @@ class SkinDecoration extends Decoration {
   static List<(Offset, Size, Path, Color)> _indexParts(SkinMark mark, String name) {
     String two(int value) => '$value'.padLeft(2, '0');
     final size = mark.size, ink = mark.ink!, at = name == skinLoginName ? '00' : two(skinPages.indexOf(name) + 1);
-    final (number, digits) = skinLetters(at, size, stretch: 1.1);
-    final (title, letters) = skinLetters(name, size * 0.4, stretch: 1.2, spacing: 0.03);
-    final (counter, count) = skinLetters('// $at / ${two(skinPages.length)}', size * 0.16, mono: true, spacing: 0.1);
-    final (label, words) = skinLetters(mark.label, size * 0.12, mono: true, spacing: 0.2);
-    final side = number.width + size * 0.16;
+    final (number, digits) = skinLetters(at, size, stretch: 0.95, spacing: -0.03);
+    final (title, letters) = skinLetters(name, size * 0.25, spacing: 0.1);
+    final (counter, count) = skinLetters('// $at / ${two(skinPages.length)}', size * 0.18, face: 'digits');
+    final (label, words) = skinLetters(mark.label, size * 0.095, spacing: 0.4);
+    // 编号字形右侧有空隙，靠右对齐时不计算在内。
+    final countWidth = counter.width - size * 0.18 * 0.14;
+    final right = math.max(size * 0.28 + title.width, number.width + size * 0.1 + math.max(countWidth, label.width));
     return [
       (Offset.zero, number, digits, mark.color),
-      (Offset(size * 0.42, size * 0.64), title, letters, ink),
-      (Offset(side, size * 0.34), counter, count, ink),
-      (Offset(side, size * 0.08), label, words, ink.withValues(alpha: ink.a * 0.6)),
+      (Offset(size * 0.28, size * 0.695), title, letters, ink),
+      (Offset(right - countWidth, size * 0.22), Size(countWidth, counter.height), count, ink),
+      (Offset(right - label.width, size * 0.5), label, words, ink),
     ];
   }
 
@@ -307,8 +309,18 @@ class SkinDecoration extends Decoration {
       mark.side.startsWith('b') ? rect.bottom - mark.y - mark.size * skinIndexHeight * scale : rect.top + mark.y,
     );
     canvas.scale(scale);
-    for (final (offset, _, path, color) in _indexParts(mark, pageName)) {
-      canvas.drawPath(path.shift(offset), Paint()..color = color);
+    for (final (i, (offset, _, path, color)) in _indexParts(mark, pageName).indexed) {
+      canvas.save();
+      // 数字在约三分之二高处平切，名称紧接在切口下方。
+      if (i == 0) canvas.clipRect(Rect.fromLTRB(-mark.size, -mark.size, width, mark.size * 0.68));
+      final paint = Paint()..color = color;
+      if (i == 2) {
+        paint
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = mark.size * 0.18 * 0.13;
+      }
+      canvas.drawPath(path.shift(offset), paint);
+      canvas.restore();
     }
     canvas.restore();
   }
@@ -413,12 +425,20 @@ class SkinDecoration extends Decoration {
         return;
     }
     final points = <double>[];
-    if (texture.kind == 'grid') {
+    final lines = texture.kind == 'grid' || texture.kind == 'lattice';
+    if (lines) {
       for (var x = rect.left + 0.5; x < rect.right; x += size) {
         points.addAll([x, rect.top, x, rect.bottom]);
       }
       for (var y = rect.top + 0.5; y < rect.bottom; y += size) {
         points.addAll([rect.left, y, rect.right, y]);
+      }
+      if (texture.kind == 'lattice') {
+        for (var y = rect.top; y < rect.bottom; y += size) {
+          for (var x = rect.left; x < rect.right; x += size) {
+            points.addAll([x, y, x + size, y + size, x + size, y, x, y + size]);
+          }
+        }
       }
     } else {
       for (var y = rect.top + size / 2; y < rect.bottom + 1; y += size) {
@@ -428,12 +448,12 @@ class SkinDecoration extends Decoration {
       }
     }
     canvas.drawRawPoints(
-      texture.kind == 'grid' ? ui.PointMode.lines : ui.PointMode.points,
+      lines ? ui.PointMode.lines : ui.PointMode.points,
       Float32List.fromList(points),
       Paint()
         ..color = color
-        ..strokeWidth = texture.kind == 'grid' ? 1 : 2.5
-        ..strokeCap = texture.kind == 'grid' ? StrokeCap.butt : StrokeCap.round,
+        ..strokeWidth = lines ? 1 : 2.5
+        ..strokeCap = lines ? StrokeCap.butt : StrokeCap.round,
     );
   }
 

@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_tokens.dart';
+import 'skin_figure.dart';
+import 'skin_glyphs.dart';
 import 'skin_theme.dart';
 
 /// 是否播放皮肤的动态效果。系统要求减少动态效果，或用户已停止特效时不播放。
@@ -15,19 +16,18 @@ bool skinPlays(BuildContext context) =>
 
 /// 动态背景共用的时钟。没有画面使用时停止，App 在后台时不计时。
 class _Clock extends ChangeNotifier {
-  _Clock(this.interval);
+  _Clock._();
+  static final instance = _Clock._();
 
-  /// 每秒约 30 次；网点变化缓慢，每秒 15 次即可。
-  static final fast = _Clock(33), slow = _Clock(66);
-
-  final int interval;
+  /// 每秒约 30 次。
+  static const interval = 33;
   Timer? _timer;
   double seconds = 0;
 
   @override
   void addListener(VoidCallback listener) {
     super.addListener(listener);
-    _timer ??= Timer.periodic(Duration(milliseconds: interval), (_) {
+    _timer ??= Timer.periodic(const Duration(milliseconds: interval), (_) {
       if (!SchedulerBinding.instance.framesEnabled) return;
       seconds += interval / 1000;
       notifyListeners();
@@ -44,7 +44,7 @@ class _Clock extends ChangeNotifier {
 }
 
 /// 带有皮肤底色与底纹的一块区域，例如页面底与登录页。皮肤含有动态背景时在 [child] 之后播放；
-/// 停止特效后只留下网点，并保持不动。
+/// 停止特效后只留下大字与骰子，并保持不动。
 class SkinSurface extends StatelessWidget {
   const SkinSurface({super.key, required this.decoration, this.child});
 
@@ -58,7 +58,7 @@ class SkinSurface extends StatelessWidget {
     if (look is SkinDecoration && look.box.effects.isNotEmpty) {
       final box = look.box, playing = skinPlays(context);
       final moving = playing && box.effects.any((effect) => effect.kind == 'drift') && (box.texture?.period ?? 0) > 0;
-      if (playing || box.effects.any((effect) => effect.kind == 'flow')) {
+      if (playing || box.effects.any((effect) => effect.kind == 'marquee' || effect.kind == 'figure')) {
         final layers = _layers[box] ??= _Layers(box);
         backdrop = Stack(
           fit: StackFit.expand,
@@ -151,23 +151,22 @@ class _BackdropState extends State<_Backdrop> {
 }
 
 class _EffectPainter extends CustomPainter {
-  _EffectPainter(SkinBox box, ui.Image? tile, _Field? field)
-      : this._(box, tile, field, box.effects.every((effect) => effect.kind == 'flow') ? _Clock.slow : _Clock.fast);
-  _EffectPainter._(this.box, this.tile, this.field, this.clock) : super(repaint: field == null ? null : clock);
+  _EffectPainter(this.box, this.tile, this.field) : super(repaint: field == null ? null : _Clock.instance);
 
   final SkinBox box;
   final ui.Image? tile;
 
-  /// 停止特效后为 null，此时只绘制网点。
+  /// 停止特效后为 null，此时只绘制大字与骰子。
   final _Field? field;
-  final _Clock clock;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final now = clock.seconds, field = this.field;
+    final now = _Clock.instance.seconds, field = this.field;
     for (final effect in box.effects) {
-      if (effect.kind == 'flow') {
-        _flow(canvas, size, effect, now);
+      if (effect.kind == 'marquee') {
+        _marquee(canvas, size, effect, field == null ? 0 : now);
+      } else if (effect.kind == 'figure') {
+        paintSkinFigure(canvas, size, effect, field?.since(now));
       } else if (field == null) {
         continue;
       } else if (effect.kind == 'drift') {
@@ -197,29 +196,14 @@ class _EffectPainter extends CustomPainter {
     );
   }
 
-  /// 网点固定在原位，大小随一片缓慢变化的起伏增减。算法与 WebUI 的 backdrop.ts 相同。
-  static void _flow(Canvas canvas, Size size, SkinEffect effect, double now) {
-    const step = math.pi * 2 / 560;
-    final gap = effect.size, time = now / effect.seconds * math.pi * 2;
-    // 半径相近的网点一次画完。
-    final groups = <int, List<double>>{};
-    for (var y = gap / 2; y < size.height; y += gap) {
-      final v = y * step, bend = 1.1 * math.sin(v * 0.7 + time * 0.6);
-      for (var x = gap / 2; x < size.width; x += gap) {
-        final a = x * step + bend, b = v + 1.1 * math.sin(x * step * 0.6 - time * 0.5);
-        final rise = (math.sin(a) + math.sin(b * 0.9 + 1.3) + math.sin((a + b) * 0.6 + time * 0.8)) / 3;
-        final radius = math.min(1.0, (rise + 0.15) / 0.95) * gap * 0.3;
-        if (radius < 0.45) continue;
-        (groups[(radius * 8).round()] ??= [])
-          ..add(x)
-          ..add(y);
-      }
-    }
-    final paint = Paint()
-      ..color = effect.color!
-      ..strokeCap = StrokeCap.round;
-    for (final MapEntry(key: radius, value: points) in groups.entries) {
-      canvas.drawRawPoints(ui.PointMode.points, Float32List.fromList(points), paint..strokeWidth = radius / 4);
+  /// 横向重复的一行大字，间隔与 WebUI 的 `marqueeLayer` 相同。
+  static void _marquee(Canvas canvas, Size size, SkinEffect effect, double now) {
+    final (area, path) = skinLetters(effect.text, effect.size, stretch: effect.stretch, spacing: 0.02);
+    final period = (area.width + effect.size * 0.4).ceilToDouble(), height = (effect.size * 1.04).ceilToDouble();
+    final moved = now * effect.speed % period, paint = Paint()..color = effect.color!;
+    final top = (size.height - height) * effect.y / 100 + effect.size * 0.02;
+    for (var x = effect.to == 'right' ? moved - period : -moved; x < size.width; x += period) {
+      canvas.drawPath(path.shift(Offset(x, top)), paint);
     }
   }
 
@@ -233,7 +217,10 @@ class _Field {
 
   final _random = math.Random();
   final _items = <_Particle>[];
-  double? _last;
+  double? _last, _start;
+
+  /// 开始播放以来的秒数。
+  double since(double now) => now - (_start ??= now);
 
   void advance(SkinEffect effect, Size area, double now) {
     final wanted = math.min(effect.style == 'link' ? mostLinked : most, (area.width * area.height * effect.count / 1e6).round());

@@ -48,6 +48,7 @@
       "effects": [{ "kind": "drift", "to": "left", "speed": 8 }]
     },
     "login.card": { "fill": { "light": "#F3F3F3E6", "dark": "#212121E6" }, "marks": [{ "kind": "bar", "side": "right", "size": 12, "color": "$primary" }] },
+    "scrollbar": { "fill": "$primary", "shape": { "style": "round", "size": 0 }, "states": { "hover": { "fill": { "light": "#D6CD00", "dark": "#FFFA85" } } } },
     "loading": { "text": { "light": "$foreground", "dark": "$primary" }, "spinner": "blocks", "label": "LOADING" },
     "topbar": {
       "fill": "$background",

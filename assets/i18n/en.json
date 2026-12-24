@@ -4534,8 +4534,20 @@
     "part_loading": "Loading",
     "part_login": "Sign-in background",
     "part_login_card": "Sign-in card",
-    "opt_flow": "Shifting dots",
     "state_scrolled": "After scrolling",
-    "prop_blur": "Blur content behind"
+    "prop_blur": "Blur content behind",
+    "opt_lattice": "Grid with diagonals",
+    "opt_marquee": "Large moving text",
+    "opt_figure": "Particle dice",
+    "opt_d20": "D20",
+    "opt_d12": "D12",
+    "opt_d10": "D10",
+    "opt_d8": "D8",
+    "opt_d6": "D6",
+    "opt_d4": "D4",
+    "opt_all": "All in turn",
+    "field_x_percent": "Horizontal position (%)",
+    "field_y_percent": "Vertical position (%)",
+    "part_scrollbar": "Scrollbar"
   }
 }

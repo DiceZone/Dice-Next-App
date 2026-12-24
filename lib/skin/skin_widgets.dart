@@ -351,7 +351,7 @@ class _SpinnerLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (size, path) = skinLetters(text, 8, mono: true, spacing: 0.41);
+    final (size, path) = skinLetters(text, 8, face: 'mono', spacing: 0.41);
     return CustomPaint(size: size, painter: _LettersPainter(path, color));
   }
 }

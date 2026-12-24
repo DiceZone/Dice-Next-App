@@ -34,6 +34,7 @@
       ],
       "effects": [{ "kind": "particles", "style": "float", "shape": "dot", "color": "$primary/70", "size": 2.5, "count": 22, "speed": 14 }]
     },
+    "scrollbar": { "fill": "$primary", "shape": { "style": "pill" }, "states": { "hover": { "fill": "#E3FF7A" } } },
     "loading": { "text": "$primary", "spinner": "blocks", "label": "NOW LOADING" },
     "sidebar": { "texture": { "kind": "dots", "color": "$foreground/6", "size": 10 } },
     "topbar": { "states": { "scrolled": { "fill": "$card/52", "blur": 12 } } },

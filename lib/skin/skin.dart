@@ -205,11 +205,14 @@ class SkinMotion {
 ///
 /// - drift：底纹向 [to] 匀速移动，[speed] 为每秒像素数。
 /// - particles：[count] 为每百万平方像素的粒子数。
-/// - flow：网点成片地变大、变小；[size] 为网点间距，[seconds] 为一次起伏所需的时间。停止特效后保持不动。
+/// - marquee：横向缓慢移动的一行大字；[size] 为字高，[y] 为垂直位置的百分比。
+/// - figure：由粒子聚成的骰子；[size] 为直径，[x] 与 [y] 为中心位置的百分比，[seconds] 为旋转一圈所需的时间。
+///
+/// 停止特效后，marquee 与 figure 保持不动，particles 不显示。
 class SkinEffect {
-  const SkinEffect(this.kind, {this.to = '', this.speed = 0, this.color, this.size = 0, this.seconds = 0, this.style = '', this.shape = '', this.count = 0});
-  final String kind, to, style, shape;
-  final double speed, size, seconds;
+  const SkinEffect(this.kind, {this.to = '', this.speed = 0, this.color, this.size = 0, this.seconds = 0, this.style = '', this.shape = '', this.count = 0, this.text = '', this.stretch = 1, this.x = 0, this.y = 0});
+  final String kind, to, style, shape, text;
+  final double speed, size, seconds, stretch, x, y;
   final Color? color;
   final int count;
 
@@ -217,7 +220,8 @@ class SkinEffect {
         'kind': kind,
         ...switch (kind) {
           'drift' => {'to': to, 'speed': speed},
-          'flow' => {'color': skinHex(color!), 'size': size, 'seconds': seconds},
+          'marquee' => {'text': text, 'color': skinHex(color!), 'size': size, 'stretch': stretch, 'y': y, 'to': to, 'speed': speed},
+          'figure' => {'shape': shape, 'color': skinHex(color!), 'size': size, 'x': x, 'y': y, 'seconds': seconds},
           _ => {'style': style, 'shape': shape, 'color': skinHex(color!), 'size': size, 'count': count, 'speed': speed},
         },
       };

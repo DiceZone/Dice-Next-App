@@ -334,18 +334,37 @@ class _Reader {
     final raw = _object(source), kind = raw?['kind'];
     String pick(String key, List<String> options, String fallback) => options.contains(raw![key]) ? raw[key] as String : fallback;
     if (kind == 'drift') return SkinEffect('drift', to: pick('to', skinDrifts, 'left'), speed: _number(raw!['speed'], 2, 60, 8));
-    if (kind != 'flow' && kind != 'particles') return null;
+    if (!const ['particles', 'marquee', 'figure'].contains(kind)) return null;
     final value = color(raw!['color'] ?? r'$primary/40', '$path.color');
     if (value == null) return null;
-    return kind == 'flow'
-        ? SkinEffect('flow', color: value, size: _number(raw['size'], 8, 24, 12), seconds: _number(raw['seconds'], 10, 60, 24))
-        : SkinEffect('particles',
-            style: pick('style', skinParticles, 'float'),
-            shape: raw['shape'] == 'square' ? 'square' : 'dot',
-            color: value,
-            size: _number(raw['size'], 1, 8, 2),
-            count: _number(raw['count'], 5, 150, 40).round(),
-            speed: _number(raw['speed'], 2, 120, 16));
+    if (kind == 'figure') {
+      return SkinEffect('figure',
+          shape: pick('shape', skinDice, 'all'),
+          color: value,
+          size: _number(raw['size'], 120, 900, 480),
+          x: _number(raw['x'], 0, 100, 50),
+          y: _number(raw['y'], 0, 100, 50),
+          seconds: _number(raw['seconds'], 8, 90, 24));
+    }
+    if (kind == 'marquee') {
+      final text = _label(raw['text'] ?? 'DICE!NEXT');
+      if (text.isEmpty) return null;
+      return SkinEffect('marquee',
+          text: text,
+          color: value,
+          size: _number(raw['size'], 60, 640, 220),
+          stretch: _number(raw['stretch'], 0.5, 1.6, 1),
+          y: _number(raw['y'], -50, 150, 100),
+          to: raw['to'] == 'right' ? 'right' : 'left',
+          speed: _number(raw['speed'], 2, 60, 14));
+    }
+    return SkinEffect('particles',
+        style: pick('style', skinParticles, 'float'),
+        shape: raw['shape'] == 'square' ? 'square' : 'dot',
+        color: value,
+        size: _number(raw['size'], 1, 8, 2),
+        count: _number(raw['count'], 5, 150, 40).round(),
+        speed: _number(raw['speed'], 2, 120, 16));
   }
 
   static String _drawable(String value, int max) {
@@ -384,7 +403,7 @@ class _Reader {
       if (raw['kind'] == 'index' && corner != null && skinNamedParts.contains(part)) {
         final ink = color(raw['ink'] ?? r'$foreground', '$path.ink');
         if (ink != null) {
-          return SkinMark('index', corner, _number(raw['size'], 24, 160, 56), value,
+          return SkinMark('index', corner, _number(raw['size'], 24, 200, 72), value,
               ink: ink, label: _label(raw['label']), x: _number(raw['x'], -64, 64, 0), y: _number(raw['y'], -64, 64, 0));
         }
       }

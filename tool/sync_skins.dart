@@ -73,8 +73,8 @@ String _shapes(String json) {
     'const String skinContourData =',
     '    ${quote(data['contour'] as String)};',
     '',
-    '/// Advance width and outline of each letter; capitals are 1000 units high.',
-    for (final (name, source) in [('skinGlyphData', 'glyphs'), ('skinMonoGlyphData', 'mono')]) ...[
+    '/// Advance width and outline of each letter; capitals are 1000 units high. The digits are centre lines to be stroked.',
+    for (final (name, source) in [('skinGlyphData', 'glyphs'), ('skinMonoGlyphData', 'mono'), ('skinDigitData', 'digits')]) ...[
       'const Map<String, (int, String)> $name = {',
       for (final MapEntry(:key, :value) in (data[source] as Map<String, dynamic>).entries)
         '  ${quote(key)}: (${value[0]}, ${quote(value[1] as String)}),',

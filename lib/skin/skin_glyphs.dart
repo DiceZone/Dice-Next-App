@@ -7,21 +7,24 @@ import 'skin_shapes.dart';
 /// 等高线图块，边长 1000，上下左右可以无缝拼接。
 final Path skinContour = _path(skinContourData);
 
-final Map<(String, bool), (double, Path)> _glyphs = {};
-final Map<(String, bool, double, double, double, bool), (Size, Path)> _texts = {};
+final Map<(String, String), (double, Path)> _glyphs = {};
+final Map<(String, String, double, double, double, bool), (Size, Path)> _texts = {};
 
 /// 斜体的倾斜程度，约 10 度。
 const _slant = 0.18;
 
+/// [face] 可用 bold、mono 或 digits；digits 只有数字与斜线，是编号使用的中心线，需要描边。
+const _faces = {'bold': skinGlyphData, 'mono': skinMonoGlyphData, 'digits': skinDigitData};
+
 /// 一行字母的轮廓，左上角在原点，大写字母的高度为 [size]。
-(Size, Path) skinLetters(String text, double size, {bool mono = false, double stretch = 1, double spacing = 0, bool italic = false}) {
+(Size, Path) skinLetters(String text, double size, {String face = 'bold', double stretch = 1, double spacing = 0, bool italic = false}) {
   if (_texts.length > 64) _texts.clear();
-  return _texts.putIfAbsent((text, mono, size, stretch, spacing, italic), () {
+  return _texts.putIfAbsent((text, face, size, stretch, spacing, italic), () {
     final scale = size / 1000, slant = italic ? _slant : 0.0, path = Path();
     var x = 0.0;
     for (final char in text.split('')) {
-      final (advance, outline) = _glyphs.putIfAbsent((char, mono), () {
-        final (width, data) = (mono ? skinMonoGlyphData : skinGlyphData)[char] ?? (0, '');
+      final (advance, outline) = _glyphs.putIfAbsent((char, face), () {
+        final (width, data) = _faces[face]![char] ?? (0, '');
         return (width.toDouble(), _path(data));
       });
       path.addPath(outline, Offset.zero,

@@ -400,8 +400,24 @@ class AppTheme {
           _ => null,
         };
     final ghost = t.skinBox('button.ghost');
+    final scrollbar = t.skinBox('scrollbar');
 
     return theme.copyWith(
+      scrollbarTheme: scrollbar == null
+          ? null
+          : theme.scrollbarTheme.copyWith(
+              thickness: scrollbar.thickness == null ? null : WidgetStatePropertyAll(scrollbar.thickness),
+              radius: switch (scrollbar.shape) {
+                null => null,
+                final shape => Radius.circular(shape.style == 'pill' ? 999 : shape.style == 'cut' ? 0 : shape.corners.first),
+              },
+              thumbColor: !scrollbar.has('fill')
+                  ? null
+                  : WidgetStateProperty.resolveWith((states) {
+                      final active = states.contains(WidgetState.hovered) || states.contains(WidgetState.dragged);
+                      return solid(t.skinBox('scrollbar', {if (active) SkinState.hover})) ?? Colors.transparent;
+                    }),
+            ),
       colorScheme: theme.colorScheme.copyWith(primary: t.primary),
       progressIndicatorTheme: theme.progressIndicatorTheme.copyWith(
         color: t.primaryFill,

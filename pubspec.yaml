@@ -58,6 +58,7 @@ flutter:
     - assets/skins/outland/
     - assets/skins/street/
     - assets/skins/tactical/
+    - assets/skins/terminal/
   fonts:
     - family: DiceNextSans
       fonts:

@@ -82,6 +82,7 @@ const Map<String, SkinPartSpec> skinParts = {
   'toast': SkinPartSpec(_box),
   'progress': SkinPartSpec([..._box, 'thickness']),
   'progress.bar': SkinPartSpec(_active),
+  'scrollbar': SkinPartSpec(['fill', 'shape', 'thickness'], [SkinState.hover]),
   'loading': SkinPartSpec(['text', 'spinner', 'label']),
   'login': SkinPartSpec(['fill', 'texture', 'marks', 'place', 'effects']),
   'login.card': SkinPartSpec(_box),
@@ -91,7 +92,7 @@ const Map<String, SkinPartSpec> skinParts = {
 
 /// 各种底纹的最小、最大与默认大小。
 const Map<String, (double, double, double)> skinTextureSizes = {
-  'dots': (3, 64, 12), 'grid': (3, 240, 12), 'stripes': (3, 64, 12), 'cross': (8, 240, 32), 'checker': (3, 64, 12),
+  'dots': (3, 64, 12), 'grid': (3, 240, 12), 'lattice': (40, 320, 160), 'stripes': (3, 64, 12), 'cross': (8, 240, 32), 'checker': (3, 64, 12),
   'contour': (200, 1200, 640), 'halftone': (4, 24, 8),
 };
 
@@ -123,12 +124,15 @@ const double skinPageNameSpan = 0.62;
 const double skinIndexSpan = 0.4;
 
 /// 页码组合的高度与页码字高之比。
-const double skinIndexHeight = 1.04;
+const double skinIndexHeight = 0.95;
 
 /// 元件的动效：wipe 悬停时底色从左侧展开，glow 悬停时发光，pulse 持续的呼吸光。进度条只有 shine：光带持续掠过。
 List<String> skinMotions(String part) => part == 'progress.bar' ? const ['shine'] : const ['wipe', 'glow', 'pulse'];
 const skinDrifts = ['left', 'right', 'up', 'down', 'tl', 'tr', 'bl', 'br'];
 const skinParticles = ['rise', 'fall', 'float', 'link'];
+
+/// 粒子骰子的形状；all 依次变换。
+const skinDice = ['all', 'd20', 'd12', 'd10', 'd8', 'd6', 'd4'];
 const skinSpinners = ['ring', 'blocks', 'diamond'];
 const skinPlaces = ['left', 'center', 'right'];
 
