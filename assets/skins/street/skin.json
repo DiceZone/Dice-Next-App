@@ -110,7 +110,7 @@
     "tooltip": { "fill": "#111111", "text": "#CFFA2B", "border": { "color": "#CFFA2B", "width": 1.5 }, "shape": { "style": "round", "size": 8 } },
     "toast": { "border": { "color": "#5C5C62", "width": 2 }, "shape": { "style": "round", "size": 16 } },
     "progress": { "fill": "$foreground/18", "thickness": 8, "shape": { "style": "pill" } },
-    "progress.bar": { "fill": "$primary", "shape": { "style": "pill" }, "motion": { "kind": "shine", "color": "#FFFFFFA0" } },
+    "progress.bar": { "fill": "$primary", "shape": { "style": "pill" } },
     "table.header": { "fill": "#28282B", "text": "#F4F4EE", "font": { "weight": 700 } },
     "table.row": { "states": { "hover": { "fill": "$primary/20" } } }
   }

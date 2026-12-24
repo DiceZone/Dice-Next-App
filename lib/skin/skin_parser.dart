@@ -284,7 +284,7 @@ class _Reader {
     if (raw.containsKey('blur')) result['blur'] = _number(raw['blur'], 0, 32, 12);
     if (raw.containsKey('label')) result['label'] = _label(raw['label']);
     property('motion', (motion) {
-      final value = skinMotions(part).contains(motion['kind']) ? color(motion['color'] ?? r'$primary', '$path.motion.color') : null;
+      final value = skinMotions.contains(motion['kind']) ? color(motion['color'] ?? r'$primary', '$path.motion.color') : null;
       if (value != null) return SkinMotion(motion['kind'] as String, value);
       bad('motion');
       return null;

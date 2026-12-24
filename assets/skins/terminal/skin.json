@@ -147,7 +147,7 @@
     "tooltip": { "fill": "#141619", "text": "#FFFFFF", "border": { "color": "$primary", "width": 1 }, "shape": { "style": "round", "size": 0 } },
     "toast": { "border": { "color": "$foreground/35", "width": 1 }, "shape": { "style": "round", "size": 0 }, "marks": [{ "kind": "bar", "side": "left", "size": 4, "color": "$primary" }] },
     "progress": { "fill": "$foreground/18", "thickness": 3, "shape": { "style": "round", "size": 0 } },
-    "progress.bar": { "fill": "$primary", "shape": { "style": "round", "size": 0 }, "motion": { "kind": "shine", "color": "#FFFFFFB0" } },
+    "progress.bar": { "fill": "$primary", "shape": { "style": "round", "size": 0 } },
     "table.header": { "fill": { "light": "#15181B", "dark": "#22262A" }, "text": "#F2F4F6", "font": { "weight": 600 } },
     "table.row": { "states": { "hover": { "fill": "$primary/12" } } }
   }

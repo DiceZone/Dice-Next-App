@@ -81,7 +81,7 @@ const Map<String, SkinPartSpec> skinParts = {
   'tooltip': SkinPartSpec(_box),
   'toast': SkinPartSpec(_box),
   'progress': SkinPartSpec([..._box, 'thickness']),
-  'progress.bar': SkinPartSpec(_active),
+  'progress.bar': SkinPartSpec(_box),
   'scrollbar': SkinPartSpec(['fill', 'shape', 'thickness'], [SkinState.hover]),
   'loading': SkinPartSpec(['text', 'spinner', 'label']),
   'login': SkinPartSpec(['fill', 'texture', 'marks', 'place', 'effects']),
@@ -126,8 +126,8 @@ const double skinIndexSpan = 0.4;
 /// 页码组合的高度与页码字高之比。
 const double skinIndexHeight = 0.95;
 
-/// 元件的动效：wipe 悬停时底色从左侧展开，glow 悬停时发光，pulse 持续的呼吸光。进度条只有 shine：光带持续掠过。
-List<String> skinMotions(String part) => part == 'progress.bar' ? const ['shine'] : const ['wipe', 'glow', 'pulse'];
+/// 元件的动效：wipe 悬停时底色从左侧展开，glow 悬停时发光，pulse 持续的呼吸光。
+const skinMotions = ['wipe', 'glow', 'pulse'];
 const skinDrifts = ['left', 'right', 'up', 'down', 'tl', 'tr', 'bl', 'br'];
 const skinParticles = ['rise', 'fall', 'float', 'link'];
 

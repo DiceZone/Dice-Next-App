@@ -571,8 +571,7 @@
      "texture",
      "marks",
      "shadow",
-     "font",
-     "motion"
+     "font"
     ],
     "states": []
    },
@@ -3674,21 +3673,11 @@
       },
       "progress.bar": {
        "light": {
-        "normal": {
-         "motion": {
-          "kind": "shine",
-          "color": "#FFFFFF80"
-         }
-        },
+        "normal": {},
         "states": {}
        },
        "dark": {
-        "normal": {
-         "motion": {
-          "kind": "shine",
-          "color": "#FFFFFF80"
-         }
-        },
+        "normal": {},
         "states": {}
        }
       },
@@ -3922,6 +3911,11 @@
      {
       "level": "warning",
       "path": "parts.progress.bar.thickness",
+      "code": "unknown_property"
+     },
+     {
+      "level": "warning",
+      "path": "parts.progress.bar.motion",
       "code": "unknown_property"
      },
      {
@@ -4901,7 +4895,7 @@
      {
       "level": "warning",
       "path": "parts.progress.bar.motion",
-      "code": "value"
+      "code": "unknown_property"
      }
     ]
    }
@@ -12143,10 +12137,6 @@
       "fill": "$primary",
       "shape": {
        "style": "pill"
-      },
-      "motion": {
-       "kind": "shine",
-       "color": "#FFFFFFA0"
       }
      },
      "table.header": {
@@ -14189,10 +14179,6 @@
            0,
            0
           ]
-         },
-         "motion": {
-          "kind": "shine",
-          "color": "#FFFFFFA0"
          }
         },
         "states": {}
@@ -14208,10 +14194,6 @@
            0,
            0
           ]
-         },
-         "motion": {
-          "kind": "shine",
-          "color": "#FFFFFFA0"
          }
         },
         "states": {}
@@ -18872,10 +18854,6 @@
       "shape": {
        "style": "round",
        "size": 0
-      },
-      "motion": {
-       "kind": "shine",
-       "color": "#FFFFFFB0"
       }
      },
      "table.header": {
@@ -21284,10 +21262,6 @@
            0,
            0
           ]
-         },
-         "motion": {
-          "kind": "shine",
-          "color": "#FFFFFFB0"
          }
         },
         "states": {}
@@ -21303,10 +21277,6 @@
            0,
            0
           ]
-         },
-         "motion": {
-          "kind": "shine",
-          "color": "#FFFFFFB0"
          }
         },
         "states": {}

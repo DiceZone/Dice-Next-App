@@ -308,7 +308,7 @@ class SkinContainer extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     final motion = tokens.skin?.motion(part), look = tokens.skinned(part, decoration, states: states, own: own);
-    final overlay = motion != null && look is SkinDecoration && (motion.kind == 'shine' || motion.kind == 'pulse') && skinPlays(context);
+    final overlay = motion != null && look is SkinDecoration && motion.kind == 'pulse' && skinPlays(context);
     final hovering = motion != null && !MediaQuery.disableAnimationsOf(context);
     final box = AnimatedContainer(
       duration: hovering && motion.kind == 'wipe' ? const Duration(milliseconds: 280) : hovering && motion.kind == 'glow' ? const Duration(milliseconds: 250) : duration,
@@ -327,7 +327,7 @@ class SkinContainer extends StatelessWidget {
   }
 }
 
-/// 在 [child] 上播放 shine 或 pulse。画在独立的图层上，不使元件反复重绘。
+/// 在 [child] 后面播放 pulse。画在独立的图层上，不使元件反复重绘。
 class SkinMotionLayer extends StatefulWidget {
   const SkinMotionLayer({super.key, required this.look, required this.motion, required this.child});
 
@@ -341,9 +341,7 @@ class SkinMotionLayer extends StatefulWidget {
 
 class _SkinMotionLayerState extends State<SkinMotionLayer> with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(vsync: this)
-    ..repeat(reverse: !_shines, period: Duration(milliseconds: _shines ? 2400 : 1800));
-
-  bool get _shines => widget.motion.kind == 'shine';
+    ..repeat(reverse: true, period: const Duration(milliseconds: 1800));
 
   @override
   void dispose() {
@@ -359,7 +357,7 @@ class _SkinMotionLayerState extends State<SkinMotionLayer> with SingleTickerProv
     return Stack(
       fit: StackFit.passthrough,
       clipBehavior: Clip.none,
-      children: [if (!_shines) layer, widget.child, if (_shines) layer],
+      children: [layer, widget.child],
     );
   }
 }
@@ -373,18 +371,7 @@ class _MotionPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    if (motion.kind == 'pulse') return look.paintGlow(canvas, rect, motion.color, 0.15 + 0.85 * Curves.easeInOut.transform(progress.value));
-    final at = progress.value;
-    if (at == 0 || at == 1 || rect.isEmpty) return;
-    // 光带宽 2.5 倍，中央在 40% 到 60% 之间发亮，由左向右经过元件。
-    final wide = size.width * 2.5, left = -(wide - size.width) * (1 - at);
-    final band = Rect.fromLTWH(left, 0, wide, size.height), clear = motion.color.withAlpha(0);
-    canvas
-      ..clipPath(look.getClipPath(rect, TextDirection.ltr))
-      ..drawRect(rect, Paint()
-        ..shader = ui.Gradient.linear(band.centerLeft, band.centerRight, [clear, motion.color, clear], const [0.4, 0.5, 0.6], TileMode.clamp,
-            Matrix4.skewX(-0.26).storage));
+    look.paintGlow(canvas, Offset.zero & size, motion.color, 0.15 + 0.85 * Curves.easeInOut.transform(progress.value));
   }
 
   @override
