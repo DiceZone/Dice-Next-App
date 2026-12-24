@@ -84,12 +84,12 @@
       }
     },
     "button.secondary": {
-      "fill": { "from": "#383838", "to": "#202020" }, "text": "$foreground", "border": { "color": "#080808", "width": 2 },
+      "fill": { "from": "#383838", "to": "#202020" }, "text": "$foreground", "border": { "color": "#575757", "width": 2 },
       "motion": { "kind": "pop", "color": "#A2CF00" },
-      "states": { "hover": { "fill": "#FFDE00", "text": "#080808", "border": null }, "pressed": { "fill": "#C3D800", "text": "#080808" } }
+      "states": { "hover": { "fill": "#FFDE00", "text": "#080808", "border": null }, "pressed": { "fill": "#C3D800", "text": "#080808", "border": null } }
     },
     "button.outline": {
-      "fill": "#090909", "text": "$foreground", "border": { "color": "#424242", "width": 2.5 },
+      "fill": "#090909", "text": "$foreground", "border": { "color": "#575757", "width": 2.5 },
       "texture": { "kind": "dots", "color": "$foreground/6", "size": 4 }, "motion": { "kind": "pop", "color": "#A2CF00" },
       "states": {
         "hover": { "fill": "#FFDE00", "text": "#080808", "border": null, "texture": null },
@@ -115,7 +115,7 @@
       "states": { "hover": { "border": { "color": "#929292", "width": 2 } }, "focus": { "border": { "color": "#FFDE00", "width": 2.5 } } }
     },
     "switch": {
-      "fill": "#383838", "shape": { "style": "pill" }, "border": { "color": "#070707", "width": 2.5 },
+      "fill": "#383838", "shape": { "style": "pill" }, "border": { "color": "#575757", "width": 2.5 },
       "states": { "selected": { "fill": "#55AD00" } }
     },
     "switch.thumb": {

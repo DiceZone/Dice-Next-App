@@ -17521,7 +17521,7 @@
       },
       "text": "$foreground",
       "border": {
-       "color": "#080808",
+       "color": "#575757",
        "width": 2
       },
       "motion": {
@@ -17536,7 +17536,8 @@
        },
        "pressed": {
         "fill": "#C3D800",
-        "text": "#080808"
+        "text": "#080808",
+        "border": null
        }
       }
      },
@@ -17544,7 +17545,7 @@
       "fill": "#090909",
       "text": "$foreground",
       "border": {
-       "color": "#424242",
+       "color": "#575757",
        "width": 2.5
       },
       "texture": {
@@ -17674,7 +17675,7 @@
        "style": "pill"
       },
       "border": {
-       "color": "#070707",
+       "color": "#575757",
        "width": 2.5
       },
       "states": {
@@ -18853,7 +18854,7 @@
          },
          "text": "#FAFAFAFF",
          "border": {
-          "color": "#080808FF",
+          "color": "#575757FF",
           "width": 2
          },
          "motion": {
@@ -18902,10 +18903,7 @@
           },
           "fill": "#C3D800FF",
           "text": "#080808FF",
-          "border": {
-           "color": "#080808FF",
-           "width": 2
-          },
+          "border": null,
           "motion": {
            "kind": "pop",
            "color": "#A2CF00FF"
@@ -18963,7 +18961,7 @@
          },
          "text": "#FAFAFAFF",
          "border": {
-          "color": "#080808FF",
+          "color": "#575757FF",
           "width": 2
          },
          "motion": {
@@ -19012,10 +19010,7 @@
           },
           "fill": "#C3D800FF",
           "text": "#080808FF",
-          "border": {
-           "color": "#080808FF",
-           "width": 2
-          },
+          "border": null,
           "motion": {
            "kind": "pop",
            "color": "#A2CF00FF"
@@ -19071,7 +19066,7 @@
          "fill": "#090909FF",
          "text": "#FAFAFAFF",
          "border": {
-          "color": "#424242FF",
+          "color": "#575757FF",
           "width": 2.5
          },
          "texture": {
@@ -19181,7 +19176,7 @@
          "fill": "#090909FF",
          "text": "#FAFAFAFF",
          "border": {
-          "color": "#424242FF",
+          "color": "#575757FF",
           "width": 2.5
          },
          "texture": {
@@ -20024,7 +20019,7 @@
         "normal": {
          "fill": "#383838FF",
          "border": {
-          "color": "#070707FF",
+          "color": "#575757FF",
           "width": 2.5
          },
          "shape": {
@@ -20041,7 +20036,7 @@
          "selected": {
           "fill": "#55AD00FF",
           "border": {
-           "color": "#070707FF",
+           "color": "#575757FF",
            "width": 2.5
           },
           "shape": {
@@ -20060,7 +20055,7 @@
         "normal": {
          "fill": "#383838FF",
          "border": {
-          "color": "#070707FF",
+          "color": "#575757FF",
           "width": 2.5
          },
          "shape": {
@@ -20077,7 +20072,7 @@
          "selected": {
           "fill": "#55AD00FF",
           "border": {
-           "color": "#070707FF",
+           "color": "#575757FF",
            "width": 2.5
           },
           "shape": {
