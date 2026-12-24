@@ -52,7 +52,7 @@ const _header = ['fill', 'border', 'shape', 'image', 'texture', 'marks', 'pad'];
 const _title = ['fill', 'text', 'shape', 'texture', 'marks', 'font', 'pad'];
 const _button = [SkinState.hover, SkinState.pressed, SkinState.focus, SkinState.disabled];
 const _active = [..._box, 'motion'];
-const _sign = ['fill', 'border', 'motion'];
+const _sign = ['fill', 'border', 'motion', 'symbol'];
 
 const Map<String, SkinPartSpec> skinParts = {
   'page': SkinPartSpec([..._flat, 'effects']),
@@ -111,6 +111,14 @@ const Map<String, (double, double, double)> skinTextureSizes = {
 const int skinHalftoneRows = 14;
 
 const int skinMaxMarks = 8;
+
+/// 自带图形可以放的位置：四角、四边的中间与正中。
+const skinSpots = ['tl', 'top', 'tr', 'left', 'center', 'right', 'bl', 'bottom', 'br'];
+
+/// 自带图形与字体的上限：数量，以及轮廓的长度。
+const int skinMostShapes = 48, skinMostFonts = 4, skinMostGlyphs = 400;
+const int skinShapeLimit = 16 << 10, skinGlyphLimit = 12 << 10, skinAssetsLimit = 448 << 10, skinAdvanceLimit = 20000;
+const (int, int) skinShapeWidth = (20, 20000);
 
 /// 装饰文字里代表当前页面英文名称的写法。
 const String skinPageName = '{page}';
@@ -180,6 +188,10 @@ const skinDice = ['all', 'd20', 'd12', 'd10', 'd8', 'd6', 'd4'];
 /// 装饰文字与载入文字的字形。line 是细线字母。
 const skinFaces = ['bold', 'mono', 'line'];
 const skinSpinners = ['ring', 'blocks', 'diamond', 'line', 'bar', 'pill', 'bracket', 'rise'];
+
+/// 自带图形作为载入动画的动作与一轮的秒数；来回变化的以单程计算。
+/// spin 旋转，swing 左右摆动，beat 放大缩小，bounce 上下跳动，flip 左右翻转。
+const skinSpinMoves = {'spin': 1.6, 'swing': .7, 'beat': .7, 'bounce': .45, 'flip': 1.6};
 const skinPlaces = ['left', 'center', 'right'];
 
 /// 装饰文字可以使用的字符；其余字符会被去掉。

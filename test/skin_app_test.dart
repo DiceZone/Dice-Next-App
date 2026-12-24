@@ -13,7 +13,9 @@ import 'package:dice_next_app/pages/personalization_settings_view.dart';
 import 'package:dice_next_app/skin/skin_parser.dart';
 import 'package:dice_next_app/skin/skin_frame.dart';
 import 'package:dice_next_app/skin/skin_spec.dart';
+import 'package:dice_next_app/skin/skin_assets.dart';
 import 'package:dice_next_app/skin/skin_effects.dart' show SkinClock;
+import 'package:dice_next_app/skin/skin_glyphs.dart';
 import 'package:dice_next_app/skin/skin_store.dart';
 import 'package:dice_next_app/skin/skin_sweep.dart';
 import 'package:dice_next_app/skin/skin_theme.dart';
@@ -1057,6 +1059,146 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
+
+  /// 使用自带图形与字体的皮肤：缺了左上与右上两角的底板、实心方块、线条方框，以及两个字的字体。
+  LoadedSkin drawn(Map<String, Object?> parts) {
+    final (:skin, :issues) = parseSkin(jsonDecode(jsonEncode({
+      'format': 1, 'id': 'drawn', 'name': 'Drawn', 'colors': {'dark': {'background': '#000000'}},
+      'shapes': {
+        'notch': {'width': 2000, 'path': 'M200 0L1800 0L2000 200L2000 1000L0 1000L0 200Z'},
+        'block': {'width': 1000, 'path': 'M0 0L1000 0L1000 1000L0 1000Z'},
+        'frame': {'width': 1000, 'path': 'M100 100L900 100L900 900L100 900Z', 'line': 100},
+        'wave': {'width': 1000, 'path': 'M0 500C250 0 750 0 1000 500Q500 1000 0 500Z'},
+      },
+      'fonts': {'own': {'A': '1000 M0 0L1000 0L1000 1000L0 1000Z', '骰': '1200 M0 -200L1200 -200L1200 1200L0 1200Z'}},
+      'parts': parts,
+    })));
+    expect([for (final issue in issues) if (issue.code != 'contrast') issue.toJson()], isEmpty);
+    return LoadedSkin(skin!);
+  }
+
+  Widget dressed(LoadedSkin skin, Widget child, {bool still = false, bool reduced = false}) => MaterialApp(
+        theme: AppTheme.dark(PersonalizationConfig(skinStill: still), skin),
+        builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: reduced), child: child!),
+        home: Scaffold(body: child),
+      );
+
+  test('a shape of the skin is the outline of a part and keeps its ends', () {
+    final skin = drawn({'card': {'shape': {'style': 'custom', 'shape': '@notch', 'height': 40, 'slice': [12, 12, 12, 12]}, 'shadow': {'color': '#FFFFFF', 'blur': 8}}});
+    final look = AppTheme.dark(const PersonalizationConfig(), skin).extension<AppTokens>()!.skinned('card', const BoxDecoration(color: Colors.white)) as SkinDecoration;
+    expect(look.box.shape!.clipped, isTrue);
+    for (final (size, notch) in [(const Size(300, 40), 8.0), (const Size(300, 160), 8.0), (const Size(12, 12), 4.0)]) {
+      final path = look.getClipPath(const Offset(10, 20) & size, TextDirection.ltr).shift(const Offset(-10, -20));
+      expect(path.contains(Offset(notch * .4, notch * .4)), isFalse, reason: '$size');
+      expect(path.contains(Offset(size.width - notch * .4, notch * .4)), isFalse, reason: '$size');
+      expect(path.contains(Offset(notch * .6, notch * .6)), isTrue, reason: '$size');
+      expect(path.contains(Offset(size.width - notch * .6, notch * .6)), isTrue, reason: '$size');
+      expect(path.getBounds(), rectMoreOrLessEquals(Offset.zero & size, epsilon: .01), reason: '$size');
+    }
+  });
+
+  test('a font of the skin draws its own characters and borrows the rest', () {
+    final own = drawn({'loading': {'label': {'text': '骰a', 'face': '@own', 'spacing': 0}}}).skin.parts['loading']![SkinMode.dark]!.normal.label!;
+    // 小写的 a 与没有收录的字不在字体里：前者改用大写字母，后者去掉。
+    expect(own.text, '骰A');
+    expect(skinDrawable('骰子b', 24, own.face), '骰B');
+    expect(skinLetters('骰A', 100, face: own.face).$1.width, moreOrLessEquals(220));
+    expect(skinLetters('B', 100, face: own.face).$1.width, skinLetters('B', 100).$1.width);
+    expect(skinOverhang('骰', own.face), moreOrLessEquals(.2));
+    expect(skinOverhang('A', own.face), 0);
+  });
+
+  testWidgets('shapes lie at every spot, repeat as a pattern and leave no particles once stopped', (tester) async {
+    const spots = {
+      'tl': Offset(20, 20), 'top': Offset(110, 20), 'tr': Offset(180, 20), 'left': Offset(20, 110), 'center': Offset(110, 110), 'right': Offset(180, 110),
+      'bl': Offset(20, 180), 'bottom': Offset(110, 180), 'br': Offset(180, 180),
+    };
+    final key = GlobalKey();
+    Future<Color Function(Offset)> pixels() async => (await tester.runAsync(() async {
+          final image = await tester.renderObject<RenderRepaintBoundary>(find.byKey(key)).toImage();
+          final rgba = (await image.toByteData())!.buffer.asUint8List(), width = image.width;
+          image.dispose();
+          return (Offset at) {
+            final i = (at.dy.floor() * width + at.dx.floor()) * 4;
+            return Color.fromARGB(rgba[i + 3], rgba[i], rgba[i + 1], rgba[i + 2]);
+          };
+        }))!;
+    Widget card(LoadedSkin skin, {bool still = false}) => dressed(skin, still: still, Center(child: RepaintBoundary(key: key, child: SizedBox.square(dimension: 200, child: Builder(builder: (context) =>
+        SkinSurface(local: true, decoration: AppTokens.of(context).skinned('dialog', const BoxDecoration(color: Colors.black))))))));
+
+    for (final at in spots.keys) {
+      await tester.pumpWidget(card(drawn({'dialog': {'marks': [{'kind': 'shape', 'shape': '@block', 'at': at, 'size': 20, 'x': 10, 'y': 10, 'color': '#FF0000'}]}})));
+      // MaterialApp 更换主题需要一小段时间。
+      await tester.pump(const Duration(seconds: 1));
+      final look = await pixels();
+      for (final MapEntry(key: other, value: place) in spots.entries) {
+        expect(look(place), other == at ? const Color(0xFFFF0000) : const Color(0xFF000000), reason: '$at $other');
+      }
+    }
+
+    // 单双行错开：第二行的图形在第一行两个图形的中间。
+    final tiled = drawn({'dialog': {'texture': {'kind': 'shape', 'shape': '@block', 'size': 20, 'gap': 20, 'color': '#00FF00'}}});
+    expect(tiled.skin.parts['dialog']![SkinMode.dark]!.normal.texture!.period, (40.0, 80.0));
+    await tester.pumpWidget(card(tiled));
+    await tester.pump(const Duration(seconds: 1));
+    final pattern = await pixels();
+    for (final (at, filled) in const [(Offset(20, 20), true), (Offset(60, 20), true), (Offset(40, 20), false), (Offset(40, 60), true), (Offset(20, 60), false), (Offset(20, 100), true)]) {
+      expect(pattern(at), filled ? const Color(0xFF00FF00) : const Color(0xFF000000), reason: '$at');
+    }
+
+    final busy = drawn({
+      'dialog': {
+        'texture': {'kind': 'shape', 'shape': '@frame', 'size': 12, 'rotate': 30, 'color': '#003300'},
+        'effects': [
+          {'kind': 'drift', 'to': 'tl'},
+          {'kind': 'particles', 'shape': '@wave', 'size': 30, 'count': 150, 'color': '#0000FF'},
+          {'kind': 'bands', 'text': '骰', 'face': '@own', 'shapes': ['@frame', '@wave'], 'color': '#330000'},
+          {'kind': 'marquee', 'text': '骰A', 'face': '@own', 'color': '#330000'},
+        ],
+      },
+    });
+    final backdrop = find.descendant(of: find.byWidgetPredicate((widget) => '${widget.runtimeType}' == '_Backdrop'), matching: find.byType(CustomPaint));
+    await tester.pumpWidget(card(busy));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 200));
+    final particle = paints..something((method, arguments) => method == #drawPath && (arguments[1] as Paint).color.b > .3);
+    expect(backdrop, particle);
+    await tester.pumpWidget(card(busy, still: true));
+    await tester.pumpAndSettle();
+    expect(backdrop, isNot(particle));
+    expect(backdrop, paints..path());
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('shapes replace the loading ring and the marks', (tester) async {
+    for (final move in skinSpinMoves.keys) {
+      final skin = drawn({
+        'loading': {'spinner': {'kind': 'shape', 'shape': '@notch', 'size': 60, 'move': move}, 'label': {'text': '骰', 'face': '@own', 'size': 10}},
+        'sign.new': {'fill': '#FFFFFF', 'symbol': '@notch', 'motion': {'kind': 'hop'}},
+        'sign.alert': {'fill': '#FFFFFF', 'symbol': '@frame'},
+      });
+      Widget page({bool reduced = false}) => dressed(skin, reduced: reduced, const Column(children: [
+            StudioLoading(),
+            SkinSign('new', size: 12, child: Text('dot')),
+            SkinSign('alert', size: 18, child: Text('icon')),
+          ]));
+      await tester.pumpWidget(page());
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(Text), findsNothing);
+      // 图形高 60，间隔 16，文字高 10。
+      expect(tester.getSize(find.byType(StudioLoading)), const Size(120, 86));
+      expect(tester.getSize(find.byType(SkinSign).first), const Size(24, 12));
+      expect(tester.getSize(find.byType(SkinSign).last), const Size(18, 18));
+      expect(tester.hasRunningAnimations, isTrue, reason: move);
+      await tester.pumpWidget(page(reduced: true));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(tester.hasRunningAnimations, isFalse, reason: move);
+      expect(tester.takeException(), isNull, reason: move);
+    }
   });
 
   testWidgets('settings: choose a skin, then return to the default', (tester) async {

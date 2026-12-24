@@ -133,7 +133,7 @@ class _SweepPainter extends CustomPainter {
     final band = (high * .046).clamp(30.0, 52.0) * open;
     canvas.drawRect(Rect.fromCenter(center: size.center(Offset.zero), width: size.width, height: band), Paint()..color = effect.band!);
     if (open < .5 || close >= .2) return;
-    final (area, path) = skinLetters(name, 15, spacing: 1.1, italic: true);
+    final (area, path) = skinLetters(name, 15, face: effect.face ?? 'bold', spacing: 1.1, italic: true);
     final fit = area.width > size.width * .9 ? size.width * .9 / area.width : 1.0;
     canvas.translate(size.width / 2, size.height / 2);
     canvas.scale(fit);

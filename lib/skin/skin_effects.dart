@@ -122,7 +122,7 @@ class SkinSurface extends StatelessWidget {
     if (look is SkinDecoration) look = SkinDecoration(look.box, look.base, look.images, pageName: look.pageName, safeBottom: bottom, frame: frame);
     if (look is SkinDecoration && look.box.effects.isNotEmpty) {
       final box = look.box, playing = skinPlays(context);
-      final moving = playing && box.effects.any((effect) => effect.kind == 'drift') && (box.texture?.period ?? 0) > 0;
+      final moving = playing && box.effects.any((effect) => effect.kind == 'drift') && box.texture?.period != null;
       if (playing || box.effects.any((effect) => effect.kind == 'marquee' || effect.kind == 'bands' || effect.kind == 'figure')) {
         final layers = _layers[box] ??= _Layers(box);
         backdrop = Stack(
@@ -184,18 +184,11 @@ class _BackdropState extends State<_Backdrop> {
 
   /// 把底纹画成一个可以无缝拼接的图块，移动时只平移图块。
   void _render(SkinTexture? texture, double ratio) {
-    if (texture == null || texture.period == 0) return;
+    if (texture == null || texture.period == null) return;
     if (_tileOf case (final from, final at) when identical(from, texture) && at == ratio) return;
     _tileOf = (texture, ratio);
-    final side = (texture.period * ratio).ceil(), recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder)
-      ..scale(side / texture.period)
-      ..clipRect(Rect.fromLTWH(0, 0, texture.period, texture.period));
-    SkinDecoration.paintTexture(canvas, Rect.fromLTWH(0, 0, texture.period, texture.period), texture);
-    final picture = recorder.endRecording();
     _tile?.dispose();
-    _tile = picture.toImageSync(side, side);
-    picture.dispose();
+    _tile = SkinDecoration.skinTile(texture, ratio);
   }
 
   _BandTiles? _bands;
@@ -224,7 +217,7 @@ class _BackdropState extends State<_Backdrop> {
   }
 }
 
-typedef _BandKey = (String, String, bool, double, Color, double);
+typedef _BandKey = (String, String, bool, double, Color, double, SkinGlyphs?, List<SkinFigure>);
 
 /// 斜排字带的图块。各组只画一次，之后每一帧只平移，不再逐个描绘字母。
 /// 相同的图块由叠在一起的各层共用，没有使用者时释放。
@@ -233,14 +226,14 @@ class _BandTiles {
     final (tall, rows) = _layout(effect);
     height = tall;
     for (final (period, items) in rows) {
-      final bounds = items.map((item) => item.$1).reduce((a, b) => a.expandToInclude(b));
+      final bounds = items.map((item) => item.at).reduce((a, b) => a.expandToInclude(b));
       final top = bounds.top.floorToDouble() - 1, high = bounds.bottom.ceilToDouble() + 1 - top;
       // 过宽的图块缩小后再放大显示，不超过显卡允许的大小。
       final scale = math.min(ratio, 4096 / period), wide = (period * scale).ceil(), deep = (high * scale).ceil();
       final recorder = ui.PictureRecorder(), canvas = Canvas(recorder)..scale(wide / period, deep / high)..translate(0, -top);
       final paint = Paint()..color = effect.color!;
-      for (final (_, path) in items) {
-        canvas.drawPath(path, paint);
+      for (final (at: _, :path, :line) in items) {
+        canvas.drawPath(path, skinShapePaint(paint, line));
       }
       final picture = recorder.endRecording();
       groups.add((period, top, high, picture.toImageSync(wide, deep)));
@@ -252,7 +245,7 @@ class _BandTiles {
 
   /// 取得图块，用完后要调用 [release]。
   static _BandTiles of(SkinEffect effect, double ratio) {
-    final key = (effect.text, effect.lines.join('\n'), effect.figures, effect.size, effect.color!, ratio);
+    final key = (effect.text, effect.lines.join('\n'), effect.figures, effect.size, effect.color!, ratio, effect.face, effect.shapes);
     return (_shared[key] ??= _BandTiles._(key, effect, ratio)).._users += 1;
   }
 
@@ -293,49 +286,52 @@ class _BandTiles {
   }
 
   /// 斜排字带的一个图块：每组是一行特大字与紧接着的中字、小字，下方留空。与 WebUI 的 bandTiles 相同。
-  static (double, List<(double, List<(Rect, Path)>)>) _layout(SkinEffect effect) {
+  /// 各组的周期与组内的内容；[line] 不为 null 的是线条图形。
+  static (double, List<(double, List<({Rect at, Path path, double? line})>)>) _layout(SkinEffect effect) {
     const lines = .18;
     final SkinEffect(:text, :size) = effect;
     // 自订的短句依次替换默认的短句，用完后从头开始。
-    var next = 0;
-    final groups = <(double, List<(Rect, Path)>)>[];
+    var next = 0, used = 0;
+    final groups = <(double, List<({Rect at, Path path, double? line})>)>[];
     var top = 0.0;
     for (final rows in skinBandGroups) {
-      final drawn = <(double, double, double, List<(double, Path)>)>[];
+      final drawn = <(double, double, double, List<(double, Path, double?)>)>[];
       for (final row in rows) {
-        final high = row.size * size, items = <(double, Path)>[];
+        final high = row.size * size, items = <(double, Path, double?)>[];
         for (final original in row.items) {
           final phrase = original.startsWith('=');
           if (!effect.figures && !phrase && original != r'$text') continue;
           final item = phrase && effect.lines.isNotEmpty ? '=${effect.lines[next++ % effect.lines.length]}' : original;
           final words = item == r'$text' ? [text] : item.startsWith('=') ? item.substring(1).split('|') : null;
           if (words == null) {
-            final (advance, shape) = skinBandShapes[item]!;
-            final scale = high / 1000;
-            items.add((advance * scale, shape.transform(Matrix4.diagonal3Values(scale, scale, 1).storage)));
+            final scale = high / 1000, own = effect.shapes.isEmpty ? null : effect.shapes[used++ % effect.shapes.length];
+            final (advance, shape) = own == null ? skinBandShapes[item]! : (own.width, skinOutline(own));
+            final path = shape.transform(Matrix4.diagonal3Values(scale, scale, 1).storage)..fillType = own == null ? PathFillType.evenOdd : PathFillType.nonZero;
+            items.add((advance * scale, path, own?.line == null ? null : own!.line! * scale));
             continue;
           }
-          final cap = words.length > 1 ? high * (1 - lines * (words.length - 1)) / words.length : high, path = Path();
+          final cap = words.length > 1 ? high * (1 - lines * (words.length - 1)) / words.length : high;
+          final path = Path()..fillType = effect.face == null ? PathFillType.evenOdd : PathFillType.nonZero;
           var width = 0.0;
           for (final (i, word) in words.indexed) {
-            final (area, letters) = skinLetters(word, cap);
+            final (area, letters) = skinLetters(word, cap, face: effect.face ?? 'bold');
             path.addPath(letters, Offset(0, i * (cap + high * lines)));
             width = math.max(width, area.width);
           }
-          items.add((width, path));
+          items.add((width, path, null));
         }
         final gap = row.gap * high;
         drawn.add((top, gap, items.fold(0.0, (sum, item) => sum + item.$1 + gap), items));
         top += high + row.after * size;
       }
       // 组内各行以最长的一行为准补足间隔，一起移动。
-      final period = drawn.map((row) => row.$3).reduce(math.max).ceilToDouble(), placed = <(Rect, Path)>[];
+      final period = drawn.map((row) => row.$3).reduce(math.max).ceilToDouble(), placed = <({Rect at, Path path, double? line})>[];
       for (final (y, gap, natural, items) in drawn) {
         final space = gap + (period - natural) / items.length;
         var x = 0.0;
-        for (final (width, path) in items) {
-          final at = path.shift(Offset(x, y))..fillType = PathFillType.evenOdd;
-          placed.add((at.getBounds(), at));
+        for (final (width, path, line) in items) {
+          final at = path.shift(Offset(x, y));
+          placed.add((at: at.getBounds().inflate((line ?? 0) / 2), path: at, line: line));
           x += width + space;
         }
       }
@@ -384,28 +380,25 @@ class _EffectPainter extends CustomPainter {
   }
 
   void _drift(Canvas canvas, Size size, SkinEffect effect, double now) {
-    final tile = this.tile, period = box.texture?.period ?? 0;
-    if (tile == null || period == 0) return;
-    final to = effect.to, moved = now * effect.speed % period;
-    final (x, y) = switch (to) {
+    final tile = this.tile, texture = box.texture;
+    if (tile == null || texture?.period == null) return;
+    final (across, down) = texture!.period!;
+    final (x, y) = switch (effect.to) {
       'left' => (-1, 0), 'right' => (1, 0), 'up' => (0, -1), 'down' => (0, 1),
       'tl' => (-1, -1), 'tr' => (1, -1), 'bl' => (-1, 1), _ => (1, 1),
     };
-    final matrix = Matrix4.identity()
-      ..translateByDouble(x * moved, y * moved, 0, 1)
-      ..scaleByDouble(period / tile.width, period / tile.height, 1, 1);
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..shader = ImageShader(tile, TileMode.repeated, TileMode.repeated, matrix.storage, filterQuality: FilterQuality.low),
-    );
+    // 斜向移动时，横向与纵向同时走完各自的一段。
+    final moved = now * effect.speed / (x != 0 ? across : down) % 1;
+    canvas.drawRect(Offset.zero & size, Paint()..shader = SkinDecoration.skinTileShader(texture, tile, Offset(x * moved * across, y * moved * down)));
   }
 
   /// 横向重复的一行大字，间隔与 WebUI 的 `marqueeLayer` 相同。
   static void _marquee(Canvas canvas, Size size, SkinEffect effect, double now) {
-    final (area, path) = skinLetters(effect.text, effect.size, stretch: effect.stretch, spacing: 0.02);
-    final period = (area.width + effect.size * 0.4).ceilToDouble(), height = (effect.size * 1.04).ceilToDouble();
+    final face = effect.face ?? 'bold', room = effect.face == null ? 0.0 : skinOverhang(effect.text, face) * effect.size;
+    final (area, path) = skinLetters(effect.text, effect.size, face: face, stretch: effect.stretch, spacing: 0.02);
+    final period = (area.width + effect.size * 0.4).ceilToDouble(), height = (effect.size * 1.04 + room * 2).ceilToDouble();
     final moved = now * effect.speed % period, paint = Paint()..color = effect.color!;
-    final top = (size.height - height) * effect.y / 100 + effect.size * 0.02;
+    final top = (size.height - height) * effect.y / 100 + effect.size * 0.02 + room;
     for (var x = effect.to == 'right' ? moved - period : -moved; x < size.width; x += period) {
       canvas.drawPath(path.shift(Offset(x, top)), paint);
     }
@@ -463,7 +456,10 @@ class _Field {
       // 上浮的粒子在接近顶部时淡出，飘落的在接近底部时淡出。
       final fade = switch (effect.style) { 'rise' => item.y / area.height, 'fall' => 1 - item.y / area.height, _ => 1.0 };
       paint.color = faded(item.depth * math.min(1, math.max(0, fade * 2)));
-      if (effect.shape == 'square') {
+      if (effect.particle case final figure?) {
+        // 上升与落下时左右摇摆，漂浮时朝着移动的方向。
+        paintSkinShape(canvas, figure, center, side * 2, paint, angle: effect.style == 'rise' || effect.style == 'fall' ? math.sin(item.angle) * 0.6 : item.angle);
+      } else if (effect.shape == 'square') {
         canvas.drawRect(Rect.fromCircle(center: center, radius: side), paint);
       } else {
         canvas.drawCircle(center, side, paint);

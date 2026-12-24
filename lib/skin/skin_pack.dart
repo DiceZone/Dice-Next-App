@@ -30,7 +30,7 @@ class SkinPackException implements Exception {
   String toString() => 'SkinPackException($problem $detail)';
 }
 
-const _maxFile = 8 << 20, _maxManifest = 256 << 10, _maxImage = 1 << 20, _maxImages = 3 << 20, _maxCount = 64, _maxSide = 4096;
+const _maxFile = 8 << 20, _maxManifest = 1 << 20, _maxImage = 1 << 20, _maxImages = 3 << 20, _maxCount = 64, _maxSide = 4096;
 final _imageName = RegExp(r'^images/[A-Za-z0-9][A-Za-z0-9._-]{0,79}\.(?:png|webp|jpe?g)$');
 
 /// 检查结果对应的文案键，与 WebUI 的 issueKey 相同。

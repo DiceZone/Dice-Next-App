@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_tokens.dart';
+import 'skin_assets.dart' show skinChars;
 import 'skin_effects.dart' show SkinClock;
 import 'skin_glyphs.dart';
 import 'skin_painter.dart';
@@ -374,14 +375,16 @@ class StudioLoading extends StatelessWidget {
       final ring = CircularProgressIndicator(strokeWidth: 2, color: ink);
       return size == null ? ring : SizedBox.square(dimension: size, child: ring);
     }
-    final kind = box.spinner;
+    final style = box.spinner, kind = style is String ? style : '';
     if (kind == 'bracket') {
       return FittedBox(
         fit: BoxFit.scaleDown,
         child: _Spinner(kind, ink, tokens.primaryFill, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 18), child: label)),
       );
     }
-    final spinner = kind == 'ring'
+    final spinner = style is SkinSpinner
+        ? _ShapeSpinner(style, ink)
+        : kind == 'ring'
         ? SizedBox.square(dimension: size ?? 36, child: CircularProgressIndicator(strokeWidth: 2, color: ink))
         : _Spinner(kind, ink, tokens.primaryFill);
     // 有标记移动的几种，文字在上方；细线与色带的文字和线的起点对齐。
@@ -509,6 +512,96 @@ class _SpinnerPainter extends CustomPainter {
   bool shouldRepaint(_SpinnerPainter old) => old.kind != kind || old.color != color || old.mark != mark;
 }
 
+/// 自带图形的载入动画，幅度与 WebUI 的 `SPINS` 相同。
+class _ShapeSpinner extends StatefulWidget {
+  const _ShapeSpinner(this.look, this.color);
+  final SkinSpinner look;
+  final Color color;
+
+  @override
+  State<_ShapeSpinner> createState() => _ShapeSpinnerState();
+}
+
+class _ShapeSpinnerState extends State<_ShapeSpinner> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this);
+
+  void _play() {
+    if (MediaQuery.disableAnimationsOf(context)) return _controller.stop();
+    final SkinSpinner(:move, :seconds) = widget.look;
+    _controller.repeat(period: Duration(milliseconds: (seconds * 1000).round()), reverse: move != 'spin' && move != 'flip');
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _play();
+  }
+
+  @override
+  void didUpdateWidget(_ShapeSpinner old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.look, widget.look)) _play();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final SkinSpinner(:figure, :size) = widget.look;
+    return RepaintBoundary(
+      child: CustomPaint(
+        size: Size(figure.width * size / 1000, size),
+        painter: _ShapeSpinnerPainter(widget.look, widget.color, MediaQuery.disableAnimationsOf(context) ? null : _controller),
+      ),
+    );
+  }
+}
+
+class _ShapeSpinnerPainter extends CustomPainter {
+  _ShapeSpinnerPainter(this.look, this.color, this.progress) : super(repaint: progress);
+  final SkinSpinner look;
+  final Color color;
+
+  /// 要求减少动态效果时为 null，图形保持原样。
+  final Animation<double>? progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    if (progress case Animation(value: final at)) {
+      final ease = Curves.easeInOut.transform(at), pivot = look.move == 'bounce' ? size.bottomCenter(Offset.zero) : center;
+      canvas.translate(pivot.dx, pivot.dy);
+      switch (look.move) {
+        case 'spin':
+          canvas.rotate(at * 2 * math.pi);
+        case 'swing':
+          canvas.rotate((ease * 36 - 18) * math.pi / 180);
+        case 'beat':
+          canvas.scale(.82 + .24 * ease);
+        case 'bounce':
+          final up = const Cubic(.3, .6, .4, 1).transform(at);
+          canvas
+            ..translate(0, (.12 - .34 * up) * size.height)
+            ..scale(1.08 - .08 * up, .9 + .1 * up);
+        case _:
+          canvas.transform((Matrix4.identity()
+                ..setEntry(3, 2, -1 / 400)
+                ..rotateY(at * 2 * math.pi))
+              .storage);
+      }
+      canvas.translate(-pivot.dx, -pivot.dy);
+    }
+    paintSkinShape(canvas, look.figure, center, size.height, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_ShapeSpinnerPainter old) => !identical(old.look, look) || old.color != color || old.progress != progress;
+}
+
 /// 逐个字母升起的载入文字：全部升起后仍未载入完成，就从第一个字母起向上退场，再重新开始。
 /// 上下边缘贴着字母，移到范围之外的部分会被切掉。数值与 WebUI 的 `RISE` 相同。
 class _RisingLabel extends StatefulWidget {
@@ -565,9 +658,9 @@ class _RisingLabelState extends State<_RisingLabel> with SingleTickerProviderSta
 /// 各个字母的轮廓，空格只占位置。
 class _RisingLetters {
   _RisingLetters(SkinLabel label) : stroke = skinStroke(label.face, label.size, label.outline), lean = label.italic ? 0.18 : 0 {
-    final margin = (stroke / 2 + label.size * 0.03).ceilToDouble();
+    final margin = (stroke / 2 + label.size * (skinOverhang(label.text, label.face) + 0.03)).ceilToDouble();
     var x = margin;
-    for (final char in label.text.split('')) {
+    for (final char in skinChars(label.text)) {
       final (area, path) = skinLetters(char, label.size, face: label.face, stretch: label.stretch, italic: label.italic);
       if (char != ' ') paths.add(path.shift(Offset(x, margin)));
       x += area.width - lean * label.size + label.spacing * label.size;

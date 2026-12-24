@@ -135,7 +135,7 @@ class _CapPainter extends CustomPainter {
       }
     }
     if (frame.text.isEmpty) return;
-    final (letters, path) = skinLetters(frame.text, 26, spacing: .02);
+    final (letters, path) = skinLetters(frame.text, 26, face: frame.face ?? 'bold', spacing: .02);
     final fit = math.min(1.0, (size.width - 4) * .56 / letters.width);
     canvas
       ..translate(size.width / 2, 28)

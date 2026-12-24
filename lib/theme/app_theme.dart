@@ -413,7 +413,7 @@ class AppTheme {
               thickness: scrollbar.thickness == null ? null : WidgetStatePropertyAll(scrollbar.thickness),
               radius: switch (scrollbar.shape) {
                 null => null,
-                final shape => Radius.circular(shape.style == 'pill' ? 999 : shape.style == 'cut' ? 0 : shape.corners.first),
+                final shape => Radius.circular(shape.style == 'pill' ? 999 : shape.clipped ? 0 : shape.corners.first),
               },
               thumbColor: !scrollbar.has('fill')
                   ? null

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'skin.dart';
 import 'skin_glyphs.dart';
+import 'skin_plate.dart';
 import 'skin_spec.dart';
 
 /// 皮肤里引用的图片，键为 `images/...`。
@@ -61,6 +62,7 @@ class SkinDecoration extends Decoration {
     return switch (shape.style) {
       'pill' => _Outline.round(rect, List.filled(4, rect.shortestSide / 2)),
       'cut' => _Outline.cut(rect, shape.corners),
+      'custom' => _Outline.plate(rect, shape.plate!),
       _ => _Outline.round(rect, shape.corners),
     };
   }
@@ -125,9 +127,9 @@ class SkinDecoration extends Decoration {
     _edge(canvas, rect, shape);
   }
 
-  /// 元件外侧的光。切角零件不绘制，与 WebUI 一致。
+  /// 元件外侧的光。切角与自带图形的零件不绘制，与 WebUI 一致。
   void paintGlow(Canvas canvas, Rect rect, Color color, double amount, [TextDirection? direction]) {
-    if (amount <= 0 || box.shape?.style == 'cut') return;
+    if (amount <= 0 || (box.shape?.clipped ?? false)) return;
     final shape = _outline(rect, direction);
     canvas.save();
     canvas.clipPath(Path()
@@ -142,8 +144,8 @@ class SkinDecoration extends Decoration {
     if (rect.isEmpty) return;
     final shape = _outline(rect, direction), field = frame?.call().shift(rect.topLeft) ?? rect;
     if (hover case final hover? when hover.fill == null) paintGlow(canvas, rect, hover.color!, hover.amount, direction);
-    // 切角零件不绘制阴影，与 WebUI 一致。
-    if (box.shape?.style != 'cut') {
+    // 切角与自带图形的零件不绘制阴影，与 WebUI 一致。
+    if (!(box.shape?.clipped ?? false)) {
       if (box.has('shadow')) {
         if (box.shadow case final shadow?) {
           _shadow(canvas, shape, BoxShadow(color: shadow.color, offset: Offset(shadow.x, shadow.y), blurRadius: shadow.blur));
@@ -185,13 +187,7 @@ class SkinDecoration extends Decoration {
       return;
     }
     if (_border case final border? when border.color.a > 0) {
-      canvas.drawPath(
-        shape.inset(border.width / 2),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = border.width
-          ..color = border.color,
-      );
+      shape.stroke(canvas, border.width, Paint()..color = border.color);
     }
   }
 
@@ -209,6 +205,10 @@ class SkinDecoration extends Decoration {
       }
       if (mark.kind == 'index') {
         _index(canvas, rect, mark);
+        continue;
+      }
+      if (mark.kind == 'shape') {
+        _shape(canvas, rect, mark);
         continue;
       }
       if (mark.kind == 'dots') {
@@ -304,14 +304,25 @@ class SkinDecoration extends Decoration {
     canvas.restore();
   }
 
+  /// 自带的图形。角落与边上的以所在的边为准，居中的方向为偏移。与 WebUI 的 `shapeLayer` 相同。
+  static void _shape(Canvas canvas, Rect rect, SkinMark mark) {
+    final (wide, high) = skinExtent(mark.figure!, mark.size, mark.rotate);
+    final at = mark.side;
+    final center = Offset(
+      switch (at) { 'tl' || 'left' || 'bl' => rect.left + mark.x + wide / 2, 'tr' || 'right' || 'br' => rect.right - mark.x - wide / 2, _ => rect.center.dx + mark.x },
+      switch (at) { 'tl' || 'top' || 'tr' => rect.top + mark.y + high / 2, 'bl' || 'bottom' || 'br' => rect.bottom - mark.y - high / 2, _ => rect.center.dy + mark.y },
+    );
+    paintSkinShape(canvas, mark.figure!, center, mark.size, Paint()..color = mark.color, angle: mark.rotate * math.pi / 180, outline: mark.outline);
+  }
+
   /// 页码组合各部分的位置，与 WebUI 的 `indexLayer` 相同。
   static List<(Offset, Size, Path, Color)> _indexParts(SkinMark mark, String name) {
     String two(int value) => '$value'.padLeft(2, '0');
-    final size = mark.size, ink = mark.ink!, at = name == skinLoginName ? '00' : two(skinPages.indexOf(name) + 1);
-    final (number, digits) = skinLetters(at, size, spacing: -0.03);
-    final (title, letters) = skinLetters(name, size * 0.25, spacing: 0.1);
+    final size = mark.size, ink = mark.ink!, face = mark.face == '' ? 'bold' : mark.face, at = name == skinLoginName ? '00' : two(skinPages.indexOf(name) + 1);
+    final (number, digits) = skinLetters(at, size, face: face, spacing: -0.03);
+    final (title, letters) = skinLetters(name, size * 0.25, face: face, spacing: 0.1);
     final (counter, count) = skinLetters('// $at / ${two(skinPages.length)}', size * 0.18, face: 'line');
-    final (label, words) = skinLetters(mark.label, size * 0.095, spacing: 0.4);
+    final (label, words) = skinLetters(mark.label, size * 0.095, face: face, spacing: 0.4);
     // 编号字形右侧有空隙，靠右对齐时不计算在内。
     final countWidth = counter.width - size * 0.18 * 0.14;
     final right = math.max(size * 0.28 + title.width, number.width + size * 0.1 + math.max(countWidth, label.width));
@@ -408,7 +419,47 @@ class SkinDecoration extends Decoration {
       canvas.drawRect(rect, Paint()..shader = ImageShader(image, TileMode.repeated, TileMode.repeated, matrix.storage));
       return;
     }
+    if (texture.kind == 'shape') {
+      // 图形可能很小而数量很多，先画成一块图案再平铺。
+      final ratio = ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1;
+      var tile = _tiles[texture];
+      if (tile == null || tile.$1 != ratio) _tiles[texture] = tile = (ratio, skinTile(texture, ratio)!);
+      canvas.drawRect(rect, Paint()..shader = skinTileShader(texture, tile.$2, rect.topLeft));
+      return;
+    }
     paintTexture(canvas, rect, texture);
+  }
+
+  static final _tiles = Expando<(double, ui.Image)>();
+
+  /// 可以无缝拼接的一块底纹；[ratio] 为屏幕的像素密度。不能拼接的底纹返回 null。
+  static ui.Image? skinTile(SkinTexture texture, double ratio) {
+    final (wide, high) = texture.period ?? (0.0, 0.0);
+    if (wide == 0) return null;
+    // 很大的图案缩小后再放大显示，不超过显卡允许的大小。
+    final scale = math.min(ratio, 4096 / math.max(wide, high)), width = (wide * scale).ceil(), height = (high * scale).ceil(), recorder = ui.PictureRecorder();
+    final area = Rect.fromLTWH(0, 0, wide, high), canvas = Canvas(recorder)..scale(width / wide, height / high)..clipRect(area);
+    if (texture.figure case final figure?) {
+      // 错开的一行跨过图案的左右两侧，各画一次。
+      final row = texture.stagger ? high / 2 : high, paint = Paint()..color = texture.color!;
+      for (final spot in [Offset(wide / 2, row / 2), if (texture.stagger) ...[Offset(0, row * 1.5), Offset(wide, row * 1.5)]]) {
+        paintSkinShape(canvas, figure, spot, texture.size, paint, angle: texture.rotate * math.pi / 180);
+      }
+    } else {
+      paintTexture(canvas, area, texture);
+    }
+    final picture = recorder.endRecording(), image = picture.toImageSync(width, height);
+    picture.dispose();
+    return image;
+  }
+
+  /// 从 [origin] 开始平铺的一块底纹。
+  static ui.ImageShader skinTileShader(SkinTexture texture, ui.Image tile, Offset origin) {
+    final (wide, high) = texture.period!;
+    final matrix = Matrix4.identity()
+      ..translateByDouble(origin.dx, origin.dy, 0, 1)
+      ..scaleByDouble(wide / tile.width, high / tile.height, 1, 1);
+    return ui.ImageShader(tile, TileMode.repeated, TileMode.repeated, matrix.storage, filterQuality: FilterQuality.low);
   }
 
   /// 图片以外的底纹。
@@ -597,20 +648,38 @@ class _SkinPainter extends BoxPainter {
       decoration.paint(canvas, offset & configuration.size!, configuration.textDirection);
 }
 
-/// 元件外形：圆角或 45 度切角。
+/// 元件外形：圆角、45 度切角，或自带图形的轮廓。
 class _Outline {
-  const _Outline.round(this.rect, this.corners) : cut = false;
-  const _Outline.cut(this.rect, this.corners) : cut = true;
+  const _Outline.round(this.rect, this.corners) : cut = false, plate = null;
+  const _Outline.cut(this.rect, this.corners) : cut = true, plate = null;
+  const _Outline.plate(this.rect, SkinPlate this.plate) : cut = false, corners = const [];
 
   final Rect rect;
   final List<double> corners;
   final bool cut;
+  final SkinPlate? plate;
+
+  /// 沿外形的内侧描边。
+  void stroke(Canvas canvas, double width, Paint paint) {
+    paint.style = PaintingStyle.stroke;
+    if (plate == null) {
+      canvas.drawPath(inset(width / 2), paint..strokeWidth = width);
+      return;
+    }
+    // 线条有一半在外形以外，由裁切去掉，因此画成两倍粗。
+    canvas
+      ..save()
+      ..clipPath(path)
+      ..drawPath(path, paint..strokeWidth = width * 2)
+      ..restore();
+  }
 
   Path get path => inset(0);
 
   Path inset(double by) {
     final area = rect.deflate(by);
     if (area.isEmpty) return Path();
+    if (plate case final plate?) return skinPlatePath(plate, area.size).shift(area.topLeft);
     if (!cut) {
       final [tl, tr, br, bl] = [for (final corner in corners) Radius.circular(math.max(0, corner - by))];
       return Path()..addRRect(RRect.fromRectAndCorners(area, topLeft: tl, topRight: tr, bottomRight: br, bottomLeft: bl).scaleRadii());
@@ -656,7 +725,7 @@ class SkinShapeBorder extends OutlinedBorder {
   void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
     if (foreground) return decoration.paintForeground(canvas, rect, textDirection);
     if (side.style == BorderStyle.none || side.width == 0) return;
-    canvas.drawPath(decoration._outline(rect, textDirection).inset(side.width / 2), side.toPaint());
+    decoration._outline(rect, textDirection).stroke(canvas, side.width, side.toPaint());
   }
 
   @override

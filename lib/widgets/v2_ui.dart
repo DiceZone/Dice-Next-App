@@ -3687,7 +3687,7 @@ class _V2ButtonState extends State<V2Button> {
               ),
               states: states,
               words: widget.label != null && (tokens.skinBox(part)?.motion?.words ?? false)
-                  ? skinWordsOf(AppLocalizations.of(context), widget.label!)
+                  ? skinWordsOf(AppLocalizations.of(context), widget.label!, tokens.skinBox(part)?.motion?.face)
                   : null,
               child: content,
             ),

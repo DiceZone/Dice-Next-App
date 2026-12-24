@@ -1,7 +1,10 @@
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
+import 'skin_assets.dart';
 import 'skin_spec.dart';
+
+export 'skin_assets.dart' show SkinFigure, SkinGlyphs;
 
 /// 一个零件在某个明暗模式、某个状态下的外观。
 ///
@@ -30,9 +33,14 @@ class SkinBox {
   /// 进度条的粗细。
   double? get thickness => values['thickness'] as double?;
 
-  /// 载入动画的样式，与整页载入时显示的文字。
-  String get spinner => values['spinner'] as String? ?? 'ring';
+  /// 载入动画：样式的名称，或 [SkinSpinner]。
+  Object get spinner => values['spinner'] ?? 'ring';
+
+  /// 整页载入时显示的文字。
   SkinLabel? get label => values['label'] as SkinLabel?;
+
+  /// 代替标记默认样子的自带图形。
+  SkinFigure? get symbol => values['symbol'] as SkinFigure?;
 
   /// 动态背景，每种最多一个。
   List<SkinEffect> get effects => values['effects'] as List<SkinEffect>? ?? const [];
@@ -77,10 +85,35 @@ class SkinBorder {
 
 /// [corners] 依次为左上、右上、右下、左下。
 class SkinShape {
-  const SkinShape(this.style, this.corners);
+  const SkinShape(this.style, this.corners, [this.plate]);
+
+  /// round、cut、pill 或 custom；custom 使用自带图形的轮廓，见 [plate]。
   final String style;
   final List<double> corners;
-  Map<String, Object?> toJson() => {'style': style, 'corners': corners};
+  final SkinPlate? plate;
+
+  /// 外形由裁切形成，不绘制阴影与外侧的光，与 WebUI 一致。
+  bool get clipped => style == 'cut' || style == 'custom';
+
+  Map<String, Object?> toJson() => {'style': style, 'corners': corners, if (plate case final plate?) 'plate': plate.toJson()};
+}
+
+/// 自带图形作为元件外形：[height] 为图形原本的高度，[slice] 依次为上、右、下、左不拉伸的部分，单位都是像素。
+class SkinPlate {
+  const SkinPlate(this.figure, this.height, this.slice);
+  final SkinFigure figure;
+  final double height;
+  final List<double> slice;
+  Map<String, Object?> toJson() => {'figure': figure.toJson(), 'height': height, 'slice': slice};
+}
+
+/// 自带图形作为载入动画，见 [skinSpinMoves]。
+class SkinSpinner {
+  const SkinSpinner(this.figure, {required this.size, required this.move, required this.seconds});
+  final SkinFigure figure;
+  final double size, seconds;
+  final String move;
+  Map<String, Object?> toJson() => {'kind': 'shape', 'figure': figure.toJson(), 'size': size, 'move': move, 'seconds': seconds};
 }
 
 /// [slice] 依次为上、右、下、左保留不拉伸的像素。
@@ -93,7 +126,7 @@ class SkinImage {
 }
 
 class SkinTexture {
-  const SkinTexture(this.kind, {this.color, this.size = 0, this.side = '', this.src = '', this.scale = 1, this.fit = 'tile'});
+  const SkinTexture(this.kind, {this.color, this.size = 0, this.side = '', this.src = '', this.scale = 1, this.fit = 'tile', this.figure, this.gap = 0, this.rotate = 0, this.stagger = false});
   final String kind;
   final Color? color;
   final double size;
@@ -106,17 +139,34 @@ class SkinTexture {
   /// 图片：tile 平铺，cover 铺满整个零件。
   final String fit;
 
-  /// 图块在移动方向上重复一次的距离；不能无缝移动的底纹为 0。
-  double get period => switch (kind) {
-        'image' || 'halftone' => 0,
-        'stripes' || 'hatch' => size * math.sqrt2,
-        'checker' => size * 2,
-        _ => size,
-      };
+  /// 重复排列的自带图形：[size] 为高度，[gap] 为间隔，[stagger] 时单双行错开半格。
+  final SkinFigure? figure;
+  final double gap, rotate;
+  final bool stagger;
+
+  /// 图块横向、纵向重复一次的距离；不能无缝移动的底纹为 null。
+  (double, double)? get period {
+    if (kind == 'image' || kind == 'halftone') return null;
+    if (figure case final figure?) {
+      final (wide, high) = skinExtent(figure, size, rotate);
+      double step(double length) => math.max(2, (length + gap).roundToDouble());
+      return (step(wide), step(high) * (stagger ? 2 : 1));
+    }
+    final side = switch (kind) { 'stripes' || 'hatch' => size * math.sqrt2, 'checker' => size * 2, _ => size };
+    return (side, side);
+  }
 
   Map<String, Object?> toJson() => kind == 'image'
       ? {'kind': kind, 'src': src, 'scale': scale, 'fit': fit}
+      : kind == 'shape'
+      ? {'kind': kind, 'figure': figure!.toJson(), 'color': skinHex(color!), 'size': size, 'gap': gap, 'rotate': rotate, 'stagger': stagger}
       : {'kind': kind, 'color': skinHex(color!), 'size': size, if (side.isNotEmpty) 'side': side};
+}
+
+/// 图形旋转后占用的宽度与高度，[size] 为图形的高度。
+(double, double) skinExtent(SkinFigure figure, double size, double rotate) {
+  final turn = rotate * math.pi / 180, sin = math.sin(turn).abs(), cos = math.cos(turn).abs(), wide = figure.width * size / 1000;
+  return (wide * cos + size * sin, wide * sin + size * cos);
 }
 
 class SkinMark {
@@ -144,13 +194,14 @@ class SkinMark {
     this.rows = 0,
     this.ink,
     this.label = '',
+    this.figure,
   });
 
   /// bar 色条、corner 角标、bracket 角框、dots 渐淡的点阵、text 装饰文字、
-  /// index 页码与页面名称的组合。
+  /// index 页码与页面名称的组合、shape 自带图形。
   final String kind;
 
-  /// 色条为 left / right / top / bottom；其余为 tl / tr / br / bl。
+  /// 色条为 left / right / top / bottom；自带图形见 [skinSpots]；其余为 tl / tr / br / bl。
   final String side;
   final double size;
   final Color color;
@@ -166,11 +217,10 @@ class SkinMark {
   final String text;
   final double outline, stretch, spacing;
   final bool italic;
-  final int rotate;
-  final double x, y;
+  final double rotate, x, y;
 
-  /// 装饰文字：bold 为粗体，mono 为等宽字体，line 为细线字母。
-  final String face;
+  /// 装饰文字：bold 为粗体，mono 为等宽字体，line 为细线字母，或自带的字体 [SkinGlyphs]。页码组合没有指定时为空字符串。
+  final Object face;
 
   /// 点阵的排数。
   final int rows;
@@ -178,6 +228,8 @@ class SkinMark {
   /// 页码组合里页码以外的文字颜色，与右侧的小字。
   final Color? ink;
   final String label;
+
+  final SkinFigure? figure;
 
   Map<String, Object?> toJson() => {
         'kind': kind,
@@ -188,8 +240,9 @@ class SkinMark {
           'bar' => {'align': align, 'length': length, 'pattern': pattern},
           'bracket' => {'width': width, 'inset': inset},
           'dots' => {'rows': rows},
-          'index' => {'ink': skinHex(ink!), 'label': label, 'x': x, 'y': y},
-          'text' => {'text': text, 'face': face, 'outline': outline, 'stretch': stretch, 'spacing': spacing, 'italic': italic, 'rotate': rotate, 'x': x, 'y': y},
+          'index' => {'ink': skinHex(ink!), 'label': label, 'x': x, 'y': y, if (face != '') 'face': skinFaceJson(face)},
+          'shape' => {'figure': figure!.toJson(), 'outline': outline, 'rotate': rotate, 'x': x, 'y': y},
+          'text' => {'text': text, 'face': skinFaceJson(face), 'outline': outline, 'stretch': stretch, 'spacing': spacing, 'italic': italic, 'rotate': rotate, 'x': x, 'y': y},
           _ => const {},
         },
       };
@@ -198,32 +251,39 @@ class SkinMark {
 /// 登录卡片的外框，宽屏上加宽到 [width]。reel 上下各有一个机壳，卡片从两端的开口之间展开；wide 只有加宽的卡片。
 /// [src] 为左上角的图案，超出卡片的部分不显示。
 class SkinFrame {
-  const SkinFrame(this.kind, {required this.color, required this.text, required this.width, required this.vents, required this.arrow, required this.size, required this.x, required this.y, required this.rotate, this.src});
+  const SkinFrame(this.kind, {required this.color, required this.text, required this.width, required this.vents, required this.arrow, required this.size, required this.x, required this.y, required this.rotate, this.src, this.face});
   final String kind, text;
   final Color color;
   final double width, size, x, y, rotate;
   final bool vents, arrow;
   final String? src;
 
+  /// [text] 使用的自带字体。
+  final SkinGlyphs? face;
+
   Map<String, Object?> toJson() => {
         'kind': kind, 'color': skinHex(color), 'text': text, 'width': width, 'vents': vents, 'arrow': arrow, 'size': size, 'x': x, 'y': y, 'rotate': rotate, 'src': ?src,
+        if (face case final face?) 'face': skinFaceJson(face),
       };
 }
 
 /// 载入动画旁的文字，用字母轮廓绘制。各项的含义与装饰文字相同。
 class SkinLabel {
   const SkinLabel(this.text, {this.face = 'line', this.size = 9, this.outline = 0, this.stretch = 1, this.spacing = 0.32, this.italic = false});
-  final String text, face;
+  final String text;
+
+  /// 附带字形的名称，或自带的字体。
+  final Object face;
   final double size, outline, stretch, spacing;
   final bool italic;
 
   Map<String, Object?> toJson() =>
-      {'text': text, 'face': face, 'size': size, 'outline': outline, 'stretch': stretch, 'spacing': spacing, 'italic': italic};
+      {'text': text, 'face': skinFaceJson(face), 'size': size, 'outline': outline, 'stretch': stretch, 'spacing': spacing, 'italic': italic};
 }
 
 /// 元件的动效，见 [skinMotions]。
 class SkinMotion {
-  const SkinMotion(this.kind, this.color, {this._seconds, this.speed, this._grow, this.words, this.plate, this.caps, this.next});
+  const SkinMotion(this.kind, this.color, {this._seconds, this.speed, this._grow, this.words, this.plate, this.caps, this.next, this.face});
   final String kind;
   final Color color;
   final double? _seconds, _grow;
@@ -231,6 +291,9 @@ class SkinMotion {
   /// drive：底纹每秒移动的像素数，以及是否显示按钮文字对应的英文。
   final double? speed;
   final bool? words;
+
+  /// drive：英文使用的自带字体。
+  final SkinGlyphs? face;
 
   /// 选项卡的 pop：横排的选中项是否画成斜边底板。[caps] 是竖排两端的横条，App 没有竖排的选项卡。
   final bool? plate, caps;
@@ -250,6 +313,7 @@ class SkinMotion {
   Map<String, Object?> toJson() => {
         'kind': kind, 'color': skinHex(color), 'seconds': ?_seconds, 'grow': ?_grow, 'speed': ?speed, 'words': ?words, 'plate': ?plate, 'caps': ?caps,
         if (next case final next?) 'next': skinHex(next),
+        if (face case final face?) 'face': skinFaceJson(face),
       };
 }
 
@@ -266,7 +330,7 @@ class SkinMotion {
 /// 停止特效后，marquee、bands 与 figure 保持不动，particles 不显示。
 class SkinEffect {
   const SkinEffect(this.kind, {this.to = '', this.speed = 0, this.color, this.next, this.size = 0, this.seconds = 0, this.style = '', this.shape = '', this.count = 0, this.text = '', this.stretch = 1, this.x = 0, this.y = 0,
-      this.angle = 0, this.figures = true, this.lines = const [], this.last, this.band, this.ink, this.edge = '', this.stripes = 0, this.name = true});
+      this.angle = 0, this.figures = true, this.lines = const [], this.last, this.band, this.ink, this.edge = '', this.stripes = 0, this.name = true, this.face, this.shapes = const [], this.particle});
   final String kind, to, style, shape, text, edge;
   final double speed, size, seconds, stretch, x, y, angle, stripes;
   final Color? color, next, last, band, ink;
@@ -274,19 +338,29 @@ class SkinEffect {
   final List<String> lines;
   final int count;
 
+  /// 文字使用的自带字体。
+  final SkinGlyphs? face;
+
+  /// bands：依次代替默认图形的自带图形。
+  final List<SkinFigure> shapes;
+
+  /// particles：自带图形，高度为 [size] 的两倍；没有时由 [shape] 决定。
+  final SkinFigure? particle;
+
   Map<String, Object?> toJson() => {
         'kind': kind,
         ...switch (kind) {
           'drift' => {'to': to, 'speed': speed},
-          'bands' => {'text': text, 'color': skinHex(color!), 'size': size, 'speed': speed, 'angle': angle, 'to': to, 'figures': figures, if (lines.isNotEmpty) 'lines': lines},
+          'bands' => {'text': text, 'color': skinHex(color!), 'size': size, 'speed': speed, 'angle': angle, 'to': to, 'figures': figures, if (lines.isNotEmpty) 'lines': lines, if (shapes.isNotEmpty) 'shapes': [for (final shape in shapes) shape.toJson()]},
           'sweep' => {
               'color': skinHex(color!), 'next': skinHex(next!), 'last': skinHex(last!), 'seconds': seconds, 'to': to, 'edge': edge, 'stripes': stripes, 'angle': angle,
               'name': name, 'band': skinHex(band!), 'ink': skinHex(ink!),
             },
           'marquee' => {'text': text, 'color': skinHex(color!), 'size': size, 'stretch': stretch, 'y': y, 'to': to, 'speed': speed},
           'figure' => {'shape': shape, 'color': skinHex(color!), 'size': size, 'x': x, 'y': y, 'seconds': seconds},
-          _ => {'style': style, 'shape': shape, 'color': skinHex(color!), 'size': size, 'count': count, 'speed': speed},
+          _ => {'style': style, 'shape': particle?.toJson() ?? shape, 'color': skinHex(color!), 'size': size, 'count': count, 'speed': speed},
         },
+        if (face case final face?) 'face': skinFaceJson(face),
       };
 }
 

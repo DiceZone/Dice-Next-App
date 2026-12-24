@@ -56,7 +56,7 @@ class SkinTheme {
   /// 手写的圆角方框跟随卡片外形；切角皮肤里它们保持直角。皮肤没有指定时为 null。
   static double? radiusScale(Skin skin, SkinMode mode) => switch (skin.parts['card']?[mode]?.normal.shape) {
         null => null,
-        SkinShape(style: 'cut') => 0,
+        SkinShape(clipped: true) => 0,
         SkinShape(:final corners) => math.min(16.0, corners.reduce(math.max)) / 12,
       };
 

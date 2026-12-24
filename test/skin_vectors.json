@@ -669,6 +669,7 @@
      "fill",
      "border",
      "motion",
+     "symbol",
      "label"
     ],
     "states": []
@@ -677,7 +678,8 @@
     "allows": [
      "fill",
      "border",
-     "motion"
+     "motion",
+     "symbol"
     ],
     "states": []
    },
@@ -7875,6 +7877,2149 @@
       "level": "warning",
       "path": "parts.login.card.frame",
       "code": "value"
+     }
+    ]
+   }
+  },
+  {
+   "name": "自带的图形与字体",
+   "input": {
+    "format": 1,
+    "id": "assets",
+    "name": "assets",
+    "colors": {
+     "dark": {}
+    },
+    "shapes": {
+     "plate": {
+      "width": 4000,
+      "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+     },
+     "环-1": {
+      "width": 1000.4,
+      "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+      "line": 80.6
+     }
+    },
+    "fonts": {
+     "mine": {
+      "0": "650 M0 0L650 0L0 1000Z",
+      "A": "700 M0 1000L350 0L700 1000Z",
+      "a": "600 M0 1000L300 300L600 1000Z",
+      "骰": "1000 M0 0L1000 0L1000 1000Z",
+      " ": "300"
+     }
+    },
+    "parts": {
+     "page": {
+      "texture": {
+       "kind": "shape",
+       "shape": "@plate",
+       "size": 20,
+       "gap": 500,
+       "rotate": -200,
+       "stagger": false,
+       "color": "$primary/20"
+      },
+      "effects": [
+       {
+        "kind": "bands",
+        "text": "Aa骰b",
+        "lines": [
+         "a a|骰子",
+         "0A"
+        ],
+        "shapes": [
+         "@plate",
+         "@环-1"
+        ],
+        "face": "@mine"
+       },
+       {
+        "kind": "particles",
+        "shape": "@环-1",
+        "size": 60
+       },
+       {
+        "kind": "marquee",
+        "text": "骰娘 a",
+        "face": "@mine"
+       },
+       {
+        "kind": "sweep",
+        "face": "@mine"
+       }
+      ]
+     },
+     "page.header": {
+      "marks": [
+       {
+        "kind": "text",
+        "text": "{page}",
+        "at": "tr",
+        "face": "@mine"
+       },
+       {
+        "kind": "index",
+        "at": "tr",
+        "label": "aA骰x",
+        "face": "@mine"
+       }
+      ]
+     },
+     "card": {
+      "texture": {
+       "kind": "shape",
+       "shape": "@环-1"
+      },
+      "shape": {
+       "style": "custom",
+       "shape": "@plate",
+       "height": 44,
+       "slice": [
+        10,
+        300,
+        10,
+        -4
+       ]
+      },
+      "marks": [
+       {
+        "kind": "shape",
+        "shape": "@环-1",
+        "at": "center",
+        "size": 900,
+        "rotate": 45,
+        "x": 12,
+        "y": -500,
+        "outline": 20
+       },
+       {
+        "kind": "shape",
+        "shape": "@plate",
+        "at": "tl"
+       },
+       {
+        "kind": "text",
+        "text": "a 骰骰 b",
+        "at": "bl",
+        "face": "@mine"
+       }
+      ]
+     },
+     "button.primary": {
+      "shape": {
+       "style": "custom",
+       "shape": "@plate"
+      },
+      "motion": {
+       "kind": "drive",
+       "face": "@mine"
+      },
+      "states": {
+       "hover": {
+        "shape": {
+         "style": "round",
+         "size": 4
+        }
+       }
+      }
+     },
+     "loading": {
+      "spinner": {
+       "kind": "shape",
+       "shape": "@环-1",
+       "move": "beat",
+       "size": 60
+      },
+      "label": {
+       "text": "a骰 Loading",
+       "face": "@mine"
+      }
+     },
+     "sign.new": {
+      "symbol": "@plate",
+      "label": {
+       "text": "骰骰骰骰骰骰骰骰骰",
+       "face": "@mine"
+      }
+     },
+     "sign.alert": {
+      "symbol": "@环-1"
+     },
+     "login.card": {
+      "frame": {
+       "kind": "reel",
+       "text": "Aa",
+       "face": "@mine"
+      }
+     }
+    }
+   },
+   "output": {
+    "skin": {
+     "format": 1,
+     "id": "assets",
+     "name": {
+      "zh-Hans": "assets"
+     },
+     "version": "",
+     "author": "",
+     "description": {},
+     "modes": [
+      "dark"
+     ],
+     "colors": {
+      "light": {
+       "background": "#13151BFF",
+       "foreground": "#EBECEFFF",
+       "card": "#1A1D23FF",
+       "cardForeground": "#EBECEFFF",
+       "popover": "#1E2229FF",
+       "popoverForeground": "#EBECEFFF",
+       "primary": "#5659F0FF",
+       "primaryForeground": "#0F172AFF",
+       "secondary": "#272B34FF",
+       "secondaryForeground": "#EBECEFFF",
+       "muted": "#272B34FF",
+       "mutedForeground": "#9DA3AFFF",
+       "accent": "#2C303AFF",
+       "accentForeground": "#EBECEFFF",
+       "destructive": "#7F1D1DFF",
+       "destructiveForeground": "#F8FAFCFF",
+       "border": "#31353FFF",
+       "input": "#3E4451FF",
+       "ring": "#5659F0FF",
+       "sidebar": "#1A1D23FF",
+       "success": "#22C55EFF",
+       "warning": "#F59E0BFF",
+       "info": "#3B82F6FF",
+       "primaryText": "#5659F0FF",
+       "loadLow": "#22C55EFF",
+       "loadMedium": "#F59E0BFF",
+       "loadHigh": "#7F1D1DFF",
+       "chart1": "#5659F0FF",
+       "chart2": "#3B82F6FF",
+       "chart3": "#F59E0BFF"
+      },
+      "dark": {
+       "background": "#13151BFF",
+       "foreground": "#EBECEFFF",
+       "card": "#1A1D23FF",
+       "cardForeground": "#EBECEFFF",
+       "popover": "#1E2229FF",
+       "popoverForeground": "#EBECEFFF",
+       "primary": "#5659F0FF",
+       "primaryForeground": "#0F172AFF",
+       "secondary": "#272B34FF",
+       "secondaryForeground": "#EBECEFFF",
+       "muted": "#272B34FF",
+       "mutedForeground": "#9DA3AFFF",
+       "accent": "#2C303AFF",
+       "accentForeground": "#EBECEFFF",
+       "destructive": "#7F1D1DFF",
+       "destructiveForeground": "#F8FAFCFF",
+       "border": "#31353FFF",
+       "input": "#3E4451FF",
+       "ring": "#5659F0FF",
+       "sidebar": "#1A1D23FF",
+       "success": "#22C55EFF",
+       "warning": "#F59E0BFF",
+       "info": "#3B82F6FF",
+       "primaryText": "#5659F0FF",
+       "loadLow": "#22C55EFF",
+       "loadMedium": "#F59E0BFF",
+       "loadHigh": "#7F1D1DFF",
+       "chart1": "#5659F0FF",
+       "chart2": "#3B82F6FF",
+       "chart3": "#F59E0BFF"
+      }
+     },
+     "parts": {
+      "page": {
+       "light": {
+        "normal": {
+         "texture": {
+          "kind": "shape",
+          "figure": {
+           "width": 4000,
+           "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+          },
+          "color": "#5659F033",
+          "size": 20,
+          "gap": 400,
+          "rotate": -180,
+          "stagger": false
+         },
+         "effects": [
+          {
+           "kind": "bands",
+           "text": "Aa骰B",
+           "color": "#5659F066",
+           "size": 120,
+           "speed": 14,
+           "angle": 14,
+           "to": "left",
+           "figures": true,
+           "lines": [
+            "a a|骰",
+            "0A"
+           ],
+           "shapes": [
+            {
+             "width": 4000,
+             "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+            },
+            {
+             "width": 1000,
+             "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+             "line": 81
+            }
+           ],
+           "face": {
+            "0": [
+             650,
+             "M0 0L650 0L0 1000Z"
+            ],
+            "A": [
+             700,
+             "M0 1000L350 0L700 1000Z"
+            ],
+            "a": [
+             600,
+             "M0 1000L300 300L600 1000Z"
+            ],
+            "骰": [
+             1000,
+             "M0 0L1000 0L1000 1000Z"
+            ],
+            " ": [
+             300,
+             ""
+            ]
+           }
+          },
+          {
+           "kind": "particles",
+           "style": "float",
+           "shape": {
+            "width": 1000,
+            "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+            "line": 81
+           },
+           "color": "#5659F066",
+           "size": 40,
+           "count": 40,
+           "speed": 16
+          },
+          {
+           "kind": "marquee",
+           "text": "骰 a",
+           "color": "#5659F066",
+           "size": 220,
+           "stretch": 1,
+           "y": 100,
+           "to": "left",
+           "speed": 14,
+           "face": {
+            "骰": [
+             1000,
+             "M0 0L1000 0L1000 1000Z"
+            ],
+            " ": [
+             300,
+             ""
+            ],
+            "a": [
+             600,
+             "M0 1000L300 300L600 1000Z"
+            ]
+           }
+          },
+          {
+           "kind": "sweep",
+           "color": "#5659F066",
+           "next": "#5659F0FF",
+           "last": "#13151BFF",
+           "seconds": 0.8,
+           "to": "left",
+           "edge": "arrow",
+           "stripes": 0,
+           "angle": 40,
+           "name": true,
+           "band": "#000000FF",
+           "ink": "#FFFFFFFF",
+           "face": {
+            "0": [
+             650,
+             "M0 0L650 0L0 1000Z"
+            ],
+            "A": [
+             700,
+             "M0 1000L350 0L700 1000Z"
+            ],
+            " ": [
+             300,
+             ""
+            ]
+           }
+          }
+         ]
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "texture": {
+          "kind": "shape",
+          "figure": {
+           "width": 4000,
+           "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+          },
+          "color": "#5659F033",
+          "size": 20,
+          "gap": 400,
+          "rotate": -180,
+          "stagger": false
+         },
+         "effects": [
+          {
+           "kind": "bands",
+           "text": "Aa骰B",
+           "color": "#5659F066",
+           "size": 120,
+           "speed": 14,
+           "angle": 14,
+           "to": "left",
+           "figures": true,
+           "lines": [
+            "a a|骰",
+            "0A"
+           ],
+           "shapes": [
+            {
+             "width": 4000,
+             "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+            },
+            {
+             "width": 1000,
+             "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+             "line": 81
+            }
+           ],
+           "face": {
+            "0": [
+             650,
+             "M0 0L650 0L0 1000Z"
+            ],
+            "A": [
+             700,
+             "M0 1000L350 0L700 1000Z"
+            ],
+            "a": [
+             600,
+             "M0 1000L300 300L600 1000Z"
+            ],
+            "骰": [
+             1000,
+             "M0 0L1000 0L1000 1000Z"
+            ],
+            " ": [
+             300,
+             ""
+            ]
+           }
+          },
+          {
+           "kind": "particles",
+           "style": "float",
+           "shape": {
+            "width": 1000,
+            "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+            "line": 81
+           },
+           "color": "#5659F066",
+           "size": 40,
+           "count": 40,
+           "speed": 16
+          },
+          {
+           "kind": "marquee",
+           "text": "骰 a",
+           "color": "#5659F066",
+           "size": 220,
+           "stretch": 1,
+           "y": 100,
+           "to": "left",
+           "speed": 14,
+           "face": {
+            "骰": [
+             1000,
+             "M0 0L1000 0L1000 1000Z"
+            ],
+            " ": [
+             300,
+             ""
+            ],
+            "a": [
+             600,
+             "M0 1000L300 300L600 1000Z"
+            ]
+           }
+          },
+          {
+           "kind": "sweep",
+           "color": "#5659F066",
+           "next": "#5659F0FF",
+           "last": "#13151BFF",
+           "seconds": 0.8,
+           "to": "left",
+           "edge": "arrow",
+           "stripes": 0,
+           "angle": 40,
+           "name": true,
+           "band": "#000000FF",
+           "ink": "#FFFFFFFF",
+           "face": {
+            "0": [
+             650,
+             "M0 0L650 0L0 1000Z"
+            ],
+            "A": [
+             700,
+             "M0 1000L350 0L700 1000Z"
+            ],
+            " ": [
+             300,
+             ""
+            ]
+           }
+          }
+         ]
+        },
+        "states": {}
+       }
+      },
+      "page.header": {
+       "light": {
+        "normal": {
+         "marks": [
+          {
+           "kind": "text",
+           "text": "{page}",
+           "at": "tr",
+           "size": 24,
+           "color": "#5659F0FF",
+           "face": {
+            "0": [
+             650,
+             "M0 0L650 0L0 1000Z"
+            ],
+            "A": [
+             700,
+             "M0 1000L350 0L700 1000Z"
+            ],
+            " ": [
+             300,
+             ""
+            ]
+           },
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0,
+           "italic": false,
+           "rotate": 0,
+           "x": 0,
+           "y": 0
+          },
+          {
+           "kind": "index",
+           "at": "tr",
+           "size": 72,
+           "color": "#5659F0FF",
+           "ink": "#EBECEFFF",
+           "label": "aA骰X",
+           "x": 0,
+           "y": 0,
+           "face": {
+            "0": [
+             650,
+             "M0 0L650 0L0 1000Z"
+            ],
+            "A": [
+             700,
+             "M0 1000L350 0L700 1000Z"
+            ],
+            " ": [
+             300,
+             ""
+            ],
+            "a": [
+             600,
+             "M0 1000L300 300L600 1000Z"
+            ],
+            "骰": [
+             1000,
+             "M0 0L1000 0L1000 1000Z"
+            ]
+           }
+          }
+         ]
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "marks": [
+          {
+           "kind": "text",
+           "text": "{page}",
+           "at": "tr",
+           "size": 24,
+           "color": "#5659F0FF",
+           "face": {
+            "0": [
+             650,
+             "M0 0L650 0L0 1000Z"
+            ],
+            "A": [
+             700,
+             "M0 1000L350 0L700 1000Z"
+            ],
+            " ": [
+             300,
+             ""
+            ]
+           },
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0,
+           "italic": false,
+           "rotate": 0,
+           "x": 0,
+           "y": 0
+          },
+          {
+           "kind": "index",
+           "at": "tr",
+           "size": 72,
+           "color": "#5659F0FF",
+           "ink": "#EBECEFFF",
+           "label": "aA骰X",
+           "x": 0,
+           "y": 0,
+           "face": {
+            "0": [
+             650,
+             "M0 0L650 0L0 1000Z"
+            ],
+            "A": [
+             700,
+             "M0 1000L350 0L700 1000Z"
+            ],
+            " ": [
+             300,
+             ""
+            ],
+            "a": [
+             600,
+             "M0 1000L300 300L600 1000Z"
+            ],
+            "骰": [
+             1000,
+             "M0 0L1000 0L1000 1000Z"
+            ]
+           }
+          }
+         ]
+        },
+        "states": {}
+       }
+      },
+      "card": {
+       "light": {
+        "normal": {
+         "shape": {
+          "style": "custom",
+          "corners": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "plate": {
+           "figure": {
+            "width": 4000,
+            "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+           },
+           "height": 44,
+           "slice": [
+            10,
+            200,
+            10,
+            0
+           ]
+          }
+         },
+         "texture": {
+          "kind": "shape",
+          "figure": {
+           "width": 1000,
+           "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+           "line": 81
+          },
+          "color": "#EBECEF14",
+          "size": 32,
+          "gap": 16,
+          "rotate": 0,
+          "stagger": true
+         },
+         "marks": [
+          {
+           "kind": "shape",
+           "figure": {
+            "width": 1000,
+            "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+            "line": 81
+           },
+           "at": "center",
+           "size": 800,
+           "color": "#5659F0FF",
+           "outline": 12,
+           "rotate": 45,
+           "x": 12,
+           "y": -400
+          },
+          {
+           "kind": "shape",
+           "figure": {
+            "width": 4000,
+            "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+           },
+           "at": "tl",
+           "size": 32,
+           "color": "#5659F0FF",
+           "outline": 0,
+           "rotate": 0,
+           "x": 0,
+           "y": 0
+          },
+          {
+           "kind": "text",
+           "text": "a 骰骰 B",
+           "at": "bl",
+           "size": 24,
+           "color": "#5659F0FF",
+           "face": {
+            "a": [
+             600,
+             "M0 1000L300 300L600 1000Z"
+            ],
+            " ": [
+             300,
+             ""
+            ],
+            "骰": [
+             1000,
+             "M0 0L1000 0L1000 1000Z"
+            ]
+           },
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0,
+           "italic": false,
+           "rotate": 0,
+           "x": 0,
+           "y": 0
+          }
+         ]
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "shape": {
+          "style": "custom",
+          "corners": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "plate": {
+           "figure": {
+            "width": 4000,
+            "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+           },
+           "height": 44,
+           "slice": [
+            10,
+            200,
+            10,
+            0
+           ]
+          }
+         },
+         "texture": {
+          "kind": "shape",
+          "figure": {
+           "width": 1000,
+           "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+           "line": 81
+          },
+          "color": "#EBECEF14",
+          "size": 32,
+          "gap": 16,
+          "rotate": 0,
+          "stagger": true
+         },
+         "marks": [
+          {
+           "kind": "shape",
+           "figure": {
+            "width": 1000,
+            "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+            "line": 81
+           },
+           "at": "center",
+           "size": 800,
+           "color": "#5659F0FF",
+           "outline": 12,
+           "rotate": 45,
+           "x": 12,
+           "y": -400
+          },
+          {
+           "kind": "shape",
+           "figure": {
+            "width": 4000,
+            "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+           },
+           "at": "tl",
+           "size": 32,
+           "color": "#5659F0FF",
+           "outline": 0,
+           "rotate": 0,
+           "x": 0,
+           "y": 0
+          },
+          {
+           "kind": "text",
+           "text": "a 骰骰 B",
+           "at": "bl",
+           "size": 24,
+           "color": "#5659F0FF",
+           "face": {
+            "a": [
+             600,
+             "M0 1000L300 300L600 1000Z"
+            ],
+            " ": [
+             300,
+             ""
+            ],
+            "骰": [
+             1000,
+             "M0 0L1000 0L1000 1000Z"
+            ]
+           },
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0,
+           "italic": false,
+           "rotate": 0,
+           "x": 0,
+           "y": 0
+          }
+         ]
+        },
+        "states": {}
+       }
+      },
+      "button.primary": {
+       "light": {
+        "normal": {
+         "shape": {
+          "style": "custom",
+          "corners": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "plate": {
+           "figure": {
+            "width": 4000,
+            "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+           },
+           "height": 40,
+           "slice": [
+            12,
+            12,
+            12,
+            12
+           ]
+          }
+         },
+         "motion": {
+          "kind": "drive",
+          "color": "#5659F0FF",
+          "words": true,
+          "face": {
+           "0": [
+            650,
+            "M0 0L650 0L0 1000Z"
+           ],
+           "A": [
+            700,
+            "M0 1000L350 0L700 1000Z"
+           ],
+           " ": [
+            300,
+            ""
+           ]
+          }
+         }
+        },
+        "states": {
+         "hover": {
+          "shape": {
+           "style": "round",
+           "corners": [
+            4,
+            4,
+            4,
+            4
+           ]
+          },
+          "motion": {
+           "kind": "drive",
+           "color": "#5659F0FF",
+           "words": true,
+           "face": {
+            "0": [
+             650,
+             "M0 0L650 0L0 1000Z"
+            ],
+            "A": [
+             700,
+             "M0 1000L350 0L700 1000Z"
+            ],
+            " ": [
+             300,
+             ""
+            ]
+           }
+          }
+         }
+        }
+       },
+       "dark": {
+        "normal": {
+         "shape": {
+          "style": "custom",
+          "corners": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "plate": {
+           "figure": {
+            "width": 4000,
+            "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+           },
+           "height": 40,
+           "slice": [
+            12,
+            12,
+            12,
+            12
+           ]
+          }
+         },
+         "motion": {
+          "kind": "drive",
+          "color": "#5659F0FF",
+          "words": true,
+          "face": {
+           "0": [
+            650,
+            "M0 0L650 0L0 1000Z"
+           ],
+           "A": [
+            700,
+            "M0 1000L350 0L700 1000Z"
+           ],
+           " ": [
+            300,
+            ""
+           ]
+          }
+         }
+        },
+        "states": {
+         "hover": {
+          "shape": {
+           "style": "round",
+           "corners": [
+            4,
+            4,
+            4,
+            4
+           ]
+          },
+          "motion": {
+           "kind": "drive",
+           "color": "#5659F0FF",
+           "words": true,
+           "face": {
+            "0": [
+             650,
+             "M0 0L650 0L0 1000Z"
+            ],
+            "A": [
+             700,
+             "M0 1000L350 0L700 1000Z"
+            ],
+            " ": [
+             300,
+             ""
+            ]
+           }
+          }
+         }
+        }
+       }
+      },
+      "loading": {
+       "light": {
+        "normal": {
+         "spinner": {
+          "kind": "shape",
+          "figure": {
+           "width": 1000,
+           "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+           "line": 81
+          },
+          "size": 60,
+          "move": "beat",
+          "seconds": 0.7
+         },
+         "label": {
+          "text": "a骰 LOaDING",
+          "face": {
+           "a": [
+            600,
+            "M0 1000L300 300L600 1000Z"
+           ],
+           "骰": [
+            1000,
+            "M0 0L1000 0L1000 1000Z"
+           ],
+           " ": [
+            300,
+            ""
+           ]
+          },
+          "size": 9,
+          "outline": 0,
+          "stretch": 1,
+          "spacing": 0.32,
+          "italic": false
+         }
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "spinner": {
+          "kind": "shape",
+          "figure": {
+           "width": 1000,
+           "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+           "line": 81
+          },
+          "size": 60,
+          "move": "beat",
+          "seconds": 0.7
+         },
+         "label": {
+          "text": "a骰 LOaDING",
+          "face": {
+           "a": [
+            600,
+            "M0 1000L300 300L600 1000Z"
+           ],
+           "骰": [
+            1000,
+            "M0 0L1000 0L1000 1000Z"
+           ],
+           " ": [
+            300,
+            ""
+           ]
+          },
+          "size": 9,
+          "outline": 0,
+          "stretch": 1,
+          "spacing": 0.32,
+          "italic": false
+         }
+        },
+        "states": {}
+       }
+      },
+      "login.card": {
+       "light": {
+        "normal": {
+         "shape": {
+          "style": "custom",
+          "corners": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "plate": {
+           "figure": {
+            "width": 4000,
+            "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+           },
+           "height": 44,
+           "slice": [
+            10,
+            200,
+            10,
+            0
+           ]
+          }
+         },
+         "texture": {
+          "kind": "shape",
+          "figure": {
+           "width": 1000,
+           "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+           "line": 81
+          },
+          "color": "#EBECEF14",
+          "size": 32,
+          "gap": 16,
+          "rotate": 0,
+          "stagger": true
+         },
+         "marks": [
+          {
+           "kind": "shape",
+           "figure": {
+            "width": 1000,
+            "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+            "line": 81
+           },
+           "at": "center",
+           "size": 800,
+           "color": "#5659F0FF",
+           "outline": 12,
+           "rotate": 45,
+           "x": 12,
+           "y": -400
+          },
+          {
+           "kind": "shape",
+           "figure": {
+            "width": 4000,
+            "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+           },
+           "at": "tl",
+           "size": 32,
+           "color": "#5659F0FF",
+           "outline": 0,
+           "rotate": 0,
+           "x": 0,
+           "y": 0
+          },
+          {
+           "kind": "text",
+           "text": "a 骰骰 B",
+           "at": "bl",
+           "size": 24,
+           "color": "#5659F0FF",
+           "face": {
+            "a": [
+             600,
+             "M0 1000L300 300L600 1000Z"
+            ],
+            " ": [
+             300,
+             ""
+            ],
+            "骰": [
+             1000,
+             "M0 0L1000 0L1000 1000Z"
+            ]
+           },
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0,
+           "italic": false,
+           "rotate": 0,
+           "x": 0,
+           "y": 0
+          }
+         ],
+         "frame": {
+          "kind": "reel",
+          "color": "#262626FF",
+          "text": "Aa",
+          "width": 704,
+          "vents": true,
+          "arrow": true,
+          "size": 420,
+          "x": -96,
+          "y": -104,
+          "rotate": 0,
+          "face": {
+           "A": [
+            700,
+            "M0 1000L350 0L700 1000Z"
+           ],
+           "a": [
+            600,
+            "M0 1000L300 300L600 1000Z"
+           ]
+          }
+         }
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "shape": {
+          "style": "custom",
+          "corners": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "plate": {
+           "figure": {
+            "width": 4000,
+            "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+           },
+           "height": 44,
+           "slice": [
+            10,
+            200,
+            10,
+            0
+           ]
+          }
+         },
+         "texture": {
+          "kind": "shape",
+          "figure": {
+           "width": 1000,
+           "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+           "line": 81
+          },
+          "color": "#EBECEF14",
+          "size": 32,
+          "gap": 16,
+          "rotate": 0,
+          "stagger": true
+         },
+         "marks": [
+          {
+           "kind": "shape",
+           "figure": {
+            "width": 1000,
+            "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+            "line": 81
+           },
+           "at": "center",
+           "size": 800,
+           "color": "#5659F0FF",
+           "outline": 12,
+           "rotate": 45,
+           "x": 12,
+           "y": -400
+          },
+          {
+           "kind": "shape",
+           "figure": {
+            "width": 4000,
+            "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+           },
+           "at": "tl",
+           "size": 32,
+           "color": "#5659F0FF",
+           "outline": 0,
+           "rotate": 0,
+           "x": 0,
+           "y": 0
+          },
+          {
+           "kind": "text",
+           "text": "a 骰骰 B",
+           "at": "bl",
+           "size": 24,
+           "color": "#5659F0FF",
+           "face": {
+            "a": [
+             600,
+             "M0 1000L300 300L600 1000Z"
+            ],
+            " ": [
+             300,
+             ""
+            ],
+            "骰": [
+             1000,
+             "M0 0L1000 0L1000 1000Z"
+            ]
+           },
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0,
+           "italic": false,
+           "rotate": 0,
+           "x": 0,
+           "y": 0
+          }
+         ],
+         "frame": {
+          "kind": "reel",
+          "color": "#262626FF",
+          "text": "Aa",
+          "width": 704,
+          "vents": true,
+          "arrow": true,
+          "size": 420,
+          "x": -96,
+          "y": -104,
+          "rotate": 0,
+          "face": {
+           "A": [
+            700,
+            "M0 1000L350 0L700 1000Z"
+           ],
+           "a": [
+            600,
+            "M0 1000L300 300L600 1000Z"
+           ]
+          }
+         }
+        },
+        "states": {}
+       }
+      },
+      "sign.new": {
+       "light": {
+        "normal": {
+         "symbol": {
+          "width": 4000,
+          "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+         },
+         "label": {
+          "text": "骰骰骰骰骰骰骰骰",
+          "face": {
+           "骰": [
+            1000,
+            "M0 0L1000 0L1000 1000Z"
+           ]
+          },
+          "size": 9,
+          "outline": 0,
+          "stretch": 1,
+          "spacing": 0,
+          "italic": false
+         }
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "symbol": {
+          "width": 4000,
+          "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+         },
+         "label": {
+          "text": "骰骰骰骰骰骰骰骰",
+          "face": {
+           "骰": [
+            1000,
+            "M0 0L1000 0L1000 1000Z"
+           ]
+          },
+          "size": 9,
+          "outline": 0,
+          "stretch": 1,
+          "spacing": 0,
+          "italic": false
+         }
+        },
+        "states": {}
+       }
+      },
+      "sign.alert": {
+       "light": {
+        "normal": {
+         "symbol": {
+          "width": 1000,
+          "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+          "line": 81
+         }
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "symbol": {
+          "width": 1000,
+          "path": "M50 500C50 0 950 0 950 500M-10 -20L5 5",
+          "line": 81
+         }
+        },
+        "states": {}
+       }
+      }
+     }
+    },
+    "issues": [
+     {
+      "level": "warning",
+      "path": "colors.dark.primaryForeground",
+      "code": "contrast",
+      "detail": "primary 3.5"
+     },
+     {
+      "level": "warning",
+      "path": "colors.dark.primaryText",
+      "code": "contrast",
+      "detail": "card 3.3"
+     }
+    ]
+   }
+  },
+  {
+   "name": "自带图形与字体的错误写法",
+   "input": {
+    "format": 1,
+    "id": "assets",
+    "name": "assets",
+    "colors": {
+     "dark": {}
+    },
+    "shapes": {
+     "plate": {
+      "width": 4000,
+      "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+     },
+     "-bad": {
+      "width": 4000,
+      "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+     },
+     "no path": {
+      "width": 4000,
+      "path": "M200 0L3800 0Q4000 0 4000 500L3800 1000L200 1000L0 500Z"
+     },
+     "relative": {
+      "width": 100,
+      "path": "m0 0l1 1"
+     },
+     "decimal": {
+      "width": 100,
+      "path": "M0.5 0L1 1"
+     },
+     "narrow": {
+      "width": 2,
+      "path": "M0 0L1 1"
+     },
+     "open": {
+      "width": 100,
+      "path": "L1 1"
+     },
+     "html": {
+      "width": 100,
+      "path": "M0 0L1 1<script>"
+     },
+     "line": {
+      "width": 100,
+      "path": "M0 0L1 1",
+      "line": 0
+     },
+     "text": "M0 0"
+    },
+    "fonts": {
+     "good": {
+      "A": "700 M0 0L1 1"
+     },
+     "empty": {},
+     "wide": {
+      "A": "99999 M0 0L1 1"
+     },
+     "two": {
+      "AB": "700 M0 0L1 1"
+     },
+     "broken": {
+      "A": "M0 0L1 1"
+     },
+     "list": []
+    },
+    "parts": {
+     "page": {
+      "texture": {
+       "kind": "shape",
+       "shape": "@missing"
+      },
+      "effects": [
+       {
+        "kind": "particles",
+        "shape": "@missing"
+       },
+       {
+        "kind": "bands",
+        "shapes": [
+         "@missing",
+         "plate"
+        ],
+        "face": "@missing"
+       }
+      ]
+     },
+     "card": {
+      "shape": {
+       "style": "custom",
+       "shape": "@missing"
+      },
+      "marks": [
+       {
+        "kind": "shape",
+        "at": "tl"
+       },
+       {
+        "kind": "shape",
+        "shape": "@plate",
+        "at": "middle"
+       },
+       {
+        "kind": "shape",
+        "shape": "plate",
+        "at": "tl"
+       },
+       {
+        "kind": "text",
+        "text": "b",
+        "at": "tl",
+        "face": "@missing"
+       }
+      ]
+     },
+     "loading": {
+      "spinner": {
+       "kind": "shape",
+       "shape": "@missing"
+      }
+     },
+     "sign.new": {
+      "symbol": "plate",
+      "label": {
+       "text": "骰a",
+       "face": "@good"
+      }
+     },
+     "button.primary": {
+      "shape": {
+       "style": "custom"
+      }
+     }
+    }
+   },
+   "output": {
+    "skin": {
+     "format": 1,
+     "id": "assets",
+     "name": {
+      "zh-Hans": "assets"
+     },
+     "version": "",
+     "author": "",
+     "description": {},
+     "modes": [
+      "dark"
+     ],
+     "colors": {
+      "light": {
+       "background": "#13151BFF",
+       "foreground": "#EBECEFFF",
+       "card": "#1A1D23FF",
+       "cardForeground": "#EBECEFFF",
+       "popover": "#1E2229FF",
+       "popoverForeground": "#EBECEFFF",
+       "primary": "#5659F0FF",
+       "primaryForeground": "#0F172AFF",
+       "secondary": "#272B34FF",
+       "secondaryForeground": "#EBECEFFF",
+       "muted": "#272B34FF",
+       "mutedForeground": "#9DA3AFFF",
+       "accent": "#2C303AFF",
+       "accentForeground": "#EBECEFFF",
+       "destructive": "#7F1D1DFF",
+       "destructiveForeground": "#F8FAFCFF",
+       "border": "#31353FFF",
+       "input": "#3E4451FF",
+       "ring": "#5659F0FF",
+       "sidebar": "#1A1D23FF",
+       "success": "#22C55EFF",
+       "warning": "#F59E0BFF",
+       "info": "#3B82F6FF",
+       "primaryText": "#5659F0FF",
+       "loadLow": "#22C55EFF",
+       "loadMedium": "#F59E0BFF",
+       "loadHigh": "#7F1D1DFF",
+       "chart1": "#5659F0FF",
+       "chart2": "#3B82F6FF",
+       "chart3": "#F59E0BFF"
+      },
+      "dark": {
+       "background": "#13151BFF",
+       "foreground": "#EBECEFFF",
+       "card": "#1A1D23FF",
+       "cardForeground": "#EBECEFFF",
+       "popover": "#1E2229FF",
+       "popoverForeground": "#EBECEFFF",
+       "primary": "#5659F0FF",
+       "primaryForeground": "#0F172AFF",
+       "secondary": "#272B34FF",
+       "secondaryForeground": "#EBECEFFF",
+       "muted": "#272B34FF",
+       "mutedForeground": "#9DA3AFFF",
+       "accent": "#2C303AFF",
+       "accentForeground": "#EBECEFFF",
+       "destructive": "#7F1D1DFF",
+       "destructiveForeground": "#F8FAFCFF",
+       "border": "#31353FFF",
+       "input": "#3E4451FF",
+       "ring": "#5659F0FF",
+       "sidebar": "#1A1D23FF",
+       "success": "#22C55EFF",
+       "warning": "#F59E0BFF",
+       "info": "#3B82F6FF",
+       "primaryText": "#5659F0FF",
+       "loadLow": "#22C55EFF",
+       "loadMedium": "#F59E0BFF",
+       "loadHigh": "#7F1D1DFF",
+       "chart1": "#5659F0FF",
+       "chart2": "#3B82F6FF",
+       "chart3": "#F59E0BFF"
+      }
+     },
+     "parts": {
+      "page": {
+       "light": {
+        "normal": {
+         "effects": [
+          {
+           "kind": "particles",
+           "style": "float",
+           "shape": "dot",
+           "color": "#5659F066",
+           "size": 2,
+           "count": 40,
+           "speed": 16
+          },
+          {
+           "kind": "bands",
+           "text": "DICE!NEXT",
+           "color": "#5659F066",
+           "size": 120,
+           "speed": 14,
+           "angle": 14,
+           "to": "left",
+           "figures": true
+          }
+         ]
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "effects": [
+          {
+           "kind": "particles",
+           "style": "float",
+           "shape": "dot",
+           "color": "#5659F066",
+           "size": 2,
+           "count": 40,
+           "speed": 16
+          },
+          {
+           "kind": "bands",
+           "text": "DICE!NEXT",
+           "color": "#5659F066",
+           "size": 120,
+           "speed": 14,
+           "angle": 14,
+           "to": "left",
+           "figures": true
+          }
+         ]
+        },
+        "states": {}
+       }
+      },
+      "card": {
+       "light": {
+        "normal": {
+         "marks": [
+          {
+           "kind": "text",
+           "text": "B",
+           "at": "tl",
+           "size": 24,
+           "color": "#5659F0FF",
+           "face": "bold",
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0,
+           "italic": false,
+           "rotate": 0,
+           "x": 0,
+           "y": 0
+          }
+         ]
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "marks": [
+          {
+           "kind": "text",
+           "text": "B",
+           "at": "tl",
+           "size": 24,
+           "color": "#5659F0FF",
+           "face": "bold",
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0,
+           "italic": false,
+           "rotate": 0,
+           "x": 0,
+           "y": 0
+          }
+         ]
+        },
+        "states": {}
+       }
+      },
+      "button.primary": {
+       "light": {
+        "normal": {},
+        "states": {}
+       },
+       "dark": {
+        "normal": {},
+        "states": {}
+       }
+      },
+      "loading": {
+       "light": {
+        "normal": {},
+        "states": {}
+       },
+       "dark": {
+        "normal": {},
+        "states": {}
+       }
+      },
+      "login.card": {
+       "light": {
+        "normal": {
+         "marks": [
+          {
+           "kind": "text",
+           "text": "B",
+           "at": "tl",
+           "size": 24,
+           "color": "#5659F0FF",
+           "face": "bold",
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0,
+           "italic": false,
+           "rotate": 0,
+           "x": 0,
+           "y": 0
+          }
+         ]
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "marks": [
+          {
+           "kind": "text",
+           "text": "B",
+           "at": "tl",
+           "size": 24,
+           "color": "#5659F0FF",
+           "face": "bold",
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0,
+           "italic": false,
+           "rotate": 0,
+           "x": 0,
+           "y": 0
+          }
+         ]
+        },
+        "states": {}
+       }
+      },
+      "sign.new": {
+       "light": {
+        "normal": {
+         "label": {
+          "text": "A",
+          "face": {
+           "A": [
+            700,
+            "M0 0L1 1"
+           ]
+          },
+          "size": 9,
+          "outline": 0,
+          "stretch": 1,
+          "spacing": 0,
+          "italic": false
+         }
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "label": {
+          "text": "A",
+          "face": {
+           "A": [
+            700,
+            "M0 0L1 1"
+           ]
+          },
+          "size": 9,
+          "outline": 0,
+          "stretch": 1,
+          "spacing": 0,
+          "italic": false
+         }
+        },
+        "states": {}
+       }
+      }
+     }
+    },
+    "issues": [
+     {
+      "level": "warning",
+      "path": "shapes.-bad",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "shapes.no path",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "shapes.relative",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "shapes.decimal",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "shapes.narrow",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "shapes.open",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "shapes.html",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "shapes.line",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "shapes.text",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "fonts.empty",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "fonts.wide",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "fonts.two",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "fonts.broken",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "fonts.list",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.page.texture.shape",
+      "code": "missing_shape",
+      "detail": "missing"
+     },
+     {
+      "level": "warning",
+      "path": "parts.page.effects.0.shape",
+      "code": "missing_shape",
+      "detail": "missing"
+     },
+     {
+      "level": "warning",
+      "path": "parts.page.effects.1.face",
+      "code": "missing_font",
+      "detail": "missing"
+     },
+     {
+      "level": "warning",
+      "path": "parts.page.effects.1.shapes.0",
+      "code": "missing_shape",
+      "detail": "missing"
+     },
+     {
+      "level": "warning",
+      "path": "parts.page.effects.1.shapes.1",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.card.shape.shape",
+      "code": "missing_shape",
+      "detail": "missing"
+     },
+     {
+      "level": "warning",
+      "path": "parts.card.marks.0.shape",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.card.marks.1",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.card.marks.2.shape",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.card.marks.3.face",
+      "code": "missing_font",
+      "detail": "missing"
+     },
+     {
+      "level": "warning",
+      "path": "parts.button.primary.shape.shape",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.loading.spinner.shape",
+      "code": "missing_shape",
+      "detail": "missing"
+     },
+     {
+      "level": "warning",
+      "path": "parts.sign.new.symbol",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "colors.dark.primaryForeground",
+      "code": "contrast",
+      "detail": "primary 3.5"
+     },
+     {
+      "level": "warning",
+      "path": "colors.dark.primaryText",
+      "code": "contrast",
+      "detail": "card 3.3"
+     }
+    ]
+   }
+  },
+  {
+   "name": "自带图形的列表不是对象",
+   "input": {
+    "format": 1,
+    "id": "assets",
+    "name": "assets",
+    "colors": {
+     "dark": {}
+    },
+    "shapes": [],
+    "fonts": "x",
+    "parts": {
+     "loading": {
+      "spinner": {
+       "kind": "other"
+      }
+     }
+    }
+   },
+   "output": {
+    "skin": {
+     "format": 1,
+     "id": "assets",
+     "name": {
+      "zh-Hans": "assets"
+     },
+     "version": "",
+     "author": "",
+     "description": {},
+     "modes": [
+      "dark"
+     ],
+     "colors": {
+      "light": {
+       "background": "#13151BFF",
+       "foreground": "#EBECEFFF",
+       "card": "#1A1D23FF",
+       "cardForeground": "#EBECEFFF",
+       "popover": "#1E2229FF",
+       "popoverForeground": "#EBECEFFF",
+       "primary": "#5659F0FF",
+       "primaryForeground": "#0F172AFF",
+       "secondary": "#272B34FF",
+       "secondaryForeground": "#EBECEFFF",
+       "muted": "#272B34FF",
+       "mutedForeground": "#9DA3AFFF",
+       "accent": "#2C303AFF",
+       "accentForeground": "#EBECEFFF",
+       "destructive": "#7F1D1DFF",
+       "destructiveForeground": "#F8FAFCFF",
+       "border": "#31353FFF",
+       "input": "#3E4451FF",
+       "ring": "#5659F0FF",
+       "sidebar": "#1A1D23FF",
+       "success": "#22C55EFF",
+       "warning": "#F59E0BFF",
+       "info": "#3B82F6FF",
+       "primaryText": "#5659F0FF",
+       "loadLow": "#22C55EFF",
+       "loadMedium": "#F59E0BFF",
+       "loadHigh": "#7F1D1DFF",
+       "chart1": "#5659F0FF",
+       "chart2": "#3B82F6FF",
+       "chart3": "#F59E0BFF"
+      },
+      "dark": {
+       "background": "#13151BFF",
+       "foreground": "#EBECEFFF",
+       "card": "#1A1D23FF",
+       "cardForeground": "#EBECEFFF",
+       "popover": "#1E2229FF",
+       "popoverForeground": "#EBECEFFF",
+       "primary": "#5659F0FF",
+       "primaryForeground": "#0F172AFF",
+       "secondary": "#272B34FF",
+       "secondaryForeground": "#EBECEFFF",
+       "muted": "#272B34FF",
+       "mutedForeground": "#9DA3AFFF",
+       "accent": "#2C303AFF",
+       "accentForeground": "#EBECEFFF",
+       "destructive": "#7F1D1DFF",
+       "destructiveForeground": "#F8FAFCFF",
+       "border": "#31353FFF",
+       "input": "#3E4451FF",
+       "ring": "#5659F0FF",
+       "sidebar": "#1A1D23FF",
+       "success": "#22C55EFF",
+       "warning": "#F59E0BFF",
+       "info": "#3B82F6FF",
+       "primaryText": "#5659F0FF",
+       "loadLow": "#22C55EFF",
+       "loadMedium": "#F59E0BFF",
+       "loadHigh": "#7F1D1DFF",
+       "chart1": "#5659F0FF",
+       "chart2": "#3B82F6FF",
+       "chart3": "#F59E0BFF"
+      }
+     },
+     "parts": {
+      "loading": {
+       "light": {
+        "normal": {},
+        "states": {}
+       },
+       "dark": {
+        "normal": {},
+        "states": {}
+       }
+      }
+     }
+    },
+    "issues": [
+     {
+      "level": "warning",
+      "path": "shapes",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "fonts",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.loading.spinner",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "colors.dark.primaryForeground",
+      "code": "contrast",
+      "detail": "primary 3.5"
+     },
+     {
+      "level": "warning",
+      "path": "colors.dark.primaryText",
+      "code": "contrast",
+      "detail": "card 3.3"
      }
     ]
    }

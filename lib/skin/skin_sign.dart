@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_tokens.dart';
+import 'skin_assets.dart' show skinChars;
 import 'skin_effects.dart' show SkinClock;
 import 'skin_glyphs.dart';
 import 'skin_theme.dart';
@@ -25,12 +26,14 @@ class SkinSign extends StatelessWidget {
     final tokens = AppTokens.of(context), box = tokens.skinBox('sign.$kind')!;
     final color = switch (box.values['fill']) { Color fill => fill, SkinGradient(:final from) => from, _ => tokens.foreground };
     final clock = box.motion != null && skinPlays(context) ? SkinClock.instance : null;
-    final letters = kind == 'new' ? _Letters.of(box.label) : null;
+    final symbol = box.symbol, letters = kind == 'new' && symbol == null ? _Letters.of(box.label) : null;
     return ExcludeSemantics(
       child: RepaintBoundary(
         child: CustomPaint(
-          size: Size(size * (letters?.aspect ?? 10 / 9), size),
-          painter: letters != null ? _NewPainter(letters, color, box.border, box.motion, clock) : _AlertPainter(color, box.border, box.motion, clock),
+          size: Size(size * (symbol == null ? letters?.aspect ?? 10 / 9 : symbol.width / 1000), size),
+          painter: symbol != null
+              ? _SymbolPainter(symbol, kind == 'new', color, box.border, box.motion, clock)
+              : letters != null ? _NewPainter(letters, color, box.border, box.motion, clock) : _AlertPainter(color, box.border, box.motion, clock),
         ),
       ),
     );
@@ -97,7 +100,7 @@ class _Letters {
 
   /// 底边水平，斜体只有字母本身略微倾斜。
   static const _lean = .12;
-  static final _drawn = <(String, String, double, double, bool), _Letters>{};
+  static final _drawn = <(String, Object, double, double, bool), _Letters>{};
 
   static _Letters of(SkinLabel? label) {
     final look = label == null || label.text.isEmpty ? _default : label;
@@ -105,7 +108,7 @@ class _Letters {
     return _drawn[(look.text, look.face, look.stretch, look.spacing, look.italic)] ??= () {
       final lean = look.italic ? _lean : 0.0, paths = <(double, Path)>[];
       var x = 0.0;
-      for (final char in look.text.split('')) {
+      for (final char in skinChars(look.text)) {
         final (area, path) = skinLetters(char, 100, face: look.face, stretch: look.stretch, lean: lean);
         paths.add((x, path));
         x += area.width + (look.spacing - lean) * 100;
@@ -115,13 +118,11 @@ class _Letters {
   }
 }
 
-class _NewPainter extends _SignPainter {
-  _NewPainter(this.letters, super.color, super.border, super.motion, super.clock);
+/// 高度的变化，由下边缘量起。
+const _hop = [(0.0, 1.0), (.08, .6), (.12, 1.24), (.19, 1.17), (.26, .9), (.32, 1.04), (.38, 1.0), (1.0, 1.0)];
 
-  final _Letters letters;
-
-  static const _hop = [(0.0, 1.0), (.08, .6), (.12, 1.24), (.19, 1.17), (.26, .9), (.32, 1.04), (.38, 1.0), (1.0, 1.0)];
-
+/// “有新版本”跳动时依次闪过的颜色。
+mixin _Flash on _SignPainter {
   Color _flash(double at) {
     if (motion case SkinMotion(color: final first, next: final second?)) {
       return _between([(0.0, color), (.11, color), (.18, first), (.25, const Color(0xFFFFFFFF)), (.31, second), (.38, color)], at);
@@ -135,6 +136,12 @@ class _NewPainter extends _SignPainter {
     }
     return color;
   }
+}
+
+class _NewPainter extends _SignPainter with _Flash {
+  _NewPainter(this.letters, super.color, super.border, super.motion, super.clock);
+
+  final _Letters letters;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -161,11 +168,36 @@ class _NewPainter extends _SignPainter {
   }
 }
 
+const _wide = [(0.0, 1.0), (.16, 1.0), (.2, .87), (.22, .8), (.25, .87), (.29, 1.0), (.355, .96), (.4, 1.0), (1.0, 1.0)];
+const _high = [(0.0, 1.0), (.06, .92), (.13, .66), (.16, .66), (.2, 1.04), (.22, 1.15), (.25, 1.04), (.29, .81), (.355, 1.05), (.4, 1.0), (1.0, 1.0)];
+
+/// 代替默认样子的自带图形，动作与原来的标记相同。线条图形以线条的颜色显示，不另外描边。
+class _SymbolPainter extends _SignPainter with _Flash {
+  _SymbolPainter(this.figure, this.hops, super.color, super.border, super.motion, super.clock);
+
+  final SkinFigure figure;
+
+  /// “有新版本”跳动并闪色；“需要留意”压扁再弹起。
+  final bool hops;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.height / 1000, at = phase(), path = skinOutline(figure), foot = path.getBounds().bottomCenter;
+    canvas
+      ..scale(scale)
+      ..translate(foot.dx, foot.dy)
+      ..scale(hops ? 1 : _step(_wide, at), _step(hops ? _hop : _high, at))
+      ..translate(-foot.dx, -foot.dy);
+    if (border case final border? when figure.line == null) canvas.drawPath(path, skinShapePaint(Paint()..color = border.color, border.width * 2 / scale));
+    canvas.drawPath(path, skinShapePaint(Paint()..color = hops ? _flash(at) : color, figure.line));
+  }
+
+  @override
+  bool shouldRepaint(_SymbolPainter old) => super.shouldRepaint(old) || !identical(old.figure, figure);
+}
+
 class _AlertPainter extends _SignPainter {
   _AlertPainter(super.color, super.border, super.motion, super.clock);
-
-  static const _wide = [(0.0, 1.0), (.16, 1.0), (.2, .87), (.22, .8), (.25, .87), (.29, 1.0), (.355, .96), (.4, 1.0), (1.0, 1.0)];
-  static const _high = [(0.0, 1.0), (.06, .92), (.13, .66), (.16, .66), (.2, 1.04), (.22, 1.15), (.25, 1.04), (.29, .81), (.355, 1.05), (.4, 1.0), (1.0, 1.0)];
 
   /// 三角压扁时，感叹号的一竖变宽，不随外形一起变细。
   static const _thick = [(0.0, 1.0), (.06, 1.35), (.13, 2.2), (.16, 2.2), (.2, 1.0), (.25, 1.0), (.29, 1.9), (.35, 1.0), (1.0, 1.0)];
