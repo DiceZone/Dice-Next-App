@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart' show BoxParentData, RenderBox, RenderDecoratedBox, RenderObject;
 import 'package:material_ui/material_ui.dart';
 
 import 'skin.dart';
@@ -13,7 +14,7 @@ typedef SkinImages = Map<String, ui.Image>;
 
 /// 按皮肤绘制一个元件。[base] 是元件原有外观，皮肤没有更改的内容沿用它。
 class SkinDecoration extends Decoration {
-  const SkinDecoration(this.box, this.base, this.images, {this.pageName = '', this.hover});
+  const SkinDecoration(this.box, this.base, this.images, {this.pageName = '', this.hover, this.safeBottom = 0, this.frame});
 
   final SkinBox box;
   final BoxDecoration base;
@@ -24,6 +25,12 @@ class SkinDecoration extends Decoration {
 
   /// 悬停动效目前的进度；没有动效时为 null。
   final SkinHover? hover;
+
+  /// 底部留给系统手势与浮动菜单栏的高度，靠下的文字移到它的上方。
+  final double safeBottom;
+
+  /// 页面底的底纹与装饰以这个范围为准，见 [skinFrame]；为 null 时以元件本身为准。
+  final ValueGetter<Rect>? frame;
 
   // 外框不影响元件尺寸：内边距始终与原有外观一致。
   @override
@@ -80,7 +87,7 @@ class SkinDecoration extends Decoration {
     }
     final from = a._border, to = b._border;
     if (from != null && to != null) values['border'] = SkinBorder(Color.lerp(from.color, to.color, t)!, to.width);
-    return SkinDecoration(SkinBox(values), b.base, b.images, pageName: b.pageName, hover: SkinHover.lerp(a.hover, b.hover, t));
+    return SkinDecoration(SkinBox(values), b.base, b.images, pageName: b.pageName, hover: SkinHover.lerp(a.hover, b.hover, t), safeBottom: b.safeBottom, frame: b.frame);
   }
 
   @override
@@ -89,7 +96,7 @@ class SkinDecoration extends Decoration {
   /// 只画上层的外框与标记，用于底色由 Material 自己绘制的元件。
   void paintForeground(Canvas canvas, Rect rect, [TextDirection? direction]) {
     final shape = _outline(rect, direction);
-    _marks(canvas, rect, shape);
+    _marks(canvas, rect, shape, rect.bottom);
     _edge(canvas, rect, shape);
   }
 
@@ -108,7 +115,7 @@ class SkinDecoration extends Decoration {
 
   void paint(Canvas canvas, Rect rect, [TextDirection? direction]) {
     if (rect.isEmpty) return;
-    final shape = _outline(rect, direction);
+    final shape = _outline(rect, direction), field = frame?.call().shift(rect.topLeft) ?? rect;
     if (hover case final hover? when hover.fill == null) paintGlow(canvas, rect, hover.color!, hover.amount, direction);
     // 切角零件不绘制阴影，与 WebUI 一致。
     if (box.shape?.style != 'cut') {
@@ -124,7 +131,7 @@ class SkinDecoration extends Decoration {
     }
     if (_color case final color? when color.a > 0) canvas.drawPath(shape.path, Paint()..color = color);
     if (box.values['fill'] case final SkinGradient fill) {
-      canvas.drawPath(shape.path, Paint()..shader = _gradient(rect, fill));
+      canvas.drawPath(shape.path, Paint()..shader = _gradient(field, fill));
     } else if (!box.has('fill') && base.gradient != null) {
       canvas.drawPath(shape.path, Paint()..shader = base.gradient!.createShader(rect, textDirection: direction));
     }
@@ -137,10 +144,10 @@ class SkinDecoration extends Decoration {
     if (box.texture case final texture?) {
       canvas.save();
       canvas.clipPath(shape.path);
-      _texture(canvas, rect, texture);
+      _texture(canvas, field, texture);
       canvas.restore();
     }
-    _marks(canvas, rect, shape);
+    _marks(canvas, field, shape, rect.bottom - safeBottom);
     _edge(canvas, rect, shape);
   }
 
@@ -163,7 +170,8 @@ class SkinDecoration extends Decoration {
     }
   }
 
-  void _marks(Canvas canvas, Rect rect, _Outline shape) {
+  /// [bottom] 是靠下的文字对齐的位置。
+  void _marks(Canvas canvas, Rect rect, _Outline shape, double bottom) {
     if (box.marks.isEmpty) return;
     canvas.save();
     canvas.clipPath(shape.path);
@@ -171,7 +179,7 @@ class SkinDecoration extends Decoration {
     for (final mark in box.marks.reversed) {
       final paint = Paint()..color = mark.color;
       if (mark.kind == 'text') {
-        _text(canvas, rect, mark);
+        _text(canvas, Rect.fromLTRB(rect.left, rect.top, rect.right, bottom), mark);
         continue;
       }
       if (mark.kind == 'index') {
@@ -501,10 +509,11 @@ class SkinDecoration extends Decoration {
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) || other is SkinDecoration && identical(other.box, box) && other.base == base && other.pageName == pageName && identical(other.images, images) && other.hover == hover;
+      identical(this, other) || other is SkinDecoration && identical(other.box, box) && other.base == base && other.pageName == pageName && identical(other.images, images) && other.hover == hover &&
+          other.safeBottom == safeBottom && (other.frame == null) == (frame == null);
 
   @override
-  int get hashCode => Object.hash(identityHashCode(box), base, pageName, hover);
+  int get hashCode => Object.hash(identityHashCode(box), base, pageName, hover, safeBottom);
 }
 
 /// 悬停动效。[fill] 不为 null 时由左侧展开这个底色（wipe），否则在外侧发出 [color] 的光（glow）。
@@ -525,6 +534,19 @@ class SkinHover {
 
   @override
   int get hashCode => Object.hash(fill, color, amount);
+}
+
+/// 几层页面底叠放时（例如外框与其中的页面），底纹以最外面同宽的一层为准，接缝两侧对齐。
+/// 返回那一层相对于 [box] 的范围；滑动切换时的位移不计算在内。
+Rect skinFrame(RenderBox box) {
+  var frame = Offset.zero & box.size, at = Offset.zero;
+  for (RenderObject? node = box; node != null; node = node.parent) {
+    if (node is RenderDecoratedBox && at.dx == 0 && node.size.width == box.size.width) {
+      if (node.decoration case SkinDecoration(frame: _?)) frame = -at & node.size;
+    }
+    if (node.parentData case BoxParentData(:final offset)) at += offset;
+  }
+  return frame;
 }
 
 class _SkinPainter extends BoxPainter {

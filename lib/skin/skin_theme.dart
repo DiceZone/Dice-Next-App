@@ -9,7 +9,7 @@ import 'skin_spec.dart';
 
 export 'skin.dart';
 export 'skin_effects.dart' show SkinContainer, SkinSurface, skinPlays;
-export 'skin_painter.dart' show SkinDecoration;
+export 'skin_painter.dart' show SkinDecoration, skinFrame;
 export 'skin_spec.dart' show SkinMode, SkinState, skinIndexSpan, skinLoginName;
 
 /// 已经载入图片、可以直接使用的皮肤。
@@ -140,13 +140,13 @@ extension SkinnedTokens on AppTokens {
   }
 
   /// 页面底。[color] 透明时（例如显示背景图片）不绘制皮肤的底色与底纹。
-  /// [covered] 用于大部分被另一层页面底盖住的外层：角上的文字与图形由盖在上面的那一层绘制，避免重复出现。
+  /// [covered] 用于下方浮动菜单栏所在的外层：靠下的文字由盖在上面的页面绘制，避免重复出现。
   Decoration page(Color color, {List<BoxShadow>? boxShadow, bool covered = false}) {
     final base = BoxDecoration(color: color, boxShadow: boxShadow);
     if (color.a == 0) return base;
     final look = skinned('page', base);
     if (!covered || look is! SkinDecoration || look.box.marks.isEmpty) return look;
-    return SkinDecoration(_covered[look.box] ??= look.box.withMarks((mark) => mark.kind == 'dots'), base, look.images);
+    return SkinDecoration(_covered[look.box] ??= look.box.withMarks((mark) => mark.kind != 'text' || !mark.side.startsWith('b')), base, look.images);
   }
 
   /// 按原来的外观保存，外观不变时返回同一个对象，动态背景不会重新开始。

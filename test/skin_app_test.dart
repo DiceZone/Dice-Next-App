@@ -262,7 +262,7 @@ void main() {
     }
   });
 
-  testWidgets('a page behind another page leaves out the lettering in its corners', (tester) async {
+  testWidgets('pages on top of each other look like one page', (tester) async {
     final app = _app();
     addTearDown(app.dispose);
     await tester.runAsync(() => app.initialize(autoProbe: false, discoverLocalCore: false));
@@ -271,8 +271,32 @@ void main() {
     final tokens = AppTokens.of(tester.element(find.text('x')));
     List<String> kinds(bool covered) => [for (final mark in (tokens.page(tokens.background, covered: covered) as SkinDecoration).box.marks) mark.kind];
     expect(kinds(false), contains('text'));
-    expect(kinds(true).toSet(), {'dots'});
+    expect(kinds(true), isNot(contains('text')));
+    expect(kinds(true), contains('dots'));
     expect(tokens.page(Colors.transparent, covered: true), isA<BoxDecoration>());
+
+    // The lettering at the bottom stays above the system gesture area.
+    tester.view.viewPadding = FakeViewPadding(bottom: 16 * tester.view.devicePixelRatio);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_host(app, scroll: false, SkinSurface(decoration: tokens.page(tokens.background), child: const SizedBox.expand())));
+    final looks = tester.widgetList<DecoratedBox>(find.descendant(of: find.byType(SkinSurface), matching: find.byType(DecoratedBox))).map((box) => box.decoration);
+    expect(looks.whereType<SkinDecoration>().where((look) => look.box.marks.any((mark) => mark.kind == 'text')).single.safeBottom, 16);
+
+    // Pages on top of each other share one pattern, wherever the inner one starts.
+    final page = tokens.page(tokens.background);
+    await tester.pumpWidget(_host(app, scroll: false, SkinSurface(
+      decoration: page,
+      child: Padding(padding: const EdgeInsets.only(top: 40, bottom: 74), child: Transform.translate(offset: const Offset(30, 0), child: SkinSurface(decoration: page, child: const SizedBox.expand()))),
+    )));
+    final outer = tester.renderObject<RenderBox>(find.byType(SkinSurface).first), inner = tester.renderObject<RenderBox>(find.byType(SkinSurface).last);
+    expect(skinFrame(outer), Offset.zero & outer.size);
+    expect(skinFrame(inner), const Offset(0, -40) & outer.size);
+    await tester.pumpWidget(_host(app, scroll: false, SkinSurface(
+      decoration: page,
+      child: Padding(padding: const EdgeInsets.only(left: 200), child: SkinSurface(decoration: page, child: const SizedBox.expand())),
+    )));
+    final beside = tester.renderObject<RenderBox>(find.byType(SkinSurface).last);
+    expect(skinFrame(beside), Offset.zero & beside.size);
   });
 
   testWidgets('progress bars use the load colors of the skin and stop moving with the effects', (tester) async {

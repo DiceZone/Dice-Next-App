@@ -55,6 +55,9 @@ class SkinSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     var look = decoration;
     Widget? backdrop;
+    final bottom = MediaQuery.viewPaddingOf(context).bottom;
+    Rect frame() => skinFrame(context.findRenderObject()! as RenderBox);
+    if (look is SkinDecoration) look = SkinDecoration(look.box, look.base, look.images, pageName: look.pageName, safeBottom: bottom, frame: frame);
     if (look is SkinDecoration && look.box.effects.isNotEmpty) {
       final box = look.box, playing = skinPlays(context);
       final moving = playing && box.effects.any((effect) => effect.kind == 'drift') && (box.texture?.period ?? 0) > 0;
@@ -63,14 +66,14 @@ class SkinSurface extends StatelessWidget {
         backdrop = Stack(
           fit: StackFit.expand,
           children: [
-            _Backdrop(box, playing),
+            _Backdrop(box, playing, frame),
             // 标记盖在图案之上。
             if (box.marks.isNotEmpty)
-              IgnorePointer(child: RepaintBoundary(child: DecoratedBox(decoration: SkinDecoration(layers.marks, const BoxDecoration(), look.images, pageName: look.pageName)))),
+              IgnorePointer(child: RepaintBoundary(child: DecoratedBox(decoration: SkinDecoration(layers.marks, const BoxDecoration(), look.images, pageName: look.pageName, safeBottom: bottom, frame: frame)))),
           ],
         );
         // 移动的底纹由动态背景绘制。
-        look = SkinDecoration(moving ? layers.plain : layers.unmarked, look.base, look.images, pageName: look.pageName);
+        look = SkinDecoration(moving ? layers.plain : layers.unmarked, look.base, look.images, pageName: look.pageName, frame: frame);
       }
     }
     // 无论有没有动态背景，元件的层级都相同，切换皮肤时 child 的状态不变。
@@ -101,9 +104,10 @@ class _Layers {
 }
 
 class _Backdrop extends StatefulWidget {
-  const _Backdrop(this.box, this.playing);
+  const _Backdrop(this.box, this.playing, this.frame);
   final SkinBox box;
   final bool playing;
+  final ValueGetter<Rect> frame;
 
   @override
   State<_Backdrop> createState() => _BackdropState();
@@ -143,7 +147,7 @@ class _BackdropState extends State<_Backdrop> {
     return IgnorePointer(
       child: RepaintBoundary(
         child: ClipRect(
-          child: CustomPaint(painter: _EffectPainter(box, _tile, widget.playing ? _field : null), willChange: widget.playing),
+          child: CustomPaint(painter: _EffectPainter(box, _tile, widget.playing ? _field : null, widget.frame), willChange: widget.playing),
         ),
       ),
     );
@@ -151,17 +155,20 @@ class _BackdropState extends State<_Backdrop> {
 }
 
 class _EffectPainter extends CustomPainter {
-  _EffectPainter(this.box, this.tile, this.field) : super(repaint: field == null ? null : SkinClock.instance);
+  _EffectPainter(this.box, this.tile, this.field, this.frame) : super(repaint: field == null ? null : SkinClock.instance);
 
   final SkinBox box;
   final ui.Image? tile;
 
   /// 停止特效后为 null，此时只绘制大字与骰子。
   final _Field? field;
+  final ValueGetter<Rect> frame;
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size _) {
     final now = SkinClock.instance.seconds, field = this.field;
+    final Rect(:topLeft, :size) = frame();
+    canvas.translate(topLeft.dx, topLeft.dy);
     for (final effect in box.effects) {
       if (effect.kind == 'marquee') {
         _marquee(canvas, size, effect, field == null ? 0 : now);
