@@ -231,7 +231,7 @@ class CoreService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(getString(R.string.app_name))
+            .setContentTitle(applicationInfo.loadLabel(packageManager))
             .setContentText(getString(R.string.notification_running))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(launch)

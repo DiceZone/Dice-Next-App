@@ -6,6 +6,9 @@ plugins {
 
 val releaseKeystore = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
 val remoteOnly = System.getenv("DICENEXT_ANDROID_REMOTE_ONLY") == "true"
+// A test build has its own application ID, so it installs next to the released
+// App with its own data and never replaces it.
+val testBuild = System.getenv("DICENEXT_ANDROID_TEST") == "true"
 // One ABI per APK, matching the bundled core: "arm64-v8a" (default), "x86_64"
 // or "armeabi-v7a" (32-bit TV boxes).
 val targetAbi = System.getenv("DICENEXT_ANDROID_ABI")?.takeIf { it.isNotBlank() } ?: "arm64-v8a"
@@ -22,7 +25,12 @@ android {
 
     defaultConfig {
         applicationId = if (remoteOnly) "zone.dice.dicenext.app.remote" else "zone.dice.dicenext.app"
-        manifestPlaceholders["launcherLabel"] = if (remoteOnly) "@string/app_name_remote" else "@string/app_name"
+        if (testBuild) applicationIdSuffix = ".beta"
+        manifestPlaceholders["launcherLabel"] = when {
+            remoteOnly -> "@string/app_name_remote"
+            testBuild -> "@string/app_name_test"
+            else -> "@string/app_name"
+        }
         manifestPlaceholders["bundledCoreEnabled"] = (!remoteOnly).toString()
         // Flutter's own minimum; Android 7 TV boxes run the App with its core.
         minSdk = 24

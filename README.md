@@ -108,7 +108,7 @@ Windows 可通过 `flutter build windows --release` 构建，用 Go 和[打包�
 
 `version` 留空时，从最大的 `vX.Y.Z` 标签递增，首版为 `1.0.0`。补丁号到 `9` 后，次版本加一、补丁回到 `0`，例如 `1.9.9 → 1.10.0`。主版本由维护者手动指定。发布附件中的 `app-release-manifest.json` 记录客户端源码提交和 SHA-256 摘要，供主项目构建整合包。
 
-Android 远程客户端使用 `zone.dice.dicenext.app.remote`。App 仓库配置了 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD` 时，发布附带签名 APK。签名未配齐时仍检查编译，Release 只附带桌面客户端。主项目的 Android 整合版使用 `zone.dice.dicenext.app`，与 WebView 版共享主仓库的签名配置。
+Android 远程客户端使用 `zone.dice.dicenext.app.remote`。App 仓库配置了 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD` 时，发布附带签名 APK。签名未配齐时仍检查编译，Release 只附带桌面客户端。主项目的 Android 整合版使用 `zone.dice.dicenext.app`，与 WebView 版共享主仓库的签名配置。编译整合版时设置 `DICENEXT_ANDROID_TEST=true` 可得到测试版 `zone.dice.dicenext.app.beta`（应用名 Dice!Next App Beta），与正式版并存，数据互不影响。
 
 iOS 签名未配置时，CI 跳过 iOS 构建。配置 `IOS_CERTIFICATE_P12_BASE64`、`IOS_CERTIFICATE_PASSWORD`、`IOS_PROVISIONING_PROFILE_BASE64` 和 `IOS_TEAM_ID` 后，可在发布运行中执行签名构建检查，iOS 仍暂不发布。
 
