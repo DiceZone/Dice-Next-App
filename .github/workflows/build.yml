@@ -105,7 +105,8 @@ jobs:
           - platform: macOS
             arch: arm64
             target_arch: arm64
-            runner: macos-15
+            # Xcode builds arm64 on Intel machines too.
+            runner: ${{ vars.MACOS_ARM64_RUNNER || 'macos-15' }}
           - platform: macOS
             arch: amd64
             target_arch: x86_64

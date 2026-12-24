@@ -1,0 +1,17 @@
+name: Retry jobs without a runner
+
+# Starts a build again when GitHub had no machine for one of its jobs. The rules
+# are in Dice-Next, which uses the same workflow for its releases.
+
+on:
+  workflow_run:
+    workflows: ['Build and release App']
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    uses: DiceZone/Dice-Next/.github/workflows/retry-unassigned-runners.yml@main
