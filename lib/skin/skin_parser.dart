@@ -152,6 +152,12 @@ double _number(Object? value, double min, double max, double fallback) =>
 
 String? _image(Object? value) => value is String && _imagePath.hasMatch(value) && !value.contains('..') ? value : null;
 
+/// 只留下可以用字母轮廓绘制的字符，一律转为大写。
+String skinDrawable(String value, int max) {
+  final text = value.toUpperCase().split('').where(skinTextChars.contains).join().replaceAll(RegExp(' +'), ' ').trim();
+  return (text.length > max ? text.substring(0, max) : text).trim();
+}
+
 class _Reader {
   const _Reader(this.part, this.mode, this.palette, this.allows, this.report);
   final String part;
@@ -283,20 +289,52 @@ class _Reader {
     if (raw.containsKey('thickness')) result['thickness'] = _number(raw['thickness'], 1, 16, 4);
     if (raw.containsKey('blur')) result['blur'] = _number(raw['blur'], 0, 32, 12);
     if (raw.containsKey('label')) {
-      final from = _object(raw['label']) ?? {'text': raw['label']};
-      result['label'] = SkinLabel(_label(from['text']),
-          face: skinFaces.contains(from['face']) ? from['face'] as String : 'line',
+      // “有新版本”的标记很小，字数较少，默认为粗体、不加字间距。
+      final sign = part == 'sign.new', from = _object(raw['label']) ?? {'text': raw['label']}, text = _label(from['text']);
+      result['label'] = SkinLabel(sign && text.length > 8 ? text.substring(0, 8).trim() : text,
+          face: sign ? (from['face'] == 'mono' ? 'mono' : 'bold') : skinFaces.contains(from['face']) ? from['face'] as String : 'line',
           size: _number(from['size'], 6, 32, 9),
-          outline: _number(from['outline'], 0, 2, 0),
+          outline: sign ? 0 : _number(from['outline'], 0, 2, 0),
           stretch: _number(from['stretch'], 0.5, 1.6, 1),
-          spacing: _number(from['spacing'], 0, 1, 0.32),
+          spacing: _number(from['spacing'], 0, 1, sign ? 0 : 0.32),
           italic: from['italic'] == true);
     }
+    property('frame', (frame) {
+      final kind = frame['kind'], value = skinFrameKinds.contains(kind) ? color(frame['color'] ?? '#262626', '$path.frame.color') : null;
+      if (value == null) {
+        bad('frame');
+        return null;
+      }
+      final src = _image(frame['src']);
+      if (src == null && frame.containsKey('src')) bad('frame.src');
+      return SkinFrame(kind as String,
+          color: value,
+          text: _label(frame['text']),
+          width: _number(frame['width'], 480, 960, 704),
+          vents: frame['vents'] != false,
+          arrow: frame['arrow'] != false,
+          size: _number(frame['size'], 120, 800, 420),
+          x: _number(frame['x'], -400, 400, -96),
+          y: _number(frame['y'], -400, 400, -104),
+          rotate: _number(frame['rotate'], -45, 45, 0),
+          src: src);
+    });
     property('motion', (motion) {
-      final value = skinMotionsOf(part).contains(motion['kind']) ? color(motion['color'] ?? r'$primary', '$path.motion.color') : null;
-      if (value != null) return SkinMotion(motion['kind'] as String, value);
-      bad('motion');
-      return null;
+      final kind = motion['kind'], value = skinMotionsOf(part).contains(kind) ? color(motion['color'] ?? skinMotionColor(kind as String), '$path.motion.color') : null;
+      if (value == null) {
+        bad('motion');
+        return null;
+      }
+      final drive = kind == 'drive', tab = kind == 'pop' && part == 'tabs.item';
+      double? option(String key, double min, double max, double fallback) => motion.containsKey(key) ? _number(motion[key], min, max, fallback) : null;
+      return SkinMotion(kind as String, value,
+          seconds: option('seconds', 0.2, 6, skinMotionSeconds[kind]!),
+          words: drive ? motion['words'] != false : null,
+          speed: drive ? option('speed', 4, 120, skinWordsSpeed) : null,
+          grow: (drive || kind == 'pop') && skinGrows(part) ? option('grow', 0, 15, skinGrowOf(part)) : null,
+          next: part != 'sign.new' ? null : color(motion['next'] ?? skinHopNext, '$path.motion.next') ?? parseSkinHex(skinHopNext),
+          plate: tab ? motion['plate'] != false : null,
+          caps: tab ? motion['caps'] != false : null);
     });
     if (raw.containsKey('effects')) {
       final effects = raw['effects'];
@@ -343,7 +381,7 @@ class _Reader {
     final raw = _object(source), kind = raw?['kind'];
     String pick(String key, List<String> options, String fallback) => options.contains(raw![key]) ? raw[key] as String : fallback;
     if (kind == 'drift') return SkinEffect('drift', to: pick('to', skinDrifts, 'left'), speed: _number(raw!['speed'], 2, 60, 8));
-    if (!const ['particles', 'marquee', 'figure'].contains(kind)) return null;
+    if (!const ['particles', 'marquee', 'bands', 'figure'].contains(kind) && (kind != 'sweep' || part != 'page')) return null;
     final value = color(raw!['color'] ?? r'$primary/40', '$path.color');
     if (value == null) return null;
     if (kind == 'figure') {
@@ -354,6 +392,41 @@ class _Reader {
           x: _number(raw['x'], 0, 100, 50),
           y: _number(raw['y'], 0, 100, 50),
           seconds: _number(raw['seconds'], 8, 90, 24));
+    }
+    if (kind == 'sweep') {
+      final next = color(raw['next'] ?? r'$primary', '$path.next');
+      final last = color(raw['last'] ?? r'$background', '$path.last');
+      final band = color(raw['band'] ?? '#000000', '$path.band'), ink = color(raw['ink'] ?? '#FFFFFF', '$path.ink');
+      if (next == null || last == null || band == null || ink == null) return null;
+      return SkinEffect('sweep',
+          color: value,
+          next: next,
+          last: last,
+          band: band,
+          ink: ink,
+          seconds: _number(raw['seconds'], 0.4, 2, 0.8),
+          to: raw['to'] == 'right' ? 'right' : 'left',
+          edge: pick('edge', skinSweepEdges, 'arrow'),
+          stripes: _number(raw['stripes'], 0, 40, 0),
+          angle: _number(raw['angle'], 0, 180, 40),
+          name: raw['name'] != false);
+    }
+    if (kind == 'bands') {
+      final text = _label(raw['text'] ?? 'DICE!NEXT');
+      if (text.isEmpty) return null;
+      final lines = raw['lines'];
+      return SkinEffect('bands',
+          text: text,
+          color: value,
+          size: _number(raw['size'], 48, 640, 120),
+          speed: _number(raw['speed'], 2, 60, 14),
+          angle: _number(raw['angle'], -45, 45, 14),
+          to: raw['to'] == 'right' ? 'right' : 'left',
+          figures: raw['figures'] != false,
+          lines: [
+            for (final line in (lines is List ? lines : const []).take(8))
+              if (line is String) if (_bandLine(line) case final text when text.isNotEmpty) text,
+          ]);
     }
     if (kind == 'marquee') {
       final text = _label(raw['text'] ?? 'DICE!NEXT');
@@ -376,16 +449,14 @@ class _Reader {
         speed: _number(raw['speed'], 2, 120, 16));
   }
 
-  static String _drawable(String value, int max) {
-    final text = value.toUpperCase().split('').where(skinTextChars.contains).join().replaceAll(RegExp(' +'), ' ').trim();
-    return (text.length > max ? text.substring(0, max) : text).trim();
-  }
+  static String _label(Object? value) => value is String ? skinDrawable(value, 24) : '';
 
-  static String _label(Object? value) => value is String ? _drawable(value, 24) : '';
+  /// 字带里的短句；用 | 分成最多三行。
+  static String _bandLine(String value) => value.split('|').take(3).map((line) => skinDrawable(line, 80)).where((line) => line.isNotEmpty).join('|');
 
   String _markText(Object? value) {
     if (value == skinPageName) return skinNamedParts.contains(part) ? skinPageName : '';
-    return value is String ? _drawable(value, 48) : '';
+    return value is String ? skinDrawable(value, 48) : '';
   }
 
   SkinMark? _mark(Object? source, String path) {

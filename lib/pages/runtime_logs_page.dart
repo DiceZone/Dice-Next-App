@@ -353,10 +353,11 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
               borderRadius: BorderRadius.circular(tokens.r(10)),
             ),
           ),
-          child: Row(
+          child: SkinTabRow(
             mainAxisSize: isDesktop ? MainAxisSize.min : MainAxisSize.max,
+            selected: levels.indexWhere((lvl) => lvl.$1 == _minLevel),
             children: [
-              for (final lvl in levels)
+              for (final (index, lvl) in levels.indexed)
                 Expanded(
                   flex: isDesktop ? 0 : 1,
                   child: GestureDetector(
@@ -364,6 +365,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                     onTap: () => setState(() => _minLevel = lvl.$1),
                     child: SkinContainer(
                       'tabs.item',
+                      spot: (first: index == 0, last: index == levels.length - 1, scrolls: false),
                       duration: const Duration(milliseconds: 140),
                       curve: Curves.easeOutCubic,
                       padding: EdgeInsets.symmetric(

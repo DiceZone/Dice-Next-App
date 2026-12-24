@@ -1,118 +1,162 @@
 {
   "format": 1,
   "id": "street",
-  "name": { "zh-Hans": "街头", "zh-Hant": "街頭", "en": "Street", "ja": "ストリート" },
+  "name": { "zh-Hans": "潮酷", "zh-Hant": "潮酷", "en": "Edgy", "ja": "スタイリッシュ" },
   "description": {
-    "zh-Hans": "黑底、粗外框、荧光黄绿与网点，按钮和导航为胶囊形。仅提供深色。",
-    "zh-Hant": "黑底、粗外框、螢光黃綠與網點，按鈕和導覽為膠囊形。僅提供深色。",
-    "en": "Black surfaces with heavy outlines, neon lime and halftone dots. Pill-shaped buttons and navigation. Dark only.",
-    "ja": "黒地に太い枠、蛍光イエローグリーンと網点。ボタンとナビゲーションはカプセル型。ダークのみ。"
+    "zh-Hans": "黑色网纹面板，特大斜排字与图形在背景里缓慢移动。选中项在亮黄与青柠绿之间同步变色，主按钮带流动的英文，切换页面时有色块扫过。仅提供深色。",
+    "zh-Hant": "黑色網紋面板，特大斜排字與圖形在背景裡緩慢移動。選取項在亮黃與萊姆綠之間同步變色，主按鈕帶流動的英文，切換頁面時有色塊掃過。僅提供深色。",
+    "en": "Black mesh panels over oversized diagonal type and shapes. Selections pulse from yellow to lime, words run behind primary buttons, and color blocks sweep between pages. Dark only.",
+    "ja": "黒いメッシュのパネルの背後を特大の斜め文字と図形がゆっくり流れます。選択箇所は黄色とライム色の間で変化し、メインボタンには英字が流れ、ページ切り替え時には色の面が通り過ぎます。ダークのみ。"
   },
-  "version": "1.1.0",
+  "version": "2.0.0",
   "author": "Dice!Next",
   "colors": {
     "dark": {
-      "background": "#0B0B0C", "foreground": "#F4F4EE", "card": "#1B1B1D", "cardForeground": "#F4F4EE",
-      "popover": "#232326", "popoverForeground": "#F4F4EE",
-      "primary": "#CFFA2B", "primaryForeground": "#111111", "primaryText": "#CFFA2B",
-      "secondary": "#303034", "secondaryForeground": "#F4F4EE", "muted": "#28282B", "mutedForeground": "#A6A6A0",
-      "accent": "#34343A", "accentForeground": "#F4F4EE", "destructive": "#D3310F", "destructiveForeground": "#FFFFFF",
-      "border": "#3B3B40", "input": "#5C5C62", "ring": "#CFFA2B",
-      "sidebar": "#131314", "success": "#3DD67F", "warning": "#FF9A1F", "info": "#4FB4FF",
-      "loadLow": "#CFFA2B", "loadMedium": "#FF9A1F", "loadHigh": "#FF4B2B", "chart1": "#CFFA2B", "chart2": "#D9D9D2", "chart3": "#FF9A1F"
+      "background": "#030303", "foreground": "#FAFAFA", "card": "#141414", "cardForeground": "#FAFAFA",
+      "popover": "#303030", "popoverForeground": "#FFFFFF",
+      "primary": "#9BCD00", "primaryForeground": "#090909", "primaryText": "#9BCD00",
+      "secondary": "#272727", "secondaryForeground": "#FAFAFA", "muted": "#222222", "mutedForeground": "#ADADAD",
+      "accent": "#363636", "accentForeground": "#FFFFFF", "destructive": "#D53617", "destructiveForeground": "#FFFFFF",
+      "border": "#363636", "input": "#525252", "ring": "#FFDE00",
+      "sidebar": "#070707", "success": "#46E592", "warning": "#FF9F21", "info": "#25C4FF",
+      "loadLow": "#3EC017", "loadMedium": "#FFB123", "loadHigh": "#FF5433", "chart1": "#16E8CF", "chart2": "#FFDE00", "chart3": "#FF8140"
     }
   },
   "parts": {
     "page": {
-      "texture": { "kind": "halftone", "color": "#F4F4EE14", "size": 16, "side": "bottom" }
+      "fill": "$background",
+      "texture": { "kind": "stripes", "color": "$foreground/2", "size": 5 },
+      "effects": [
+        { "kind": "bands", "text": "DICE!NEXT", "size": 168, "speed": 22, "color": "$foreground/6" },
+        { "kind": "sweep", "color": "#56D50D", "next": "#2A6600", "last": "#163200", "stripes": 8, "seconds": 0.8 }
+      ]
     },
     "login": {
-      "fill": "#0B0B0C",
-      "texture": { "kind": "halftone", "color": "#CFFA2B2E", "size": 24, "side": "bottom" },
-      "marks": [
-        { "kind": "text", "text": "{page}", "at": "tl", "size": 150, "stretch": 0.86, "italic": true, "outline": 2, "color": "$foreground/30", "x": 40, "y": 56 },
-        { "kind": "text", "text": "DICE!NEXT", "at": "br", "size": 110, "stretch": 0.86, "italic": true, "color": "$foreground/10", "x": 40, "y": 40 }
-      ],
-      "effects": [{ "kind": "particles", "style": "float", "shape": "dot", "color": "$primary/70", "size": 2.5, "count": 22, "speed": 14 }]
+      "fill": "$background",
+      "texture": { "kind": "stripes", "color": "$foreground/3", "size": 5 },
+      "effects": [{ "kind": "bands", "text": "DICE!NEXT", "size": 190, "speed": 26, "color": "$foreground/8" }]
     },
-    "scrollbar": { "fill": "$primary", "shape": { "style": "pill" }, "states": { "hover": { "fill": "#E3FF7A" } } },
-    "loading": { "text": "$foreground", "spinner": "pill", "label": { "text": "NOW LOADING", "face": "line", "size": 10, "spacing": 0.2, "italic": true } },
-    "sidebar": { "texture": { "kind": "dots", "color": "$foreground/6", "size": 10 } },
-    "topbar": { "states": { "scrolled": { "fill": "$card/52", "blur": 12 } } },
+    "login.card": {
+      "fill": "#0A0A0A", "border": { "color": "#050505", "width": 2 }, "shape": { "style": "round", "size": 0 }, "shadow": null,
+      "texture": { "kind": "dots", "color": "$foreground/5", "size": 4 },
+      "frame": { "kind": "reel", "text": "LOGIN", "color": "#262626", "src": "images/logo-spray.webp", "size": 420, "x": -96, "y": -104 }
+    },
+    "scrollbar": { "fill": "#777777", "shape": { "style": "pill" }, "thickness": 5, "states": { "hover": { "fill": "$primary" } } },
+    "loading": { "text": "#9BCD00", "spinner": "rise", "label": { "text": "NOW LOADING", "face": "bold", "size": 24, "spacing": 0.05, "italic": true } },
+    "sidebar": { "fill": "#060606", "texture": { "kind": "dots", "color": "$foreground/3", "size": 4 }, "border": { "color": "#303030" } },
+    "topbar": {
+      "fill": "#050505", "border": { "color": "#252525" }, "texture": { "kind": "dots", "color": "$foreground/4", "size": 4 },
+      "states": { "scrolled": { "fill": "#050505DE", "blur": 12 } }
+    },
     "nav.item": {
-      "shape": { "style": "pill" },
+      "shape": { "style": "round", "size": 6 }, "fill": null, "text": "#F8F8F8", "font": { "weight": 800, "italic": true },
+      "marks": [{ "kind": "bar", "side": "bottom", "size": 1, "length": 90, "color": "#202020" }],
+      "motion": { "kind": "pop", "color": "#9BCD00" },
       "states": {
-        "hover": { "fill": "$foreground/10", "text": "$foreground" },
-        "selected": { "fill": "$primary", "text": "#111111", "font": { "weight": 800, "italic": true } }
+        "hover": { "fill": "#303030", "text": "#FFFFFF", "marks": null },
+        "selected": { "fill": "#FFDE00", "text": "$primaryForeground", "marks": null },
+        "pressed": { "fill": "#C2DC00", "text": "$primaryForeground", "marks": null }
       }
     },
     "page.header": {
-      "marks": [{ "kind": "text", "text": "{page}", "at": "tr", "size": 60, "stretch": 0.86, "italic": true, "outline": 1.5, "color": "$foreground/24" }]
+      "marks": [{ "kind": "text", "text": "{page}", "at": "tr", "size": 11, "spacing": 0.1, "color": "#CECECE", "y": 10 }]
     },
-    "page.title": { "font": { "weight": 800, "italic": true } },
-    "section.title": { "font": { "weight": 800, "italic": true } },
+    "page.title": { "font": { "weight": 800, "italic": true, "spacing": 0.015 } },
+    "section.title": { "font": { "weight": 800 }, "text": "#FAFAFA" },
     "card": {
-      "border": { "color": "#45454B", "width": 2 }, "shape": { "style": "round", "size": 18 },
-      "shadow": { "color": "#00000000", "x": 0, "y": 3, "blur": 0 },
-      "marks": [{ "kind": "bar", "side": "top", "align": "end", "size": 5, "length": 16, "color": "$primary" }]
+      "fill": { "from": "#1C1C1CFA", "to": "#101010F7" },
+      "texture": { "kind": "dots", "color": "#0000001A", "size": 4 },
+      "border": { "color": "#333333", "width": 2.5 }, "shape": { "style": "round", "size": [17, 17, 4, 17] },
+      "shadow": { "color": "#000000B8", "x": 0, "y": 3, "blur": 0 }
     },
-    "row": { "states": { "hover": { "fill": "$primary/18" }, "pressed": { "fill": "$primary/32" } } },
-    "button": { "shape": { "style": "pill" }, "font": { "weight": 700 } },
+    "row": { "states": { "hover": { "fill": "$foreground/8" }, "pressed": { "fill": "$foreground/14" } } },
+    "button": {
+      "shape": { "style": "pill" }, "font": { "weight": 800, "italic": true }, "shadow": null,
+      "states": { "disabled": { "fill": "#252525", "text": "#AAAAAA", "texture": null, "border": { "color": "#383838", "width": 2 } } }
+    },
     "button.primary": {
-      "fill": "$primary", "text": "$primaryForeground", "motion": { "kind": "glow", "color": "$primary/70" }, "border": { "color": "#111111", "width": 2 },
+      "fill": "#080808", "text": "#FFFFFF", "border": { "color": "#575757", "width": 2.5 },
+      "texture": { "kind": "dots", "color": "$foreground/5", "size": 4 },
+      "motion": { "kind": "drive", "color": "#A2CF00" },
       "states": {
-        "hover": { "fill": "#FFFFFF", "text": "#111111" },
-        "pressed": { "fill": "#A6CC10", "text": "#111111" }
+        "hover": { "fill": "#FFDE00", "text": "$primaryForeground", "texture": null, "border": null },
+        "pressed": { "fill": "#BFD600", "text": "#080808", "texture": null, "border": null }
       }
     },
     "button.secondary": {
-      "fill": "#38383D", "text": "#F4F4EE",
-      "states": { "hover": { "fill": "#4A4A51" }, "pressed": { "fill": "$primary", "text": "#111111" } }
+      "fill": { "from": "#383838", "to": "#202020" }, "text": "$foreground", "border": { "color": "#080808", "width": 2 },
+      "motion": { "kind": "pop", "color": "#A2CF00" },
+      "states": { "hover": { "fill": "#FFDE00", "text": "#080808", "border": null }, "pressed": { "fill": "#C3D800", "text": "#080808" } }
     },
     "button.outline": {
-      "fill": "$card", "text": "$foreground", "border": { "color": "#6E6E75", "width": 2 },
-      "states": { "hover": { "fill": "$primary", "text": "#111111", "border": { "color": "$primary", "width": 2 } }, "pressed": { "fill": "#A6CC10", "text": "#111111" } }
+      "fill": "#090909", "text": "$foreground", "border": { "color": "#424242", "width": 2.5 },
+      "texture": { "kind": "dots", "color": "$foreground/6", "size": 4 }, "motion": { "kind": "pop", "color": "#A2CF00" },
+      "states": {
+        "hover": { "fill": "#FFDE00", "text": "#080808", "border": null, "texture": null },
+        "pressed": { "fill": "#C3D800", "text": "#080808", "border": null, "texture": null }
+      }
     },
-    "button.ghost": { "states": { "hover": { "fill": "$foreground/12" }, "pressed": { "fill": "$foreground/22" } } },
+    "button.ghost": { "states": { "hover": { "fill": "#343434", "text": "$primary" }, "pressed": { "fill": "#494949" } } },
+    "button.step": {
+      "fill": "#0B0B0B", "text": "#E8E8E8", "border": { "color": "#4A4A4A", "width": 3 }, "texture": { "kind": "dots", "color": "$foreground/5", "size": 4 },
+      "motion": { "kind": "halo", "color": "#9BCD00" },
+      "states": {
+        "hover": { "fill": "#0B0B0B", "text": "#FFFFFF", "border": { "color": "#5C5C5C", "width": 3 } },
+        "pressed": { "fill": "#0B0B0B", "text": "#FFFFFF", "border": { "color": "#4A4A4A", "width": 3 } }
+      }
+    },
     "button.destructive": {
-      "fill": "$destructive", "text": "$destructiveForeground", "border": { "color": "#00000000", "width": 2 },
-      "states": { "hover": { "fill": "#AE260A" }, "pressed": { "fill": "#8C1D06" } }
+      "fill": "#BA280F", "text": "#FFFFFF", "border": { "color": "#0B0B0B", "width": 2 },
+      "states": { "hover": { "fill": "#D12B11" }, "pressed": { "fill": "#922109" } }
     },
     "input": {
-      "fill": "#101011", "border": { "color": "$input", "width": 1.5 }, "shape": { "style": "round", "size": 12 }, "shadow": null,
-      "states": { "hover": { "border": { "color": "$foreground/70", "width": 1.5 } }, "focus": { "border": { "color": "$primary", "width": 2.5 } } }
+      "fill": "#080808", "border": { "color": "$input", "width": 2 }, "shape": { "style": "round", "size": 16 }, "shadow": null,
+      "texture": { "kind": "dots", "color": "$foreground/4", "size": 4 }, "motion": { "kind": "pop", "color": "#9BCD00" },
+      "states": { "hover": { "border": { "color": "#929292", "width": 2 } }, "focus": { "border": { "color": "#FFDE00", "width": 2.5 } } }
     },
     "switch": {
-      "fill": "#4A4A50", "shape": { "style": "pill" }, "border": { "color": "#00000000", "width": 2 },
-      "states": { "selected": { "fill": "$primary" } }
+      "fill": "#383838", "shape": { "style": "pill" }, "border": { "color": "#070707", "width": 2.5 },
+      "states": { "selected": { "fill": "#55AD00" } }
     },
-    "switch.thumb": { "fill": "#FFFFFF", "shape": { "style": "pill" }, "shadow": null, "states": { "selected": { "fill": "#111111" } } },
+    "switch.thumb": {
+      "fill": { "from": "#C4C4C8", "to": "#5A5A5E" }, "shape": { "style": "pill" }, "border": { "color": "#070707", "width": 2 }, "shadow": null
+    },
     "checkbox": {
-      "fill": "$card", "border": { "color": "$foreground/80", "width": 2 }, "shape": { "style": "round", "size": 5 }, "shadow": null,
-      "states": { "selected": { "fill": "$primary", "text": "#111111", "border": { "color": "#111111", "width": 2 } } }
+      "fill": "#060606", "border": { "color": "#969696", "width": 2 }, "shape": { "style": "pill" }, "shadow": null,
+      "states": { "selected": { "fill": "#55E940", "text": "#070707", "border": { "color": "#080808", "width": 2 } } }
     },
-    "tabs": { "fill": "#28282B", "text": "#A6A6A0", "shape": { "style": "pill" } },
+    "tabs": {
+      "fill": "#070707", "text": "#FAFAFA", "shape": { "style": "pill" }, "border": { "color": "#393939", "width": 2.5 }, "shadow": null,
+      "texture": { "kind": "dots", "color": "$foreground/6", "size": 4 }
+    },
     "tabs.item": {
-      "shape": { "style": "pill" }, "shadow": null, "font": { "weight": 700 }, "text": "#B4B4AE",
-      "states": { "hover": { "text": "#FFFFFF" }, "selected": { "fill": "$primary", "text": "#111111" } }
+      "shape": { "style": "round", "size": 7 }, "shadow": null, "font": { "weight": 800, "italic": true }, "text": "#F8F8F8",
+      "motion": { "kind": "pop", "color": "#9BCD00" },
+      "states": { "hover": { "fill": "#323232", "text": "#FFFFFF" }, "selected": { "fill": "#FFDE00", "text": "#090909" } }
     },
-    "badge": { "shape": { "style": "pill" }, "font": { "weight": 700 } },
+    "badge": { "shape": { "style": "pill" }, "font": { "weight": 800 } },
     "badge.neutral": { "fill": "$secondary", "text": "$secondaryForeground" },
-    "badge.primary": { "fill": "$primary", "text": "#111111" },
+    "badge.primary": { "fill": { "from": "#20BBFF", "to": "#15F2CC", "angle": 90 }, "text": "#060606" },
     "dialog": {
-      "fill": "$card", "border": { "color": "#5C5C62", "width": 3 }, "shape": { "style": "round", "size": 22 },
-      "marks": [{ "kind": "bar", "side": "top", "size": 5, "color": "$primary" }]
+      "fill": "#090909", "border": { "color": "#414141", "width": 3 }, "shape": { "style": "round", "size": [21, 3, 21, 21] },
+      "texture": { "kind": "dots", "color": "#0000004D", "size": 4 },
+      "effects": [{ "kind": "bands", "text": "DICE!NEXT", "size": 420, "speed": 22, "color": "$foreground/10" }]
     },
-    "menu": {
-      "border": { "color": "#5C5C62", "width": 2 }, "shape": { "style": "round", "size": 14 },
-      "shadow": { "color": "#00000080", "x": 3, "y": 3, "blur": 0 }
+    "dialog.body": { "fill": "#000000A8", "texture": { "kind": "dots", "color": "$foreground/2", "size": 4 }, "shape": { "style": "round", "size": 16 } },
+    "overlay": { "fill": "#000000A6", "texture": { "kind": "hatch", "color": "#FFFFFF1A", "size": 5 }, "blur": 5 },
+    "menu": { "fill": "#303030", "border": { "color": "#090909", "width": 2 }, "shape": { "style": "round", "size": 18 },
+      "shadow": { "color": "#00000099", "x": 0, "y": 4, "blur": 0 } },
+    "menu.item": {
+      "shape": { "style": "pill" }, "font": { "weight": 700, "italic": true }, "motion": { "kind": "pop", "color": "#9BCD00" },
+      "states": { "hover": { "fill": "#474747", "text": "#FFFFFF" }, "selected": { "fill": "#FFDE00", "text": "#080808" } }
     },
-    "menu.item": { "shape": { "style": "round", "size": 9 }, "states": { "hover": { "fill": "$primary", "text": "#111111" } } },
-    "tooltip": { "fill": "#111111", "text": "#CFFA2B", "border": { "color": "#CFFA2B", "width": 1.5 }, "shape": { "style": "round", "size": 8 } },
-    "toast": { "border": { "color": "#5C5C62", "width": 2 }, "shape": { "style": "round", "size": 16 } },
-    "progress": { "fill": "$foreground/18", "thickness": 8, "shape": { "style": "pill" } },
-    "progress.bar": { "fill": "$primary", "shape": { "style": "pill" }, "motion": { "kind": "tip" } },
-    "table.header": { "fill": "#28282B", "text": "#F4F4EE", "font": { "weight": 700 } },
-    "table.row": { "states": { "hover": { "fill": "$primary/20" } } }
+    "tooltip": { "fill": "#080808", "text": "#F8F8F8", "border": { "color": "#484848", "width": 2 }, "shape": { "style": "round", "size": 10 } },
+    "toast": { "border": { "color": "#4B4B4B", "width": 2 }, "shape": { "style": "round", "size": [15, 15, 3, 15] } },
+    "progress": { "fill": "#060606", "thickness": 10, "shape": { "style": "pill" } },
+    "progress.bar": { "fill": "#3EC017", "shape": { "style": "pill" }, "motion": { "kind": "march", "color": "#0000002E" } },
+    "sign.new": { "fill": "#F6FF00", "border": { "color": "#000000", "width": 2.5 }, "motion": { "kind": "hop" } },
+    "sign.alert": { "fill": "#FF1408", "border": { "color": "#000000", "width": 1.5 }, "motion": { "kind": "hop" } },
+    "table.header": { "fill": "#242424", "text": "#FAFAFA", "font": { "weight": 800 } },
+    "table.row": { "states": { "hover": { "fill": "#2D2D2D" }, "selected": { "fill": "#103D41" } } }
   }
 }

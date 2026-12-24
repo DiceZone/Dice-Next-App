@@ -11,6 +11,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../skin/skin_theme.dart';
 import '../skin/skin_widgets.dart';
+import '../skin/skin_words.dart';
 import '../theme/app_tokens.dart';
 import 'brand_icons.dart';
 import 'overflow_text.dart';
@@ -249,6 +250,23 @@ class StudioGroupedSection extends StatelessWidget {
     final dividerColor = sheetMode && tokens.skin == null
         ? (isDark ? const Color(0xFF2A2D36) : const Color(0xFFEFEFF2))
         : tokens.hairline;
+    final look = flat
+        ? null
+        : tokens.skinned(
+            'card',
+            BoxDecoration(
+              color: cardFill,
+              borderRadius:
+                  BorderRadius.circular(tokens.r(sheetMode ? 12 : 10)),
+              border: sheetMode ? null : Border.all(color: tokens.border),
+            ),
+          );
+    // Rows fill the full width, so when the skin gives them a background its
+    // card border is painted over them.
+    final split = look is SkinDecoration &&
+            tokens.skinBox('row')?.values['fill'] != null
+        ? look.split
+        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -270,17 +288,8 @@ class StudioGroupedSection extends StatelessWidget {
             ),
           ),
         Container(
-          decoration: flat
-              ? null
-              : tokens.skinned(
-                  'card',
-                  BoxDecoration(
-                    color: cardFill,
-                    borderRadius:
-                        BorderRadius.circular(tokens.r(sheetMode ? 12 : 10)),
-                    border: sheetMode ? null : Border.all(color: tokens.border),
-                  ),
-                ),
+          decoration: split?.under ?? look,
+          foregroundDecoration: split?.over,
           clipBehavior: flat ? Clip.none : Clip.antiAlias,
           child: StudioSurface(
             onCanvas: flat && StudioSurface.isCanvas(context),
@@ -345,6 +354,7 @@ class StudioGroupedRow extends StatelessWidget {
     this.showChevron = false,
     this.trailingIcon,
     this.redDot = false,
+    this.isNew = false,
     this.badge,
     this.onTap,
     this.padding,
@@ -368,6 +378,9 @@ class StudioGroupedRow extends StatelessWidget {
   final bool showChevron;
   final IconData? trailingIcon;
   final bool redDot;
+
+  /// 有新版本：显示红点，皮肤可以换成叠在标题上方的标记。
+  final bool isNew;
   final Widget? badge;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry? padding;
@@ -408,6 +421,7 @@ class StudioGroupedRow extends StatelessWidget {
       vertical: hasSummary ? 12 : 6,
     );
     final titleSize = sheetMode ? 14.0 : 13.5;
+    final dot = redDot || isNew && !SkinSign.drawn(context, 'new');
 
     final effectiveTitleColor = titleColor ??
         tintColor ??
@@ -431,14 +445,17 @@ class StudioGroupedRow extends StatelessWidget {
             flex: 0,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 210),
-              child: OverflowText(
-                title,
-                style: TextStyle(
-                  fontSize: titleSize,
-                  fontWeight: (tintColor != null || titleColor != null)
-                      ? FontWeight.w500
-                      : (sheetMode ? FontWeight.w400 : FontWeight.w500),
-                  color: effectiveTitleColor,
+              child: SkinNew(
+                show: isNew,
+                child: OverflowText(
+                  title,
+                  style: TextStyle(
+                    fontSize: titleSize,
+                    fontWeight: (tintColor != null || titleColor != null)
+                        ? FontWeight.w500
+                        : (sheetMode ? FontWeight.w400 : FontWeight.w500),
+                    color: effectiveTitleColor,
+                  ),
                 ),
               ),
             ),
@@ -461,16 +478,9 @@ class StudioGroupedRow extends StatelessWidget {
               ),
             ),
           ),
-          if (redDot) ...[
+          if (dot) ...[
             const SizedBox(width: 6),
-            Container(
-              width: 7.5,
-              height: 7.5,
-              decoration: const BoxDecoration(
-                color: Color(0xFFFF4D4F),
-                shape: BoxShape.circle,
-              ),
-            ),
+            const _RedDot(),
           ],
           if (trailingIcon != null) ...[
             const SizedBox(width: 6),
@@ -483,24 +493,16 @@ class StudioGroupedRow extends StatelessWidget {
       );
     } else {
       final Widget? effectiveTrailing = trailing ??
-          ((showChevron || trailingIcon != null || redDot)
+          ((showChevron || trailingIcon != null || dot)
               ? Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (redDot)
-                      Container(
-                        width: 7.5,
-                        height: 7.5,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFFF4D4F),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
+                    if (dot) const _RedDot(),
                     if (trailingIcon != null) ...[
-                      if (redDot) const SizedBox(width: 6),
+                      if (dot) const SizedBox(width: 6),
                       Icon(trailingIcon, size: 15, color: chevronTint),
                     ] else if (showChevron) ...[
-                      if (redDot) const SizedBox(width: 4),
+                      if (dot) const SizedBox(width: 4),
                       Icon(
                         LucideIcons.chevronRight,
                         size: 16,
@@ -525,15 +527,18 @@ class StudioGroupedRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (badge == null)
-                  OverflowText(
-                    title,
-                    maxLines: titleMaxLines ?? (subtitle == null ? 1 : 2),
-                    style: TextStyle(
-                      fontSize: titleSize,
-                      fontWeight: tintColor != null
-                          ? FontWeight.w500
-                          : (sheetMode ? FontWeight.w400 : FontWeight.w500),
-                      color: effectiveTitleColor,
+                  SkinNew(
+                    show: isNew,
+                    child: OverflowText(
+                      title,
+                      maxLines: titleMaxLines ?? (subtitle == null ? 1 : 2),
+                      style: TextStyle(
+                        fontSize: titleSize,
+                        fontWeight: tintColor != null
+                            ? FontWeight.w500
+                            : (sheetMode ? FontWeight.w400 : FontWeight.w500),
+                        color: effectiveTitleColor,
+                      ),
                     ),
                   )
                 else
@@ -719,16 +724,18 @@ Future<void> showStudioValueDialog(
                 const SizedBox(height: 4),
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 320),
-                    child: SingleChildScrollView(
-                      child: SelectableText(
-                        value,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          height: 1.5,
-                          fontFamily: mono ? 'monospace' : null,
-                          color: tokens.foreground,
+                  child: SkinDialogBody(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 320),
+                      child: SingleChildScrollView(
+                        child: SelectableText(
+                          value,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.5,
+                            fontFamily: mono ? 'monospace' : null,
+                            color: tokens.foreground,
+                          ),
                         ),
                       ),
                     ),
@@ -2134,7 +2141,7 @@ class _StudioFormDialogState extends State<_StudioFormDialog> {
       insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 420, maxWidth: 480),
-        child: Container(
+        child: SkinPanel(
           decoration: tokens.skinned(
             'dialog',
             BoxDecoration(
@@ -2182,104 +2189,113 @@ class _StudioFormDialogState extends State<_StudioFormDialog> {
                   ),
                 ],
               ),
-              if (widget.description != null &&
-                  widget.description!.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(
-                  widget.description!,
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.5,
-                    color: tokens.mutedForeground,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 18),
-              for (final (i, field) in widget.fields.indexed) ...[
-                if (i > 0) const SizedBox(height: 16),
-                StudioFieldLabel(
-                  field.label,
-                  suffix: field.labelSuffix,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: tokens.foreground.withValues(alpha: 0.82),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (widget.fields[i].isSecret)
-                  SecretTextField(
-                    controller: _ctrls[widget.fields[i].key]!
-                        as ObscuringTextEditingController,
-                    maxLength: widget.fields[i].maxLength ?? 64,
-                    hintText: widget.fields[i].hintText,
-                    onChanged: (_) {
-                      if (_error != null) setState(() => _error = null);
-                    },
-                    onSubmitted: (_) => _confirm(),
-                  )
-                else
-                  TextField(
-                    controller: _ctrls[widget.fields[i].key],
-                    autofocus: widget.fields[i].autofocus || i == 0,
-                    maxLines: widget.fields[i].maxLines,
-                    keyboardType: widget.fields[i].keyboardType,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontFamily:
-                          widget.fields[i].monospace ? 'monospace' : null,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: widget.fields[i].hintText,
-                      filled: skinned ? null : true,
-                      fillColor: skinned ? null : fieldFill,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 13,
+              SkinDialogBody(
+                margin: const EdgeInsets.only(top: 4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.description != null &&
+                        widget.description!.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        widget.description!,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.5,
+                          color: tokens.mutedForeground,
+                        ),
                       ),
-                      enabledBorder: skinned
-                          ? null
-                          : OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(tokens.r(10)),
-                              borderSide: BorderSide(color: fieldBorder),
+                    ],
+                    const SizedBox(height: 18),
+                    for (final (i, field) in widget.fields.indexed) ...[
+                      if (i > 0) const SizedBox(height: 16),
+                      StudioFieldLabel(
+                        field.label,
+                        suffix: field.labelSuffix,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: tokens.foreground.withValues(alpha: 0.82),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      if (widget.fields[i].isSecret)
+                        SecretTextField(
+                          controller: _ctrls[widget.fields[i].key]!
+                              as ObscuringTextEditingController,
+                          maxLength: widget.fields[i].maxLength ?? 64,
+                          hintText: widget.fields[i].hintText,
+                          onChanged: (_) {
+                            if (_error != null) setState(() => _error = null);
+                          },
+                          onSubmitted: (_) => _confirm(),
+                        )
+                      else
+                        TextField(
+                          controller: _ctrls[widget.fields[i].key],
+                          autofocus: widget.fields[i].autofocus || i == 0,
+                          maxLines: widget.fields[i].maxLines,
+                          keyboardType: widget.fields[i].keyboardType,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontFamily:
+                                widget.fields[i].monospace ? 'monospace' : null,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: widget.fields[i].hintText,
+                            filled: skinned ? null : true,
+                            fillColor: skinned ? null : fieldFill,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 13,
                             ),
-                      focusedBorder: skinned
-                          ? null
-                          : OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(tokens.r(10)),
-                              borderSide: BorderSide(
-                                color: tokens.primary,
-                                width: 1.4,
-                              ),
-                            ),
-                    ),
-                    onChanged: (_) {
-                      if (_error != null) setState(() => _error = null);
-                    },
-                    onSubmitted: widget.fields[i].maxLines == 1 &&
-                            i == widget.fields.length - 1
-                        ? (_) => _confirm()
-                        : null,
-                  ),
-                ?field.belowField,
-                if (field.restore case final restore?) ...[
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: _StudioFormRestoreButton(
-                      label: restore.label,
-                      onPressed: _busy ? null : () => _restoreField(field),
-                    ),
-                  ),
-                ],
-              ],
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  _error!,
-                  style: TextStyle(fontSize: 13, color: tokens.destructive),
+                            enabledBorder: skinned
+                                ? null
+                                : OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(tokens.r(10)),
+                                    borderSide: BorderSide(color: fieldBorder),
+                                  ),
+                            focusedBorder: skinned
+                                ? null
+                                : OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(tokens.r(10)),
+                                    borderSide: BorderSide(
+                                      color: tokens.primary,
+                                      width: 1.4,
+                                    ),
+                                  ),
+                          ),
+                          onChanged: (_) {
+                            if (_error != null) setState(() => _error = null);
+                          },
+                          onSubmitted: widget.fields[i].maxLines == 1 &&
+                                  i == widget.fields.length - 1
+                              ? (_) => _confirm()
+                              : null,
+                        ),
+                      ?field.belowField,
+                      if (field.restore case final restore?) ...[
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: _StudioFormRestoreButton(
+                            label: restore.label,
+                            onPressed: _busy ? null : () => _restoreField(field),
+                          ),
+                        ),
+                      ],
+                    ],
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        _error!,
+                        style: TextStyle(fontSize: 13, color: tokens.destructive),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
+              ),
               const SizedBox(height: 24),
               Row(
                 children: [
@@ -2453,7 +2469,7 @@ class StudioFadeThroughSwitcher extends StatelessWidget {
 /// Tactile Apple / Linear segmented pill control.
 /// Uses the same control height
 /// as [StudioSearchField], [V2Select], and [V2Button] inside [StudioFilterToolbar].
-class StudioSegmentedControl<T> extends StatelessWidget {
+class StudioSegmentedControl<T> extends StatefulWidget {
   const StudioSegmentedControl({
     super.key,
     required this.value,
@@ -2468,31 +2484,67 @@ class StudioSegmentedControl<T> extends StatelessWidget {
   final double segmentPadding;
 
   @override
+  State<StudioSegmentedControl<T>> createState() => _StudioSegmentedControlState<T>();
+}
+
+class _StudioSegmentedControlState<T> extends State<StudioSegmentedControl<T>> {
+  bool _overflows = false;
+
+  @override
   Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
+    final tokens = AppTokens.of(context), options = widget.options;
+    // The selected plate of these skins covers the whole track, so the inset
+    // moves into the scroll view and the track is clipped only when it scrolls.
+    final motion = tokens.skinBox('tabs.item')?.motion;
+    final plated = motion?.kind == 'pop' && motion?.plate != false;
+    final scrolls = plated && _overflows;
+    const inset = EdgeInsets.all(3);
+    var track = tokens.skinned(
+      'tabs',
+      BoxDecoration(
+        color: StudioSurface.fill(context, tokens.tonalFill),
+        borderRadius: BorderRadius.circular(tokens.r(9)),
+      ),
+    );
+    if (scrolls && track is SkinDecoration) {
+      track = SkinDecoration(
+        SkinBox({...track.box.values, 'shape': const SkinShape('round', [7, 7, 7, 7])}),
+        track.base,
+        track.images,
+      );
+    }
+    final row = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: plated ? inset : null,
+      child: SkinTabRow(
+        mainAxisSize: MainAxisSize.min,
+        selected: options.indexWhere((opt) => opt.value == widget.value),
+        children: [
+          for (final (index, opt) in options.indexed)
+            _SegmentButton<T>(
+              option: opt,
+              selected: opt.value == widget.value,
+              onTap: () => widget.onChanged(opt.value),
+              horizontalPadding: widget.segmentPadding,
+              spot: (first: index == 0, last: index == options.length - 1, scrolls: scrolls),
+            ),
+        ],
+      ),
+    );
     return Container(
       height: studioControlHeight,
-      padding: const EdgeInsets.all(3),
-      decoration: tokens.skinned(
-        'tabs',
-        BoxDecoration(
-          color: StudioSurface.fill(context, tokens.tonalFill),
-          borderRadius: BorderRadius.circular(tokens.r(9)),
-        ),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final opt in options)
-              _SegmentButton<T>(
-                option: opt,
-                selected: opt.value == value,
-                onTap: () => onChanged(opt.value),
-                horizontalPadding: segmentPadding,
-              ),
-          ],
+      padding: plated ? null : inset,
+      decoration: track,
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: (notice) {
+          final overflows = notice.metrics.maxScrollExtent > 0;
+          if (overflows != _overflows) setState(() => _overflows = overflows);
+          return false;
+        },
+        child: ClipRRect(
+          clipBehavior: scrolls ? Clip.antiAlias : Clip.none,
+          borderRadius: BorderRadius.circular(7),
+          child: row,
         ),
       ),
     );
@@ -2505,12 +2557,14 @@ class _SegmentButton<T> extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.horizontalPadding,
+    required this.spot,
   });
 
   final V2SelectOption<T> option;
   final bool selected;
   final VoidCallback onTap;
   final double horizontalPadding;
+  final SkinTabSpot spot;
 
   @override
   Widget build(BuildContext context) {
@@ -2531,11 +2585,13 @@ class _SegmentButton<T> extends StatelessWidget {
           child: SkinTracker(builder: (context, tracked) {
             final states = {
               if (tracked.contains(SkinState.hover)) SkinState.hover,
+              if (tracked.contains(SkinState.pressed)) SkinState.pressed,
               if (selected) SkinState.selected,
             };
             final box = tokens.skinBox('tabs.item', states);
             return SkinContainer(
               'tabs.item',
+              spot: spot,
               padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
               alignment: Alignment.center,
               decoration: BoxDecoration(
@@ -2862,26 +2918,24 @@ class _StudioSearchFieldState extends State<StudioSearchField> {
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
-        child: Container(
+        child: SkinContainer(
+          'input',
           height: studioControlHeight,
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: tokens.skinned(
-            'input',
-            BoxDecoration(
-              color: _focused ? focusBg : (_hovered ? hoverBg : baseBg),
-              borderRadius: BorderRadius.circular(tokens.r(9)),
-              border: Border.all(
-                color: _focused
-                    ? tokens.primary.withValues(alpha: 0.72)
-                    : tokens.primary.withValues(alpha: 0),
-                width: 1.2,
-              ),
+          decoration: BoxDecoration(
+            color: _focused ? focusBg : (_hovered ? hoverBg : baseBg),
+            borderRadius: BorderRadius.circular(tokens.r(9)),
+            border: Border.all(
+              color: _focused
+                  ? tokens.primary.withValues(alpha: 0.72)
+                  : tokens.primary.withValues(alpha: 0),
+              width: 1.2,
             ),
-            states: {
-              if (_hovered) SkinState.hover,
-              if (_focused) SkinState.focus,
-            },
           ),
+          states: {
+            if (_hovered) SkinState.hover,
+            if (_focused) SkinState.focus,
+          },
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -3437,6 +3491,17 @@ class V2Badge extends StatelessWidget {
   }
 }
 
+class _RedDot extends StatelessWidget {
+  const _RedDot();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 7.5,
+        height: 7.5,
+        decoration: const BoxDecoration(color: Color(0xFFFF4D4F), shape: BoxShape.circle),
+      );
+}
+
 enum V2ButtonVariant { primary, outline, secondary, ghost, destructive }
 
 enum V2ButtonSize { sm, md, icon }
@@ -3454,6 +3519,7 @@ class V2Button extends StatefulWidget {
     this.fullWidth = false,
     this.destructiveText = false,
     this.loading = false,
+    this.step = false,
     this.tooltip,
   });
 
@@ -3467,6 +3533,9 @@ class V2Button extends StatefulWidget {
   final bool fullWidth;
   final bool destructiveText;
   final bool loading;
+
+  /// 上一页、下一页一类的按钮，皮肤可以给它单独的外观。
+  final bool step;
   final String? tooltip;
 
   @override
@@ -3517,7 +3586,7 @@ class _V2ButtonState extends State<V2Button> {
         ),
     };
 
-    final part = switch (widget.variant) {
+    final part = widget.step && tokens.skin != null ? 'button.step' : switch (widget.variant) {
       V2ButtonVariant.primary => 'button.primary',
       V2ButtonVariant.destructive => 'button.destructive',
       V2ButtonVariant.outline => 'button.outline',
@@ -3561,7 +3630,7 @@ class _V2ButtonState extends State<V2Button> {
             else if (widget.icon != null)
               Icon(
                 widget.icon,
-                size: widget.size == V2ButtonSize.sm ? 14 : 15.5,
+                size: tokens.skin?.motion(part)?.kind == 'halo' ? 18 : widget.size == V2ButtonSize.sm ? 14 : 15.5,
                 color: fg,
               ),
             if ((widget.loading || widget.icon != null) && widget.label != null)
@@ -3607,6 +3676,7 @@ class _V2ButtonState extends State<V2Button> {
                 : (widget.fullWidth ? double.infinity : null),
             child: SkinContainer(
               part,
+              iconOnly: widget.size == V2ButtonSize.icon,
               duration: const Duration(milliseconds: 120),
               padding: padding,
               alignment: expandWidth ? Alignment.center : null,
@@ -3616,6 +3686,9 @@ class _V2ButtonState extends State<V2Button> {
                 border: border != null ? Border.all(color: border) : null,
               ),
               states: states,
+              words: widget.label != null && (tokens.skinBox(part)?.motion?.words ?? false)
+                  ? skinWordsOf(AppLocalizations.of(context), widget.label!)
+                  : null,
               child: content,
             ),
           ),
@@ -4040,18 +4113,16 @@ class _StudioPopoverItemTileState<T> extends State<_StudioPopoverItemTile<T>> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
-        child: AnimatedContainer(
+        child: SkinContainer(
+          'menu.item',
           duration: const Duration(milliseconds: 90),
           height: 33,
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: tokens.skinned(
-            'menu.item',
-            BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(tokens.r(7)),
-            ),
-            states: states,
-            own: {if (e.destructive) 'fill'},
+          states: states,
+          own: {if (e.destructive) 'fill'},
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(tokens.r(7)),
           ),
           child: Row(
             children: [
@@ -4186,27 +4257,25 @@ class _V2SelectState<T> extends State<V2Select<T>> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: isEnabled ? _openMenu : null,
-          child: Container(
+          child: SkinContainer(
+            'input',
             height: studioControlHeight,
             padding: const EdgeInsets.symmetric(horizontal: 11),
-            decoration: tokens.skinned(
-              'input',
-              BoxDecoration(
-                color: bgColor,
-                borderRadius: BorderRadius.circular(
-                  tokens.r(widget.tonal ? 9 : 8),
-                ),
-                border: Border.all(
-                  color: borderColor,
-                  width: widget.tonal && _open ? 1.2 : 1,
-                ),
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(
+                tokens.r(widget.tonal ? 9 : 8),
               ),
-              states: {
-                if (_hovered && isEnabled) SkinState.hover,
-                if (_open) SkinState.focus,
-                if (!isEnabled) SkinState.disabled,
-              },
+              border: Border.all(
+                color: borderColor,
+                width: widget.tonal && _open ? 1.2 : 1,
+              ),
             ),
+            states: {
+              if (_hovered && isEnabled) SkinState.hover,
+              if (_open) SkinState.focus,
+              if (!isEnabled) SkinState.disabled,
+            },
             child: Row(
               children: [
                 if (selected.leading != null) ...[

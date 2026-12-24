@@ -73,6 +73,27 @@ String _shapes(String json) {
     'const String skinContourData =',
     '    ${quote(data['contour'] as String)};',
     '',
+    '/// Shapes of the diagonal bands, 1000 units high. The d20 is the Dice!Next symbol from the project icon.',
+    'const Map<String, (int, String)> skinBandShapeData = {',
+    for (final MapEntry(:key, :value) in (data['bands']['shapes'] as Map<String, dynamic>).entries)
+      '  ${quote(key)}: (${value[0]}, ${quote(value[1] as String)}),',
+    '};',
+    '',
+    '/// Groups of rows; sizes are relative to the letter height, gaps to the row height.',
+    'const List<List<({double size, double gap, double after, List<String> items})>> skinBandGroups = [',
+    for (final group in data['bands']['groups'] as List) ...[
+      '  [',
+      for (final row in group as List)
+        '    (size: ${row['size']}, gap: ${row['gap']}, after: ${row['after']}, items: [${(row['items'] as List).map((item) => quote(item as String)).join(', ')}]),',
+      '  ],',
+    ],
+    '];',
+    '',
+    '/// The exclamation sign in a 1000 by 900 box.',
+    'const ({String body, String bar, String dot}) skinAlertData = (',
+    for (final part in ['body', 'bar', 'dot']) '  $part: ${quote(data['signs'][part] as String)},',
+    ');',
+    '',
     '/// Advance width and outline of each letter; capitals are 1000 units high. The line letters are centre lines to be stroked.',
     for (final (name, source) in [('skinGlyphData', 'glyphs'), ('skinMonoGlyphData', 'mono'), ('skinLineGlyphData', 'line')]) ...[
       'const Map<String, (int, String)> $name = {',

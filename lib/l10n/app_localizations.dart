@@ -160,6 +160,30 @@ class AppLocalizations {
     return value!;
   }
 
+  static final Map<String, Map<String, String?>> _english = {};
+
+  /// 界面文字 [text] 对应的英文；通用文字（`common.*`）与找不到的文字为 null。
+  String? englishOf(String text) => (_english[languageCode] ??= () {
+        final english = <String, String>{}, found = <String, String?>{};
+        void each(Object? value, String key, void Function(String key, String text) add) {
+          if (value is String) {
+            add(key, value);
+          } else if (value is Map<String, dynamic>) {
+            value.forEach((name, item) => each(item, key.isEmpty ? name : '$key.$name', add));
+          }
+        }
+
+        each(_cache['en'], '', (key, text) => english[key] = text);
+        each(_catalog, '', (key, text) {
+          if (key.startsWith('common.') || key.startsWith('app_native.common.')) {
+            found[text] = null;
+          } else {
+            found.putIfAbsent(text, () => english[key]);
+          }
+        });
+        return found;
+      }())[text];
+
   @visibleForTesting
   static Map<String, Map<String, String>> get nativeOverlay => _nativeOverlay;
 

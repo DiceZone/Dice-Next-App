@@ -52,6 +52,7 @@ const _header = ['fill', 'border', 'shape', 'image', 'texture', 'marks', 'pad'];
 const _title = ['fill', 'text', 'shape', 'texture', 'marks', 'font', 'pad'];
 const _button = [SkinState.hover, SkinState.pressed, SkinState.focus, SkinState.disabled];
 const _active = [..._box, 'motion'];
+const _sign = ['fill', 'border', 'motion'];
 
 const Map<String, SkinPartSpec> skinParts = {
   'page': SkinPartSpec([..._flat, 'effects']),
@@ -68,7 +69,8 @@ const Map<String, SkinPartSpec> skinParts = {
   'button.outline': SkinPartSpec(_active, _button),
   'button.ghost': SkinPartSpec(_active, _button),
   'button.destructive': SkinPartSpec(_active, _button),
-  'input': SkinPartSpec(_box, [SkinState.hover, SkinState.focus, SkinState.disabled]),
+  'button.step': SkinPartSpec(_active, _button),
+  'input': SkinPartSpec(_active, [SkinState.hover, SkinState.focus, SkinState.disabled]),
   'switch': SkinPartSpec(_box, [SkinState.selected, SkinState.focus, SkinState.disabled]),
   'switch.thumb': SkinPartSpec(_box, [SkinState.selected, SkinState.disabled]),
   'checkbox': SkinPartSpec(_box, [SkinState.hover, SkinState.selected, SkinState.focus, SkinState.disabled]),
@@ -80,9 +82,11 @@ const Map<String, SkinPartSpec> skinParts = {
   'badge.warning': SkinPartSpec(_box),
   'badge.danger': SkinPartSpec(_box),
   'badge.info': SkinPartSpec(_box),
-  'dialog': SkinPartSpec(_box),
+  'dialog': SkinPartSpec([..._box, 'effects']),
+  'dialog.body': SkinPartSpec(_box),
+  'overlay': SkinPartSpec(['fill', 'texture', 'blur']),
   'menu': SkinPartSpec(_box),
-  'menu.item': SkinPartSpec(_box, [SkinState.hover, SkinState.selected, SkinState.disabled]),
+  'menu.item': SkinPartSpec(_active, [SkinState.hover, SkinState.selected, SkinState.disabled]),
   'tooltip': SkinPartSpec(_box),
   'toast': SkinPartSpec(_box),
   'progress': SkinPartSpec([..._box, 'thickness']),
@@ -90,14 +94,16 @@ const Map<String, SkinPartSpec> skinParts = {
   'scrollbar': SkinPartSpec(['fill', 'shape', 'thickness'], [SkinState.hover]),
   'loading': SkinPartSpec(['text', 'spinner', 'label']),
   'login': SkinPartSpec(['fill', 'texture', 'marks', 'place', 'effects']),
-  'login.card': SkinPartSpec(_box),
+  'login.card': SkinPartSpec([..._box, 'frame']),
+  'sign.new': SkinPartSpec([..._sign, 'label']),
+  'sign.alert': SkinPartSpec(_sign),
   'table.header': SkinPartSpec(_flat),
   'table.row': SkinPartSpec(_flat, [SkinState.hover, SkinState.selected]),
 };
 
 /// 各种底纹的最小、最大与默认大小。
 const Map<String, (double, double, double)> skinTextureSizes = {
-  'dots': (3, 64, 12), 'grid': (3, 240, 12), 'lattice': (40, 320, 160), 'stripes': (3, 64, 12), 'cross': (8, 240, 32), 'checker': (3, 64, 12),
+  'dots': (3, 64, 12), 'grid': (3, 240, 12), 'lattice': (40, 320, 160), 'stripes': (3, 64, 12), 'hatch': (3, 64, 5), 'cross': (8, 240, 32), 'checker': (3, 64, 12),
   'contour': (200, 1200, 640), 'halftone': (4, 24, 8),
 };
 
@@ -131,14 +137,40 @@ const double skinIndexSpan = 0.4;
 /// 页码组合的高度与页码字高之比。
 const double skinIndexHeight = 0.95;
 
-/// 元件的动效：wipe 悬停时底色从左侧展开，glow 悬停时发光，pulse 持续的呼吸光。
-const skinMotions = ['wipe', 'glow', 'pulse'];
+/// 各种动效一轮的秒数。来回变化的动效以单程计算。
+const skinMotionSeconds = {'wipe': .28, 'glow': .25, 'pulse': 1.8, 'pop': .85, 'drive': .85, 'halo': .85, 'tip': 1.6, 'march': .83, 'hop': 1.5};
 
-/// 进度条的动效：tip 前端留出一小段，缓慢明暗变化。
-const skinBarMotions = ['tip'];
+/// 底纹每秒移动的像素数：英文与箭头。
+const double skinWordsSpeed = 15, skinArrowSpeed = 37.6;
+
+/// 可以设置放大幅度的元件，以及默认放大的百分比。
+bool skinGrows(String part) => part.startsWith('button') || part == 'tabs.item';
+double skinGrowOf(String part) => part == 'tabs.item' ? 10 : 6.5;
+
+/// 动效没有填写颜色时使用的颜色。
+String skinMotionColor(String kind) => switch (kind) { 'march' => '#0000003D', 'hop' => '#FFBE5C', _ => r'$primary' };
+const String skinHopNext = '#F7C6F2';
+
+/// 过场色块两侧的形状：箭头形、斜边、直边。
+const skinSweepEdges = ['arrow', 'slant', 'straight'];
+
+/// 登录卡片的外框：上下带开口的机壳，或只有加宽的卡片。
+const skinFrameKinds = ['reel', 'wide'];
+
+/// 元件的动效：wipe 悬停时底色从左侧展开，glow 悬停时发光，pulse 持续的呼吸光。
+const skinMotions = ['wipe', 'glow', 'pulse', 'pop'];
+
+/// 进度条的动效：tip 前端留出一小段，缓慢明暗变化；march 深浅相间的箭头条纹向右推进。
+const skinBarMotions = ['tip', 'march'];
 
 /// 零件可以使用的动效。
-List<String> skinMotionsOf(String part) => part == 'progress.bar' ? skinBarMotions : skinMotions;
+List<String> skinMotionsOf(String part) {
+  if (part == 'progress.bar') return skinBarMotions;
+  if (part == 'input' || part == 'menu.item') return const ['pop'];
+  if (part.startsWith('sign.')) return const ['hop'];
+  if (part == 'button.step') return const [...skinMotions, 'drive', 'halo'];
+  return part.startsWith('button.') ? const [...skinMotions, 'drive'] : skinMotions;
+}
 const skinDrifts = ['left', 'right', 'up', 'down', 'tl', 'tr', 'bl', 'br'];
 const skinParticles = ['rise', 'fall', 'float', 'link'];
 
@@ -147,7 +179,7 @@ const skinDice = ['all', 'd20', 'd12', 'd10', 'd8', 'd6', 'd4'];
 
 /// 装饰文字与载入文字的字形。line 是细线字母。
 const skinFaces = ['bold', 'mono', 'line'];
-const skinSpinners = ['ring', 'blocks', 'diamond', 'line', 'bar', 'pill', 'bracket'];
+const skinSpinners = ['ring', 'blocks', 'diamond', 'line', 'bar', 'pill', 'bracket', 'rise'];
 const skinPlaces = ['left', 'center', 'right'];
 
 /// 装饰文字可以使用的字符；其余字符会被去掉。
@@ -157,4 +189,4 @@ const String skinTextChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#%&()+-./:<>?
 const skinGroups = ['button', 'badge'];
 
 /// 未填写的内容取自另一个零件。
-const skinInherits = {'login.card': 'card'};
+const skinInherits = {'login.card': 'card', 'button.step': 'button.outline'};

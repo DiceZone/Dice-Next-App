@@ -52,7 +52,7 @@ Future<T?> showStudioDesktopModal<T>(
         ),
         child: Material(
           color: Colors.transparent,
-          child: Container(
+          child: SkinPanel(
             decoration: tokens.skinned(
               'dialog',
               BoxDecoration(

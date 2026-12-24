@@ -206,7 +206,8 @@ class _ActionPickerState extends State<_ActionPicker> {
 
     return StudioDraggablePanel(
       margin: const EdgeInsets.all(14),
-      child: DecoratedBox(
+      child: SkinPanel(
+        includeBorder: false,
         decoration: tokens.skinned(
           'dialog',
           BoxDecoration(

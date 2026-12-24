@@ -8,6 +8,7 @@ import '../../api/core_api_client.dart';
 import '../../l10n/app_localizations.dart';
 import '../../layout/app_nav_catalog.dart';
 import '../../layout/app_shell.dart';
+import '../../skin/skin_theme.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/load_tracker.dart';
@@ -797,7 +798,7 @@ class _AiPageState extends State<AiPage> {
         ),
         child: Row(
           children: [
-            Icon(LucideIcons.triangleAlert, size: 17, color: tokens.warning),
+            SkinSign('alert', size: 17, child: Icon(LucideIcons.triangleAlert, size: 17, color: tokens.warning)),
             const SizedBox(width: 8),
             Expanded(
               child: Text(

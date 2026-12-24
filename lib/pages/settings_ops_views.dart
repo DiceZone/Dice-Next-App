@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../api/api_models.dart';
 import '../l10n/app_localizations.dart';
+import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../utils/core_time.dart';
@@ -657,532 +658,534 @@ class _NoticeWindowDialogState extends State<_NoticeWindowDialog> {
               ),
               const SizedBox(height: 14),
               Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextField(
-                        controller: _nameCtrl,
-                        decoration: InputDecoration(
-                          labelText: context.tr('notice_manager.name'),
+                child: SkinDialogBody(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: _nameCtrl,
+                          decoration: InputDecoration(
+                            labelText: context.tr('notice_manager.name'),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        context.tr('notice_manager.kind'),
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: tokens.mutedForeground,
+                        const SizedBox(height: 12),
+                        Text(
+                          context.tr('notice_manager.kind'),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: tokens.mutedForeground,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final (k, lbl) in [
-                            ('chat', context.tr('app_native.ui.settings_ops.s025')),
-                            ('smtp', context.tr('notice_manager.email')),
-                            ('webhook', 'Webhook'),
-                          ])
-                            V2Button(
-                              variant: _kind == k
-                                  ? V2ButtonVariant.primary
-                                  : V2ButtonVariant.outline,
-                              size: V2ButtonSize.sm,
-                              label: lbl,
-                              onPressed: () => setState(() {
-                                _kind = k;
-                                _error = null;
-                              }),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      if (_kind == 'chat') ...[
-                        V2Select<String>(
-                          value: _platform,
-                          options: [
-                            const V2SelectOption(value: 'onebot_v11', label: 'QQ / OneBot'),
-                            const V2SelectOption(value: 'milky', label: 'Milky'),
-                            V2SelectOption(
-                              value: 'qq_official',
-                              label: context.tr('app_native.ui.settings_ops.s027'),
-                            ),
-                            const V2SelectOption(value: 'discord', label: 'Discord'),
-                            const V2SelectOption(value: 'kook', label: 'KOOK'),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            for (final (k, lbl) in [
+                              ('chat', context.tr('app_native.ui.settings_ops.s025')),
+                              ('smtp', context.tr('notice_manager.email')),
+                              ('webhook', 'Webhook'),
+                            ])
+                              V2Button(
+                                variant: _kind == k
+                                    ? V2ButtonVariant.primary
+                                    : V2ButtonVariant.outline,
+                                size: V2ButtonSize.sm,
+                                label: lbl,
+                                onPressed: () => setState(() {
+                                  _kind = k;
+                                  _error = null;
+                                }),
+                              ),
                           ],
-                          onChanged: (v) => setState(() {
-                            _platform = normalizeNoticePlatform(v);
-                            _senderAdapterIds = List<String>.from(
-                              noticeDefaultSendersForPlatform(_platform, _accounts),
-                            );
-                            _senderModified = true;
-                          }),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 14),
+                        if (_kind == 'chat') ...[
+                          V2Select<String>(
+                            value: _platform,
+                            options: [
+                              const V2SelectOption(value: 'onebot_v11', label: 'QQ / OneBot'),
+                              const V2SelectOption(value: 'milky', label: 'Milky'),
+                              V2SelectOption(
+                                value: 'qq_official',
+                                label: context.tr('app_native.ui.settings_ops.s027'),
+                              ),
+                              const V2SelectOption(value: 'discord', label: 'Discord'),
+                              const V2SelectOption(value: 'kook', label: 'KOOK'),
+                            ],
+                            onChanged: (v) => setState(() {
+                              _platform = normalizeNoticePlatform(v);
+                              _senderAdapterIds = List<String>.from(
+                                noticeDefaultSendersForPlatform(_platform, _accounts),
+                              );
+                              _senderModified = true;
+                            }),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  context.tr('app_native.ui.settings_ops.s029'),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: tokens.foreground,
+                                  ),
+                                ),
+                              ),
+                              V2Switch(
+                                value: _isGroup,
+                                onChanged: (v) => setState(() {
+                                  _isGroup = v;
+                                  _targetResults = const [];
+                                }),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  key: const ValueKey('notice-target-search'),
+                                  controller: _targetQueryCtrl,
+                                  decoration: InputDecoration(
+                                    labelText: context.tr('common.search'),
+                                    hintText: _isGroup
+                                        ? context.tr('app_native.ui.settings_ops.s030')
+                                        : context.tr('app_native.ui.settings_ops.s031'),
+                                  ),
+                                  onSubmitted: (_) => _searchTargets(),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              V2Button(
+                                key: const ValueKey('notice-target-search-btn'),
+                                variant: V2ButtonVariant.outline,
+                                size: V2ButtonSize.sm,
+                                icon: LucideIcons.search,
+                                loading: _searchingTargets,
+                                label: context.tr('common.search'),
+                                onPressed: _searchTargets,
+                              ),
+                            ],
+                          ),
+                          if (_targetError != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              _targetError!,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: tokens.destructive,
+                              ),
+                            ),
+                          ],
+                          if (_targetResults.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Material(
+                              color: tokens.surface,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(tokens.radiusLg),
+                                side: BorderSide(color: tokens.hairline),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: Column(
+                                children: [
+                                  for (final t in _targetResults)
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(tokens.radiusLg),
+                                      onTap: () => _selectTarget(t),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 8,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: OverflowText(
+                                                '${t['display_name'] ?? t['name'] ?? t['chat_id']} (${t['chat_id']})',
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  color: tokens.foreground,
+                                                ),
+                                              ),
+                                            ),
+                                            Text(
+                                              _schedulePlatformLabel('${t['platform'] ?? ''}'),
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: tokens.mutedForeground,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _chatIdCtrl,
+                            decoration: InputDecoration(
+                              labelText: _isGroup
+                                  ? context.tr('app_native.ui.settings_ops.s030')
+                                  : context.tr('app_native.ui.settings_ops.s031'),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            context.tr('notice_manager.sender'),
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w500,
+                              color: tokens.mutedForeground,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          if (platAccounts.isEmpty)
+                            Text(
+                              context.tr('common.empty'),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: tokens.mutedForeground,
+                              ),
+                            )
+                          else
+                            for (final acc in platAccounts)
+                              CheckboxListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                value: _senderAdapterIds.contains('${acc['id']}'),
+                                title: Text(
+                                  _accountLabel(acc),
+                                  style: const TextStyle(fontSize: 12.5),
+                                ),
+                                onChanged: (v) => setState(() {
+                                  final id = '${acc['id']}';
+                                  if (v == true) {
+                                    if (!_senderAdapterIds.contains(id)) {
+                                      _senderAdapterIds.add(id);
+                                    }
+                                  } else {
+                                    _senderAdapterIds.remove(id);
+                                  }
+                                  _senderModified = true;
+                                }),
+                              ),
+                        ] else if (_kind == 'smtp') ...[
+                          TextField(
+                            controller: _emailCtrl,
+                            decoration: InputDecoration(
+                              labelText: context.tr('notice_manager.recipient'),
+                              hintText: 'name@example.com',
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _emailTransport == 'legacy'
+                                ? context.tr('notice_manager.legacy_smtp')
+                                : _smtpReady
+                                    ? '${widget.meta['smtp_host'] ?? ''} · ${widget.meta['smtp_from'] ?? ''}'
+                                    : context.tr('notice_manager.smtp_missing'),
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: _smtpReady
+                                  ? tokens.mutedForeground
+                                  : tokens.warning,
+                            ),
+                          ),
+                          if (_emailTransport == 'legacy') ...[
+                            const SizedBox(height: 6),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: V2Button(
+                                variant: V2ButtonVariant.outline,
+                                size: V2ButtonSize.sm,
+                                label: context.tr('notice_manager.shared'),
+                                onPressed: () =>
+                                    setState(() => _emailTransport = 'shared'),
+                              ),
+                            ),
+                          ] else ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              context.tr('notice_manager.shared_help'),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: tokens.mutedForeground,
+                              ),
+                            ),
+                          ],
+                        ] else ...[
+                          NoticeWebhookEditor(draft: _webhook),
+                        ],
+                        const SizedBox(height: 14),
+                        // Multi-subscription policies header
                         Row(
                           children: [
                             Expanded(
                               child: Text(
-                                context.tr('app_native.ui.settings_ops.s029'),
+                                '${context.tr('notice_manager.policies')} (${_subscriptions.length})',
                                 style: TextStyle(
-                                  fontSize: 13,
-                                  color: tokens.foreground,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: tokens.mutedForeground,
                                 ),
                               ),
                             ),
-                            V2Switch(
-                              value: _isGroup,
-                              onChanged: (v) => setState(() {
-                                _isGroup = v;
-                                _targetResults = const [];
-                              }),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                key: const ValueKey('notice-target-search'),
-                                controller: _targetQueryCtrl,
-                                decoration: InputDecoration(
-                                  labelText: context.tr('common.search'),
-                                  hintText: _isGroup
-                                      ? context.tr('app_native.ui.settings_ops.s030')
-                                      : context.tr('app_native.ui.settings_ops.s031'),
-                                ),
-                                onSubmitted: (_) => _searchTargets(),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
                             V2Button(
-                              key: const ValueKey('notice-target-search-btn'),
                               variant: V2ButtonVariant.outline,
                               size: V2ButtonSize.sm,
-                              icon: LucideIcons.search,
-                              loading: _searchingTargets,
-                              label: context.tr('common.search'),
-                              onPressed: _searchTargets,
+                              icon: LucideIcons.plus,
+                              label: context.tr('common.add'),
+                              onPressed: _subscriptions.length >= 128
+                                  ? null
+                                  : () => setState(() {
+                                        _subscriptions.add(emptyNoticeSubscription());
+                                        _activePolicy = _subscriptions.length - 1;
+                                      }),
                             ),
                           ],
-                        ),
-                        if (_targetError != null) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            _targetError!,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: tokens.destructive,
-                            ),
-                          ),
-                        ],
-                        if (_targetResults.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Material(
-                            color: tokens.surface,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(tokens.radiusLg),
-                              side: BorderSide(color: tokens.hairline),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Column(
-                              children: [
-                                for (final t in _targetResults)
-                                  InkWell(
-                                    borderRadius: BorderRadius.circular(tokens.radiusLg),
-                                    onTap: () => _selectTarget(t),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 8,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: OverflowText(
-                                              '${t['display_name'] ?? t['name'] ?? t['chat_id']} (${t['chat_id']})',
-                                              style: TextStyle(
-                                                fontSize: 12.5,
-                                                color: tokens.foreground,
-                                              ),
-                                            ),
-                                          ),
-                                          Text(
-                                            _schedulePlatformLabel('${t['platform'] ?? ''}'),
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              color: tokens.mutedForeground,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _chatIdCtrl,
-                          decoration: InputDecoration(
-                            labelText: _isGroup
-                                ? context.tr('app_native.ui.settings_ops.s030')
-                                : context.tr('app_native.ui.settings_ops.s031'),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          context.tr('notice_manager.sender'),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: tokens.mutedForeground,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        if (platAccounts.isEmpty)
-                          Text(
-                            context.tr('common.empty'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: tokens.mutedForeground,
-                            ),
-                          )
-                        else
-                          for (final acc in platAccounts)
-                            CheckboxListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              value: _senderAdapterIds.contains('${acc['id']}'),
-                              title: Text(
-                                _accountLabel(acc),
-                                style: const TextStyle(fontSize: 12.5),
-                              ),
-                              onChanged: (v) => setState(() {
-                                final id = '${acc['id']}';
-                                if (v == true) {
-                                  if (!_senderAdapterIds.contains(id)) {
-                                    _senderAdapterIds.add(id);
-                                  }
-                                } else {
-                                  _senderAdapterIds.remove(id);
-                                }
-                                _senderModified = true;
-                              }),
-                            ),
-                      ] else if (_kind == 'smtp') ...[
-                        TextField(
-                          controller: _emailCtrl,
-                          decoration: InputDecoration(
-                            labelText: context.tr('notice_manager.recipient'),
-                            hintText: 'name@example.com',
-                          ),
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          _emailTransport == 'legacy'
-                              ? context.tr('notice_manager.legacy_smtp')
-                              : _smtpReady
-                                  ? '${widget.meta['smtp_host'] ?? ''} · ${widget.meta['smtp_from'] ?? ''}'
-                                  : context.tr('notice_manager.smtp_missing'),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: _smtpReady
-                                ? tokens.mutedForeground
-                                : tokens.warning,
+                        if (_subscriptions.length > 1) ...[
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (var i = 0; i < _subscriptions.length; i++)
+                                V2Button(
+                                  variant: i == policyIdx
+                                      ? V2ButtonVariant.primary
+                                      : V2ButtonVariant.outline,
+                                  size: V2ButtonSize.sm,
+                                  label: '${_subscriptions[i]['name']}'.trim().isNotEmpty
+                                      ? '${_subscriptions[i]['name']}'
+                                      : '#${i + 1}',
+                                  onPressed: () => setState(() => _activePolicy = i),
+                                ),
+                            ],
                           ),
-                        ),
-                        if (_emailTransport == 'legacy') ...[
-                          const SizedBox(height: 6),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: V2Button(
-                              variant: V2ButtonVariant.outline,
-                              size: V2ButtonSize.sm,
-                              label: context.tr('notice_manager.shared'),
-                              onPressed: () =>
-                                  setState(() => _emailTransport = 'shared'),
-                            ),
-                          ),
-                        ] else ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            context.tr('notice_manager.shared_help'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: tokens.mutedForeground,
-                            ),
-                          ),
+                          const SizedBox(height: 10),
                         ],
-                      ] else ...[
-                        NoticeWebhookEditor(draft: _webhook),
-                      ],
-                      const SizedBox(height: 14),
-                      // Multi-subscription policies header
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '${context.tr('notice_manager.policies')} (${_subscriptions.length})',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: tokens.mutedForeground,
-                              ),
-                            ),
+                        Material(
+                          color: tokens.surface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(tokens.r(10)),
+                            side: BorderSide(color: tokens.hairline),
                           ),
-                          V2Button(
-                            variant: V2ButtonVariant.outline,
-                            size: V2ButtonSize.sm,
-                            icon: LucideIcons.plus,
-                            label: context.tr('common.add'),
-                            onPressed: _subscriptions.length >= 128
-                                ? null
-                                : () => setState(() {
-                                      _subscriptions.add(emptyNoticeSubscription());
-                                      _activePolicy = _subscriptions.length - 1;
+                          clipBehavior: Clip.antiAlias,
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${policy['name']}'.trim().isNotEmpty
+                                          ? '${policy['name']}'
+                                          : '#${policyIdx + 1}',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: tokens.foreground,
+                                      ),
+                                    ),
+                                  ),
+                                  V2Switch(
+                                    value: policy['enabled'] != false,
+                                    onChanged: (v) =>
+                                        _updatePolicy(policyIdx, (p) => p['enabled'] = v),
+                                  ),
+                                  if (_subscriptions.length > 1) ...[
+                                    const SizedBox(width: 6),
+                                    V2Button(
+                                      variant: V2ButtonVariant.ghost,
+                                      size: V2ButtonSize.icon,
+                                      destructiveText: true,
+                                      icon: LucideIcons.trash2,
+                                      onPressed: () => setState(() {
+                                        _subscriptions.removeAt(policyIdx);
+                                        _activePolicy = 0;
+                                      }),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              V2Select<String>(
+                                value: srcMode,
+                                options: [
+                                  V2SelectOption(value: 'all', label: context.tr('notice_manager.all')),
+                                  V2SelectOption(value: 'platforms', label: context.tr('notice_manager.platforms')),
+                                  V2SelectOption(value: 'accounts', label: context.tr('notice_manager.accounts')),
+                                ],
+                                onChanged: (v) => _updatePolicy(policyIdx, (p) {
+                                  (p['source'] as Map<String, dynamic>)['mode'] = v;
+                                }),
+                              ),
+                              if (srcMode == 'platforms') ...[
+                                for (final plat in allPlatforms)
+                                  CheckboxListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    value: (src['platforms'] as List).contains(plat),
+                                    title: Text(_schedulePlatformLabel(plat), style: const TextStyle(fontSize: 12.5)),
+                                    onChanged: (v) => _updatePolicy(policyIdx, (p) {
+                                      final list = List<String>.from(
+                                        (p['source'] as Map)['platforms'] as List,
+                                      );
+                                      if (v == true) {
+                                        if (!list.contains(plat)) list.add(plat);
+                                      } else {
+                                        list.remove(plat);
+                                      }
+                                      (p['source'] as Map)['platforms'] = list;
                                     }),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      if (_subscriptions.length > 1) ...[
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (var i = 0; i < _subscriptions.length; i++)
-                              V2Button(
-                                variant: i == policyIdx
-                                    ? V2ButtonVariant.primary
-                                    : V2ButtonVariant.outline,
-                                size: V2ButtonSize.sm,
-                                label: '${_subscriptions[i]['name']}'.trim().isNotEmpty
-                                    ? '${_subscriptions[i]['name']}'
-                                    : '#${i + 1}',
-                                onPressed: () => setState(() => _activePolicy = i),
+                                  ),
+                              ] else if (srcMode == 'accounts') ...[
+                                for (final acc in _accounts)
+                                  CheckboxListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    value: (src['adapter_ids'] as List).contains('${acc['id']}'),
+                                    title: Text(
+                                      _accountLabel(acc),
+                                      style: const TextStyle(fontSize: 12.5),
+                                    ),
+                                    onChanged: (v) => _updatePolicy(policyIdx, (p) {
+                                      final id = '${acc['id']}';
+                                      final list = List<String>.from(
+                                        (p['source'] as Map)['adapter_ids'] as List,
+                                      );
+                                      if (v == true) {
+                                        if (!list.contains(id)) list.add(id);
+                                      } else {
+                                        list.remove(id);
+                                      }
+                                      (p['source'] as Map)['adapter_ids'] = list;
+                                    }),
+                                  ),
+                              ],
+                              CheckboxListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                value: src['include_system'] != false,
+                                title: Text(
+                                  context.tr('notice_manager.system'),
+                                  style: const TextStyle(fontSize: 12.5),
+                                ),
+                                onChanged: (v) => _updatePolicy(policyIdx, (p) {
+                                  (p['source'] as Map)['include_system'] = v == true;
+                                }),
                               ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                      Material(
-                        color: tokens.surface,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(tokens.r(10)),
-                          side: BorderSide(color: tokens.hairline),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
+                              const SizedBox(height: 6),
+                              V2Select<String>(
+                                value: subMode,
+                                options: [
+                                  V2SelectOption(value: 'levels', label: context.tr('notice_manager.levels')),
+                                  V2SelectOption(value: 'events', label: context.tr('notice_manager.events')),
+                                ],
+                                onChanged: (v) => _updatePolicy(policyIdx, (p) {
+                                  // Start from what the levels already select.
+                                  if (v == 'events' && p['subscription'] != 'events') {
+                                    p['events'] = [
+                                      for (final e in _catalog)
+                                        if (e['default'] != false &&
+                                            levelMask &
+                                                    ((e['area'] as num?)?.toInt() ?? 0) !=
+                                                0)
+                                          '${e['op']}',
+                                    ];
+                                  }
+                                  p['subscription'] = v;
+                                }),
+                              ),
+                              if (subMode == 'levels' &&
+                                  _catalog.any((e) => e['default'] == false))
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
                                   child: Text(
-                                    '${policy['name']}'.trim().isNotEmpty
-                                        ? '${policy['name']}'
-                                        : '#${policyIdx + 1}',
+                                    context.tr('notice_manager.optin_hint', {
+                                      'events': _catalog
+                                          .where((e) => e['default'] == false)
+                                          .map((e) => _noticeEventLabel('${e['op']}'))
+                                          .join(context.tr('notice_manager.list_separator')),
+                                    }),
                                     style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: tokens.foreground,
+                                      fontSize: 12,
+                                      color: tokens.mutedForeground,
                                     ),
                                   ),
                                 ),
-                                V2Switch(
-                                  value: policy['enabled'] != false,
-                                  onChanged: (v) =>
-                                      _updatePolicy(policyIdx, (p) => p['enabled'] = v),
+                              if (subMode == 'levels'
+                                  ? levelMask == 0
+                                  : selectedEvents.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(
+                                    context.tr('notice_manager.no_events'),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: tokens.warning,
+                                    ),
+                                  ),
                                 ),
-                                if (_subscriptions.length > 1) ...[
-                                  const SizedBox(width: 6),
-                                  V2Button(
-                                    variant: V2ButtonVariant.ghost,
-                                    size: V2ButtonSize.icon,
-                                    destructiveText: true,
-                                    icon: LucideIcons.trash2,
-                                    onPressed: () => setState(() {
-                                      _subscriptions.removeAt(policyIdx);
-                                      _activePolicy = 0;
+                              if (subMode == 'levels') ...[
+                                for (final (bit, label) in [
+                                  (1, context.tr('noticeset.area_1')),
+                                  (2, context.tr('noticeset.area_2')),
+                                  (4, context.tr('noticeset.area_4')),
+                                  (8, context.tr('noticeset.area_8')),
+                                ])
+                                  CheckboxListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    value: (levelMask & bit) != 0,
+                                    title: Text(label, style: const TextStyle(fontSize: 12.5)),
+                                    onChanged: (v) => _updatePolicy(policyIdx, (p) {
+                                      var m = (p['level_mask'] as num?)?.toInt() ?? 15;
+                                      if (v == true) {
+                                        m |= bit;
+                                      } else {
+                                        m &= ~bit;
+                                      }
+                                      p['level_mask'] = m;
                                     }),
                                   ),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            V2Select<String>(
-                              value: srcMode,
-                              options: [
-                                V2SelectOption(value: 'all', label: context.tr('notice_manager.all')),
-                                V2SelectOption(value: 'platforms', label: context.tr('notice_manager.platforms')),
-                                V2SelectOption(value: 'accounts', label: context.tr('notice_manager.accounts')),
-                              ],
-                              onChanged: (v) => _updatePolicy(policyIdx, (p) {
-                                (p['source'] as Map<String, dynamic>)['mode'] = v;
-                              }),
-                            ),
-                            if (srcMode == 'platforms') ...[
-                              for (final plat in allPlatforms)
-                                CheckboxListTile(
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  value: (src['platforms'] as List).contains(plat),
-                                  title: Text(_schedulePlatformLabel(plat), style: const TextStyle(fontSize: 12.5)),
-                                  onChanged: (v) => _updatePolicy(policyIdx, (p) {
-                                    final list = List<String>.from(
-                                      (p['source'] as Map)['platforms'] as List,
-                                    );
-                                    if (v == true) {
-                                      if (!list.contains(plat)) list.add(plat);
-                                    } else {
-                                      list.remove(plat);
-                                    }
-                                    (p['source'] as Map)['platforms'] = list;
-                                  }),
-                                ),
-                            ] else if (srcMode == 'accounts') ...[
-                              for (final acc in _accounts)
-                                CheckboxListTile(
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  value: (src['adapter_ids'] as List).contains('${acc['id']}'),
-                                  title: Text(
-                                    _accountLabel(acc),
-                                    style: const TextStyle(fontSize: 12.5),
+                              ] else ...[
+                                for (final ev in _catalog)
+                                  CheckboxListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    value: selectedEvents.contains('${ev['op']}'),
+                                    title: Text(
+                                      _noticeEventLabel('${ev['op']}'),
+                                      style: const TextStyle(fontSize: 12.5),
+                                    ),
+                                    onChanged: (v) => _updatePolicy(policyIdx, (p) {
+                                      final op = '${ev['op']}';
+                                      final list = List<String>.from(p['events'] as List);
+                                      if (v == true) {
+                                        if (!list.contains(op)) list.add(op);
+                                      } else {
+                                        list.remove(op);
+                                      }
+                                      p['events'] = list;
+                                    }),
                                   ),
-                                  onChanged: (v) => _updatePolicy(policyIdx, (p) {
-                                    final id = '${acc['id']}';
-                                    final list = List<String>.from(
-                                      (p['source'] as Map)['adapter_ids'] as List,
-                                    );
-                                    if (v == true) {
-                                      if (!list.contains(id)) list.add(id);
-                                    } else {
-                                      list.remove(id);
-                                    }
-                                    (p['source'] as Map)['adapter_ids'] = list;
-                                  }),
-                                ),
+                              ],
                             ],
-                            CheckboxListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              value: src['include_system'] != false,
-                              title: Text(
-                                context.tr('notice_manager.system'),
-                                style: const TextStyle(fontSize: 12.5),
-                              ),
-                              onChanged: (v) => _updatePolicy(policyIdx, (p) {
-                                (p['source'] as Map)['include_system'] = v == true;
-                              }),
-                            ),
-                            const SizedBox(height: 6),
-                            V2Select<String>(
-                              value: subMode,
-                              options: [
-                                V2SelectOption(value: 'levels', label: context.tr('notice_manager.levels')),
-                                V2SelectOption(value: 'events', label: context.tr('notice_manager.events')),
-                              ],
-                              onChanged: (v) => _updatePolicy(policyIdx, (p) {
-                                // Start from what the levels already select.
-                                if (v == 'events' && p['subscription'] != 'events') {
-                                  p['events'] = [
-                                    for (final e in _catalog)
-                                      if (e['default'] != false &&
-                                          levelMask &
-                                                  ((e['area'] as num?)?.toInt() ?? 0) !=
-                                              0)
-                                        '${e['op']}',
-                                  ];
-                                }
-                                p['subscription'] = v;
-                              }),
-                            ),
-                            if (subMode == 'levels' &&
-                                _catalog.any((e) => e['default'] == false))
-                              Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Text(
-                                  context.tr('notice_manager.optin_hint', {
-                                    'events': _catalog
-                                        .where((e) => e['default'] == false)
-                                        .map((e) => _noticeEventLabel('${e['op']}'))
-                                        .join(context.tr('notice_manager.list_separator')),
-                                  }),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: tokens.mutedForeground,
-                                  ),
-                                ),
-                              ),
-                            if (subMode == 'levels'
-                                ? levelMask == 0
-                                : selectedEvents.isEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Text(
-                                  context.tr('notice_manager.no_events'),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: tokens.warning,
-                                  ),
-                                ),
-                              ),
-                            if (subMode == 'levels') ...[
-                              for (final (bit, label) in [
-                                (1, context.tr('noticeset.area_1')),
-                                (2, context.tr('noticeset.area_2')),
-                                (4, context.tr('noticeset.area_4')),
-                                (8, context.tr('noticeset.area_8')),
-                              ])
-                                CheckboxListTile(
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  value: (levelMask & bit) != 0,
-                                  title: Text(label, style: const TextStyle(fontSize: 12.5)),
-                                  onChanged: (v) => _updatePolicy(policyIdx, (p) {
-                                    var m = (p['level_mask'] as num?)?.toInt() ?? 15;
-                                    if (v == true) {
-                                      m |= bit;
-                                    } else {
-                                      m &= ~bit;
-                                    }
-                                    p['level_mask'] = m;
-                                  }),
-                                ),
-                            ] else ...[
-                              for (final ev in _catalog)
-                                CheckboxListTile(
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  value: selectedEvents.contains('${ev['op']}'),
-                                  title: Text(
-                                    _noticeEventLabel('${ev['op']}'),
-                                    style: const TextStyle(fontSize: 12.5),
-                                  ),
-                                  onChanged: (v) => _updatePolicy(policyIdx, (p) {
-                                    final op = '${ev['op']}';
-                                    final list = List<String>.from(p['events'] as List);
-                                    if (v == true) {
-                                      if (!list.contains(op)) list.add(op);
-                                    } else {
-                                      list.remove(op);
-                                    }
-                                    p['events'] = list;
-                                  }),
-                                ),
-                            ],
-                          ],
+                          ),
+                          ),
                         ),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1833,198 +1836,200 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
               ),
               const SizedBox(height: 14),
               Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextField(
-                        controller: _nameCtrl,
-                        decoration: InputDecoration(
-                          labelText: context.tr('common.name'),
-                          hintText: context.tr('schedules.name_ph'),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      _label('schedules.account'),
-                      V2Select<String>(
-                        value: _adapterId,
-                        options: [
-                          if (_legacyAccount)
-                            V2SelectOption(
-                              value: '',
-                              label: context.tr('schedules.account_legacy', {'platform': _schedulePlatformLabel(_platform)}),
-                            )
-                          else if (_adapterId.isEmpty)
-                            V2SelectOption(value: '', label: context.tr('schedules.account_none')),
-                          if (_adapterId.isNotEmpty && !widget.adapters.any((a) => a.id == _adapterId))
-                            V2SelectOption(
-                              value: _adapterId,
-                              label: context.tr('schedules.account_legacy', {'platform': _schedulePlatformLabel(_platform)}),
-                            ),
-                          for (final a in widget.adapters)
-                            V2SelectOption(value: a.id, label: a.name),
-                        ],
-                        onChanged: (v) => setState(() {
-                          _adapterId = v;
-                          final matched = widget.adapters.where((a) => a.id == v);
-                          if (matched.isNotEmpty) {
-                            _platform = matched.first.chatPlatform;
-                          }
-                        }),
-                      ),
-                      const SizedBox(height: 10),
-                      _label('schedules.target_type'),
-                      V2Select<String>(
-                        value: _targetType,
-                        options: [
-                          V2SelectOption(value: 'group', label: context.tr('common.group')),
-                          V2SelectOption(value: 'private', label: context.tr('common.private_chat')),
-                        ],
-                        onChanged: (v) => setState(() => _targetType = v),
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: _targetIdCtrl,
-                        decoration: InputDecoration(
-                          labelText: context.tr('schedules.target_id'),
-                          hintText: context.tr('schedules.target_id_ph'),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: V2Select<String>(
-                              value: _triggerType,
-                              options: [
-                                V2SelectOption(value: 'daily', label: context.tr('schedules.trig_daily')),
-                                V2SelectOption(value: 'interval', label: context.tr('schedules.trig_interval')),
-                                V2SelectOption(value: 'once', label: context.tr('schedules.trig_once')),
-                              ],
-                              onChanged: (v) => setState(() => _triggerType = v),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: V2Select<String>(
-                              value: _action,
-                              options: [
-                                V2SelectOption(value: 'send', label: context.tr('common.send_message')),
-                                V2SelectOption(value: 'command', label: context.tr('schedules.action_command')),
-                                V2SelectOption(value: 'leave', label: context.tr('schedules.action_leave')),
-                                if (_action == 'lua')
-                                  V2SelectOption(value: 'lua', label: context.tr('schedules.action_lua')),
-                              ],
-                              onChanged: (v) => setState(() => _action = v),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      if (_triggerType == 'interval')
+                child: SkinDialogBody(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                         TextField(
-                          controller: _intervalCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(labelText: '${context.tr('schedules.interval_label')} (${context.tr('schedules.interval_unit')})'),
-                        )
-                      else ...[
-                        TextField(
-                          controller: _cronTimeCtrl,
+                          controller: _nameCtrl,
                           decoration: InputDecoration(
-                            labelText: context.tr('schedules.time'),
-                            hintText: '09:00',
+                            labelText: context.tr('common.name'),
+                            hintText: context.tr('schedules.name_ph'),
                           ),
                         ),
-                        if (_triggerType == 'daily') ...[
-                          const SizedBox(height: 10),
-                          Text(
-                            _days.isEmpty
-                                ? '${context.tr('schedules.days')} ${context.tr('schedules.everyday')}'
-                                : context.tr('schedules.days'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: tokens.mutedForeground,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (var d = 0; d < 7; d++)
-                                FilterChip(
-                                  label: Text(context.tr('schedules.week_short').split(',')[d]),
-                                  selected: _days.contains(d),
-                                  onSelected: (sel) => setState(() {
-                                    if (sel) {
-                                      _days.add(d);
-                                    } else {
-                                      _days.remove(d);
-                                    }
-                                  }),
-                                ),
-                            ],
-                          ),
-                        ],
-                        if (_triggerType == 'once') ...[
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _onceDateCtrl,
-                            decoration: InputDecoration(
-                              labelText: context.tr('schedules.once_date'),
-                              hintText: '2026-12-01',
-                            ),
-                          ),
-                        ],
-                      ],
-                      if (_action != 'leave') ...[
                         const SizedBox(height: 10),
-                        TextField(
-                          controller: _contentCtrl,
-                          maxLines: 3,
-                          decoration: InputDecoration(
-                            labelText: _action == 'command' ? context.tr('schedules.plugin_command') : context.tr('schedules.content'),
-                            hintText: _action == 'command' ? context.tr('schedules.plugin_command_placeholder') : context.tr('schedules.content_placeholder'),
-                            helperText: _action == 'command' ? context.tr('schedules.plugin_command_hint') : null,
-                            helperMaxLines: 4,
-                          ),
-                        ),
-                      ],
-                      if (_targetType == 'group') ...[
-                        const SizedBox(height: 10),
-                        _label('schedules.condition', hint: 'schedules.condition_hint'),
+                        _label('schedules.account'),
                         V2Select<String>(
-                          value: _condition,
+                          value: _adapterId,
                           options: [
-                            V2SelectOption(value: 'none', label: context.tr('schedules.cond_none')),
-                            V2SelectOption(value: 'inactive', label: context.tr('schedules.cond_inactive')),
-                            if (_condition == 'custom')
-                              V2SelectOption(value: 'custom', label: context.tr('schedules.cond_custom')),
+                            if (_legacyAccount)
+                              V2SelectOption(
+                                value: '',
+                                label: context.tr('schedules.account_legacy', {'platform': _schedulePlatformLabel(_platform)}),
+                              )
+                            else if (_adapterId.isEmpty)
+                              V2SelectOption(value: '', label: context.tr('schedules.account_none')),
+                            if (_adapterId.isNotEmpty && !widget.adapters.any((a) => a.id == _adapterId))
+                              V2SelectOption(
+                                value: _adapterId,
+                                label: context.tr('schedules.account_legacy', {'platform': _schedulePlatformLabel(_platform)}),
+                              ),
+                            for (final a in widget.adapters)
+                              V2SelectOption(value: a.id, label: a.name),
                           ],
-                          onChanged: (v) => setState(() => _condition = v),
+                          onChanged: (v) => setState(() {
+                            _adapterId = v;
+                            final matched = widget.adapters.where((a) => a.id == v);
+                            if (matched.isNotEmpty) {
+                              _platform = matched.first.chatPlatform;
+                            }
+                          }),
                         ),
-                        if (_condition == 'inactive') ...[
+                        const SizedBox(height: 10),
+                        _label('schedules.target_type'),
+                        V2Select<String>(
+                          value: _targetType,
+                          options: [
+                            V2SelectOption(value: 'group', label: context.tr('common.group')),
+                            V2SelectOption(value: 'private', label: context.tr('common.private_chat')),
+                          ],
+                          onChanged: (v) => setState(() => _targetType = v),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _targetIdCtrl,
+                          decoration: InputDecoration(
+                            labelText: context.tr('schedules.target_id'),
+                            hintText: context.tr('schedules.target_id_ph'),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: V2Select<String>(
+                                value: _triggerType,
+                                options: [
+                                  V2SelectOption(value: 'daily', label: context.tr('schedules.trig_daily')),
+                                  V2SelectOption(value: 'interval', label: context.tr('schedules.trig_interval')),
+                                  V2SelectOption(value: 'once', label: context.tr('schedules.trig_once')),
+                                ],
+                                onChanged: (v) => setState(() => _triggerType = v),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: V2Select<String>(
+                                value: _action,
+                                options: [
+                                  V2SelectOption(value: 'send', label: context.tr('common.send_message')),
+                                  V2SelectOption(value: 'command', label: context.tr('schedules.action_command')),
+                                  V2SelectOption(value: 'leave', label: context.tr('schedules.action_leave')),
+                                  if (_action == 'lua')
+                                    V2SelectOption(value: 'lua', label: context.tr('schedules.action_lua')),
+                                ],
+                                onChanged: (v) => setState(() => _action = v),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        if (_triggerType == 'interval')
+                          TextField(
+                            controller: _intervalCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(labelText: '${context.tr('schedules.interval_label')} (${context.tr('schedules.interval_unit')})'),
+                          )
+                        else ...[
+                          TextField(
+                            controller: _cronTimeCtrl,
+                            decoration: InputDecoration(
+                              labelText: context.tr('schedules.time'),
+                              hintText: '09:00',
+                            ),
+                          ),
+                          if (_triggerType == 'daily') ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              _days.isEmpty
+                                  ? '${context.tr('schedules.days')} ${context.tr('schedules.everyday')}'
+                                  : context.tr('schedules.days'),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: tokens.mutedForeground,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (var d = 0; d < 7; d++)
+                                  FilterChip(
+                                    label: Text(context.tr('schedules.week_short').split(',')[d]),
+                                    selected: _days.contains(d),
+                                    onSelected: (sel) => setState(() {
+                                      if (sel) {
+                                        _days.add(d);
+                                      } else {
+                                        _days.remove(d);
+                                      }
+                                    }),
+                                  ),
+                              ],
+                            ),
+                          ],
+                          if (_triggerType == 'once') ...[
+                            const SizedBox(height: 10),
+                            TextField(
+                              controller: _onceDateCtrl,
+                              decoration: InputDecoration(
+                                labelText: context.tr('schedules.once_date'),
+                                hintText: '2026-12-01',
+                              ),
+                            ),
+                          ],
+                        ],
+                        if (_action != 'leave') ...[
                           const SizedBox(height: 10),
                           TextField(
-                            controller: _idleDaysCtrl,
-                            keyboardType: TextInputType.number,
+                            controller: _contentCtrl,
+                            maxLines: 3,
                             decoration: InputDecoration(
-                              labelText: context.tr('schedules.cond_inactive'),
-                              suffixText: context.tr('schedules.cond_days_suffix'),
+                              labelText: _action == 'command' ? context.tr('schedules.plugin_command') : context.tr('schedules.content'),
+                              hintText: _action == 'command' ? context.tr('schedules.plugin_command_placeholder') : context.tr('schedules.content_placeholder'),
+                              helperText: _action == 'command' ? context.tr('schedules.plugin_command_hint') : null,
+                              helperMaxLines: 4,
                             ),
                           ),
                         ],
-                        if (_condition == 'custom') ...[
+                        if (_targetType == 'group') ...[
                           const SizedBox(height: 10),
-                          TextField(
-                            controller: _conditionCtrl,
-                            decoration: InputDecoration(
-                              labelText: context.tr('schedules.cond_custom'),
-                            ),
+                          _label('schedules.condition', hint: 'schedules.condition_hint'),
+                          V2Select<String>(
+                            value: _condition,
+                            options: [
+                              V2SelectOption(value: 'none', label: context.tr('schedules.cond_none')),
+                              V2SelectOption(value: 'inactive', label: context.tr('schedules.cond_inactive')),
+                              if (_condition == 'custom')
+                                V2SelectOption(value: 'custom', label: context.tr('schedules.cond_custom')),
+                            ],
+                            onChanged: (v) => setState(() => _condition = v),
                           ),
+                          if (_condition == 'inactive') ...[
+                            const SizedBox(height: 10),
+                            TextField(
+                              controller: _idleDaysCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: InputDecoration(
+                                labelText: context.tr('schedules.cond_inactive'),
+                                suffixText: context.tr('schedules.cond_days_suffix'),
+                              ),
+                            ),
+                          ],
+                          if (_condition == 'custom') ...[
+                            const SizedBox(height: 10),
+                            TextField(
+                              controller: _conditionCtrl,
+                              decoration: InputDecoration(
+                                labelText: context.tr('schedules.cond_custom'),
+                              ),
+                            ),
+                          ],
                         ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),

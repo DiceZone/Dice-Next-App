@@ -949,7 +949,7 @@ class _SettingsPageState extends State<SettingsPage> {
               : app.updateAvailable
                   ? l10n.t('about.phase_available')
                   : l10n.t('about.phase_up_to_date'),
-          redDot: sec == _SysSection.updates && app.updateAvailable,
+          isNew: sec == _SysSection.updates && app.updateAvailable,
           showChevron: true,
           onTap: () => _pushSubPage(
             title: _sectionTitle(sec, l10n),
@@ -1041,7 +1041,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                             ),
                                             title: title,
                                             value: indexValue(sec),
-                                            redDot: sec == _SysSection.about &&
+                                            isNew: sec == _SysSection.about &&
                                                 app.updateAvailable,
                                             showChevron: true,
                                             onTap: () => _openMobileSection(sec),

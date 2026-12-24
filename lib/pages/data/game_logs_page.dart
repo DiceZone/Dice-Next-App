@@ -1072,6 +1072,7 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
       children: [
         V2Button(
           variant: V2ButtonVariant.outline,
+          step: true,
           size: V2ButtonSize.icon,
           icon: LucideIcons.chevronLeft,
           tooltip: l10n.t('common.previous_page'),
@@ -1088,6 +1089,7 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
         ),
         V2Button(
           variant: V2ButtonVariant.outline,
+          step: true,
           size: V2ButtonSize.icon,
           icon: LucideIcons.chevronRight,
           tooltip: l10n.t('common.next_page'),

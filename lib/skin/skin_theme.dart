@@ -8,8 +8,10 @@ import 'skin_painter.dart';
 import 'skin_spec.dart';
 
 export 'skin.dart';
-export 'skin_effects.dart' show SkinContainer, SkinSurface, skinPlays;
+export 'skin_effects.dart' show SkinContainer, SkinTabRow, SkinTabSpot, SkinSurface, SkinPanel, skinPlays;
+export 'skin_overlay.dart' show SkinDialogBody;
 export 'skin_painter.dart' show SkinDecoration, skinFrame;
+export 'skin_sign.dart' show SkinNew, SkinSign;
 export 'skin_spec.dart' show SkinMode, SkinState, skinIndexSpan, skinLoginName;
 
 /// 已经载入图片、可以直接使用的皮肤。
@@ -47,6 +49,9 @@ class SkinTheme {
     assert(skinParts.containsKey(part), 'Unknown skin part $part');
     return loaded.skin.parts[part]?[mode]?.resolve(states);
   }
+
+  /// 皮肤是否单独设置了 [part] 在 [state] 下的样子。
+  bool styles(String part, SkinState state) => loaded.skin.parts[part]?[mode]?.states.containsKey(state) ?? false;
 
   /// 手写的圆角方框跟随卡片外形；切角皮肤里它们保持直角。皮肤没有指定时为 null。
   static double? radiusScale(Skin skin, SkinMode mode) => switch (skin.parts['card']?[mode]?.normal.shape) {

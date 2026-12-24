@@ -1678,12 +1678,15 @@ class _ChatPageState extends State<ChatPage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  message,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    height: 1.5,
-                    color: tokens.mutedForeground,
+                SkinDialogBody(
+                  margin: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    message,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.5,
+                      color: tokens.mutedForeground,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -5106,7 +5109,7 @@ class _ChatPageState extends State<ChatPage> {
 
     return StudioGroupedStyleScope(
       groupedSheet: true,
-      child: Container(
+      child: SkinPanel(
         width: 348,
         decoration: tokens.skinned(
           'dialog',
@@ -7547,62 +7550,64 @@ class _VariablePickerDialogState extends State<_VariablePickerDialog> {
               ),
               const SizedBox(height: 12),
               Flexible(
-                child: filtered.isEmpty
-                    ? Center(
-                        child: Text(
-                          context.tr('app_native.ui.chat.s173'),
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: tokens.mutedForeground,
+                child: SkinDialogBody(
+                  child: filtered.isEmpty
+                      ? Center(
+                          child: Text(
+                            context.tr('app_native.ui.chat.s173'),
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: tokens.mutedForeground,
+                            ),
                           ),
-                        ),
-                      )
-                    : ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: filtered.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 6),
-                        itemBuilder: (_, idx) {
-                          final (token, desc) = filtered[idx];
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(tokens.r(10)),
-                            onTap: () => Navigator.of(context).pop(token),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: tokens.surface,
-                                borderRadius: BorderRadius.circular(tokens.r(10)),
-                              ),
-                              child: Row(
-                                children: [
-                                  Text(
-                                    token,
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontFamily: 'monospace',
-                                      fontWeight: FontWeight.w600,
-                                      color: tokens.primary,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: OverflowText(
-                                      desc,
-                                      textAlign: TextAlign.right,
+                        )
+                      : ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 6),
+                          itemBuilder: (_, idx) {
+                            final (token, desc) = filtered[idx];
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(tokens.r(10)),
+                              onTap: () => Navigator.of(context).pop(token),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: tokens.surface,
+                                  borderRadius: BorderRadius.circular(tokens.r(10)),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Text(
+                                      token,
                                       style: TextStyle(
                                         fontSize: 12.5,
-                                        color: tokens.mutedForeground,
+                                        fontFamily: 'monospace',
+                                        fontWeight: FontWeight.w600,
+                                        color: tokens.primary,
                                       ),
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: OverflowText(
+                                        desc,
+                                        textAlign: TextAlign.right,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: tokens.mutedForeground,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          );
-                        },
-                      ),
+                            );
+                          },
+                        ),
+                ),
               ),
             ],
           ),

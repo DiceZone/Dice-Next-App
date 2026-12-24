@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
+import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../utils/core_time.dart';
@@ -550,11 +551,7 @@ class _LegacyImportPageState extends State<LegacyImportPage> {
           ),
           if (view.reloadRequired)
             StudioGroupedRow(
-              leading: Icon(
-                LucideIcons.triangleAlert,
-                size: 18,
-                color: tokens.warning,
-              ),
+              leading: SkinSign('alert', size: 18, child: Icon(LucideIcons.triangleAlert, size: 18, color: tokens.warning)),
               title: context.tr('legacy_import.reload'),
               titleMaxLines: 4,
             ),

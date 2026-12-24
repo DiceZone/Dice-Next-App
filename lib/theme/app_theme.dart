@@ -386,7 +386,11 @@ class AppTheme {
         ),
         states,
       );
-      return skinned == null ? null : SkinInputBorder(skinned);
+      if (skinned == null) return null;
+      final rest = states.contains(SkinState.focus) &&
+          t.skin!.still &&
+          skinned.box.motion != null;
+      return SkinInputBorder(rest ? skinned.rested(rim: true) : skinned);
     }
 
     final toast = decoration('toast', popover);

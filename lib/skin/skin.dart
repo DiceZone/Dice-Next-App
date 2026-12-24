@@ -38,8 +38,14 @@ class SkinBox {
   List<SkinEffect> get effects => values['effects'] as List<SkinEffect>? ?? const [];
   SkinMotion? get motion => values['motion'] as SkinMotion?;
 
-  /// 页首右侧的页码组合。标题与说明需要为它让出位置。
-  SkinMark? get sideIndex => marks.where((mark) => mark.kind == 'index' && mark.side.endsWith('r')).firstOrNull;
+  /// 登录卡片的外框。
+  SkinFrame? get frame => values['frame'] as SkinFrame?;
+
+  /// 遮罩下方内容的模糊程度。
+  double get blur => values['blur'] as double? ?? 0;
+
+  /// 页首右侧的页码或实色页名。标题与说明需要为它让出位置。
+  SkinMark? get sideIndex => marks.where((mark) => mark.kind == 'index' && mark.side.endsWith('r') || mark.separateName).firstOrNull;
   List<double>? get pad => values['pad'] as List<double>?;
 
   /// 后者整项覆盖前者；只有 font 逐项合并。
@@ -103,7 +109,7 @@ class SkinTexture {
   /// 图块在移动方向上重复一次的距离；不能无缝移动的底纹为 0。
   double get period => switch (kind) {
         'image' || 'halftone' => 0,
-        'stripes' => size * math.sqrt2,
+        'stripes' || 'hatch' => size * math.sqrt2,
         'checker' => size * 2,
         _ => size,
       };
@@ -114,6 +120,8 @@ class SkinTexture {
 }
 
 class SkinMark {
+  bool get separateName => kind == 'text' && text == skinPageName && side == 'tr' && color.a == 1;
+
   const SkinMark(
     this.kind,
     this.side,
@@ -187,6 +195,21 @@ class SkinMark {
       };
 }
 
+/// 登录卡片的外框，宽屏上加宽到 [width]。reel 上下各有一个机壳，卡片从两端的开口之间展开；wide 只有加宽的卡片。
+/// [src] 为左上角的图案，超出卡片的部分不显示。
+class SkinFrame {
+  const SkinFrame(this.kind, {required this.color, required this.text, required this.width, required this.vents, required this.arrow, required this.size, required this.x, required this.y, required this.rotate, this.src});
+  final String kind, text;
+  final Color color;
+  final double width, size, x, y, rotate;
+  final bool vents, arrow;
+  final String? src;
+
+  Map<String, Object?> toJson() => {
+        'kind': kind, 'color': skinHex(color), 'text': text, 'width': width, 'vents': vents, 'arrow': arrow, 'size': size, 'x': x, 'y': y, 'rotate': rotate, 'src': ?src,
+      };
+}
+
 /// 载入动画旁的文字，用字母轮廓绘制。各项的含义与装饰文字相同。
 class SkinLabel {
   const SkinLabel(this.text, {this.face = 'line', this.size = 9, this.outline = 0, this.stretch = 1, this.spacing = 0.32, this.italic = false});
@@ -200,10 +223,34 @@ class SkinLabel {
 
 /// 元件的动效，见 [skinMotions]。
 class SkinMotion {
-  const SkinMotion(this.kind, this.color);
+  const SkinMotion(this.kind, this.color, {this._seconds, this.speed, this._grow, this.words, this.plate, this.caps, this.next});
   final String kind;
   final Color color;
-  Map<String, Object?> toJson() => {'kind': kind, 'color': skinHex(color)};
+  final double? _seconds, _grow;
+
+  /// drive：底纹每秒移动的像素数，以及是否显示按钮文字对应的英文。
+  final double? speed;
+  final bool? words;
+
+  /// 选项卡的 pop：横排的选中项是否画成斜边底板。[caps] 是竖排两端的横条，App 没有竖排的选项卡。
+  final bool? plate, caps;
+
+  /// “有新版本”的标记依次闪过的第二种颜色，[color] 为第一种。
+  final Color? next;
+
+  /// 一轮的秒数。
+  double get seconds => _seconds ?? skinMotionSeconds[kind]!;
+
+  /// 按钮与横排选项卡放大的百分比。
+  double growOf(String part) => _grow ?? skinGrowOf(part);
+
+  /// 来回变化的动效在 [now] 秒时的进度。
+  double phase(double now) => .5 - .5 * math.cos(now * math.pi / seconds);
+
+  Map<String, Object?> toJson() => {
+        'kind': kind, 'color': skinHex(color), 'seconds': ?_seconds, 'grow': ?_grow, 'speed': ?speed, 'words': ?words, 'plate': ?plate, 'caps': ?caps,
+        if (next case final next?) 'next': skinHex(next),
+      };
 }
 
 /// 页面与登录页的动态背景。
@@ -211,20 +258,31 @@ class SkinMotion {
 /// - drift：底纹向 [to] 匀速移动，[speed] 为每秒像素数。
 /// - particles：[count] 为每百万平方像素的粒子数。
 /// - marquee：横向缓慢移动的一行大字；[size] 为字高，[y] 为垂直位置的百分比。
+/// - bands：倾斜的特大文字与图形，分成两组缓慢移动；[angle] 为倾斜的度数，[lines] 依次替换默认的短句，[figures] 为 false 时不穿插图形。
+/// - sweep：切换页面的过场，[color]、[next]、[last] 为三层色块，[stripes] 为斜线的间隔，[angle] 为斜线的角度，[edge] 为色块两侧的形状，
+///   [band] 与 [ink] 为横带与名称的颜色，[seconds] 为全长。只用在页面。
 /// - figure：由粒子聚成的骰子；[size] 为直径，[x] 与 [y] 为中心位置的百分比，[seconds] 为旋转一圈所需的时间。
 ///
-/// 停止特效后，marquee 与 figure 保持不动，particles 不显示。
+/// 停止特效后，marquee、bands 与 figure 保持不动，particles 不显示。
 class SkinEffect {
-  const SkinEffect(this.kind, {this.to = '', this.speed = 0, this.color, this.size = 0, this.seconds = 0, this.style = '', this.shape = '', this.count = 0, this.text = '', this.stretch = 1, this.x = 0, this.y = 0});
-  final String kind, to, style, shape, text;
-  final double speed, size, seconds, stretch, x, y;
-  final Color? color;
+  const SkinEffect(this.kind, {this.to = '', this.speed = 0, this.color, this.next, this.size = 0, this.seconds = 0, this.style = '', this.shape = '', this.count = 0, this.text = '', this.stretch = 1, this.x = 0, this.y = 0,
+      this.angle = 0, this.figures = true, this.lines = const [], this.last, this.band, this.ink, this.edge = '', this.stripes = 0, this.name = true});
+  final String kind, to, style, shape, text, edge;
+  final double speed, size, seconds, stretch, x, y, angle, stripes;
+  final Color? color, next, last, band, ink;
+  final bool figures, name;
+  final List<String> lines;
   final int count;
 
   Map<String, Object?> toJson() => {
         'kind': kind,
         ...switch (kind) {
           'drift' => {'to': to, 'speed': speed},
+          'bands' => {'text': text, 'color': skinHex(color!), 'size': size, 'speed': speed, 'angle': angle, 'to': to, 'figures': figures, if (lines.isNotEmpty) 'lines': lines},
+          'sweep' => {
+              'color': skinHex(color!), 'next': skinHex(next!), 'last': skinHex(last!), 'seconds': seconds, 'to': to, 'edge': edge, 'stripes': stripes, 'angle': angle,
+              'name': name, 'band': skinHex(band!), 'ink': skinHex(ink!),
+            },
           'marquee' => {'text': text, 'color': skinHex(color!), 'size': size, 'stretch': stretch, 'y': y, 'to': to, 'speed': speed},
           'figure' => {'shape': shape, 'color': skinHex(color!), 'size': size, 'x': x, 'y': y, 'seconds': seconds},
           _ => {'style': style, 'shape': shape, 'color': skinHex(color!), 'size': size, 'count': count, 'speed': speed},

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../skin/skin_theme.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/local_file_io.dart';
@@ -139,11 +140,7 @@ class ModuleInfoSections extends StatelessWidget {
             children: [
               for (final warning in warnings)
                 StudioGroupedRow(
-                  leading: Icon(
-                    LucideIcons.triangleAlert,
-                    size: 17,
-                    color: tokens.warning,
-                  ),
+                  leading: SkinSign('alert', size: 17, child: Icon(LucideIcons.triangleAlert, size: 17, color: tokens.warning)),
                   title: warning,
                 ),
             ],

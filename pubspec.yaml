@@ -57,6 +57,7 @@ flutter:
     - assets/skins/industrial/
     - assets/skins/outland/
     - assets/skins/street/
+    - assets/skins/street/images/
     - assets/skins/tactical/
     - assets/skins/terminal/
   fonts:

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../api/api_models.dart';
 import '../l10n/app_localizations.dart';
+import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../utils/core_time.dart';
@@ -1104,20 +1105,28 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  context.tr('mcp.secret_hint'),
-                  style: TextStyle(fontSize: 13, color: tokens.warning),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: tokens.surface,
-                    borderRadius: BorderRadius.circular(tokens.r(10)),
-                  ),
-                  child: SelectableText(
-                    token,
-                    style: const TextStyle(fontSize: 12.5, fontFamily: 'monospace'),
+                SkinDialogBody(
+                  margin: const EdgeInsets.only(top: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        context.tr('mcp.secret_hint'),
+                        style: TextStyle(fontSize: 13, color: tokens.warning),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: tokens.surface,
+                          borderRadius: BorderRadius.circular(tokens.r(10)),
+                        ),
+                        child: SelectableText(
+                          token,
+                          style: const TextStyle(fontSize: 12.5, fontFamily: 'monospace'),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -1472,11 +1481,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
           StudioGroupedSection(
             children: [
               StudioGroupedRow(
-                leading: Icon(
-                  LucideIcons.triangleAlert,
-                  size: 19,
-                  color: tokens.warning,
-                ),
+                leading: SkinSign('alert', size: 19, child: Icon(LucideIcons.triangleAlert, size: 19, color: tokens.warning)),
                 title: context.tr('mcp.restore_reset_hint'),
                 titleMaxLines: 6,
               ),
@@ -1790,41 +1795,23 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
               ),
               const SizedBox(height: 14),
               Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextField(
-                        controller: _nameCtrl,
-                        decoration: InputDecoration(
-                          labelText: context.tr('mcp.name'),
+                child: SkinDialogBody(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: _nameCtrl,
+                          decoration: InputDecoration(
+                            labelText: context.tr('mcp.name'),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              context.tr('mcp.enabled_grant'),
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                color: tokens.foreground,
-                              ),
-                            ),
-                          ),
-                          V2Switch(
-                            value: _enabled,
-                            onChanged: (v) => setState(() => _enabled = v),
-                          ),
-                        ],
-                      ),
-                      if (widget.existing != null) ...[
                         const SizedBox(height: 12),
                         Row(
                           children: [
                             Expanded(
                               child: Text(
-                                context.tr('mcp.renew'),
+                                context.tr('mcp.enabled_grant'),
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   color: tokens.foreground,
@@ -1832,101 +1819,121 @@ class _McpGrantDialogState extends State<_McpGrantDialog> {
                               ),
                             ),
                             V2Switch(
-                              value: _setExpiry,
-                              onChanged: (v) => setState(() => _setExpiry = v),
+                              value: _enabled,
+                              onChanged: (v) => setState(() => _enabled = v),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          context.tr('mcp.renew_hint'),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: tokens.mutedForeground,
+                        if (widget.existing != null) ...[
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  context.tr('mcp.renew'),
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: tokens.foreground,
+                                  ),
+                                ),
+                              ),
+                              V2Switch(
+                                value: _setExpiry,
+                                onChanged: (v) => setState(() => _setExpiry = v),
+                              ),
+                            ],
                           ),
-                        ),
-                      ],
-                      if (_setExpiry) ...[
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _daysCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: context.tr('mcp.expiry'),
-                            helperText: context.tr('mcp.expiry_hint'),
-                            helperMaxLines: 3,
+                          const SizedBox(height: 4),
+                          Text(
+                            context.tr('mcp.renew_hint'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: tokens.mutedForeground,
+                            ),
                           ),
-                        ),
-                      ],
-                      const SizedBox(height: 14),
-                      Text(
-                        context.tr('mcp.tools'),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: tokens.mutedForeground,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      for (final (code, label) in widget.availableTools)
-                        CheckboxListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          value: _tools.contains(code),
-                          title: Text(label, style: const TextStyle(fontSize: 13)),
-                          onChanged: (v) => setState(() {
-                            if (v == true) {
-                              _tools.add(code);
-                            } else {
-                              _tools.remove(code);
-                            }
-                          }),
-                        ),
-                      if (_tools.contains('get_character_card')) ...[
-                        const SizedBox(height: 10),
+                        ],
+                        if (_setExpiry) ...[
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _daysCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: context.tr('mcp.expiry'),
+                              helperText: context.tr('mcp.expiry_hint'),
+                              helperMaxLines: 3,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 14),
                         Text(
-                          context.tr('app_native.ui.settings_cloud_mcp.s128', {'p0': '${_cardIds.length}'}),
+                          context.tr('mcp.tools'),
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                             color: tokens.mutedForeground,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        if (widget.cardOptions.isEmpty)
+                        const SizedBox(height: 8),
+                        for (final (code, label) in widget.availableTools)
+                          CheckboxListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            value: _tools.contains(code),
+                            title: Text(label, style: const TextStyle(fontSize: 13)),
+                            onChanged: (v) => setState(() {
+                              if (v == true) {
+                                _tools.add(code);
+                              } else {
+                                _tools.remove(code);
+                              }
+                            }),
+                          ),
+                        if (_tools.contains('get_character_card')) ...[
+                          const SizedBox(height: 10),
                           Text(
-                            context.tr('app_native.ui.settings_cloud_mcp.s129'),
+                            context.tr('app_native.ui.settings_cloud_mcp.s128', {'p0': '${_cardIds.length}'}),
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
                               color: tokens.mutedForeground,
                             ),
-                          )
-                        else
-                          for (final c in widget.cardOptions)
-                            CheckboxListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              value: _cardIds.contains(
-                                (c['card_id'] as num?)?.toInt() ?? -1,
+                          ),
+                          const SizedBox(height: 6),
+                          if (widget.cardOptions.isEmpty)
+                            Text(
+                              context.tr('app_native.ui.settings_cloud_mcp.s129'),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: tokens.mutedForeground,
                               ),
-                              title: Text(
-                                '${c['name'] ?? '#${c['card_id']}'} (${c['user_id'] ?? ''})',
-                                style: const TextStyle(fontSize: 12.5),
+                            )
+                          else
+                            for (final c in widget.cardOptions)
+                              CheckboxListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                value: _cardIds.contains(
+                                  (c['card_id'] as num?)?.toInt() ?? -1,
+                                ),
+                                title: Text(
+                                  '${c['name'] ?? '#${c['card_id']}'} (${c['user_id'] ?? ''})',
+                                  style: const TextStyle(fontSize: 12.5),
+                                ),
+                                onChanged: (v) {
+                                  final id = (c['card_id'] as num?)?.toInt();
+                                  if (id == null) return;
+                                  setState(() {
+                                    if (v == true) {
+                                      _cardIds.add(id);
+                                    } else {
+                                      _cardIds.remove(id);
+                                    }
+                                  });
+                                },
                               ),
-                              onChanged: (v) {
-                                final id = (c['card_id'] as num?)?.toInt();
-                                if (id == null) return;
-                                setState(() {
-                                  if (v == true) {
-                                    _cardIds.add(id);
-                                  } else {
-                                    _cardIds.remove(id);
-                                  }
-                                });
-                              },
-                            ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),

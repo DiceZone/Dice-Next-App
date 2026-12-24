@@ -93,6 +93,31 @@ class SkinDecoration extends Decoration {
   @override
   BoxPainter createBoxPainter([VoidCallback? onChanged]) => _SkinPainter(this);
 
+  /// 外框改画在内容之上，放在卡片里、铺满整行的底色不会盖住它。没有外框或使用图片外框时为 null。
+  ({SkinDecoration under, SkinDecoration over})? get split {
+    if (box.border == null || box.image != null) return null;
+    final (under, over) = _split[box] ??= (
+      SkinBox({...box.values, 'border': null}),
+      SkinBox({'fill': null, 'shadow': null, 'border': box.border, 'shape': ?box.shape}),
+    );
+    return (
+      under: SkinDecoration(under, base, images, pageName: pageName, hover: hover, safeBottom: safeBottom, frame: frame),
+      over: SkinDecoration(over, BoxDecoration(borderRadius: base.borderRadius), images),
+    );
+  }
+
+  static final _split = Expando<(SkinBox, SkinBox)>();
+
+  /// 不播放动效时的样子：单色的底色停在动效的 color，[rim] 为输入框，改为外框的颜色。
+  SkinDecoration rested({bool rim = false}) {
+    final color = box.motion!.color, border = _border;
+    if (rim ? border == null : box.values['fill'] is! Color) return this;
+    final still = _rested[box] ??= SkinBox({...box.values, if (rim) 'border': SkinBorder(color, border!.width) else 'fill': color});
+    return SkinDecoration(still, base, images, pageName: pageName, hover: hover, safeBottom: safeBottom, frame: frame);
+  }
+
+  static final _rested = Expando<SkinBox>();
+
   /// 只画上层的外框与标记，用于底色由 Material 自己绘制的元件。
   void paintForeground(Canvas canvas, Rect rect, [TextDirection? direction]) {
     final shape = _outline(rect, direction);
@@ -257,7 +282,7 @@ class SkinDecoration extends Decoration {
     final text = named ? pageName : mark.text;
     if (text.isEmpty) return;
     var (size, path) = _letters(mark, text, mark.size);
-    final limit = rect.width * skinPageNameSpan;
+    final limit = rect.width * (mark.separateName ? skinIndexSpan : skinPageNameSpan);
     if (named && size.width > limit) (size, path) = _letters(mark, text, mark.size * limit / size.width);
     final area = mark.rotate == 0 ? size : size.flipped, stroke = skinStroke(mark.face, size.height, mark.outline);
     canvas.save();
@@ -283,7 +308,7 @@ class SkinDecoration extends Decoration {
   static List<(Offset, Size, Path, Color)> _indexParts(SkinMark mark, String name) {
     String two(int value) => '$value'.padLeft(2, '0');
     final size = mark.size, ink = mark.ink!, at = name == skinLoginName ? '00' : two(skinPages.indexOf(name) + 1);
-    final (number, digits) = skinLetters(at, size, stretch: 0.95, spacing: -0.03);
+    final (number, digits) = skinLetters(at, size, spacing: -0.03);
     final (title, letters) = skinLetters(name, size * 0.25, spacing: 0.1);
     final (counter, count) = skinLetters('// $at / ${two(skinPages.length)}', size * 0.18, face: 'line');
     final (label, words) = skinLetters(mark.label, size * 0.095, spacing: 0.4);
@@ -299,7 +324,7 @@ class SkinDecoration extends Decoration {
   }
 
   /// 页码组合的宽度。
-  static double indexWidth(SkinMark mark, String name) => [
+  static double indexWidth(SkinMark mark, String name) => mark.separateName ? _letters(mark, name, mark.size).$1.width : [
         for (final (offset, size, _, _) in _indexParts(mark, name)) offset.dx + size.width,
       ].reduce(math.max);
 
@@ -310,7 +335,7 @@ class SkinDecoration extends Decoration {
           if (mark.kind == 'index')
             mark.size * skinIndexHeight * math.min(1, width * skinIndexSpan / indexWidth(mark, name))
           else if (mark.text == skinPageName)
-            mark.size * math.min(1, width * skinPageNameSpan / _letters(mark, name, mark.size).$1.width),
+            mark.size * math.min(1, width * (mark.separateName ? skinIndexSpan : skinPageNameSpan) / _letters(mark, name, mark.size).$1.width),
       ].reduce(math.max);
 
   static (Size, Path) _letters(SkinMark mark, String text, double size) =>
@@ -392,6 +417,20 @@ class SkinDecoration extends Decoration {
     switch (texture.kind) {
       case 'stripes':
         return _diagonals(canvas, rect, 1, size, color);
+      case 'hatch':
+        // 与 stripes 方向相反，线与间隔各占一半。
+        final step = size * math.sqrt2, tall = rect.height;
+        canvas.save();
+        canvas.clipRect(rect);
+        canvas.drawPoints(
+          ui.PointMode.lines,
+          [for (var x = rect.left - tall; x < rect.right + step; x += step) ...[Offset(x, rect.top), Offset(x + tall, rect.bottom)]],
+          Paint()
+            ..color = color
+            ..strokeWidth = size * 0.52,
+        );
+        canvas.restore();
+        return;
       case 'contour':
         final scale = size / 1000;
         for (var y = rect.top; y < rect.bottom; y += size) {

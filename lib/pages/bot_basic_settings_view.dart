@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../api/api_models.dart';
 import '../l10n/app_localizations.dart';
+import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../utils/core_time.dart';
@@ -3290,12 +3291,15 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
                                   ),
                                 ),
                                 const SizedBox(height: 10),
-                                Text(
-                                  context.tr('global_opts.official_direct_bind_confirm'),
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    height: 1.5,
-                                    color: tokens.mutedForeground,
+                                SkinDialogBody(
+                                  margin: const EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    context.tr('global_opts.official_direct_bind_confirm'),
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      height: 1.5,
+                                      color: tokens.mutedForeground,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(height: 18),

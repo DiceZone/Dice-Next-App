@@ -129,6 +129,7 @@ Set<String> skinImages(Skin skin) => {
           for (final box in [part.normal, ...part.states.values]) ...[
             if (box.image case final image?) image.src,
             if (box.texture case final texture? when texture.kind == 'image') texture.src,
+            ?box.frame?.src,
           ],
     };
 

@@ -858,7 +858,7 @@ Future<bool> showBatchMarkdownConvertDialog(
                 if (loading)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Center(child: CircularProgressIndicator()),
+                    child: Center(child: StudioLoading()),
                   )
                 else if (error != null)
                   Text(
@@ -1027,7 +1027,7 @@ Future<void> showPersonaAccessPolicyPage(
               if (loading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(child: StudioLoading()),
                 )
               else if (adapters.isEmpty)
                 Text(context.tr('common.empty'))

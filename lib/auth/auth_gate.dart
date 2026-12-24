@@ -9,6 +9,7 @@ import '../l10n/app_localizations.dart';
 import '../pages/feedback_view.dart';
 import '../widgets/adapter_sub_page.dart';
 import '../platform/core_discovery.dart';
+import '../skin/skin_frame.dart';
 import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
@@ -388,6 +389,7 @@ class _AuthGateState extends State<AuthGate> {
     }
 
     final login = tokens.skinBox('login');
+    final frame = tokens.skinBox('login.card')?.frame;
     final width = MediaQuery.sizeOf(context).width;
     final place = login == null || width < 960 ? 'center' : login.place;
 
@@ -444,11 +446,11 @@ class _AuthGateState extends State<AuthGate> {
                   vertical: 36,
                 ),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 376),
+                  constraints: BoxConstraints(maxWidth: frame?.width ?? 376),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
+                      if (frame != null) cardContent else Container(
                         width: double.infinity,
                         padding: const EdgeInsets.fromLTRB(28, 30, 28, 26),
                         decoration: tokens.skinned(
@@ -540,7 +542,10 @@ class _AuthGateState extends State<AuthGate> {
                           !_editingCoreUrl &&
                           app.authPhase != AuthGatePhase.unreachable) ...[
                         const SizedBox(height: 12),
-                        _buildCoreSwitcher(app, l10n, tokens),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 376),
+                          child: _buildCoreSwitcher(app, l10n, tokens),
+                        ),
                       ],
                       const SizedBox(height: 14),
                       _buildQuickPreferencesBar(context, app, l10n, tokens),
@@ -671,14 +676,14 @@ class _AuthGateState extends State<AuthGate> {
     AppTokens tokens,
   ) {
     final busy = app.changingCoreConnection;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _form(
+      l10n.t('core.connect_title'),
+      tokens,
+      gap: 10,
       children: [
-        _brandHeader(l10n.t('core.connect_title'), tokens),
-        const SizedBox(height: 10),
         Text(
           l10n.t('core.standalone_welcome_desc'),
-          textAlign: TextAlign.center,
+          textAlign: _descAlign(tokens),
           style: TextStyle(
             fontSize: 12.5,
             height: 1.45,
@@ -761,6 +766,42 @@ class _AuthGateState extends State<AuthGate> {
       ],
     );
   }
+
+  /// 标题与表单的内容。皮肤为登录卡片设置了外框时，标题移到图案右侧，大标题为 [heading]，没有时为 [subtitle]。
+  Widget _form(
+    String subtitle,
+    AppTokens tokens, {
+    String? heading,
+    required double gap,
+    required List<Widget> children,
+  }) {
+    if (tokens.skinBox('login.card')?.frame case final frame?) {
+      return SkinLoginCard(
+        frame: frame,
+        decoration: tokens.skinned('login.card', const BoxDecoration()),
+        heading: heading ?? subtitle,
+        subtitle: heading == null ? 'Dice!Next' : subtitle,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _brandHeader(subtitle, tokens),
+        SizedBox(height: gap),
+        ...children,
+      ],
+    );
+  }
+
+  /// 说明文字在默认的卡片里居中，有外框时与标题一同靠左。
+  TextAlign _descAlign(AppTokens tokens) =>
+      tokens.skinBox('login.card')?.frame == null
+          ? TextAlign.center
+          : TextAlign.start;
 
   Widget _brandHeader(String subtitle, AppTokens tokens) {
     return Column(
@@ -864,11 +905,12 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Widget _buildLogin(AppState app, AppLocalizations l10n, AppTokens tokens) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _form(
+      l10n.t('header.panel_title'),
+      tokens,
+      heading: l10n.t('auth.login_dn'),
+      gap: 24,
       children: [
-        _brandHeader(l10n.t('header.panel_title'), tokens),
-        const SizedBox(height: 24),
         _fieldLabel(l10n.t('auth.password'), tokens),
         SecretTextField(
           controller: _passwordController,
@@ -920,14 +962,14 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Widget _buildSetup(AppState app, AppLocalizations l10n, AppTokens tokens) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _form(
+      l10n.t('auth.setup_title'),
+      tokens,
+      gap: 12,
       children: [
-        _brandHeader(l10n.t('auth.setup_title'), tokens),
-        const SizedBox(height: 12),
         Text(
           l10n.t('auth.setup_desc'),
-          textAlign: TextAlign.center,
+          textAlign: _descAlign(tokens),
           style: TextStyle(fontSize: 12.5, color: tokens.mutedForeground),
         ),
         const SizedBox(height: 20),
@@ -966,14 +1008,14 @@ class _AuthGateState extends State<AuthGate> {
     AppLocalizations l10n,
     AppTokens tokens,
   ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _form(
+      l10n.t('auth.setup_on_device_title'),
+      tokens,
+      gap: 14,
       children: [
-        _brandHeader(l10n.t('auth.setup_on_device_title'), tokens),
-        const SizedBox(height: 14),
         Text(
           l10n.t('auth.setup_on_device_desc'),
-          textAlign: TextAlign.center,
+          textAlign: _descAlign(tokens),
           style: TextStyle(fontSize: 13, color: tokens.foreground),
         ),
         const SizedBox(height: 12),
@@ -1005,14 +1047,14 @@ class _AuthGateState extends State<AuthGate> {
     AppLocalizations l10n,
     AppTokens tokens,
   ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _form(
+      l10n.t('auth.change_title'),
+      tokens,
+      gap: 10,
       children: [
-        _brandHeader(l10n.t('auth.change_title'), tokens),
-        const SizedBox(height: 10),
         Text(
           l10n.t('auth.change_desc'),
-          textAlign: TextAlign.center,
+          textAlign: _descAlign(tokens),
           style: TextStyle(fontSize: 12.5, color: tokens.mutedForeground),
         ),
         const SizedBox(height: 20),
@@ -1075,25 +1117,22 @@ class _AuthGateState extends State<AuthGate> {
         app.hasBundledCore &&
         app.bundledCoreRunning == false &&
         (app.isConnectedToBundledCore || app.bundledCoreUrl == null);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _brandHeader(
-          l10n.t(
+    return _form(
+      l10n.t(
             bundledStopped
                 ? 'core.bundled_stopped_title'
                 : 'core.unreachable_title',
           ),
-          tokens,
-        ),
-        const SizedBox(height: 12),
+      tokens,
+      gap: 12,
+      children: [
         Text(
           l10n.t(
             bundledStopped
                 ? 'core.bundled_stopped_desc'
                 : 'core.unreachable_desc',
           ),
-          textAlign: TextAlign.center,
+          textAlign: _descAlign(tokens),
           style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
         ),
         if (app.connectionError != null) ...[
@@ -1248,14 +1287,14 @@ class _AuthGateState extends State<AuthGate> {
     AppLocalizations l10n,
     AppTokens tokens,
   ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _form(
+      l10n.t('core.connect_title'),
+      tokens,
+      gap: 10,
       children: [
-        _brandHeader(l10n.t('core.connect_title'), tokens),
-        const SizedBox(height: 10),
         Text(
           l10n.t('core.connect_desc'),
-          textAlign: TextAlign.center,
+          textAlign: _descAlign(tokens),
           style: TextStyle(fontSize: 12.5, color: tokens.mutedForeground),
         ),
         const SizedBox(height: 20),

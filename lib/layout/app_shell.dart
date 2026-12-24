@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../skin/skin_sweep.dart';
 import '../skin/skin_theme.dart';
 import '../api/api_compat.dart';
 import '../l10n/app_localizations.dart';
@@ -311,8 +312,15 @@ class _AppShellState extends State<AppShell> {
       for (final check in _leaveGuards.toList().reversed) {
         if (!await check() || !mounted || widget.currentLocation != from) return;
       }
-      if (historyIndex != null) _locationIndex = historyIndex;
-      context.go(location);
+      void go() {
+        if (!mounted) return;
+        if (historyIndex != null) _locationIndex = historyIndex;
+        context.go(location);
+      }
+
+      // 同一个页面里换分区不播放过场。
+      if (Uri.parse(location).path == widget.currentPath) return go();
+      SkinSweep.run(skinPageNameOf(location), go);
     } finally {
       _checkingLeave = false;
     }
@@ -453,7 +461,9 @@ class _AppShellState extends State<AppShell> {
   void _selectBottomTab(BuildContext context, String path) {
     _mobileDrawerOpen.value = false;
     if (widget.currentPath == path && !_canRoutePop(context)) return;
-    context.go(path);
+    SkinSweep.run(skinPageNameOf(path), () {
+      if (context.mounted) context.go(path);
+    });
   }
 
   void _navigate(BuildContext context, String path) {
@@ -490,12 +500,18 @@ class _AppShellState extends State<AppShell> {
     if (isDesktop) {
       _replaceLocation(path);
     } else if (path == '/') {
-      _mobileDrawerOpen.value = false;
-      if (widget.currentPath != '/' || _canRoutePop(context)) {
-        context.go('/');
+      if (widget.currentPath == '/' && !_canRoutePop(context)) {
+        _mobileDrawerOpen.value = false;
+        return;
       }
+      SkinSweep.run(skinPageNameOf(path), () {
+        _mobileDrawerOpen.value = false;
+        if (context.mounted) context.go('/');
+      });
     } else {
-      _pushOrGo(context, path, fromDrawer: fromDrawer);
+      SkinSweep.run(skinPageNameOf(path), () {
+        if (context.mounted) _pushOrGo(context, path, fromDrawer: fromDrawer);
+      });
     }
   }
 
@@ -855,41 +871,43 @@ class _AppShellState extends State<AppShell> {
               padding: workspaceInsets,
               child: ClipRRect(
                 borderRadius: workspaceRadius,
-                child: SkinSurface(
-                  key: hasInsets
-                      ? const ValueKey('touch-workspace-surface')
-                      : null,
-                  decoration: tokens.skinned(
-                    'page',
-                    BoxDecoration(
-                      color: workspaceBackground,
-                      borderRadius: workspaceRadius,
-                      border: Border.all(
-                        color: tokens.hairline.withValues(alpha: 0.68),
+                child: SkinSweep(
+                  child: SkinSurface(
+                    key: hasInsets
+                        ? const ValueKey('touch-workspace-surface')
+                        : null,
+                    decoration: tokens.skinned(
+                      'page',
+                      BoxDecoration(
+                        color: workspaceBackground,
+                        borderRadius: workspaceRadius,
+                        border: Border.all(
+                          color: tokens.hairline.withValues(alpha: 0.68),
+                        ),
                       ),
+                      own: {
+                        'border',
+                        if (hasWallpaper) ...['fill', 'texture', 'effects'],
+                      },
                     ),
-                    own: {
-                      'border',
-                      if (hasWallpaper) ...['fill', 'texture', 'effects'],
-                    },
-                  ),
-                  child: Column(
-                    children: [
-                      if (app.restartingCore || app.coreDisconnected)
-                        _DisconnectedStrip(app: app, l10n: l10n),
-                      if (app.compat != CompatNotice.none)
-                        _CompatStrip(
-                          app: app,
-                          l10n: l10n,
-                          onOpenUpdates: () => _navigate(context, '/updates'),
+                    child: Column(
+                      children: [
+                        if (app.restartingCore || app.coreDisconnected)
+                          _DisconnectedStrip(app: app, l10n: l10n),
+                        if (app.compat != CompatNotice.none)
+                          _CompatStrip(
+                            app: app,
+                            l10n: l10n,
+                            onOpenUpdates: () => _navigate(context, '/updates'),
+                          ),
+                        Expanded(
+                          child: StudioSidePanelHost(
+                            key: _sidePanel,
+                            child: widget.child,
+                          ),
                         ),
-                      Expanded(
-                        child: StudioSidePanelHost(
-                          key: _sidePanel,
-                          child: widget.child,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -919,7 +937,7 @@ class _AppShellState extends State<AppShell> {
             l10n: l10n,
             onOpenUpdates: () => _navigate(context, '/updates'),
           ),
-        Expanded(child: widget.child),
+        Expanded(child: SkinSweep(child: widget.child)),
       ],
     );
   }
@@ -1177,7 +1195,7 @@ class _LeftNavRail extends StatelessWidget {
                           ),
                           child: Row(
                             children: [
-                              if (app.updateAvailable) ...[
+                              if (app.updateAvailable && !SkinSign.drawn(context, 'new')) ...[
                                 Container(
                                   width: 6,
                                   height: 6,
@@ -1189,14 +1207,18 @@ class _LeftNavRail extends StatelessWidget {
                                 const SizedBox(width: 6),
                               ],
                               Flexible(
-                                child: OverflowText(
-                                  versionText.isNotEmpty
-                                      ? versionText
-                                      : 'Dice!Next',
-                                  style: TextStyle(
-                                    fontSize: isDrawer ? 14 : 11.5,
-                                    fontFamily: 'monospace',
-                                    color: tokens.mutedForeground,
+                                child: SkinNew(
+                                  show: app.updateAvailable,
+                                  size: isDrawer ? 13 : 11,
+                                  child: OverflowText(
+                                    versionText.isNotEmpty
+                                        ? versionText
+                                        : 'Dice!Next',
+                                    style: TextStyle(
+                                      fontSize: isDrawer ? 14 : 11.5,
+                                      fontFamily: 'monospace',
+                                      color: tokens.mutedForeground,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1796,6 +1818,70 @@ class _RailNavRowState extends State<_RailNavRow> {
   }
 }
 
+/// The floating bar with the primary tabs. Only the blurred background is
+/// clipped: a skin may draw the selected tab beyond the rounded ends.
+class _MobileNavBar extends StatelessWidget {
+  const _MobileNavBar({required this.activePath, required this.onSelect});
+
+  final String activePath;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final l10n = AppLocalizations.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final radius = BorderRadius.circular(tokens.r(24));
+    return SizedBox(
+      height: 60,
+      child: Stack(
+        clipBehavior: Clip.none,
+        fit: StackFit.expand,
+        children: [
+          ClipRRect(
+            borderRadius: radius,
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: tokens.glass,
+                  borderRadius: radius,
+                  border: Border.all(color: tokens.hairline),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black
+                          .withValues(alpha: isDark ? 0.45 : 0.10),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            // The border takes one pixel on every side.
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+            child: Row(
+              children: [
+                for (final item in _primaryNavItems)
+                  Expanded(
+                    child: _MobileTabItem(
+                      icon: item.icon,
+                      label: l10n.t(item.shortKey ?? item.labelKey),
+                      selected: activePath == item.path,
+                      onTap: () => onSelect(item.path),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _MobileTabItem extends StatelessWidget {
   const _MobileTabItem({
     required this.icon,
@@ -1905,11 +1991,10 @@ class _DisconnectedStrip extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(
-            bundledStopped ? LucideIcons.triangleAlert : LucideIcons.wifiOff,
-            size: 14,
-            color: tint,
-          ),
+          if (bundledStopped)
+            SkinSign('alert', size: 14, child: Icon(LucideIcons.triangleAlert, size: 14, color: tint))
+          else
+            Icon(LucideIcons.wifiOff, size: 14, color: tint),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -2634,7 +2719,6 @@ class StudioMobileRouteChrome extends StatelessWidget {
 
     final tokens = AppTokens.of(context);
     final l10n = AppLocalizations.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final shell = StudioShellScope.maybeOf(context);
     final topSafe = MediaQuery.paddingOf(context).top;
     final bottomSafe = MediaQuery.viewPaddingOf(context).bottom;
@@ -2745,41 +2829,9 @@ class StudioMobileRouteChrome extends StatelessWidget {
             left: 16,
             right: 16,
             bottom: bottomSafe + 10,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(tokens.r(24)),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                child: Container(
-                  height: 60,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  decoration: BoxDecoration(
-                    color: tokens.glass,
-                    borderRadius: BorderRadius.circular(tokens.r(24)),
-                    border: Border.all(color: tokens.hairline),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black
-                            .withValues(alpha: isDark ? 0.45 : 0.10),
-                        blurRadius: 24,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      for (final item in _primaryNavItems)
-                        Expanded(
-                          child: _MobileTabItem(
-                            icon: item.icon,
-                            label: l10n.t(item.shortKey ?? item.labelKey),
-                            selected: activeTab == item.path,
-                            onTap: () => shell?.selectBottomTab(item.path),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+            child: _MobileNavBar(
+              activePath: activeTab,
+              onSelect: (path) => shell?.selectBottomTab(path),
             ),
           ),
         ],
@@ -2912,8 +2964,6 @@ class StudioMobilePrimaryShell extends StatelessWidget {
     }
 
     final tokens = AppTokens.of(context);
-    final l10n = AppLocalizations.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final shell = StudioShellScope.maybeOf(context);
     final bottomSafe = MediaQuery.viewPaddingOf(context).bottom;
     final hasWallpaper = !kIsWeb && context.select<AppState, bool>(
@@ -2940,41 +2990,9 @@ class StudioMobilePrimaryShell extends StatelessWidget {
             left: 16,
             right: 16,
             bottom: bottomSafe + 10,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(tokens.r(24)),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                child: Container(
-                  height: 60,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  decoration: BoxDecoration(
-                    color: tokens.glass,
-                    borderRadius: BorderRadius.circular(tokens.r(24)),
-                    border: Border.all(color: tokens.hairline),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black
-                            .withValues(alpha: isDark ? 0.45 : 0.10),
-                        blurRadius: 24,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      for (final item in _primaryNavItems)
-                        Expanded(
-                          child: _MobileTabItem(
-                            icon: item.icon,
-                            label: l10n.t(item.shortKey ?? item.labelKey),
-                            selected: activeTab == item.path,
-                            onTap: () => shell?.selectBottomTab(item.path),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+            child: _MobileNavBar(
+              activePath: activeTab,
+              onSelect: (path) => shell?.selectBottomTab(path),
             ),
           ),
         ],

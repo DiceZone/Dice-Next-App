@@ -1328,6 +1328,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                         children: [
                           V2Button(
                             variant: V2ButtonVariant.ghost,
+                            step: true,
                             size: V2ButtonSize.icon,
                             icon: LucideIcons.chevronLeft,
                             onPressed: activeDayIdx > 0
@@ -1369,6 +1370,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                             ),
                           V2Button(
                             variant: V2ButtonVariant.ghost,
+                            step: true,
                             size: V2ButtonSize.icon,
                             icon: LucideIcons.chevronRight,
                             onPressed: activeDayIdx >= 0 &&

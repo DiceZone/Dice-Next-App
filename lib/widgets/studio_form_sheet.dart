@@ -585,12 +585,14 @@ class _StudioFormDialogShellState extends State<_StudioFormDialogShell> {
           ),
           const SizedBox(height: 12),
           Expanded(
-            child: SingleChildScrollView(
-              child: StudioFormBodyScope(
-                controller: _form,
-                child: StudioGroupedStyleScope(
-                  groupedSheet: true,
-                  child: widget.body(_form.formKey),
+            child: SkinDialogBody(
+              child: SingleChildScrollView(
+                child: StudioFormBodyScope(
+                  controller: _form,
+                  child: StudioGroupedStyleScope(
+                    groupedSheet: true,
+                    child: widget.body(_form.formKey),
+                  ),
                 ),
               ),
             ),
@@ -637,7 +639,7 @@ class _StudioFormDialogShellState extends State<_StudioFormDialogShell> {
       insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 420, maxWidth: 480),
-        child: Container(
+        child: SkinPanel(
           height: height,
           clipBehavior: Clip.antiAlias,
           decoration: tokens.skinned(

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../skin/skin_theme.dart';
 import '../theme/app_tokens.dart';
 import 'v2_ui.dart';
 
@@ -46,18 +47,29 @@ Future<bool> showConfirmDialog(
                 ),
               ),
               const SizedBox(height: 8),
-              Text(
-                message,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  height: 1.5,
-                  color: tokens.mutedForeground,
+              Flexible(
+                child: SkinDialogBody(
+                  margin: const EdgeInsets.only(top: 4),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        message,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          height: 1.5,
+                          color: tokens.mutedForeground,
+                        ),
+                      ),
+                      if (content != null) ...[
+                        const SizedBox(height: 12),
+                        Flexible(child: SingleChildScrollView(child: content)),
+                      ],
+                    ],
+                  ),
                 ),
               ),
-              if (content != null) ...[
-                const SizedBox(height: 12),
-                Flexible(child: SingleChildScrollView(child: content)),
-              ],
               const SizedBox(height: 18),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,

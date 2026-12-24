@@ -1540,7 +1540,8 @@ class _AboutSettingsViewState extends State<AboutSettingsView>
         // Compact, luminous pastel rainbow glow:
         // - Constrained inside card width on desktop so it never spills out.
         // - Sits over a pearlescent white radial base under the Logo (no muddy gray).
-        // - Strictly fades to 0 well before the bottom & edges (zero hard cutoff).
+        // - Fades itself to 0 at the bottom & edges instead of being covered by the
+        //   canvas colour, so the pattern of a skin runs through it unbroken.
         return LayoutBuilder(
           builder: (context, constraints) {
             final availW = constraints.maxWidth.isFinite
@@ -1563,143 +1564,143 @@ class _AboutSettingsViewState extends State<AboutSettingsView>
                       child: SizedBox(
                         width: glowW,
                         height: glowH,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            // 1. Pearlescent pure-white base bloom beneath the Logo
-                            if (!isDark)
+                        child: ShaderMask(
+                          // 4. Bottom feather (guarantees zero sharp edge)
+                          blendMode: BlendMode.dstIn,
+                          shaderCallback: (area) => const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: [0.0, 0.56, 0.84, 1.0],
+                            colors: [
+                              Color(0xFFFFFFFF),
+                              Color(0xFFFFFFFF),
+                              Color(0x47FFFFFF),
+                              Color(0x00FFFFFF),
+                            ],
+                          ).createShader(area),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              // 1. Pearlescent pure-white base bloom beneath the Logo
+                              if (!isDark)
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: RadialGradient(
+                                      center: const Alignment(0, -0.36),
+                                      radius: 0.78,
+                                      stops: const [0.0, 0.45, 0.78, 1.0],
+                                      colors: [
+                                        Colors.white.withValues(alpha: 0.96),
+                                        Colors.white.withValues(alpha: 0.62),
+                                        Colors.white.withValues(alpha: 0.14),
+                                        Colors.white.withValues(alpha: 0),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              // 2. Three compact, softly orbiting pastel rainbow lobes
                               DecoratedBox(
                                 decoration: BoxDecoration(
                                   gradient: RadialGradient(
-                                    center: const Alignment(0, -0.36),
-                                    radius: 0.78,
-                                    stops: const [0.0, 0.45, 0.78, 1.0],
-                                    colors: [
-                                      Colors.white.withValues(alpha: 0.96),
-                                      Colors.white.withValues(alpha: 0.62),
-                                      Colors.white.withValues(alpha: 0.14),
-                                      Colors.white.withValues(alpha: 0),
-                                    ],
+                                    center: Alignment(dx1, dy1),
+                                    radius: isNarrow ? 0.72 : 0.62,
+                                    stops: const [0.0, 0.36, 0.70, 1.0],
+                                    colors: isDark
+                                        ? [
+                                            rainbowColor(206, 0.62, 0.54, 0.46),
+                                            rainbowColor(268, 0.50, 0.44, 0.22),
+                                            rainbowColor(268, 0.44, 0.38, 0.05),
+                                            canvasBg.withValues(alpha: 0),
+                                          ]
+                                        : [
+                                            rainbowColor(202, 0.40, 1.0, 0.56),
+                                            rainbowColor(264, 0.30, 1.0, 0.28),
+                                            rainbowColor(264, 0.24, 1.0, 0.06),
+                                            Colors.white.withValues(alpha: 0),
+                                          ],
                                   ),
                                 ),
                               ),
-                            // 2. Three compact, softly orbiting pastel rainbow lobes
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: RadialGradient(
-                                  center: Alignment(dx1, dy1),
-                                  radius: isNarrow ? 0.72 : 0.62,
-                                  stops: const [0.0, 0.36, 0.70, 1.0],
-                                  colors: isDark
-                                      ? [
-                                          rainbowColor(206, 0.62, 0.54, 0.46),
-                                          rainbowColor(268, 0.50, 0.44, 0.22),
-                                          rainbowColor(268, 0.44, 0.38, 0.05),
-                                          canvasBg.withValues(alpha: 0),
-                                        ]
-                                      : [
-                                          rainbowColor(202, 0.40, 1.0, 0.56),
-                                          rainbowColor(264, 0.30, 1.0, 0.28),
-                                          rainbowColor(264, 0.24, 1.0, 0.06),
-                                          Colors.white.withValues(alpha: 0),
-                                        ],
-                                ),
-                              ),
-                            ),
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: RadialGradient(
-                                  center: Alignment(dx2, dy2),
-                                  radius: isNarrow ? 0.66 : 0.56,
-                                  stops: const [0.0, 0.38, 0.72, 1.0],
-                                  colors: isDark
-                                      ? [
-                                          rainbowColor(328, 0.58, 0.52, 0.38),
-                                          rainbowColor(32, 0.50, 0.46, 0.16),
-                                          rainbowColor(32, 0.44, 0.40, 0.04),
-                                          canvasBg.withValues(alpha: 0),
-                                        ]
-                                      : [
-                                          rainbowColor(332, 0.36, 1.0, 0.48),
-                                          rainbowColor(36, 0.32, 1.0, 0.22),
-                                          rainbowColor(36, 0.24, 1.0, 0.04),
-                                          Colors.white.withValues(alpha: 0),
-                                        ],
-                                ),
-                              ),
-                            ),
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: RadialGradient(
-                                  center: Alignment(dx3, dy3),
-                                  radius: isNarrow ? 0.62 : 0.52,
-                                  stops: const [0.0, 0.40, 0.74, 1.0],
-                                  colors: isDark
-                                      ? [
-                                          rainbowColor(152, 0.54, 0.48, 0.30),
-                                          rainbowColor(186, 0.44, 0.42, 0.12),
-                                          canvasBg.withValues(alpha: 0),
-                                          canvasBg.withValues(alpha: 0),
-                                        ]
-                                      : [
-                                          rainbowColor(152, 0.34, 0.99, 0.38),
-                                          rainbowColor(184, 0.26, 1.0, 0.16),
-                                          Colors.white.withValues(alpha: 0),
-                                          Colors.white.withValues(alpha: 0),
-                                        ],
-                                ),
-                              ),
-                            ),
-                            // 3. Soft pure-white core halo directly behind the Logo
-                            if (!isDark)
                               DecoratedBox(
                                 decoration: BoxDecoration(
                                   gradient: RadialGradient(
-                                    center: const Alignment(0, -0.44),
-                                    radius: 0.42,
-                                    stops: const [0.0, 0.55, 1.0],
-                                    colors: [
-                                      Colors.white.withValues(alpha: 0.55),
-                                      Colors.white.withValues(alpha: 0.16),
-                                      Colors.white.withValues(alpha: 0),
-                                    ],
+                                    center: Alignment(dx2, dy2),
+                                    radius: isNarrow ? 0.66 : 0.56,
+                                    stops: const [0.0, 0.38, 0.72, 1.0],
+                                    colors: isDark
+                                        ? [
+                                            rainbowColor(328, 0.58, 0.52, 0.38),
+                                            rainbowColor(32, 0.50, 0.46, 0.16),
+                                            rainbowColor(32, 0.44, 0.40, 0.04),
+                                            canvasBg.withValues(alpha: 0),
+                                          ]
+                                        : [
+                                            rainbowColor(332, 0.36, 1.0, 0.48),
+                                            rainbowColor(36, 0.32, 1.0, 0.22),
+                                            rainbowColor(36, 0.24, 1.0, 0.04),
+                                            Colors.white.withValues(alpha: 0),
+                                          ],
                                   ),
                                 ),
                               ),
-                            // 4. Bottom vertical feather veil into canvasBg (guarantees zero sharp edge)
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  stops: const [0.0, 0.56, 0.84, 1.0],
-                                  colors: [
-                                    canvasBg.withValues(alpha: 0),
-                                    canvasBg.withValues(alpha: 0),
-                                    canvasBg.withValues(alpha: 0.72),
-                                    canvasBg,
-                                  ],
-                                ),
-                              ),
-                            ),
-                            // 5. Desktop side feather masks so left/right borders stay invisible
-                            if (!isNarrow)
                               DecoratedBox(
                                 decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.centerLeft,
-                                    end: Alignment.centerRight,
-                                    stops: const [0.0, 0.18, 0.82, 1.0],
-                                    colors: [
-                                      canvasBg,
-                                      canvasBg.withValues(alpha: 0),
-                                      canvasBg.withValues(alpha: 0),
-                                      canvasBg,
-                                    ],
+                                  gradient: RadialGradient(
+                                    center: Alignment(dx3, dy3),
+                                    radius: isNarrow ? 0.62 : 0.52,
+                                    stops: const [0.0, 0.40, 0.74, 1.0],
+                                    colors: isDark
+                                        ? [
+                                            rainbowColor(152, 0.54, 0.48, 0.30),
+                                            rainbowColor(186, 0.44, 0.42, 0.12),
+                                            canvasBg.withValues(alpha: 0),
+                                            canvasBg.withValues(alpha: 0),
+                                          ]
+                                        : [
+                                            rainbowColor(152, 0.34, 0.99, 0.38),
+                                            rainbowColor(184, 0.26, 1.0, 0.16),
+                                            Colors.white.withValues(alpha: 0),
+                                            Colors.white.withValues(alpha: 0),
+                                          ],
                                   ),
                                 ),
                               ),
-                          ],
+                              // 3. Soft pure-white core halo directly behind the Logo
+                              if (!isDark)
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: RadialGradient(
+                                      center: const Alignment(0, -0.44),
+                                      radius: 0.42,
+                                      stops: const [0.0, 0.55, 1.0],
+                                      colors: [
+                                        Colors.white.withValues(alpha: 0.55),
+                                        Colors.white.withValues(alpha: 0.16),
+                                        Colors.white.withValues(alpha: 0),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              // 5. Desktop side feather so left/right borders stay invisible
+                              if (!isNarrow)
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    backgroundBlendMode: BlendMode.dstIn,
+                                    gradient: LinearGradient(
+                                      begin: Alignment.centerLeft,
+                                      end: Alignment.centerRight,
+                                      stops: const [0.0, 0.18, 0.82, 1.0],
+                                      colors: const [
+                                        Color(0x00FFFFFF),
+                                        Color(0xFFFFFFFF),
+                                        Color(0xFFFFFFFF),
+                                        Color(0x00FFFFFF),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

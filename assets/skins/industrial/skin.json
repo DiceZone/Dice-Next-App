@@ -44,7 +44,7 @@
       "place": "left",
       "marks": [
         { "kind": "bar", "side": "right", "align": "start", "size": 8, "length": 42, "color": "$primary" },
-        { "kind": "text", "text": "{page}", "at": "br", "size": 150, "stretch": 1.1, "color": { "light": "$foreground/9", "dark": "$foreground/11" }, "x": 48, "y": 40 },
+        { "kind": "text", "text": "{page}", "at": "br", "size": 150, "color": { "light": "$foreground/9", "dark": "$foreground/11" }, "x": 48, "y": 40 },
         { "kind": "text", "text": "DICE!NEXT", "at": "tr", "size": 22, "spacing": 0.12, "color": "$foreground/70", "x": 48, "y": 44 },
         { "kind": "text", "text": "ACCESS TERMINAL / 00", "face": "mono", "at": "tr", "size": 9, "spacing": 0.3, "color": "$foreground/60", "x": 48, "y": 26 }
       ],
@@ -56,7 +56,7 @@
     "scrollbar": { "fill": "$primary", "shape": { "style": "round", "size": 0 }, "states": { "hover": { "fill": { "light": "#D9C400", "dark": "#FFF27A" } } } },
     "loading": { "text": "$foreground", "spinner": "line", "label": { "text": "LOADING", "face": "line", "size": 9, "spacing": 0.32 } },
     "page.header": {
-      "marks": [{ "kind": "text", "text": "{page}", "at": "tr", "size": 56, "stretch": 1.1, "color": { "light": "$foreground/10", "dark": "$foreground/12" } }]
+      "marks": [{ "kind": "text", "text": "{page}", "at": "tr", "size": 56, "color": { "light": "$foreground/10", "dark": "$foreground/12" } }]
     },
     "topbar": {
       "marks": [{ "kind": "bar", "side": "bottom", "align": "start", "size": 3, "length": 9, "color": "$foreground" }],

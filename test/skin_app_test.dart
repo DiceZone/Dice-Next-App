@@ -1,23 +1,34 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
 import 'package:dice_next_app/api/cookie_jar.dart';
 import 'package:dice_next_app/auth/auth_gate.dart';
 import 'package:dice_next_app/api/core_api_client.dart';
 import 'package:dice_next_app/l10n/app_localizations.dart';
+import 'package:dice_next_app/layout/app_nav_catalog.dart';
+import 'package:dice_next_app/pages/about_page.dart';
 import 'package:dice_next_app/pages/personalization_settings_view.dart';
+import 'package:dice_next_app/skin/skin_parser.dart';
+import 'package:dice_next_app/skin/skin_frame.dart';
 import 'package:dice_next_app/skin/skin_spec.dart';
+import 'package:dice_next_app/skin/skin_effects.dart' show SkinClock;
 import 'package:dice_next_app/skin/skin_store.dart';
+import 'package:dice_next_app/skin/skin_sweep.dart';
 import 'package:dice_next_app/skin/skin_theme.dart';
 import 'package:dice_next_app/skin/skin_widgets.dart';
+import 'package:dice_next_app/skin/skin_words.dart';
 import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
 import 'package:dice_next_app/theme/app_tokens.dart';
 import 'package:dice_next_app/theme/personalization.dart';
+import 'package:dice_next_app/widgets/confirm_dialog.dart';
 import 'package:dice_next_app/widgets/theme_switch.dart';
 import 'package:dice_next_app/widgets/v2_ui.dart';
 import 'package:dice_next_app/ws/ws_client.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
@@ -168,6 +179,208 @@ void main() {
     await mouse.moveTo(tester.getCenter(button));
     await tester.pumpAndSettle();
     expect(look(), isNot(normal));
+  });
+
+  testWidgets('street paints opposite bands and responsive controls without moving hit targets', (tester) async {
+    final app = _app();
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: false, discoverLocalCore: false));
+    await tester.runAsync(() => app.setSkin('street'));
+    const options = [V2SelectOption(value: 0, label: 'All'), V2SelectOption(value: 1, label: 'Live')];
+    final tabsKey = GlobalKey();
+    await tester.pumpWidget(_host(app, scroll: false, StudioCanvas(
+      child: Center(child: StudioDialog(child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          RepaintBoundary(key: tabsKey, child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: StudioSegmentedControl(value: 1, options: options, onChanged: (_) {}),
+          )),
+          const SizedBox(height: 16),
+          V2Select(value: 0, width: 160, options: options, onChanged: (_) {}),
+          const SizedBox(height: 16),
+          V2Button(label: 'Confirm', onPressed: () {}),
+        ]),
+      ))),
+    )));
+    await tester.pump();
+    final context = tester.element(find.byType(V2Button));
+    final tokens = AppTokens.of(context);
+    for (final part in ['page', 'dialog', 'login']) {
+      expect([for (final effect in tokens.skinBox(part)!.effects) effect.kind], [if (part == 'page') ...['bands', 'sweep'] else 'bands']);
+    }
+    expect(tokens.skinBox('button.primary')!.motion!.kind, 'drive');
+    final selected = tokens.skinBox('tabs.item', {SkinState.selected})!;
+    expect(selected.motion!.color, tokens.skinBox('nav.item')!.motion!.color);
+    final name = tokens.skinBox('page.header')!.sideIndex!;
+    expect(name.stretch, 1);
+    expect(name.color.a, 1);
+    // Measure the bright face in two rendered frames independently of the stationary label.
+    Future<int> tabHeight() async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(tabsKey));
+      return (await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final rgba = (await image.toByteData())!.buffer.asUint8List();
+          final rows = <int>{};
+          for (var i = 0; i < rgba.length; i += 4) {
+            if (rgba[i] > 120 && rgba[i + 1] > 150 && rgba[i + 2] < 40) rows.add(i ~/ (4 * image.width));
+          }
+          return rows.length;
+        } finally {
+          image.dispose();
+        }
+      }))!;
+    }
+    final label = tester.getRect(find.text('Live'));
+    await tester.pump(Duration(milliseconds: (1700 - SkinClock.instance.seconds * 1000 % 1700).round()));
+    final large = await tabHeight();
+    await tester.pump(const Duration(milliseconds: 850));
+    final small = await tabHeight();
+    expect(small, greaterThan(0));
+    expect(large, greaterThan(small + 2));
+    expect(tester.getRect(find.text('Live')), label);
+    final button = find.byType(V2Button);
+    final bounds = tester.getRect(button), start = SkinClock.instance.seconds;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    await mouse.moveTo(bounds.center);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(SkinClock.instance.seconds, greaterThan(start));
+    expect(tester.getRect(button), bounds);
+    await mouse.removePointer();
+    await tester.pump();
+    skinMotionToggle(context, app)!.toggle();
+    await tester.pumpAndSettle();
+    final stopped = SkinClock.instance.seconds;
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(SkinClock.instance.seconds, stopped);
+    expect(tester.getRect(button), bounds);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the selected navigation item changes color without moving or changing shape', (tester) async {
+    final app = _app();
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: false, discoverLocalCore: false));
+    await tester.runAsync(() => app.setSkin('street'));
+    final key = GlobalKey();
+    await tester.pumpWidget(_host(app, scroll: false, Center(child: RepaintBoundary(key: key, child: const Padding(
+      padding: EdgeInsets.all(24),
+      child: SkinContainer('nav.item', width: 208, height: 36, decoration: BoxDecoration(), states: {SkinState.selected}, child: Text('Item')),
+    )))));
+    await tester.pump();
+    // 逐行找出底板的左右边缘。
+    Future<List<(int, int)>> rows() async => (await tester.runAsync(() async {
+          final image = await tester.renderObject<RenderRepaintBoundary>(find.byKey(key)).toImage();
+          try {
+            final rgba = (await image.toByteData())!.buffer.asUint8List(), result = <(int, int)>[];
+            for (var y = 0; y < image.height; y++) {
+              final lit = [
+                for (var x = 0; x < image.width; x++)
+                  if (rgba[4 * (y * image.width + x)] > 120 && rgba[4 * (y * image.width + x) + 1] > 150 && rgba[4 * (y * image.width + x) + 2] < 40) x,
+              ];
+              if (lit.isNotEmpty) result.add((lit.first, lit.last));
+            }
+            return result;
+          } finally {
+            image.dispose();
+          }
+        }))!;
+    Future<int> color() async => (await tester.runAsync(() async {
+          final image = await tester.renderObject<RenderRepaintBoundary>(find.byKey(key)).toImage();
+          try {
+            return (await image.toByteData())!.getUint32(4 * ((image.height ~/ 2) * image.width + image.width - 60));
+          } finally {
+            image.dispose();
+          }
+        }))!;
+    final label = tester.getRect(find.text('Item'));
+    await tester.pump(Duration(milliseconds: (1700 - SkinClock.instance.seconds * 1000 % 1700).round()));
+    final yellow = await color(), first = await rows();
+    await tester.pump(const Duration(milliseconds: 850));
+    expect(await color(), isNot(yellow));
+    // 四角的半透明像素随颜色明暗略有出入，只比较中间；上半部的左侧被文字挡住。
+    final second = await rows();
+    expect(second, hasLength(first.length));
+    expect(second.sublist(18, 30), first.sublist(18, 30));
+    // 是占满整项的圆角方块：左右都贴着边缘，只有四角收进去。
+    expect(first, hasLength(36));
+    expect(first.sublist(18, 30).toSet(), {(24, 231)});
+    expect(first.sublist(6, 30).every((row) => row.$2 == 231), isTrue);
+    expect(tester.getRect(find.text('Item')), label);
+    skinMotionToggle(tester.element(find.text('Item')), app)!.toggle();
+    await tester.pumpAndSettle();
+    final still = await rows();
+    await tester.pump(const Duration(milliseconds: 850));
+    expect(await rows(), still);
+  });
+
+  testWidgets('horizontal tabs cover the track at every size and keep its rounded ends', (tester) async {
+    final app = _app();
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: false, discoverLocalCore: false));
+    await tester.runAsync(() => app.setSkin('street'));
+    const options = [V2SelectOption(value: 0, label: 'First'), V2SelectOption(value: 1, label: 'Second'), V2SelectOption(value: 2, label: 'Third')];
+    final key = GlobalKey();
+    Future<Rect> show(int value, {double? width}) async {
+      await tester.pumpWidget(_host(app, scroll: false, Center(child: RepaintBoundary(key: key, child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: SizedBox(width: width, child: StudioSegmentedControl(value: value, options: options, onChanged: (_) {})),
+      )))));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      final origin = tester.getTopLeft(find.byKey(key));
+      return tester.getRect(find.byType(StudioSegmentedControl<int>)).shift(-origin);
+    }
+
+    // 每一行底板的左右边缘，以图片左上角为原点。
+    Future<Map<int, (int, int)>> rows() async => (await tester.runAsync(() async {
+          final image = await tester.renderObject<RenderRepaintBoundary>(find.byKey(key)).toImage();
+          try {
+            final rgba = (await image.toByteData())!.buffer.asUint8List(), result = <int, (int, int)>{};
+            for (var y = 0; y < image.height; y++) {
+              for (var x = 0; x < image.width; x++) {
+                final at = 4 * (y * image.width + x);
+                if (rgba[at] > 120 && rgba[at + 1] > 150 && rgba[at + 2] < 40) result[y] = (result[y]?.$1 ?? x, x);
+              }
+            }
+            return result;
+          } finally {
+            image.dispose();
+          }
+        }))!;
+    Future<void> at(int ms) => tester.pump(Duration(milliseconds: (1700 + ms - SkinClock.instance.seconds * 1000 % 1700).round()));
+
+    for (final value in [0, 1, 2]) {
+      final track = await show(value);
+      await at(0);
+      final large = await rows();
+      await at(850);
+      final small = await rows(), top = small.keys.first, bottom = small.keys.last, middle = track.center.dy.round();
+      expect(large.length, greaterThan(small.length + 2));
+      // 最小时仍盖住轨道的外框。
+      expect(top, lessThanOrEqualTo(track.top));
+      expect(bottom, greaterThanOrEqualTo(track.bottom - 1));
+      final (left, right) = small[middle]!;
+      if (value == 0) expect(left, lessThanOrEqualTo(track.left));
+      if (value == 2) expect(right, greaterThanOrEqualTo(track.right - 1));
+      // 靠边的一侧上下对称，另一侧上边比下边靠右。
+      int leftAt(int y) => small[y]!.$1;
+      int rightAt(int y) => small[y]!.$2;
+      expect(leftAt(top + 9) - leftAt(bottom - 9), value == 0 ? closeTo(0, 1) : greaterThan(4));
+      expect(rightAt(top + 9) - rightAt(bottom - 9), value == 2 ? closeTo(0, 1) : greaterThan(4));
+    }
+
+    // 放不下时可以左右滚动，底板不超出轨道。
+    final track = await show(0, width: 120);
+    await at(0);
+    final cut = await rows();
+    expect(cut.keys.first, greaterThanOrEqualTo(track.top));
+    expect(cut.keys.last, lessThan(track.bottom));
+    expect(cut.values.map((row) => row.$1).reduce(math.min), greaterThanOrEqualTo(track.left));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('scrollbars follow the skin', (tester) async {
@@ -341,10 +554,220 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(CircularProgressIndicator), findsNothing, reason: skin);
       sizes[skin] = tester.getSize(find.byType(StudioLoading).first);
-      expect(sizes[skin]!.height, greaterThan(tester.getSize(find.byType(StudioLoading).last).height), reason: skin);
+      // 潮酷的动画本身就是文字，旁边已有说明时也照常显示。
+      final plain = tester.getSize(find.byType(StudioLoading).last);
+      expect(plain, skin == 'street' ? sizes[skin] : predicate<Size>((size) => size.height < sizes[skin]!.height), reason: skin);
       expect(tester.takeException(), isNull, reason: skin);
     }
     expect(sizes.values.toSet(), hasLength(builtIn.length));
+  });
+
+  /// 画面里明亮的像素所在的列与行。
+  Future<({Set<int> columns, Set<int> rows})> lit(WidgetTester tester, GlobalKey key) async => (await tester.runAsync(() async {
+        final image = await tester.renderObject<RenderRepaintBoundary>(find.byKey(key)).toImage();
+        try {
+          final rgba = (await image.toByteData())!.buffer.asUint8List(), columns = <int>{}, rows = <int>{};
+          for (var i = 0; i < rgba.length; i += 4) {
+            if (rgba[i] < 120 || rgba[i + 1] < 150 || rgba[i + 2] > 60) continue;
+            columns.add(i ~/ 4 % image.width);
+            rows.add(i ~/ 4 ~/ image.width);
+          }
+          return (columns: columns, rows: rows);
+        } finally {
+          image.dispose();
+        }
+      }))!;
+
+  Future<AppState> street(WidgetTester tester) async {
+    final app = _app();
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: false, discoverLocalCore: false));
+    await tester.runAsync(() => app.setSkin('street'));
+    return app;
+  }
+
+  testWidgets('the loading letters rise and leave one by one inside their own box', (tester) async {
+    final app = await street(tester), key = GlobalKey();
+    await tester.pumpWidget(_host(app, scroll: false, ColoredBox(color: Colors.black, child: Center(child: RepaintBoundary(key: key, child: const Padding(
+      padding: EdgeInsets.all(20),
+      child: StudioLoading(),
+    ))))));
+    final size = tester.getSize(find.byType(StudioLoading)), right = 20 + size.width;
+    // 刚开始时一个字母都没有露出。
+    expect((await lit(tester, key)).columns, isEmpty);
+    await tester.pump(const Duration(milliseconds: 500));
+    final rising = await lit(tester, key);
+    expect(rising.columns.where((x) => x < 60), isNotEmpty);
+    expect(rising.columns.where((x) => x > right - 40), isEmpty);
+    await tester.pump(const Duration(milliseconds: 600));
+    final full = await lit(tester, key);
+    expect(full.columns.where((x) => x > right - 40), isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 750));
+    final leaving = await lit(tester, key);
+    expect(leaving.columns.where((x) => x < 60), isEmpty);
+    expect(leaving.columns.where((x) => x > right - 40), isNotEmpty);
+    // 超出上下边缘的部分被切掉。
+    for (final frame in [rising, full, leaving]) {
+      expect(frame.rows.every((y) => y >= 20 && y < 20 + size.height), isTrue);
+    }
+
+    // 要求减少动态效果时显示全部文字，不再移动。
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpAndSettle();
+    final still = await lit(tester, key);
+    expect([still.columns, still.rows], [full.columns, full.rows]);
+  });
+
+  testWidgets('page changes are covered first and switch at once when the effects are stopped', (tester) async {
+    final app = await street(tester);
+    var page = 'old';
+    late StateSetter update;
+    await tester.pumpWidget(_host(app, scroll: false, SkinSweep(child: StatefulBuilder(builder: (_, set) {
+      update = set;
+      return Center(child: Text(page));
+    }))));
+    void go(String next) => update(() => page = next);
+    final cover = find.byWidgetPredicate((widget) => widget is CustomPaint && '${widget.painter.runtimeType}' == '_SweepPainter');
+    SkinSweep.run('FIRST', () => go('first'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(cover, findsOneWidget);
+    expect(find.text('old'), findsOneWidget);
+    // 盖住期间改选另一页，只切换一次。
+    SkinSweep.run('SECOND', () => go('second'));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.text('second'), findsOneWidget);
+    expect(cover, findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(cover, findsNothing);
+
+    await app.updatePersonalization(app.personalization.copyWith(skinStill: true));
+    await tester.pumpAndSettle();
+    SkinSweep.run('THIRD', () => go('third'));
+    await tester.pump();
+    expect(find.text('third'), findsOneWidget);
+    expect(cover, findsNothing);
+  });
+
+  test('every page the menu opens has its own English name', () {
+    expect(skinPageNameOf('/'), 'OVERVIEW');
+    expect(skinPageNameOf('/sub/groups?tab=requests'), 'GROUPS');
+    expect(skinPageNameOf('/settings?section=about'), 'SETTINGS');
+    for (final item in [...appPrimaryNavItems, ...appSecondaryDirectItems, ...appTopLevelToolItems, ...appModuleNavItems, ...appSystemNavItems, ...appAllModuleGroups.expand((group) => group.children)]) {
+      if (item.path != '/') expect(skinPageNameOf(item.path), isNot('OVERVIEW'), reason: item.path);
+    }
+  });
+
+  testWidgets('primary buttons carry the English words of their label', (tester) async {
+    final app = await street(tester);
+    await tester.pumpWidget(_host(app, const SizedBox()));
+    final l10n = AppLocalizations.of(tester.element(find.byType(SizedBox).first));
+    expect(skinButtonWords(l10n, l10n.t('adapters.add')), 'ADD CONNECTION');
+    // 通用的文字与没有对应英文的文字沿用箭头。
+    expect(skinButtonWords(l10n, l10n.t('common.save')), '');
+    expect(skinButtonWords(l10n, '希亞'), '');
+    await tester.pumpWidget(_host(app, Row(children: [
+      V2Button(label: l10n.t('adapters.add'), onPressed: () {}),
+      V2Button(label: l10n.t('common.save'), onPressed: () {}),
+      V2Button(label: l10n.t('adapters.add'), variant: V2ButtonVariant.outline, onPressed: () {}),
+    ])));
+    List<bool> words() => [for (final button in tester.widgetList<SkinContainer>(find.byType(SkinContainer))) button.words != null];
+    expect(words(), [true, false, false]);
+    // 停止特效后文字停住，不换成箭头。
+    await app.updatePersonalization(app.personalization.copyWith(skinStill: true));
+    await tester.pumpAndSettle();
+    expect(words(), [true, false, false]);
+  });
+
+  testWidgets('dialogs blur and darken the page and keep their content on a dark panel', (tester) async {
+    final app = await street(tester);
+    await tester.pumpWidget(_host(app, scroll: false, Builder(builder: (context) => Center(child: V2Button(
+      label: 'Open',
+      onPressed: () => showConfirmDialog(context, title: 'Title', message: 'Message'),
+    )))));
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final scrim = find.byWidgetPredicate((widget) => '${widget.runtimeType}' == 'SkinScrim');
+    expect(scrim, findsOneWidget);
+    expect(find.descendant(of: scrim, matching: find.byType(BackdropFilter)), findsOneWidget);
+    final panel = tester.getRect(find.byType(SkinDialogBody));
+    expect(panel.contains(tester.getCenter(find.text('Message'))), isTrue);
+    expect(tester.getRect(find.text('Title')).bottom, lessThan(panel.top));
+    expect(tester.getRect(find.byType(V2Button).last).top, greaterThan(panel.bottom));
+    // 点按空白处仍然可以关闭，遮罩随之移除。
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(scrim, findsNothing);
+    expect(find.text('Title'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('update and warning marks are drawn by the skin and fall back to the default ones', (tester) async {
+    final app = await street(tester);
+    await tester.pumpWidget(_host(app, const Row(children: [
+      SkinSign('new', size: 12, child: Text('dot')),
+      SkinSign('alert', size: 18, child: Text('icon')),
+    ])));
+    expect(find.byType(Text), findsNothing);
+    expect(tester.getSize(find.byType(SkinSign).last), const Size(20, 18));
+    await tester.runAsync(() => app.setSkin('terminal'));
+    await tester.pumpAndSettle();
+    expect(find.text('dot'), findsOneWidget);
+    expect(find.text('icon'), findsOneWidget);
+  });
+
+  testWidgets('the NEW mark lies on the title and takes no room from it', (tester) async {
+    final app = await street(tester);
+    Future<double> width(bool isNew) async {
+      await tester.pumpWidget(_host(app, StudioGroupedRow(title: 'Update', value: 'v1.2.3', isNew: isNew, showChevron: true, onTap: () {})));
+      return tester.getRect(find.text('v1.2.3')).right;
+    }
+    final plain = await width(false);
+    expect(find.byType(SkinSign), findsNothing);
+    expect(await width(true), plain);
+    final mark = tester.getRect(find.byType(SkinSign)), title = tester.getRect(find.text('Update'));
+    expect(mark.left, lessThan(title.left));
+    expect(mark.bottom, lessThan(title.center.dy));
+    // 没有标记的皮肤仍然显示红点。
+    await tester.runAsync(() => app.setSkin('terminal'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SkinSign), findsNothing);
+    expect(tester.getRect(find.text('v1.2.3')).right, lessThan(plain));
+  });
+
+  testWidgets('the switch thumb looks the same on and off', (tester) async {
+    final app = await street(tester);
+    await tester.pumpWidget(_host(app, V2Switch(value: true, onChanged: (_) {})));
+    final tokens = AppTokens.of(tester.element(find.byType(V2Switch)));
+    expect(tokens.skinBox('switch.thumb', {SkinState.selected})!.values, tokens.skinBox('switch.thumb')!.values);
+    expect(tokens.skinBox('switch', {SkinState.selected})!.values['fill'], isNot(tokens.skinBox('switch')!.values['fill']));
+  });
+
+  testWidgets('previous and next buttons light their ring only while pressed', (tester) async {
+    final app = await street(tester);
+    await tester.pumpWidget(_host(app, scroll: false, Center(child: V2Button(step: true, size: V2ButtonSize.icon, variant: V2ButtonVariant.outline, icon: Icons.chevron_left, onPressed: () {}))));
+    expect(tester.widget<SkinContainer>(find.byType(SkinContainer)).part, 'button.step');
+    final bounds = tester.getRect(find.byType(V2Button));
+    final press = await tester.startGesture(bounds.center);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.widget<SkinContainer>(find.byType(SkinContainer)).states, contains(SkinState.pressed));
+    expect(tester.getRect(find.byType(V2Button)), bounds);
+    await press.up();
+    await tester.runAsync(() => app.setSkin('terminal'));
+    await tester.pumpAndSettle();
+    // 没有单独设置的皮肤沿用描边按钮的外观。
+    final tokens = AppTokens.of(tester.element(find.byType(V2Button)));
+    for (final key in ['fill', 'text']) {
+      expect(tokens.skinBox('button.step')!.values[key], tokens.skinBox('button.outline')!.values[key], reason: key);
+    }
+    expect(tester.widget<Icon>(find.byType(Icon)).size, 15.5);
   });
 
   test('every page name in the App has a number', () {
@@ -408,6 +831,191 @@ void main() {
     await tester.pumpAndSettle();
     expect(playing(), isFalse);
     expect(button, isNull);
+  });
+
+  testWidgets('the glow on the About page leaves the background of a skin unbroken', (tester) async {
+    tester.view.physicalSize = const Size(686, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final app = await street(tester);
+    await app.updatePersonalization(app.personalization.copyWith(skinStill: true));
+    final key = GlobalKey();
+    // 光晕宽 520，左侧边缘在 83。取边缘内侧、没有内容的一块。
+    Future<List<int>> edge(Widget child) async {
+      await tester.pumpWidget(_host(app, scroll: false, RepaintBoundary(key: key, child: StudioCanvas(child: child))));
+      await tester.pump(const Duration(seconds: 1));
+      return (await tester.runAsync(() async {
+        final image = tester.renderObject<RenderRepaintBoundary>(find.byKey(key)).toImageSync(), data = (await image.toByteData())!;
+        final result = [for (var y = 0; y < 180; y++) for (var x = 84; x < 96; x++) data.getUint8((y * image.width + x) * 4 + 1)];
+        image.dispose();
+        return result;
+      }))!;
+    }
+    final page = await edge(const AboutScrollHost(mobileMode: false)), bare = await edge(const SizedBox.expand());
+    expect(bare.reduce(math.max), greaterThan(18));
+    expect([for (final (i, value) in page.indexed) (value - bare[i]).abs()].reduce(math.max), lessThan(8));
+  });
+
+  testWidgets('the login card opens between two housings and fits a phone', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final app = _app(login: true);
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: true, discoverLocalCore: false));
+    await tester.runAsync(() => app.setSkin('street'));
+    await tester.pumpWidget(_host(app, scroll: false, const AuthGate(child: SizedBox())));
+    await tester.pump(const Duration(seconds: 1));
+    final card = find.byType(SkinLoginCard), art = find.descendant(of: card, matching: find.byType(RawImage));
+    final title = find.text('登录 D.N'), password = find.byType(TextField);
+    expect(tester.getSize(card).width, 704);
+    // 图案从左上角伸出卡片，标题与输入框排在它的右侧。
+    expect(tester.getRect(art).left, lessThan(tester.getRect(card).left));
+    expect(tester.getRect(title).left, greaterThan(tester.getRect(card).left + 240));
+    expect(tester.getRect(password).left, tester.getRect(title).left);
+
+    tester.view.physicalSize = const Size(360, 800);
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.getSize(card).width, 320);
+    expect(tester.getRect(password).left, lessThan(tester.getRect(title).left));
+    expect(tester.getRect(password).top, greaterThan(tester.getRect(title).bottom));
+    expect(tester.takeException(), isNull);
+
+    // 没有外框的皮肤仍然使用默认的卡片。
+    await tester.runAsync(() => app.setSkin('terminal'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(card, findsNothing);
+    expect(title, findsNothing);
+    expect(password, findsOneWidget);
+  });
+
+  testWidgets('the border of a card stays visible beside its rows', (tester) async {
+    tester.view.physicalSize = const Size(400, 200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final json = jsonDecode(File('assets/skins/street/skin.json').readAsStringSync()) as Map<String, dynamic>, parts = json['parts'] as Map<String, dynamic>;
+    (parts['card'] as Map<String, dynamic>)['border'] = {'color': '#FF0000', 'width': 3};
+    // 内置皮肤不填写行的底色；用户的皮肤填写了也不会盖住卡片的外框。
+    expect((parts['row'] as Map<String, dynamic>).containsKey('fill'), isFalse);
+    for (final fill in [null, '#00FF00']) {
+      if (fill != null) (parts['row'] as Map<String, dynamic>)['fill'] = fill;
+      final key = GlobalKey();
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.dark(const PersonalizationConfig(), LoadedSkin(parseSkin(json).skin!)),
+        home: Scaffold(body: RepaintBoundary(key: key, child: const StudioGroupedSection(children: [StudioGroupedRow(title: 'One'), StudioGroupedRow(title: 'Two')]))),
+      ));
+      await tester.pump(const Duration(seconds: 1));
+      final (edge, inside) = (await tester.runAsync(() async {
+        final image = tester.renderObject<RenderRepaintBoundary>(find.byKey(key)).toImageSync(), data = (await image.toByteData())!;
+        int at(int x) => data.getUint32((image.height ~/ 4 * image.width + x) * 4);
+        final result = (at(1), at(8));
+        image.dispose();
+        return result;
+      }))!;
+      expect(edge, 0xFF0000FF, reason: '$fill');
+      expect(inside == 0x00FF00FF, fill != null);
+    }
+  });
+
+  testWidgets('stopped effects rest on the color of the effect', (tester) async {
+    final skin = LoadedSkin(parseSkin(jsonDecode(File('assets/skins/street/skin.json').readAsStringSync()) as Map<String, dynamic>).skin!);
+    late ThemeData theme;
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(const PersonalizationConfig(skinStill: true), skin),
+      home: Scaffold(body: Builder(builder: (context) {
+        theme = Theme.of(context);
+        return Column(children: [
+          StudioSegmentedControl(value: 0, options: const [V2SelectOption(value: 0, label: 'All'), V2SelectOption(value: 1, label: 'Live')], onChanged: (_) {}),
+          const SkinContainer('nav.item', states: {SkinState.selected}, decoration: BoxDecoration(), child: SizedBox(width: 80, height: 40)),
+          const SkinContainer('nav.item', states: {SkinState.selected, SkinState.pressed}, decoration: BoxDecoration(), child: SizedBox(width: 80, height: 40)),
+        ]);
+      })),
+    ));
+    await tester.pump(const Duration(seconds: 1));
+    final fills = [
+      for (final paint in tester.widgetList<CustomPaint>(find.byType(CustomPaint)))
+        if ('${paint.painter.runtimeType}' == '_PopPainter') ((paint.painter! as dynamic).look as SkinDecoration).box.values['fill'],
+    ];
+    // 选中的选项卡与导航项停在 color；没有选中的没有底色，按下时显示按下的底色。
+    expect(fills, [const Color(0xFF9BCD00), null, const Color(0xFF9BCD00), const Color(0xFFC2DC00)]);
+    final focused = WidgetStateProperty.resolveAs<InputBorder?>(theme.inputDecorationTheme.border, {WidgetState.focused});
+    expect(((focused! as dynamic).decoration as SkinDecoration).box.border!.color, const Color(0xFF9BCD00));
+  });
+
+  testWidgets('the options of a skin decide its tabs, words, marks and page change', (tester) async {
+    tester.view.physicalSize = const Size(600, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final json = jsonDecode(File('assets/skins/street/skin.json').readAsStringSync()) as Map<String, dynamic>;
+    LoadedSkin skin(void Function(Map<String, dynamic> parts) change) {
+      final copy = jsonDecode(jsonEncode(json)) as Map<String, dynamic>;
+      change(copy['parts'] as Map<String, dynamic>);
+      final (skin: parsed, issues: _) = parseSkin(copy);
+      return LoadedSkin(parsed!);
+    }
+
+    final key = GlobalKey();
+    Future<void> show(LoadedSkin skin) => tester.pumpWidget(MaterialApp(
+          theme: AppTheme.dark(const PersonalizationConfig(), skin),
+          locale: const Locale('zh', 'Hans'),
+          supportedLocales: const [Locale('zh', 'Hans')],
+          localizationsDelegates: const [AppLocalizations.delegate, GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
+          home: Scaffold(body: RepaintBoundary(key: key, child: SkinSweep(child: Column(children: [
+            StudioSegmentedControl(value: 0, options: const [V2SelectOption(value: 0, label: 'All'), V2SelectOption(value: 1, label: 'Live')], onChanged: (_) {}),
+            const SkinSign('new', size: 10, child: SizedBox()),
+            Builder(builder: (context) => V2Button(label: AppLocalizations.of(context).t('adapters.add'), onPressed: () {})),
+          ])))),
+        ));
+    // 选项卡的斜边底板、按钮里的英文与标记的宽度。
+    (List<bool>, bool, double) look() => (
+          [for (final paint in tester.widgetList<CustomPaint>(find.descendant(of: find.byType(StudioSegmentedControl<int>), matching: find.byType(CustomPaint)))) if ('${paint.painter.runtimeType}' == '_PopPainter') (paint.painter! as dynamic).spot != null],
+          tester.widget<SkinContainer>(find.descendant(of: find.byType(V2Button), matching: find.byType(SkinContainer))).words != null,
+          tester.getSize(find.byType(SkinSign)).width,
+        );
+    /// 过场进行到一半时，左右两侧是否已被色块盖住。
+    Future<(bool, bool)> covered() async {
+      SkinSweep.run('GROUPS', () {});
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 110));
+      final sides = (await tester.runAsync(() async {
+        final image = tester.renderObject<RenderRepaintBoundary>(find.byKey(key)).toImageSync();
+        final data = (await image.toByteData())!;
+        bool green(int x) => data.getUint8((300 * image.width + x) * 4 + 1) > 120;
+        final result = (green(3), green(image.width - 4));
+        image.dispose();
+        return result;
+      }))!;
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      return sides;
+    }
+
+    await show(skin((_) {}));
+    await tester.pump(const Duration(milliseconds: 300));
+    final (plates, words, width) = look();
+    // 没有选中的一项平时没有底板。
+    expect(plates, [true, false]);
+    expect(words, isTrue);
+    expect(await covered(), (false, true));
+
+    await show(skin((parts) {
+      void motion(String part, Map<String, Object> options) => ((parts[part] as Map<String, dynamic>)['motion'] as Map<String, dynamic>).addAll(options);
+      motion('tabs.item', {'plate': false});
+      motion('button.primary', {'words': false});
+      (parts['sign.new'] as Map<String, dynamic>)['label'] = 'UP';
+      for (final effect in (parts['page'] as Map<String, dynamic>)['effects'] as List) {
+        if ((effect as Map<String, dynamic>)['kind'] == 'sweep') effect.addAll({'to': 'right', 'edge': 'straight'});
+      }
+    }));
+    await tester.pump(const Duration(milliseconds: 300));
+    final (flat, arrows, short) = look();
+    expect(flat, [false, false]);
+    expect(arrows, isFalse);
+    expect(short, lessThan(width));
+    expect(await covered(), (true, false));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the login page and loading animation follow the skin', (tester) async {

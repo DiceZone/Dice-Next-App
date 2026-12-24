@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../skin/skin_theme.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/v2_ui.dart';
 
@@ -314,35 +315,37 @@ class _VariablePickerState extends State<_VariablePicker> {
               ),
               const SizedBox(height: 8),
               Expanded(
-                child: matches.isEmpty
-                    ? Center(child: Text(context.tr('common.empty')))
-                    : ListView.builder(
-                        itemCount: matches.length,
-                        itemBuilder: (context, index) {
-                          final item = matches[index];
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                            ),
-                            title: Text(
-                              item.key,
-                              style: TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 13,
-                                color: tokens.primary,
+                child: SkinDialogBody(
+                  child: matches.isEmpty
+                      ? Center(child: Text(context.tr('common.empty')))
+                      : ListView.builder(
+                          itemCount: matches.length,
+                          itemBuilder: (context, index) {
+                            final item = matches[index];
+                            return ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 6,
                               ),
-                            ),
-                            subtitle: Text(
-                              item.value,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: tokens.mutedForeground,
+                              title: Text(
+                                item.key,
+                                style: TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 13,
+                                  color: tokens.primary,
+                                ),
                               ),
-                            ),
-                            onTap: () => Navigator.pop(context, item.key),
-                          );
-                        },
-                      ),
+                              subtitle: Text(
+                                item.value,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: tokens.mutedForeground,
+                                ),
+                              ),
+                              onTap: () => Navigator.pop(context, item.key),
+                            );
+                          },
+                        ),
+                ),
               ),
             ],
           ),

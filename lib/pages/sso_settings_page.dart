@@ -9,6 +9,7 @@ import '../api/generated/core_wire.g.dart';
 import '../auth/sso_login.dart';
 import '../auth/sso_widgets.dart';
 import '../l10n/app_localizations.dart';
+import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/confirm_dialog.dart';
@@ -453,11 +454,7 @@ class _SsoSettingsPageState extends State<SsoSettingsPage> {
           StudioGroupedSection(
             children: [
               StudioGroupedRow(
-                leading: Icon(
-                  LucideIcons.triangleAlert,
-                  size: 18,
-                  color: tokens.warning,
-                ),
+                leading: SkinSign('alert', size: 18, child: Icon(LucideIcons.triangleAlert, size: 18, color: tokens.warning)),
                 title: context.tr(readOnly ? 'sso.readonly' : 'sso.https_required'),
                 titleMaxLines: 3,
               ),

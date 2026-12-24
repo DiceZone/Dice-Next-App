@@ -2352,7 +2352,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                   const SizedBox(height: 8),
                   Expanded(
                     child: busy && items.isEmpty
-                        ? const Center(child: CircularProgressIndicator())
+                        ? const Center(child: StudioLoading())
                         : items.isEmpty
                             ? Center(
                                 child: Text(context.tr('common.empty')),

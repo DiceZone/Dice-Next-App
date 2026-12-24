@@ -47,7 +47,7 @@
       "marks": [
         { "kind": "bracket", "at": "tl", "size": 48, "width": 3, "inset": 24, "color": "$foreground/70" },
         { "kind": "bracket", "at": "br", "size": 48, "width": 3, "inset": 24, "color": "$foreground/70" },
-        { "kind": "text", "text": "{page}", "at": "bl", "size": 150, "stretch": 1.25, "outline": 1.5, "color": "$foreground/45", "x": 56, "y": 64 },
+        { "kind": "text", "text": "{page}", "at": "bl", "size": 150, "outline": 1.5, "color": "$foreground/45", "x": 56, "y": 64 },
         { "kind": "text", "text": "DICE!NEXT // TERMINAL", "at": "tl", "size": 11, "spacing": 0.35, "color": "$foreground/60", "x": 60, "y": 56 },
         { "kind": "bar", "side": "left", "align": "center", "size": 4, "length": 22, "color": "$primary" }
       ],

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
+import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import 'adapter_sub_page.dart';
@@ -526,7 +527,7 @@ Future<void> showReverseWsInfoPage(
                 ),
                 const SizedBox(height: 12),
                 if (loading)
-                  const Center(child: CircularProgressIndicator())
+                  const Center(child: StudioLoading())
                 else ...[
                   row(
                     ctx,
@@ -619,8 +620,7 @@ Future<void> showOfficialWebhookInfoPage(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(LucideIcons.triangleAlert,
-                          size: 16, color: tokens.warning),
+                      SkinSign('alert', size: 16, child: Icon(LucideIcons.triangleAlert, size: 16, color: tokens.warning)),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(

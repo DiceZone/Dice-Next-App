@@ -154,7 +154,7 @@ class StudioAlertDialog extends StatelessWidget {
     return _SkinnedAlertDialog(
       skin,
       title: title,
-      content: content,
+      content: content == null ? null : SkinDialogBody(child: content!),
       actions: actions,
       contentPadding: contentPadding,
       scrollable: scrollable,
@@ -203,7 +203,8 @@ SkinDecoration? _dialogDecoration(BuildContext context, Color? color) {
   return skinned is SkinDecoration ? skinned : null;
 }
 
-Widget _surface(SkinDecoration skin, Widget child) => DecoratedBox(
+Widget _surface(SkinDecoration skin, Widget child) => SkinPanel(
+      includeBorder: false,
       decoration: skin,
       child: ClipPath(clipper: ShapeBorderClipper(shape: SkinShapeBorder(skin)), child: child),
     );
@@ -250,24 +251,65 @@ class StudioProgressBar extends StatelessWidget {
   }
 }
 
-/// 进度条 `tip` 动效：末尾留出一道空隙，最前面的一小段缓慢变暗再亮起；胶囊形的末端是圆点。
-/// 停止特效后保留空隙，不再变化。皮肤没有使用这种动效时原样返回 [child]。
+/// 进度条的动效。`tip`：末尾留出一道空隙，最前面的一小段缓慢变暗再亮起；胶囊形的末端是圆点。
+/// `march`：箭头条纹叠在进度条上向右移动。停止特效后保留空隙与条纹，不再变化。皮肤没有使用这种动效时原样返回 [child]。
 class SkinTip extends StatelessWidget {
   const SkinTip({super.key, required this.child});
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context), box = tokens.skinBox('progress.bar');
-    if (box?.motion?.kind != 'tip') return child;
+    final tokens = AppTokens.of(context), box = tokens.skinBox('progress.bar'), kind = box?.motion?.kind;
+    if (kind != 'tip' && kind != 'march') return child;
     final pill = box!.shape?.style == 'pill';
+    if (kind == 'march') {
+      return RepaintBoundary(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(pill ? 999 : box.shape?.corners.first ?? 0),
+          child: CustomPaint(foregroundPainter: _MarchPainter(box.motion!, skinPlays(context) ? SkinClock.instance : null), child: child),
+        ),
+      );
+    }
     return RepaintBoundary(
       child: ClipPath(
         clipper: _TipClipper(pill),
-        child: CustomPaint(foregroundPainter: _TipPainter(pill, tokens.card, skinPlays(context) ? SkinClock.instance : null), child: child),
+        child: CustomPaint(foregroundPainter: _TipPainter(pill, tokens.card, box.motion!.seconds, skinPlays(context) ? SkinClock.instance : null), child: child),
       ),
     );
   }
+}
+
+/// 与 WebUI 的 `marchRules` 相同，一段的长度为粗细的 1.5 倍。
+class _MarchPainter extends CustomPainter {
+  const _MarchPainter(this.motion, this.clock) : super(repaint: clock);
+  final SkinMotion motion;
+  final SkinClock? clock;
+
+  static final _stripe = Path()
+    ..lineTo(21, 0)
+    ..quadraticBezierTo(32, 5, 32, 14)
+    ..quadraticBezierTo(32, 23, 21, 28)
+    ..lineTo(0, 28)
+    ..quadraticBezierTo(11, 23, 11, 14)
+    ..quadraticBezierTo(11, 5, 0, 0)
+    ..close();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final period = math.max(12.0, (size.height * 1.5).roundToDouble()), moved = (clock?.seconds ?? 0) / motion.seconds % 1 * period;
+    final paint = Paint()..color = motion.color;
+    for (var x = moved - period; x < size.width; x += period) {
+      canvas.save();
+      canvas.translate(x, 0);
+      canvas.scale(period / 42, size.height / 28);
+      canvas.drawPath(_stripe, paint);
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MarchPainter old) => old.clock != clock || !identical(old.motion, motion);
 }
 
 /// 与 WebUI 的 `tipRules` 相同。
@@ -290,21 +332,22 @@ class _TipClipper extends CustomClipper<Path> {
 }
 
 class _TipPainter extends CustomPainter {
-  const _TipPainter(this.pill, this.color, this.clock) : super(repaint: clock);
+  const _TipPainter(this.pill, this.color, this.seconds, this.clock) : super(repaint: clock);
   final bool pill;
   final Color color;
+  final double seconds;
   final SkinClock? clock;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (clock == null) return;
-    final phase = clock!.seconds / 1.6 % 2, at = phase > 1 ? 2 - phase : phase;
+    final phase = clock!.seconds / seconds % 2, at = phase > 1 ? 2 - phase : phase;
     final shade = 0.8 * Curves.easeInOut.transform(((at - 0.2) / 0.8).clamp(0, 1));
     canvas.drawRect(Rect.fromLTRB(size.width - _tipWidth(pill, size), 0, size.width, size.height), Paint()..color = color.withValues(alpha: shade));
   }
 
   @override
-  bool shouldRepaint(_TipPainter old) => old.pill != pill || old.color != color || old.clock != clock;
+  bool shouldRepaint(_TipPainter old) => old.pill != pill || old.color != color || old.seconds != seconds || old.clock != clock;
 }
 
 /// 页面载入中的动画。皮肤可以更换样式，并显示一行文字。
@@ -321,8 +364,13 @@ class StudioLoading extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context), box = tokens.skinBox('loading');
     final text = showLabel ? box?.label : null, ink = box.ink(tokens.primary);
+    // 这种动画只有文字，旁边已有说明时也照常显示；皮肤没有写文字时改用圆环。
+    final rising = box?.spinner == 'rise';
+    if (box?.label case final letters? when rising && letters.text.isNotEmpty) {
+      return FittedBox(fit: BoxFit.scaleDown, child: _RisingLabel(letters, tokens.primaryFill, ink));
+    }
     final label = text == null || text.text.isEmpty ? null : _SpinnerLabel(text, ink);
-    if (box == null || box.spinner == 'ring' && label == null) {
+    if (box == null || (rising || box.spinner == 'ring') && label == null) {
       final ring = CircularProgressIndicator(strokeWidth: 2, color: ink);
       return size == null ? ring : SizedBox.square(dimension: size, child: ring);
     }
@@ -459,6 +507,123 @@ class _SpinnerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SpinnerPainter old) => old.kind != kind || old.color != color || old.mark != mark;
+}
+
+/// 逐个字母升起的载入文字：全部升起后仍未载入完成，就从第一个字母起向上退场，再重新开始。
+/// 上下边缘贴着字母，移到范围之外的部分会被切掉。数值与 WebUI 的 `RISE` 相同。
+class _RisingLabel extends StatefulWidget {
+  const _RisingLabel(this.label, this.color, this.next);
+
+  final SkinLabel label;
+
+  /// 文字的颜色在两者之间过渡，与按钮、选项卡同步。
+  final Color color, next;
+
+  @override
+  State<_RisingLabel> createState() => _RisingLabelState();
+}
+
+class _RisingLabelState extends State<_RisingLabel> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this);
+  late _RisingLetters _letters = _RisingLetters(widget.label);
+
+  void _play() {
+    if (MediaQuery.disableAnimationsOf(context)) return _controller.stop();
+    _controller.repeat(period: Duration(milliseconds: (_letters.whole * 1000).round()));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _play();
+  }
+
+  @override
+  void didUpdateWidget(_RisingLabel old) {
+    super.didUpdateWidget(old);
+    if (identical(old.label, widget.label)) return;
+    _letters = _RisingLetters(widget.label);
+    _play();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+        child: CustomPaint(
+          size: _letters.size,
+          painter: _RisingPainter(_letters, widget.color, widget.next, MediaQuery.disableAnimationsOf(context) ? null : _controller,
+              skinPlays(context) ? SkinClock.instance : null),
+        ),
+      );
+}
+
+/// 各个字母的轮廓，空格只占位置。
+class _RisingLetters {
+  _RisingLetters(SkinLabel label) : stroke = skinStroke(label.face, label.size, label.outline), lean = label.italic ? 0.18 : 0 {
+    final margin = (stroke / 2 + label.size * 0.03).ceilToDouble();
+    var x = margin;
+    for (final char in label.text.split('')) {
+      final (area, path) = skinLetters(char, label.size, face: label.face, stretch: label.stretch, italic: label.italic);
+      if (char != ' ') paths.add(path.shift(Offset(x, margin)));
+      x += area.width - lean * label.size + label.spacing * label.size;
+    }
+    size = Size((x + (lean - label.spacing) * label.size).ceilToDouble() + margin, label.size.ceilToDouble() + margin * 2);
+  }
+
+  /// 每个字母间隔、升起、停留、退场与下一轮之前的秒数。
+  static const gap = 0.07, enter = 0.34, hold = 0.4, leave = 0.26, rest = 0.12;
+
+  final double stroke, lean;
+  final paths = <Path>[];
+  late final Size size;
+
+  late final double last = (paths.length - 1) * gap;
+  late final double whole = last + enter + hold + last + leave + rest;
+
+  /// 第 [i] 个字母在 [seconds] 秒时的高度：1 在下边缘之外，0 就位，-1 在上边缘之外。
+  double at(int i, double seconds) {
+    final now = seconds - i * gap, leaving = last + enter + hold;
+    if (now <= 0) return 1;
+    if (now < enter) return 1 - const Cubic(0.2, 0.8, 0.3, 1).transform(now / enter);
+    if (now < leaving) return 0;
+    return now < leaving + leave ? -const Cubic(0.6, 0, 0.9, 0.5).transform((now - leaving) / leave) : -1;
+  }
+}
+
+class _RisingPainter extends CustomPainter {
+  _RisingPainter(this.letters, this.color, this.next, this.progress, this.clock) : super(repaint: Listenable.merge([progress, clock]));
+
+  final _RisingLetters letters;
+  final Color color, next;
+
+  /// 要求减少动态效果时为 null，直接显示全部文字。
+  final Animation<double>? progress;
+
+  /// 停止特效后为 null，颜色不变。
+  final SkinClock? clock;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = clock == null ? color : Color.lerp(color, next, 0.5 - 0.5 * math.cos(clock!.seconds * math.pi / 0.85))!
+      ..style = letters.stroke > 0 ? PaintingStyle.stroke : PaintingStyle.fill
+      ..strokeWidth = letters.stroke;
+    canvas.clipRect(Offset.zero & size);
+    for (final (i, path) in letters.paths.indexed) {
+      final at = progress == null ? 0.0 : letters.at(i, progress!.value * letters.whole);
+      // 沿着字母倾斜的方向移动。
+      if (at.abs() < 1) canvas.drawPath(path.shift(Offset(-at * letters.lean * size.height, at * size.height)), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RisingPainter old) =>
+      !identical(old.letters, letters) || old.color != color || old.next != next || old.progress != progress || old.clock != clock;
 }
 
 /// 用字母轮廓绘制，不受系统字体影响。
