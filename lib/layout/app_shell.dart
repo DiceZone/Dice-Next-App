@@ -855,7 +855,7 @@ class _AppShellState extends State<AppShell> {
               padding: workspaceInsets,
               child: ClipRRect(
                 borderRadius: workspaceRadius,
-                child: DecoratedBox(
+                child: SkinSurface(
                   key: hasInsets
                       ? const ValueKey('touch-workspace-surface')
                       : null,
@@ -870,7 +870,7 @@ class _AppShellState extends State<AppShell> {
                     ),
                     own: {
                       'border',
-                      if (hasWallpaper) ...['fill', 'texture'],
+                      if (hasWallpaper) ...['fill', 'texture', 'effects'],
                     },
                   ),
                   child: Column(
@@ -1209,6 +1209,17 @@ class _LeftNavRail extends StatelessWidget {
                     _RailLanguageMenu(app: app, large: isDrawer),
                     if (isDrawer) const SizedBox(width: 8),
                     _ThemeSvgButton(app: app, large: isDrawer),
+                    if (skinMotionToggle(context, app) case final motion?) ...[
+                      if (isDrawer) const SizedBox(width: 8),
+                      _RailIconButton(
+                        icon: motion.icon,
+                        size: isDrawer ? 20 : 15,
+                        boxSize: isDrawer ? 44 : 30,
+                        radius: isDrawer ? 10 : 7,
+                        tooltip: motion.label,
+                        onPressed: motion.toggle,
+                      ),
+                    ],
                     if (!isDrawer)
                       _RailIconButton(
                         icon: LucideIcons.panelLeftClose,
@@ -1353,18 +1364,16 @@ class _RailCollapsedGroupButtonState extends State<_RailCollapsedGroupButton> {
               child: GestureDetector(
                 key: ValueKey('collapsed-group-${widget.group.id}'),
                 onTap: () => _openGroupMenu(btnCtx),
-                child: Container(
+                child: SkinContainer(
+                  'nav.item',
                   width: 40,
                   height: 40,
                   alignment: Alignment.center,
-                  decoration: tokens.skinned(
-                    'nav.item',
-                    BoxDecoration(
-                      color: bg,
-                      borderRadius: BorderRadius.circular(tokens.r(10)),
-                    ),
-                    states: states,
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(tokens.r(10)),
                   ),
+                  states: states,
                   child: Icon(
                     widget.group.icon,
                     size: 17.5,
@@ -1468,18 +1477,16 @@ class _RailPinnedSettingsButtonState extends State<_RailPinnedSettingsButton> {
         onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
           onTap: widget.onPressed,
-          child: Container(
+          child: SkinContainer(
+            'nav.item',
             width: 40,
             height: 40,
             alignment: Alignment.center,
-            decoration: tokens.skinned(
-              'nav.item',
-              BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(tokens.r(10)),
-              ),
-              states: states,
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(tokens.r(10)),
             ),
+            states: states,
             child: Icon(
               widget.icon,
               size: 18,
@@ -1530,19 +1537,17 @@ class _RailGroupHeaderState extends State<_RailGroupHeader> {
         onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
           onTap: widget.onTap,
-          child: Container(
+          child: SkinContainer(
+            'nav.item',
             height: widget.large ? 44 : 34,
             padding: EdgeInsets.symmetric(horizontal: widget.large ? 12 : 10),
-            decoration: tokens.skinned(
-              'nav.item',
-              BoxDecoration(
-                color: _hovered
-                    ? tokens.railHover
-                    : tokens.railHover.withValues(alpha: 0),
-                borderRadius: BorderRadius.circular(tokens.r(8)),
-              ),
-              states: states,
+            decoration: BoxDecoration(
+              color: _hovered
+                  ? tokens.railHover
+                  : tokens.railHover.withValues(alpha: 0),
+              borderRadius: BorderRadius.circular(tokens.r(8)),
             ),
+            states: states,
             child: Row(
               children: [
                 Icon(
@@ -1710,18 +1715,16 @@ class _RailNavRowState extends State<_RailNavRow> {
                 onExit: (_) => setState(() => _hovered = false),
                 child: GestureDetector(
                   onTap: widget.onTap,
-                  child: Container(
+                  child: SkinContainer(
+                    'nav.item',
                     width: 40,
                     height: 40,
                     alignment: Alignment.center,
-                    decoration: tokens.skinned(
-                      'nav.item',
-                      BoxDecoration(
-                        color: bg,
-                        borderRadius: BorderRadius.circular(tokens.r(10)),
-                      ),
-                      states: states,
+                    decoration: BoxDecoration(
+                      color: bg,
+                      borderRadius: BorderRadius.circular(tokens.r(10)),
                     ),
+                    states: states,
                     child: Icon(
                       widget.item.icon,
                       size: 17.5,
@@ -1739,7 +1742,8 @@ class _RailNavRowState extends State<_RailNavRow> {
               onExit: (_) => setState(() => _hovered = false),
               child: GestureDetector(
                 onTap: widget.onTap,
-                child: Container(
+                child: SkinContainer(
+                  'nav.item',
                   height: widget.large ? 44 : 34,
                   padding: EdgeInsets.only(
                     left: widget.indent
@@ -1747,15 +1751,12 @@ class _RailNavRowState extends State<_RailNavRow> {
                         : (widget.large ? 12 : 10),
                     right: widget.large ? 12 : 10,
                   ),
-                  decoration: tokens.skinned(
-                    'nav.item',
-                    BoxDecoration(
-                      color: bg,
-                      borderRadius:
-                          BorderRadius.circular(tokens.r(widget.large ? 10 : 8)),
-                    ),
-                    states: states,
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius:
+                        BorderRadius.circular(tokens.r(widget.large ? 10 : 8)),
                   ),
+                  states: states,
                   child: Row(
                     children: [
                       Icon(
@@ -1816,20 +1817,18 @@ class _MobileTabItem extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: AnimatedContainer(
+      child: SkinContainer(
+        'nav.item',
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOutCubic,
         margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 3),
-        decoration: tokens.skinned(
-          'nav.item',
-          BoxDecoration(
-            color: selected
-                ? tokens.primary.withValues(alpha: 0.12)
-                : tokens.primary.withValues(alpha: 0),
-            borderRadius: BorderRadius.circular(tokens.r(18)),
-          ),
-          states: states,
+        decoration: BoxDecoration(
+          color: selected
+              ? tokens.primary.withValues(alpha: 0.12)
+              : tokens.primary.withValues(alpha: 0),
+          borderRadius: BorderRadius.circular(tokens.r(18)),
         ),
+        states: states,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -2648,7 +2647,7 @@ class StudioMobileRouteChrome extends StatelessWidget {
       final mobile = width < 860;
       return StudioRouteChromeScope(
         showInlineBack: mobile && routeShowBack,
-        child: DecoratedBox(
+        child: SkinSurface(
           decoration: AppTokens.of(context).page(mobile
               ? StudioGroupedStyleScope.canvasColor(context)
               : Colors.transparent),
@@ -2926,7 +2925,7 @@ class StudioMobilePrimaryShell extends StatelessWidget {
     final activeTab = _effectivePrimaryTab(currentPath);
     final showBottomBar = activeTab != '/chat' || shell?.hideBottomBar != true;
 
-    final Widget tabContent = DecoratedBox(
+    final Widget tabContent = SkinSurface(
       decoration: tokens.page(pageBg),
       child: Stack(
         fit: StackFit.expand,

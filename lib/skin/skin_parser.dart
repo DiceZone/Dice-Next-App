@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
@@ -48,10 +49,14 @@ typedef _Report = void Function(String level, String path, String code, [String?
   final parts = <String, Map<SkinMode, SkinPart>>{};
   for (final MapEntry(key: part, value: spec) in skinParts.entries) {
     final group = part.contains('.') ? part.substring(0, part.indexOf('.')) : '';
+    final parent = skinInherits[part];
     final own = _object(rawParts[part]);
+    // 继承来的内容有问题时，指出它原本所在的零件。
     final layers = [
-      if (skinGroups.contains(group)) ?_object(rawParts[group]),
-      ?own,
+      if (skinGroups.contains(group))
+        if (_object(rawParts[group]) case final raw?) (raw, part),
+      if (_object(rawParts[parent]) case final raw?) (raw, parent!),
+      if (own != null) (own, part),
     ];
     if (layers.isEmpty) continue;
     parts[part] = {
@@ -81,22 +86,24 @@ typedef _Report = void Function(String level, String path, String code, [String?
 
 void _silent(String level, String path, String code, [String? detail]) {}
 
-SkinPart _part(String part, SkinPartSpec spec, List<Map<String, dynamic>> layers, Map<String, dynamic>? own, _Reader reader) {
+SkinPart _part(String part, SkinPartSpec spec, List<(Map<String, dynamic>, String)> layers, Map<String, dynamic>? own, _Reader reader) {
   var normal = SkinBox.empty;
-  for (final layer in layers) {
-    normal = normal.merge(reader.box(layer, 'parts.$part'));
+  for (final (layer, from) in layers) {
+    normal = normal.merge(reader.box(layer, 'parts.$from'));
   }
+  // 动效属于整个元件，不按状态分别设置。
+  final inState = _Reader(part, reader.mode, reader.palette, [for (final key in reader.allows) if (key != 'motion') key], reader.report);
   final states = <SkinState, SkinBox>{};
   for (final state in spec.states) {
-    final overrides = [for (final layer in layers) ?_object(_object(layer['states'])?[state.name])];
+    final overrides = [for (final (layer, _) in layers) ?_object(_object(layer['states'])?[state.name])];
     if (overrides.isEmpty) continue;
     var result = normal;
     for (final override in overrides) {
-      result = result.merge(reader.box(override, 'parts.$part.states.${state.name}'));
+      result = result.merge(inState.box(override, 'parts.$part.states.${state.name}'));
     }
     states[state] = result;
   }
-  for (final layer in layers) {
+  for (final (layer, _) in layers) {
     for (final name in (_object(layer['states']) ?? const {}).keys) {
       final state = SkinState.values.where((item) => item.name == name).firstOrNull;
       if (state == null || (identical(layer, own) && !spec.states.contains(state))) {
@@ -262,6 +269,44 @@ class _Reader {
         bad('font');
       }
     }
+    void choice(String key, List<String> options) {
+      if (!raw.containsKey(key)) return;
+      if (options.contains(raw[key])) {
+        result[key] = raw[key];
+      } else {
+        bad(key);
+      }
+    }
+
+    choice('place', skinPlaces);
+    choice('spinner', skinSpinners);
+    if (raw.containsKey('thickness')) result['thickness'] = _number(raw['thickness'], 1, 16, 4);
+    if (raw.containsKey('label')) result['label'] = _label(raw['label']);
+    property('motion', (motion) {
+      final value = skinMotions.contains(motion['kind']) ? color(motion['color'] ?? r'$primary', '$path.motion.color') : null;
+      if (value != null) return SkinMotion(motion['kind'] as String, value);
+      bad('motion');
+      return null;
+    });
+    if (raw.containsKey('effects')) {
+      final effects = raw['effects'];
+      if (effects == null) {
+        result['effects'] = null;
+      } else if (effects is List) {
+        final list = <SkinEffect>[];
+        for (final (i, item) in effects.indexed) {
+          final parsed = _effect(item, '$path.effects.$i');
+          if (parsed == null || list.any((other) => other.kind == parsed.kind)) {
+            bad('effects.$i');
+          } else {
+            list.add(parsed);
+          }
+        }
+        result['effects'] = list;
+      } else {
+        bad('effects');
+      }
+    }
     if (raw.containsKey('pad')) {
       final pad = raw['pad'];
       result['pad'] = [for (final side in pad is List && pad.length == 4 ? pad : [pad, pad, pad, pad]) _number(side, 0, 24, 0)];
@@ -273,7 +318,7 @@ class _Reader {
     final kind = raw['kind'];
     if (kind == 'image') {
       final src = _image(raw['src']);
-      return src == null ? null : SkinTexture('image', src: src, scale: _number(raw['scale'], 1, 4, 1));
+      return src == null ? null : SkinTexture('image', src: src, scale: _number(raw['scale'], 1, 4, 1), fit: raw['fit'] == 'cover' ? 'cover' : 'tile');
     }
     final range = skinTextureSizes[kind];
     if (range == null) return null;
@@ -284,11 +329,34 @@ class _Reader {
         color: value, size: _number(raw['size'], min, max, fallback), side: kind != 'halftone' ? '' : raw['side'] == 'top' ? 'top' : 'bottom');
   }
 
-  String _markText(Object? value) {
-    if (value == skinPageName) return part == 'page.header' ? skinPageName : '';
-    if (value is! String) return '';
+  SkinEffect? _effect(Object? source, String path) {
+    final raw = _object(source), kind = raw?['kind'];
+    String pick(String key, List<String> options, String fallback) => options.contains(raw![key]) ? raw[key] as String : fallback;
+    if (kind == 'drift') return SkinEffect('drift', to: pick('to', skinDrifts, 'left'), speed: _number(raw!['speed'], 2, 60, 8));
+    if (kind != 'scan' && kind != 'particles') return null;
+    final value = color(raw!['color'] ?? r'$primary/40', '$path.color');
+    if (value == null) return null;
+    return kind == 'scan'
+        ? SkinEffect('scan', color: value, size: _number(raw['size'], 20, 400, 160), seconds: _number(raw['seconds'], 3, 30, 9))
+        : SkinEffect('particles',
+            style: pick('style', skinParticles, 'float'),
+            shape: raw['shape'] == 'square' ? 'square' : 'dot',
+            color: value,
+            size: _number(raw['size'], 1, 8, 2),
+            count: _number(raw['count'], 5, 150, 40).round(),
+            speed: _number(raw['speed'], 2, 120, 16));
+  }
+
+  static String _drawable(String value, int max) {
     final text = value.toUpperCase().split('').where(skinTextChars.contains).join().replaceAll(RegExp(' +'), ' ').trim();
-    return (text.length > 48 ? text.substring(0, 48) : text).trim();
+    return (text.length > max ? text.substring(0, max) : text).trim();
+  }
+
+  static String _label(Object? value) => value is String ? _drawable(value, 24) : '';
+
+  String _markText(Object? value) {
+    if (value == skinPageName) return skinNamedParts.contains(part) ? skinPageName : '';
+    return value is String ? _drawable(value, 48) : '';
   }
 
   SkinMark? _mark(Object? source, String path) {
@@ -309,11 +377,22 @@ class _Reader {
         return SkinMark('bracket', corner, _number(raw['size'], 4, 48, 12), value,
             width: _number(raw['width'], 1, 6, 2), inset: _number(raw['inset'], 0, 24, 0));
       }
+      if (raw['kind'] == 'dots' && corner != null) {
+        return SkinMark('dots', corner, _number(raw['size'], 4, 24, 8), value, rows: _number(raw['rows'], 6, 60, 28).round());
+      }
+      if (raw['kind'] == 'index' && corner != null && skinNamedParts.contains(part)) {
+        final ink = color(raw['ink'] ?? r'$foreground', '$path.ink');
+        if (ink != null) {
+          return SkinMark('index', corner, _number(raw['size'], 24, 160, 56), value,
+              ink: ink, label: _label(raw['label']), x: _number(raw['x'], -64, 64, 0), y: _number(raw['y'], -64, 64, 0));
+        }
+      }
       if (raw['kind'] == 'text' && corner != null) {
         final text = _markText(raw['text']);
         if (text.isNotEmpty) {
           return SkinMark('text', corner, _number(raw['size'], 6, 160, 24), value,
               text: text,
+              face: raw['face'] == 'mono' ? 'mono' : 'bold',
               outline: _number(raw['outline'], 0, 4, 0),
               stretch: _number(raw['stretch'], 0.5, 1.6, 1),
               spacing: _number(raw['spacing'], 0, 1, 0),
@@ -330,7 +409,7 @@ class _Reader {
 }
 
 const _surfaces = {
-  'page': 'background', 'page.header': 'background', 'page.title': 'background', 'topbar': 'card', 'sidebar': 'sidebar', 'nav.item': 'sidebar',
+  'page': 'background', 'loading': 'background', 'page.header': 'background', 'page.title': 'background', 'topbar': 'card', 'sidebar': 'sidebar', 'nav.item': 'sidebar',
   'dialog': 'card', 'menu': 'popover', 'menu.item': 'popover', 'tooltip': 'popover',
 };
 
@@ -346,6 +425,8 @@ void _checkContrast(Skin skin, SkinMode mode, _Report report) {
     if (ratio < least) report('warning', 'colors.${mode.name}.$front', 'contrast', '$back ${ratio.toStringAsFixed(1)}');
   }
   for (final MapEntry(key: part, value: entry) in skin.parts.entries) {
+    final parent = skin.parts[skinInherits[part]]?[mode];
+    if (parent != null && jsonEncode(parent.toJson()) == jsonEncode(entry[mode]!.toJson())) continue;
     final base = colors[_surfaces[part] ?? 'card']!;
     // 选项与菜单项放在各自的底上。
     final holder = switch (part) { 'tabs.item' => 'tabs', 'menu.item' => 'menu', _ => null };

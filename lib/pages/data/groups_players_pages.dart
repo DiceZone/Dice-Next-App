@@ -738,10 +738,7 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                   Center(
                     child: Padding(
                       padding: const EdgeInsets.all(36),
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: tokens.primary,
-                      ),
+                      child: const StudioLoading(),
                     ),
                   )
                 else if (filtered.isEmpty)
@@ -1052,7 +1049,7 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                       ),
                     _ => _loadingDetail
                         ? const Center(
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: StudioLoading(),
                           )
                         : ListView(
                             padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 36),
@@ -1641,10 +1638,7 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
                   Center(
                     child: Padding(
                       padding: const EdgeInsets.all(36),
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: tokens.primary,
-                      ),
+                      child: const StudioLoading(),
                     ),
                   )
                 else if (filtered.isEmpty)

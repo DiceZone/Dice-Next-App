@@ -8,8 +8,9 @@ import 'skin_painter.dart';
 import 'skin_spec.dart';
 
 export 'skin.dart';
+export 'skin_effects.dart' show SkinContainer, SkinSurface, skinPlays;
 export 'skin_painter.dart' show SkinDecoration;
-export 'skin_spec.dart' show SkinMode, SkinState;
+export 'skin_spec.dart' show SkinMode, SkinState, skinIndexSpan, skinLoginName;
 
 /// 已经载入图片、可以直接使用的皮肤。
 class LoadedSkin {
@@ -29,9 +30,18 @@ class LoadedSkin {
 
 /// 皮肤在当前明暗模式下的样子。没有启用皮肤时 [AppTokens.skin] 为 null。
 class SkinTheme {
-  const SkinTheme(this.loaded, this.mode);
+  const SkinTheme(this.loaded, this.mode, {this.still = false});
   final LoadedSkin loaded;
   final SkinMode mode;
+
+  /// 用户停止了皮肤的动态效果。
+  final bool still;
+
+  /// 皮肤是否含有动态背景或元件动效。
+  static bool moves(Skin skin) => skin.parts.values.any((part) => part.values.any((mode) => mode.normal.effects.isNotEmpty || mode.normal.motion != null));
+
+  /// 零件的动效；已停止时为 null。
+  SkinMotion? motion(String part) => still ? null : box(part)?.motion;
 
   SkinBox? box(String part, [Set<SkinState> states = const {}]) {
     assert(skinParts.containsKey(part), 'Unknown skin part $part');
@@ -102,9 +112,26 @@ extension SkinnedTokens on AppTokens {
   Decoration skinned(String part, BoxDecoration base, {Set<SkinState> states = const {}, Set<String> own = const {}, String pageName = ''}) {
     final box = skinBox(part, states);
     if (box == null || box.values.isEmpty) return base;
-    final kept = own.isEmpty ? box : SkinBox({for (final MapEntry(:key, :value) in box.values.entries) if (!own.contains(key)) key: value});
-    return SkinDecoration(kept, base, skin!.loaded.images, pageName: pageName);
+    final (looks, hover) = _hover(part, box, states);
+    final kept = own.isEmpty ? looks : SkinBox({for (final MapEntry(:key, :value) in looks.values.entries) if (!own.contains(key)) key: value});
+    return SkinDecoration(kept, base, skin!.loaded.images, pageName: pageName, hover: hover);
   }
+
+  /// 悬停时由动效画出变化的零件：展开底色时，元件自己的底色保持不变。
+  (SkinBox, SkinHover?) _hover(String part, SkinBox box, Set<SkinState> states) {
+    final motion = skin!.motion(part);
+    if (motion == null) return (box, null);
+    final entry = skin!.loaded.skin.parts[part]![skin!.mode]!, over = entry.states[SkinState.hover];
+    if (motion.kind == 'glow') return (box, SkinHover.glow(motion.color, states.contains(SkinState.hover) ? 1 : 0));
+    final fill = motion.kind == 'wipe' ? over?.values['fill'] : null;
+    if (fill == null) return (box, null);
+    if (identical(box, entry.normal)) return (box, SkinHover.wipe(fill, 0));
+    if (!identical(box, over)) return (box, null);
+    return (_wiped[box] ??= SkinBox({...box.values}..remove('fill')..addAll({if (entry.normal.has('fill')) 'fill': entry.normal.values['fill']})), SkinHover.wipe(fill, 1));
+  }
+
+  // 装饰以内容是否为同一对象来判断有没有变化，因此保留推出的结果。
+  static final _wiped = Expando<SkinBox>();
 
   /// 与 [skinned] 相同，供由 Material 绘制底色与阴影的元件使用。
   ShapeBorder skinnedShape(String part, ShapeBorder normal) {

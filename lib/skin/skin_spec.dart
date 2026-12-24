@@ -44,28 +44,29 @@ const _flat = ['fill', 'text', 'border', 'texture', 'marks', 'font'];
 const _header = ['fill', 'border', 'shape', 'image', 'texture', 'marks', 'pad'];
 const _title = ['fill', 'text', 'shape', 'texture', 'marks', 'font', 'pad'];
 const _button = [SkinState.hover, SkinState.pressed, SkinState.focus, SkinState.disabled];
+const _active = [..._box, 'motion'];
 
 const Map<String, SkinPartSpec> skinParts = {
-  'page': SkinPartSpec(_flat),
+  'page': SkinPartSpec([..._flat, 'effects']),
   'sidebar': SkinPartSpec(_flat),
   'topbar': SkinPartSpec(_flat),
-  'nav.item': SkinPartSpec(_box, [SkinState.hover, SkinState.selected, SkinState.pressed, SkinState.focus]),
+  'nav.item': SkinPartSpec(_active, [SkinState.hover, SkinState.selected, SkinState.pressed, SkinState.focus]),
   'page.header': SkinPartSpec(_header),
   'page.title': SkinPartSpec(_title),
   'section.title': SkinPartSpec(_title),
   'card': SkinPartSpec(_box),
   'row': SkinPartSpec(_flat, [SkinState.hover, SkinState.pressed]),
-  'button.primary': SkinPartSpec(_box, _button),
-  'button.secondary': SkinPartSpec(_box, _button),
-  'button.outline': SkinPartSpec(_box, _button),
-  'button.ghost': SkinPartSpec(_box, _button),
-  'button.destructive': SkinPartSpec(_box, _button),
+  'button.primary': SkinPartSpec(_active, _button),
+  'button.secondary': SkinPartSpec(_active, _button),
+  'button.outline': SkinPartSpec(_active, _button),
+  'button.ghost': SkinPartSpec(_active, _button),
+  'button.destructive': SkinPartSpec(_active, _button),
   'input': SkinPartSpec(_box, [SkinState.hover, SkinState.focus, SkinState.disabled]),
   'switch': SkinPartSpec(_box, [SkinState.selected, SkinState.focus, SkinState.disabled]),
   'switch.thumb': SkinPartSpec(_box, [SkinState.selected, SkinState.disabled]),
   'checkbox': SkinPartSpec(_box, [SkinState.hover, SkinState.selected, SkinState.focus, SkinState.disabled]),
   'tabs': SkinPartSpec(_box),
-  'tabs.item': SkinPartSpec(_box, [SkinState.hover, SkinState.selected, SkinState.focus, SkinState.disabled]),
+  'tabs.item': SkinPartSpec(_active, [SkinState.hover, SkinState.selected, SkinState.focus, SkinState.disabled]),
   'badge.neutral': SkinPartSpec(_box),
   'badge.primary': SkinPartSpec(_box),
   'badge.success': SkinPartSpec(_box),
@@ -77,15 +78,18 @@ const Map<String, SkinPartSpec> skinParts = {
   'menu.item': SkinPartSpec(_box, [SkinState.hover, SkinState.selected, SkinState.disabled]),
   'tooltip': SkinPartSpec(_box),
   'toast': SkinPartSpec(_box),
-  'progress': SkinPartSpec(_box),
-  'progress.bar': SkinPartSpec(_box),
+  'progress': SkinPartSpec([..._box, 'thickness']),
+  'progress.bar': SkinPartSpec(_active),
+  'loading': SkinPartSpec(['text', 'spinner', 'label']),
+  'login': SkinPartSpec(['fill', 'texture', 'marks', 'place', 'effects']),
+  'login.card': SkinPartSpec(_box),
   'table.header': SkinPartSpec(_flat),
   'table.row': SkinPartSpec(_flat, [SkinState.hover, SkinState.selected]),
 };
 
 /// 各种底纹的最小、最大与默认大小。
 const Map<String, (double, double, double)> skinTextureSizes = {
-  'dots': (3, 64, 12), 'grid': (3, 64, 12), 'stripes': (3, 64, 12), 'cross': (8, 96, 32), 'checker': (3, 64, 12),
+  'dots': (3, 64, 12), 'grid': (3, 240, 12), 'stripes': (3, 64, 12), 'cross': (8, 240, 32), 'checker': (3, 64, 12),
   'contour': (200, 1200, 640), 'halftone': (4, 24, 8),
 };
 
@@ -94,14 +98,43 @@ const int skinHalftoneRows = 14;
 
 const int skinMaxMarks = 8;
 
-/// 装饰文字里代表当前页面英文名称的写法，只能用在 page.header。
+/// 装饰文字里代表当前页面英文名称的写法。
 const String skinPageName = '{page}';
+
+/// 可以使用页面名称与页码的零件。
+const skinNamedParts = ['page.header', 'login'];
+
+/// 登录页的名称，页码固定为 00。
+const String skinLoginName = 'LOGIN';
+
+/// 页面的英文名称，按导航顺序排列；页码就是所在的位置。
+const skinPages = [
+  'OVERVIEW', 'STATISTICS', 'PLAYGROUND', 'CONNECTIONS', 'REPLIES', 'TEMPLATES', 'COMMANDS', 'HELP', 'MODULES', 'RULES', 'DECKS', 'FILES',
+  'GROUPS', 'PLAYERS', 'RECORDS', 'PERMISSIONS', 'MODELS', 'AI CHAT', 'NPC', 'POLISH', 'TRANSLATE', 'KNOWLEDGE', 'SCHEDULES', 'SETTINGS',
+  'WEBUI', 'SKIN', 'NOTICES', 'CLOUD', 'MCP', 'PERFORMANCE', 'FEEDBACK', 'BACKUP', 'ROADMAP', 'ABOUT', 'EXTENSIONS', 'DATA', 'CONTROL', 'LOGS',
+];
 
 /// 页面名称最多占页首宽度的比例，避免在窄屏上压住标题。
 const double skinPageNameSpan = 0.62;
+
+/// 页码组合颜色较实，在页首里最多占的比例；标题会为它让出位置。
+const double skinIndexSpan = 0.4;
+
+/// 页码组合的高度与页码字高之比。
+const double skinIndexHeight = 1.04;
+
+/// 元件的动效：wipe 悬停时底色从左侧展开，shine 光带掠过，glow 悬停时发光，pulse 持续的呼吸光。
+const skinMotions = ['wipe', 'shine', 'glow', 'pulse'];
+const skinDrifts = ['left', 'right', 'up', 'down', 'tl', 'tr', 'bl', 'br'];
+const skinParticles = ['rise', 'fall', 'float', 'link'];
+const skinSpinners = ['ring', 'blocks', 'diamond'];
+const skinPlaces = ['left', 'center', 'right'];
 
 /// 装饰文字可以使用的字符；其余字符会被去掉。
 const String skinTextChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#%&()+-./:<>?[]_|'*= ";
 
 /// 分组：只用来被同名零件继承，自身不对应界面元素。
 const skinGroups = ['button', 'badge'];
+
+/// 未填写的内容取自另一个零件。
+const skinInherits = {'login.card': 'card'};

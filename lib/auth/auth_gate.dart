@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -349,14 +350,7 @@ class _AuthGateState extends State<AuthGate> {
             children: [
               const DiceNextLogo(size: 52),
               const SizedBox(height: 16),
-              SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: tokens.primary,
-                ),
-              ),
+              const StudioLoading(size: 20, showLabel: false),
               const SizedBox(height: 12),
               Text(
                 app.restartingCore
@@ -393,155 +387,170 @@ class _AuthGateState extends State<AuthGate> {
       };
     }
 
+    final login = tokens.skinBox('login');
+    final width = MediaQuery.sizeOf(context).width;
+    final place = login == null || width < 960 ? 'center' : login.place;
+
     return Scaffold(
       backgroundColor: tokens.rail,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // Subtle Linear-style architectural dot grid backdrop
-          IgnorePointer(
-            child: CustomPaint(
-              painter: _DotGridPainter(
-                color: tokens.foreground.withValues(
-                  alpha: isDark ? 0.06 : 0.045,
+      body: SkinSurface(
+        decoration: tokens.skinned('login', const BoxDecoration(), pageName: skinLoginName),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Subtle Linear-style architectural dot grid backdrop
+            if (login == null) IgnorePointer(
+              child: CustomPaint(
+                painter: _DotGridPainter(
+                  color: tokens.foreground.withValues(
+                    alpha: isDark ? 0.06 : 0.045,
+                  ),
                 ),
               ),
             ),
-          ),
-          // Whisper-soft top center radial glow
-          Positioned(
-            top: -180,
-            left: 0,
-            right: 0,
-            child: IgnorePointer(
-              child: Center(
-                child: Container(
-                  width: 680,
-                  height: 440,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        tokens.primary.withValues(alpha: isDark ? 0.14 : 0.08),
-                        tokens.primary.withValues(alpha: 0.0),
-                      ],
+            // Whisper-soft top center radial glow
+            if (login == null) Positioned(
+              top: -180,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Center(
+                  child: Container(
+                    width: 680,
+                    height: 440,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          tokens.primary.withValues(alpha: isDark ? 0.14 : 0.08),
+                          tokens.primary.withValues(alpha: 0.0),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
 
-          Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 36),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 376),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(28, 30, 28, 26),
-                      decoration: tokens.skinned(
-                        'card',
-                        BoxDecoration(
-                          color: tokens.card,
-                          borderRadius: BorderRadius.circular(tokens.r(16)),
-                          border: Border.all(color: tokens.hairline),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(
-                                alpha: isDark ? 0.45 : 0.06,
-                              ),
-                              blurRadius: 32,
-                              spreadRadius: -6,
-                              offset: const Offset(0, 18),
-                            ),
-                            BoxShadow(
-                              color: Colors.black.withValues(
-                                alpha: isDark ? 0.25 : 0.03,
-                              ),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                      ),
-                      child: cardContent,
-                    ),
-                    const SizedBox(height: 18),
-                    if (!_editingCoreUrl &&
-                        app.authPhase != AuthGatePhase.unreachable)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(tokens.r(15)),
-                        onTap: _submitting || app.changingCoreConnection
-                            ? null
-                            : () {
-                                setState(() {
-                                  _coreSwitchError = null;
-                                  _showSavedCores = !_showSavedCores;
-                                });
-                              },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: tokens.card.withValues(alpha: 0.7),
-                            borderRadius: BorderRadius.circular(tokens.r(15)),
+            Align(
+              alignment: switch (place) {
+                'left' => Alignment.centerLeft,
+                'right' => Alignment.centerRight,
+                _ => Alignment.center,
+              },
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: place == 'center' ? 20 : math.max(64, width * 0.12),
+                  vertical: 36,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 376),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.fromLTRB(28, 30, 28, 26),
+                        decoration: tokens.skinned(
+                          'login.card',
+                          BoxDecoration(
+                            color: tokens.card,
+                            borderRadius: BorderRadius.circular(tokens.r(16)),
                             border: Border.all(color: tokens.hairline),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: tokens.success,
-                                  shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: isDark ? 0.45 : 0.06,
                                 ),
+                                blurRadius: 32,
+                                spreadRadius: -6,
+                                offset: const Offset(0, 18),
                               ),
-                              const SizedBox(width: 7),
-                              Flexible(
-                                child: OverflowText(
-                                  app.coreUrl,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontFamily: 'monospace',
-                                    color: tokens.mutedForeground,
-                                  ),
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: isDark ? 0.25 : 0.03,
                                 ),
-                              ),
-                              const SizedBox(width: 7),
-                              Text(
-                                l10n.t('settings.switch_core'),
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: tokens.primary,
-                                ),
+                                blurRadius: 10,
+                                offset: const Offset(0, 4),
                               ),
                             ],
                           ),
                         ),
+                        child: cardContent,
                       ),
-                    if (_showSavedCores &&
-                        !_editingCoreUrl &&
-                        app.authPhase != AuthGatePhase.unreachable) ...[
-                      const SizedBox(height: 12),
-                      _buildCoreSwitcher(app, l10n, tokens),
+                      const SizedBox(height: 18),
+                      if (!_editingCoreUrl &&
+                          app.authPhase != AuthGatePhase.unreachable)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(tokens.r(15)),
+                          onTap: _submitting || app.changingCoreConnection
+                              ? null
+                              : () {
+                                  setState(() {
+                                    _coreSwitchError = null;
+                                    _showSavedCores = !_showSavedCores;
+                                  });
+                                },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tokens.card.withValues(alpha: 0.7),
+                              borderRadius: BorderRadius.circular(tokens.r(15)),
+                              border: Border.all(color: tokens.hairline),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: tokens.success,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 7),
+                                Flexible(
+                                  child: OverflowText(
+                                    app.coreUrl,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontFamily: 'monospace',
+                                      color: tokens.mutedForeground,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 7),
+                                Text(
+                                  l10n.t('settings.switch_core'),
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: tokens.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      if (_showSavedCores &&
+                          !_editingCoreUrl &&
+                          app.authPhase != AuthGatePhase.unreachable) ...[
+                        const SizedBox(height: 12),
+                        _buildCoreSwitcher(app, l10n, tokens),
+                      ],
+                      const SizedBox(height: 14),
+                      _buildQuickPreferencesBar(context, app, l10n, tokens),
                     ],
-                    const SizedBox(height: 14),
-                    _buildQuickPreferencesBar(context, app, l10n, tokens),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -631,6 +640,25 @@ class _AuthGateState extends State<AuthGate> {
             ),
           ),
         ),
+        if (skinMotionToggle(context, app) case final motion?) ...[
+          const SizedBox(width: 8),
+          Tooltip(
+            message: motion.label,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(tokens.r(15)),
+              onTap: motion.toggle,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: tokens.card.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(tokens.r(15)),
+                  border: Border.all(color: tokens.hairline),
+                ),
+                child: Icon(motion.icon, size: 14, color: tokens.mutedForeground),
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }

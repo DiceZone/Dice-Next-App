@@ -8,7 +8,7 @@
     "en": "Black surfaces with heavy outlines, neon lime and halftone dots. Pill-shaped buttons and navigation. Dark only.",
     "ja": "黒地に太い枠、蛍光イエローグリーンと網点。ボタンとナビゲーションはカプセル型。ダークのみ。"
   },
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Dice!Next",
   "colors": {
     "dark": {
@@ -25,6 +25,17 @@
     "page": {
       "texture": { "kind": "halftone", "color": "#F4F4EE14", "size": 16, "side": "bottom" }
     },
+    "login": {
+      "fill": "#0B0B0C",
+      "texture": { "kind": "halftone", "color": "#CFFA2B2E", "size": 24, "side": "bottom" },
+      "marks": [
+        { "kind": "bar", "side": "top", "size": 16, "pattern": "checker", "color": "#F4F4EE33" },
+        { "kind": "text", "text": "{page}", "at": "tl", "size": 150, "stretch": 0.86, "italic": true, "outline": 2, "color": "$foreground/30", "x": 40, "y": 56 },
+        { "kind": "text", "text": "DICE!NEXT", "at": "br", "size": 110, "stretch": 0.86, "italic": true, "color": "$foreground/10", "x": 40, "y": 40 }
+      ],
+      "effects": [{ "kind": "particles", "style": "float", "shape": "dot", "color": "$primary/70", "size": 2.5, "count": 22, "speed": 14 }]
+    },
+    "loading": { "text": "$primary", "spinner": "blocks", "label": "NOW LOADING" },
     "sidebar": { "texture": { "kind": "dots", "color": "$foreground/6", "size": 10 } },
     "topbar": { "marks": [{ "kind": "bar", "side": "bottom", "size": 8, "length": 100, "pattern": "checker", "color": "#F4F4EE1C" }] },
     "nav.item": {
@@ -47,7 +58,7 @@
     "row": { "states": { "hover": { "fill": "$primary/18" }, "pressed": { "fill": "$primary/32" } } },
     "button": { "shape": { "style": "pill" }, "font": { "weight": 700 } },
     "button.primary": {
-      "fill": "$primary", "text": "$primaryForeground", "border": { "color": "#111111", "width": 2 },
+      "fill": "$primary", "text": "$primaryForeground", "motion": { "kind": "glow", "color": "$primary/70" }, "border": { "color": "#111111", "width": 2 },
       "states": {
         "hover": { "fill": "#FFFFFF", "text": "#111111" },
         "pressed": { "fill": "#A6CC10", "text": "#111111" }
@@ -98,8 +109,8 @@
     "menu.item": { "shape": { "style": "round", "size": 9 }, "states": { "hover": { "fill": "$primary", "text": "#111111" } } },
     "tooltip": { "fill": "#111111", "text": "#CFFA2B", "border": { "color": "#CFFA2B", "width": 1.5 }, "shape": { "style": "round", "size": 8 } },
     "toast": { "border": { "color": "#5C5C62", "width": 2 }, "shape": { "style": "round", "size": 16 } },
-    "progress": { "fill": "$foreground/18", "shape": { "style": "pill" } },
-    "progress.bar": { "fill": "$primary", "shape": { "style": "pill" }, "texture": { "kind": "stripes", "color": "#11111140", "size": 5 } },
+    "progress": { "fill": "$foreground/18", "thickness": 8, "shape": { "style": "pill" } },
+    "progress.bar": { "fill": "$primary", "shape": { "style": "pill" }, "texture": { "kind": "stripes", "color": "#11111140", "size": 5 }, "motion": { "kind": "shine", "color": "#FFFFFFA0" } },
     "table.header": { "fill": "#28282B", "text": "#F4F4EE", "font": { "weight": 700 } },
     "table.row": { "states": { "hover": { "fill": "$primary/20" } } }
   }

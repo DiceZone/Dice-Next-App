@@ -222,7 +222,7 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
                           const Padding(
                             padding: EdgeInsets.all(20),
                             child: Center(
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: StudioLoading(),
                             ),
                           )
                         else if (!_whitelistReady)
@@ -267,10 +267,7 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
                   Center(
                     child: Padding(
                       padding: const EdgeInsets.all(32),
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: tokens.primary,
-                      ),
+                      child: const StudioLoading(),
                     ),
                   )
                 else if (_listFilter == 3) ...[

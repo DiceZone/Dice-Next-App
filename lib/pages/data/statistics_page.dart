@@ -329,10 +329,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       Center(
                         child: Padding(
                           padding: const EdgeInsets.all(42),
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: tokens.primary,
-                          ),
+                          child: const StudioLoading(),
                         ),
                       )
                     else ...[

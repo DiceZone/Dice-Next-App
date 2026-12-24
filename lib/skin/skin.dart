@@ -23,9 +23,29 @@ class SkinBox {
   SkinShadow? get shadow => values['shadow'] as SkinShadow?;
   SkinFont? get font => values['font'] as SkinFont?;
 
-  /// 页首里页面名称的字高；没有使用时为 0。
-  double get pageNameHeight =>
-      [0.0, for (final mark in marks) if (mark.text == skinPageName) mark.size].reduce(math.max);
+  /// 登录卡片在宽屏上的位置：left、center 或 right。
+  String get place => values['place'] as String? ?? 'center';
+
+  /// 进度条的粗细。
+  double? get thickness => values['thickness'] as double?;
+
+  /// 载入动画的样式，与整页载入时显示的文字。
+  String get spinner => values['spinner'] as String? ?? 'ring';
+  String get label => values['label'] as String? ?? '';
+
+  /// 动态背景，每种最多一个。
+  List<SkinEffect> get effects => values['effects'] as List<SkinEffect>? ?? const [];
+  SkinMotion? get motion => values['motion'] as SkinMotion?;
+
+  /// 页首里页面名称或页码组合的高度；没有使用时为 0。
+  double get pageNameHeight => [
+        0.0,
+        for (final mark in marks)
+          if (mark.kind == 'index') mark.size * skinIndexHeight else if (mark.text == skinPageName) mark.size,
+      ].reduce(math.max);
+
+  /// 页首右侧的页码组合。标题与说明需要为它让出位置。
+  SkinMark? get sideIndex => marks.where((mark) => mark.kind == 'index' && mark.side.endsWith('r')).firstOrNull;
   List<double>? get pad => values['pad'] as List<double>?;
 
   /// 后者整项覆盖前者；只有 font 逐项合并。
@@ -73,7 +93,7 @@ class SkinImage {
 }
 
 class SkinTexture {
-  const SkinTexture(this.kind, {this.color, this.size = 0, this.side = '', this.src = '', this.scale = 1});
+  const SkinTexture(this.kind, {this.color, this.size = 0, this.side = '', this.src = '', this.scale = 1, this.fit = 'tile'});
   final String kind;
   final Color? color;
   final double size;
@@ -82,8 +102,20 @@ class SkinTexture {
   final String side;
   final String src;
   final double scale;
+
+  /// 图片：tile 平铺，cover 铺满整个零件。
+  final String fit;
+
+  /// 图块在移动方向上重复一次的距离；不能无缝移动的底纹为 0。
+  double get period => switch (kind) {
+        'image' || 'halftone' => 0,
+        'stripes' => size * math.sqrt2,
+        'checker' => size * 2,
+        _ => size,
+      };
+
   Map<String, Object?> toJson() => kind == 'image'
-      ? {'kind': kind, 'src': src, 'scale': scale}
+      ? {'kind': kind, 'src': src, 'scale': scale, 'fit': fit}
       : {'kind': kind, 'color': skinHex(color!), 'size': size, if (side.isNotEmpty) 'side': side};
 }
 
@@ -106,9 +138,14 @@ class SkinMark {
     this.rotate = 0,
     this.x = 0,
     this.y = 0,
+    this.face = '',
+    this.rows = 0,
+    this.ink,
+    this.label = '',
   });
 
-  /// bar 色条、corner 角标、bracket 角框、text 装饰文字。
+  /// bar 色条、corner 角标、bracket 角框、dots 渐淡的点阵、text 装饰文字、
+  /// index 页码与页面名称的组合。
   final String kind;
 
   /// 色条为 left / right / top / bottom；其余为 tl / tr / br / bl。
@@ -130,6 +167,16 @@ class SkinMark {
   final int rotate;
   final double x, y;
 
+  /// 装饰文字：bold 为粗体，mono 为等宽字体。
+  final String face;
+
+  /// 点阵的排数。
+  final int rows;
+
+  /// 页码组合里页码以外的文字颜色，与右侧的小字。
+  final Color? ink;
+  final String label;
+
   Map<String, Object?> toJson() => {
         'kind': kind,
         kind == 'bar' ? 'side' : 'at': side,
@@ -138,8 +185,40 @@ class SkinMark {
         ...switch (kind) {
           'bar' => {'align': align, 'length': length, 'pattern': pattern},
           'bracket' => {'width': width, 'inset': inset},
-          'text' => {'text': text, 'outline': outline, 'stretch': stretch, 'spacing': spacing, 'italic': italic, 'rotate': rotate, 'x': x, 'y': y},
+          'dots' => {'rows': rows},
+          'index' => {'ink': skinHex(ink!), 'label': label, 'x': x, 'y': y},
+          'text' => {'text': text, 'face': face, 'outline': outline, 'stretch': stretch, 'spacing': spacing, 'italic': italic, 'rotate': rotate, 'x': x, 'y': y},
           _ => const {},
+        },
+      };
+}
+
+/// 元件的动效，见 [skinMotions]。
+class SkinMotion {
+  const SkinMotion(this.kind, this.color);
+  final String kind;
+  final Color color;
+  Map<String, Object?> toJson() => {'kind': kind, 'color': skinHex(color)};
+}
+
+/// 页面与登录页的动态背景。
+///
+/// - drift：底纹向 [to] 匀速移动，[speed] 为每秒像素数。
+/// - particles：[count] 为每百万平方像素的粒子数。
+/// - scan：扫描线自上而下掠过；[size] 为拖尾的高度，[seconds] 为一次所需的时间。
+class SkinEffect {
+  const SkinEffect(this.kind, {this.to = '', this.speed = 0, this.color, this.size = 0, this.seconds = 0, this.style = '', this.shape = '', this.count = 0});
+  final String kind, to, style, shape;
+  final double speed, size, seconds;
+  final Color? color;
+  final int count;
+
+  Map<String, Object?> toJson() => {
+        'kind': kind,
+        ...switch (kind) {
+          'drift' => {'to': to, 'speed': speed},
+          'scan' => {'color': skinHex(color!), 'size': size, 'seconds': seconds},
+          _ => {'style': style, 'shape': shape, 'color': skinHex(color!), 'size': size, 'count': count, 'speed': speed},
         },
       };
 }

@@ -1013,7 +1013,7 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
                       const Center(
                         child: Padding(
                           padding: EdgeInsets.all(32),
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: StudioLoading(),
                         ),
                       )
                     else if (list.error != null)
@@ -1335,7 +1335,7 @@ class _TranscriptPreviewState extends State<_TranscriptPreview> {
               Expanded(
                 child: !done
                     ? const Center(
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: StudioLoading(),
                       )
                     : error != null
                     ? SingleChildScrollView(

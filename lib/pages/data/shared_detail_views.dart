@@ -297,7 +297,7 @@ class _GroupPluginsManagerViewState extends State<GroupPluginsManagerView> {
           const Center(
             child: Padding(
               padding: EdgeInsets.all(32),
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: StudioLoading(),
             ),
           )
         else if (filtered.isEmpty)
@@ -488,7 +488,7 @@ class _GroupAiMemoryManagerViewState extends State<GroupAiMemoryManagerView> {
           const Center(
             child: Padding(
               padding: EdgeInsets.all(32),
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: StudioLoading(),
             ),
           )
         else if (!hasAny)
@@ -854,7 +854,7 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
                   ),
                   child: _loadingPreview
                       ? const Center(
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: StudioLoading(),
                         )
                       : SingleChildScrollView(
                           child: SelectableText(
@@ -881,7 +881,7 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
           const Center(
             child: Padding(
               padding: EdgeInsets.all(32),
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: StudioLoading(),
             ),
           )
         else if (_logs.isEmpty)
@@ -1151,7 +1151,7 @@ class _GroupFilesManagerViewState extends State<GroupFilesManagerView> {
           const Center(
             child: Padding(
               padding: EdgeInsets.all(32),
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: StudioLoading(),
             ),
           )
         else if (filtered.isEmpty && _folders.isEmpty)
@@ -1509,7 +1509,7 @@ class _GroupMembersManagerViewState extends State<GroupMembersManagerView> {
           const Center(
             child: Padding(
               padding: EdgeInsets.all(32),
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: StudioLoading(),
             ),
           )
         else if (filtered.isEmpty)
@@ -2181,7 +2181,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
         return const Center(
           child: Padding(
             padding: EdgeInsets.all(28),
-            child: CircularProgressIndicator(strokeWidth: 2),
+            child: StudioLoading(),
           ),
         );
       }
@@ -2324,7 +2324,7 @@ class _PlayerDetailViewState extends State<PlayerDetailView> {
           const Center(
             child: Padding(
               padding: EdgeInsets.all(28),
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: StudioLoading(),
             ),
           )
         else if (widget.compactMenu) ...[

@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_tokens.dart';
+import 'skin_glyphs.dart';
 import 'skin_painter.dart';
 import 'skin_theme.dart';
 
@@ -217,20 +220,15 @@ class StudioProgressBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
-    final ratio = value;
+    final ratio = value, height = tokens.skinBox('progress')?.thickness ?? minHeight;
     if (ratio == null || tokens.skinBox('progress') == null && tokens.skinBox('progress.bar') == null) {
-      return LinearProgressIndicator(value: ratio, minHeight: minHeight, color: color, backgroundColor: backgroundColor);
+      return LinearProgressIndicator(value: ratio, minHeight: height, color: color, backgroundColor: backgroundColor);
     }
     final track = tokens.skinned('progress', BoxDecoration(color: backgroundColor ?? tokens.tonalHover, borderRadius: BorderRadius.circular(999)));
-    final bar = tokens.skinned(
-      'progress.bar',
-      BoxDecoration(color: color ?? tokens.primaryFill, borderRadius: BorderRadius.circular(999)),
-      own: {if (color != null) 'fill'},
-    );
     return Semantics(
       value: '${(ratio.clamp(0.0, 1.0) * 100).round()}%',
       child: Container(
-        height: minHeight ?? 4,
+        height: height ?? 4,
         width: double.infinity,
         decoration: track,
         clipBehavior: Clip.antiAlias,
@@ -238,9 +236,134 @@ class StudioProgressBar extends StatelessWidget {
         child: FractionallySizedBox(
           widthFactor: ratio.clamp(0.0, 1.0),
           heightFactor: 1,
-          child: DecoratedBox(decoration: bar),
+          child: SkinContainer(
+            'progress.bar',
+            decoration: BoxDecoration(color: color ?? tokens.primaryFill, borderRadius: BorderRadius.circular(999)),
+            own: {if (color != null) 'fill'},
+          ),
         ),
       ),
     );
   }
+}
+
+/// 页面载入中的动画。皮肤可以更换样式，并在下方显示一行文字。
+class StudioLoading extends StatelessWidget {
+  const StudioLoading({super.key, this.size, this.showLabel = true});
+
+  /// 没有启用皮肤时圆环的大小。
+  final double? size;
+
+  /// 旁边已有说明文字时设为 false。
+  final bool showLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context), box = tokens.skinBox('loading');
+    if (box == null || box.spinner == 'ring' && (!showLabel || box.label.isEmpty)) {
+      final ring = CircularProgressIndicator(strokeWidth: 2, color: box.ink(tokens.primary));
+      return size == null ? ring : SizedBox.square(dimension: size, child: ring);
+    }
+    final ink = box.ink(tokens.primary);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (box.spinner == 'ring')
+          SizedBox.square(dimension: size ?? 36, child: CircularProgressIndicator(strokeWidth: 2, color: ink))
+        else
+          _Spinner(box.spinner, ink),
+        if (showLabel && box.label.isNotEmpty) ...[const SizedBox(height: 16), _SpinnerLabel(box.label, ink)],
+      ],
+    );
+  }
+}
+
+class _Spinner extends StatefulWidget {
+  const _Spinner(this.kind, this.color);
+  final String kind;
+  final Color color;
+
+  @override
+  State<_Spinner> createState() => _SpinnerState();
+}
+
+class _SpinnerState extends State<_Spinner> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+    } else {
+      _controller.repeat(period: Duration(milliseconds: widget.kind == 'blocks' ? 1000 : 1600));
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+        child: CustomPaint(
+          size: widget.kind == 'blocks' ? const Size(56, 8) : const Size(26, 26),
+          painter: _SpinnerPainter(widget.kind, widget.color, _controller),
+        ),
+      );
+}
+
+class _SpinnerPainter extends CustomPainter {
+  _SpinnerPainter(this.kind, this.color, this.progress) : super(repaint: progress);
+  final String kind;
+  final Color color;
+  final Animation<double> progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    if (kind == 'blocks') {
+      final lit = (progress.value * 5).floor() % 5;
+      for (var i = 0; i < 5; i++) {
+        canvas.drawRect(Rect.fromLTWH(i * 12, 0, 8, 8), paint..color = i == lit ? color : color.withValues(alpha: color.a * 0.25));
+      }
+      return;
+    }
+    canvas
+      ..translate(size.width / 2, size.height / 2)
+      ..rotate(math.pi * (0.25 + const Cubic(0.7, 0, 0.3, 1).transform(progress.value)))
+      ..drawRect(Rect.fromCenter(center: Offset.zero, width: 16, height: 16), paint
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2);
+  }
+
+  @override
+  bool shouldRepaint(_SpinnerPainter old) => old.kind != kind || old.color != color;
+}
+
+/// 用字母轮廓绘制，不受系统字体影响。
+class _SpinnerLabel extends StatelessWidget {
+  const _SpinnerLabel(this.text, this.color);
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final (size, path) = skinLetters(text, 8, mono: true, spacing: 0.41);
+    return CustomPaint(size: size, painter: _LettersPainter(path, color));
+  }
+}
+
+class _LettersPainter extends CustomPainter {
+  const _LettersPainter(this.path, this.color);
+  final Path path;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawPath(path, Paint()..color = color);
+
+  @override
+  bool shouldRepaint(_LettersPainter old) => !identical(old.path, path) || old.color != color;
 }

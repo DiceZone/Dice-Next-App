@@ -1352,10 +1352,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                       Center(
                         child: Padding(
                           padding: const EdgeInsets.all(36),
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: tokens.primary,
-                          ),
+                          child: const StudioLoading(),
                         ),
                       )
                     else if (_tab == 'official') ...[
@@ -1593,7 +1590,7 @@ class _AuthenticatedFilePreviewBodyState
           clipBehavior: Clip.antiAlias,
           alignment: Alignment.center,
           child: _loadingBytes
-              ? const CircularProgressIndicator(strokeWidth: 2)
+              ? const StudioLoading()
               : (_bytes != null && _bytes!.isNotEmpty
                   ? InteractiveViewer(
                       child: Image.memory(
@@ -1646,7 +1643,7 @@ class _AuthenticatedFilePreviewBodyState
             if (_loadingUsages)
               const Padding(
                 padding: EdgeInsets.all(16),
-                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                child: Center(child: StudioLoading()),
               )
             else if (_usages.isEmpty)
               StudioGroupedRow(title: context.tr('image_resources.noUsages'))

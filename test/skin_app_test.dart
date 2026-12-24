@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
 import 'package:dice_next_app/api/cookie_jar.dart';
+import 'package:dice_next_app/auth/auth_gate.dart';
 import 'package:dice_next_app/api/core_api_client.dart';
 import 'package:dice_next_app/l10n/app_localizations.dart';
 import 'package:dice_next_app/pages/personalization_settings_view.dart';
+import 'package:dice_next_app/skin/skin_spec.dart';
 import 'package:dice_next_app/skin/skin_store.dart';
 import 'package:dice_next_app/skin/skin_theme.dart';
 import 'package:dice_next_app/state/app_state.dart';
@@ -24,21 +26,23 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-AppState _app() {
+AppState _app({bool login = false}) {
   final jar = PersistentCookieJar();
   return AppState(
     cookieJar: jar,
     api: CoreApiClient(
       baseUrl: 'http://127.0.0.1:18088',
       cookieJar: jar,
-      httpClient: MockClient((_) async => http.Response('{}', 503)),
+      httpClient: MockClient((request) async => login && request.url.path == '/api/auth/status'
+          ? http.Response('{"code":0,"data":{"required":true,"authed":false,"has_password":true}}', 200)
+          : http.Response('{}', 503)),
     ),
     ws: CoreWsClient(cookieJar: jar),
     enableWs: false,
   );
 }
 
-Widget _host(AppState app, Widget child) => ChangeNotifierProvider.value(
+Widget _host(AppState app, Widget child, {bool scroll = true}) => ChangeNotifierProvider.value(
       value: app,
       child: Consumer<AppState>(
         builder: (context, app, _) => MaterialApp(
@@ -53,7 +57,7 @@ Widget _host(AppState app, Widget child) => ChangeNotifierProvider.value(
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          home: Scaffold(body: SingleChildScrollView(child: child)),
+          home: Scaffold(body: scroll ? SingleChildScrollView(child: child) : child),
         ),
       ),
     );
@@ -205,6 +209,101 @@ void main() {
     expect(named(), findsOneWidget);
     expect(tester.getSize(find.byType(V2PageHeader)).height, greaterThan(height));
     expect(tester.takeException(), isNull);
+  });
+
+  test('every page name in the App has a number', () {
+    final names = {
+      for (final file in Directory('lib').listSync(recursive: true).whereType<File>().where((file) => file.path.endsWith('.dart')))
+        for (final match in RegExp("pageName: '([^']+)'").allMatches(file.readAsStringSync())) match.group(1),
+    };
+    expect(names, isNotEmpty);
+    expect(skinPages, containsAll(names));
+  });
+
+  testWidgets('page effects play, stop at once, and stay stopped after a restart', (tester) async {
+    final app = _app();
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: false, discoverLocalCore: false));
+    ({String label, VoidCallback toggle})? button;
+    await tester.pumpWidget(_host(
+      app,
+      scroll: false,
+      Consumer<AppState>(builder: (context, app, _) {
+        final motion = skinMotionToggle(context, app);
+        button = motion == null ? null : (label: motion.label, toggle: motion.toggle);
+        return const StudioCanvas(child: Center(child: TextField()));
+      }),
+    ));
+    Finder playing() => find.byWidgetPredicate((widget) => '${widget.runtimeType}' == '_Backdrop');
+    await tester.enterText(find.byType(TextField), '希亚');
+    expect(button, isNull);
+    expect(playing(), findsNothing);
+
+    await tester.runAsync(() => app.setSkin('tactical'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(playing(), findsOneWidget);
+    expect(button!.label, '停止特效');
+    expect(find.text('希亚'), findsOneWidget);
+
+    button!.toggle();
+    // Nothing keeps drawing once the effects are stopped.
+    await tester.pumpAndSettle();
+    expect(playing(), findsNothing);
+    expect(button!.label, '播放特效');
+    expect(find.text('希亚'), findsOneWidget);
+    final next = _app();
+    addTearDown(next.dispose);
+    await tester.runAsync(() => next.initialize(autoProbe: false, discoverLocalCore: false));
+    expect(next.skin?.skin.id, 'tactical');
+    expect(next.personalization.skinStill, isTrue);
+
+    button!.toggle();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(playing(), findsOneWidget);
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpAndSettle();
+    expect(playing(), findsNothing);
+    expect(button, isNull);
+  });
+
+  testWidgets('the login page and loading animation follow the skin', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final app = _app(login: true);
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: true, discoverLocalCore: false));
+    await app.updatePersonalization(app.personalization.copyWith(skinStill: true));
+    await tester.pumpWidget(_host(app, scroll: false, const AuthGate(child: SizedBox())));
+    await tester.pump(const Duration(seconds: 1));
+    final password = find.byType(TextField);
+    expect(password, findsOneWidget);
+    expect(tester.getCenter(password).dx, closeTo(640, 60));
+
+    await tester.runAsync(() => app.setSkin('tactical'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.getCenter(password).dx, greaterThan(800));
+    expect(
+      find.byWidgetPredicate((widget) => widget is SkinSurface && widget.decoration is SkinDecoration && (widget.decoration as SkinDecoration).pageName == skinLoginName),
+      findsOneWidget,
+    );
+    tester.view.physicalSize = const Size(390, 800);
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.getCenter(password).dx, closeTo(195, 60));
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(_host(app, const Center(child: StudioLoading())));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.runAsync(() => app.setSkin(''));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
   });
 
   testWidgets('settings: choose a skin, then return to the default', (tester) async {

@@ -268,7 +268,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
       windowRadius: 12 * config.windowRadiusScale,
     );
     if (skin == null) return personalized;
-    return SkinTheme(skin, isDark ? SkinMode.dark : SkinMode.light)
+    return SkinTheme(skin, isDark ? SkinMode.dark : SkinMode.light,
+            still: config.skinStill)
         .tokens(personalized);
   }
 

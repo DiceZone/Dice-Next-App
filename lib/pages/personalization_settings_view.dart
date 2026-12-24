@@ -13,6 +13,7 @@ import '../theme/app_tokens.dart';
 import '../theme/personalization.dart';
 import '../utils/local_file_io.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/theme_switch.dart';
 import '../widgets/v2_ui.dart';
 import '../l10n/app_localizations.dart';
 
@@ -240,6 +241,18 @@ class _PersonalizationSettingsViewState
             ),
           ),
         ),
+        if (skinMotionToggle(context, app) case final motion?)
+          StudioGroupedRow(
+            leading: Icon(motion.icon, size: 19, color: iconInk),
+            title: motion.label,
+            onTap: motion.toggle,
+          )
+        else if (current != null && SkinTheme.moves(current.skin))
+          StudioGroupedRow(
+            title: context.tr('skin.motion_reduced'),
+            titleMaxLines: 3,
+            titleColor: tokens.mutedForeground,
+          ),
         StudioGroupedRow(
           leading: Icon(LucideIcons.upload, size: 19, color: tokens.primary),
           title: context.tr('app_native.ui.personalization_settings.skin_import'),

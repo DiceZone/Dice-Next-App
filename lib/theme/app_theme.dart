@@ -431,19 +431,16 @@ class AppTheme {
               style: theme.textButtonTheme.style!.copyWith(
                 overlayColor:
                     const WidgetStatePropertyAll(Colors.transparent),
-                backgroundBuilder: (context, states, child) => DecoratedBox(
-                  decoration: t.skinned(
-                    'button.ghost',
-                    BoxDecoration(borderRadius: radius),
-                    states: {
-                      if (states.contains(WidgetState.hovered)) SkinState.hover,
-                      if (states.contains(WidgetState.pressed))
-                        SkinState.pressed,
-                      if (states.contains(WidgetState.focused)) SkinState.focus,
-                      if (states.contains(WidgetState.disabled))
-                        SkinState.disabled,
-                    },
-                  ),
+                backgroundBuilder: (context, states, child) => SkinContainer(
+                  'button.ghost',
+                  decoration: BoxDecoration(borderRadius: radius),
+                  states: {
+                    if (states.contains(WidgetState.hovered)) SkinState.hover,
+                    if (states.contains(WidgetState.pressed)) SkinState.pressed,
+                    if (states.contains(WidgetState.focused)) SkinState.focus,
+                    if (states.contains(WidgetState.disabled))
+                      SkinState.disabled,
+                  },
                   child: child,
                 ),
               ),

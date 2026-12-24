@@ -462,7 +462,7 @@ class _StudioPageRoute extends PageRoute<void> {
               position: parallaxOut,
               child: SlideTransition(
                 position: slideIn,
-                child: DecoratedBox(
+                child: SkinSurface(
                   decoration: AppTokens.of(context).page(
                     pageBg,
                     boxShadow: [

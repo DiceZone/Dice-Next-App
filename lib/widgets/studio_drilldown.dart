@@ -1225,18 +1225,16 @@ class _DesktopCategoryItemState extends State<_DesktopCategoryItem> {
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         onTap: widget.onTap,
-        child: Container(
+        child: SkinContainer(
+          'nav.item',
           height: 36,
           margin: const EdgeInsets.symmetric(vertical: 1.5),
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: tokens.skinned(
-            'nav.item',
-            BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(tokens.r(8)),
-            ),
-            states: states,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(tokens.r(8)),
           ),
+          states: states,
           child: Row(
             children: [
               Icon(

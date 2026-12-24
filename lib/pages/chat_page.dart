@@ -3435,16 +3435,17 @@ class _ChatPageState extends State<ChatPage> {
             VerticalDivider(width: 1, color: tokens.hairline),
             Expanded(
               child: room == null
-                  ? Container(
+                  ? SkinSurface(
                       decoration: tokens.page(hasWallpaper
                           ? Colors.transparent
                           : _chatCanvas(tokens, isDark)),
-                      alignment: Alignment.center,
-                      child: Text(
-                        l10n.t('app.chat_empty_select'),
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          color: tokens.mutedForeground,
+                      child: Center(
+                        child: Text(
+                          l10n.t('app.chat_empty_select'),
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: tokens.mutedForeground,
+                          ),
                         ),
                       ),
                     )
@@ -3721,10 +3722,7 @@ class _ChatPageState extends State<ChatPage> {
                     _groupRooms.isEmpty &&
                     _playerRooms.isEmpty
                 ? Center(
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: tokens.primary,
-                    ),
+                    child: const StudioLoading(),
                   )
                 : rooms.isEmpty && _filterTab == 'active'
                 ? Center(
@@ -4094,7 +4092,7 @@ class _ChatPageState extends State<ChatPage> {
           message.senderId: message.senderName,
     };
 
-    return Container(
+    return SkinSurface(
       decoration: tokens.page(canvasBg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4104,10 +4102,7 @@ class _ChatPageState extends State<ChatPage> {
           Expanded(
             child: _account._historyRequests.containsKey(room.id) && messages.isEmpty
                 ? Center(
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: tokens.primary,
-                    ),
+                    child: const StudioLoading(),
                   )
                 : messages.isEmpty
                     ? Center(
@@ -5306,10 +5301,7 @@ class _ChatPageState extends State<ChatPage> {
   }) {
     if (_loadingDetail && subPage == null) {
       return Center(
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: tokens.primary,
-        ),
+        child: const StudioLoading(),
       );
     }
 

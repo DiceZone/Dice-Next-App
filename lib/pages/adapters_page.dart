@@ -665,10 +665,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
 
     if (_loading && _adapters.isEmpty) {
       return Center(
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: tokens.primary,
-        ),
+        child: const StudioLoading(),
       );
     }
 

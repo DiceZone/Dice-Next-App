@@ -67,7 +67,8 @@
      "border",
      "texture",
      "marks",
-     "font"
+     "font",
+     "effects"
     ],
     "states": []
    },
@@ -103,7 +104,8 @@
      "texture",
      "marks",
      "shadow",
-     "font"
+     "font",
+     "motion"
     ],
     "states": [
      "hover",
@@ -186,7 +188,8 @@
      "texture",
      "marks",
      "shadow",
-     "font"
+     "font",
+     "motion"
     ],
     "states": [
      "hover",
@@ -205,7 +208,8 @@
      "texture",
      "marks",
      "shadow",
-     "font"
+     "font",
+     "motion"
     ],
     "states": [
      "hover",
@@ -224,7 +228,8 @@
      "texture",
      "marks",
      "shadow",
-     "font"
+     "font",
+     "motion"
     ],
     "states": [
      "hover",
@@ -243,7 +248,8 @@
      "texture",
      "marks",
      "shadow",
-     "font"
+     "font",
+     "motion"
     ],
     "states": [
      "hover",
@@ -262,7 +268,8 @@
      "texture",
      "marks",
      "shadow",
-     "font"
+     "font",
+     "motion"
     ],
     "states": [
      "hover",
@@ -367,7 +374,8 @@
      "texture",
      "marks",
      "shadow",
-     "font"
+     "font",
+     "motion"
     ],
     "states": [
      "hover",
@@ -544,11 +552,45 @@
      "texture",
      "marks",
      "shadow",
-     "font"
+     "font",
+     "thickness"
     ],
     "states": []
    },
    "progress.bar": {
+    "allows": [
+     "fill",
+     "text",
+     "border",
+     "shape",
+     "image",
+     "texture",
+     "marks",
+     "shadow",
+     "font",
+     "motion"
+    ],
+    "states": []
+   },
+   "loading": {
+    "allows": [
+     "text",
+     "spinner",
+     "label"
+    ],
+    "states": []
+   },
+   "login": {
+    "allows": [
+     "fill",
+     "texture",
+     "marks",
+     "place",
+     "effects"
+    ],
+    "states": []
+   },
+   "login.card": {
     "allows": [
      "fill",
      "text",
@@ -869,6 +911,22 @@
        "dark": {
         "normal": {
          "fill": "#1A1D2380"
+        },
+        "states": {}
+       }
+      },
+      "login.card": {
+       "light": {
+        "normal": {
+         "fill": "#FF880080",
+         "text": "#FF8800FF"
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "fill": "#11223380",
+         "text": "#FFFFFF80"
         },
         "states": {}
        }
@@ -1793,7 +1851,7 @@
          "texture": {
           "kind": "grid",
           "color": "#252A3714",
-          "size": 64
+          "size": 240
          }
         },
         "states": {}
@@ -1803,7 +1861,7 @@
          "texture": {
           "kind": "grid",
           "color": "#252A3714",
-          "size": 64
+          "size": 240
          }
         },
         "states": {}
@@ -1954,6 +2012,96 @@
        },
        "dark": {
         "normal": {},
+        "states": {}
+       }
+      },
+      "login.card": {
+       "light": {
+        "normal": {
+         "border": {
+          "color": "#DFE2E7FF",
+          "width": 4
+         },
+         "marks": [
+          {
+           "kind": "corner",
+           "at": "tl",
+           "size": 8,
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "bar",
+           "side": "top",
+           "align": "start",
+           "size": 16,
+           "length": 5,
+           "pattern": "stripes",
+           "color": "#010203FF"
+          },
+          {
+           "kind": "corner",
+           "at": "br",
+           "size": 6,
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "corner",
+           "at": "bl",
+           "size": 8,
+           "color": "#3A3DEEFF"
+          }
+         ],
+         "shadow": {
+          "color": "#000000FF",
+          "x": 0,
+          "y": 16,
+          "blur": 4
+         }
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "border": {
+          "color": "#DFE2E7FF",
+          "width": 4
+         },
+         "marks": [
+          {
+           "kind": "corner",
+           "at": "tl",
+           "size": 8,
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "bar",
+           "side": "top",
+           "align": "start",
+           "size": 16,
+           "length": 5,
+           "pattern": "stripes",
+           "color": "#010203FF"
+          },
+          {
+           "kind": "corner",
+           "at": "br",
+           "size": 6,
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "corner",
+           "at": "bl",
+           "size": 8,
+           "color": "#3A3DEEFF"
+          }
+         ],
+         "shadow": {
+          "color": "#000000FF",
+          "x": 0,
+          "y": 16,
+          "blur": 4
+         }
+        },
         "states": {}
        }
       }
@@ -2244,6 +2392,7 @@
            "at": "tr",
            "size": 160,
            "color": "#3A3DEEFF",
+           "face": "bold",
            "outline": 1.5,
            "stretch": 0.5,
            "spacing": 0.25,
@@ -2270,6 +2419,7 @@
            "at": "tr",
            "size": 160,
            "color": "#3A3DEEFF",
+           "face": "bold",
            "outline": 1.5,
            "stretch": 0.5,
            "spacing": 0.25,
@@ -2339,6 +2489,7 @@
            "at": "br",
            "size": 24,
            "color": "#3A3DEEFF",
+           "face": "bold",
            "outline": 0,
            "stretch": 1,
            "spacing": 0,
@@ -2366,6 +2517,7 @@
            "at": "br",
            "size": 24,
            "color": "#3A3DEEFF",
+           "face": "bold",
            "outline": 0,
            "stretch": 1,
            "spacing": 0,
@@ -2534,6 +2686,138 @@
           "kind": "cross",
           "color": "#252A3714",
           "size": 32
+         }
+        },
+        "states": {}
+       }
+      },
+      "login.card": {
+       "light": {
+        "normal": {
+         "texture": {
+          "kind": "halftone",
+          "color": "#252A3714",
+          "size": 8,
+          "side": "bottom"
+         },
+         "marks": [
+          {
+           "kind": "bracket",
+           "at": "tl",
+           "size": 12,
+           "width": 2,
+           "inset": 0,
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "bracket",
+           "at": "br",
+           "size": 48,
+           "width": 6,
+           "inset": 24,
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "bar",
+           "side": "left",
+           "align": "center",
+           "size": 3,
+           "length": 100,
+           "pattern": "checker",
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "corner",
+           "at": "tl",
+           "size": 8,
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "corner",
+           "at": "tr",
+           "size": 8,
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "corner",
+           "at": "bl",
+           "size": 8,
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "corner",
+           "at": "br",
+           "size": 8,
+           "color": "#3A3DEEFF"
+          }
+         ],
+         "font": {
+          "italic": true
+         }
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "texture": {
+          "kind": "halftone",
+          "color": "#252A3714",
+          "size": 8,
+          "side": "bottom"
+         },
+         "marks": [
+          {
+           "kind": "bracket",
+           "at": "tl",
+           "size": 12,
+           "width": 2,
+           "inset": 0,
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "bracket",
+           "at": "br",
+           "size": 48,
+           "width": 6,
+           "inset": 24,
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "bar",
+           "side": "left",
+           "align": "center",
+           "size": 3,
+           "length": 100,
+           "pattern": "checker",
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "corner",
+           "at": "tl",
+           "size": 8,
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "corner",
+           "at": "tr",
+           "size": 8,
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "corner",
+           "at": "bl",
+           "size": 8,
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "corner",
+           "at": "br",
+           "size": 8,
+           "color": "#3A3DEEFF"
+          }
+         ],
+         "font": {
+          "italic": true
          }
         },
         "states": {}
@@ -2744,7 +3028,8 @@
          "texture": {
           "kind": "image",
           "src": "images/noise.webp",
-          "scale": 1
+          "scale": 1,
+          "fit": "tile"
          }
         },
         "states": {}
@@ -2764,7 +3049,8 @@
          "texture": {
           "kind": "image",
           "src": "images/noise.webp",
-          "scale": 1
+          "scale": 1,
+          "fit": "tile"
          }
         },
         "states": {}
@@ -2807,6 +3093,50 @@
        },
        "dark": {
         "normal": {},
+        "states": {}
+       }
+      },
+      "login.card": {
+       "light": {
+        "normal": {
+         "image": {
+          "src": "images/card.png",
+          "slice": [
+           10,
+           12,
+           10,
+           12
+          ],
+          "scale": 2
+         },
+         "texture": {
+          "kind": "image",
+          "src": "images/noise.webp",
+          "scale": 1,
+          "fit": "tile"
+         }
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "image": {
+          "src": "images/card.png",
+          "slice": [
+           10,
+           12,
+           10,
+           12
+          ],
+          "scale": 2
+         },
+         "texture": {
+          "kind": "image",
+          "src": "images/noise.webp",
+          "scale": 1,
+          "fit": "tile"
+         }
+        },
         "states": {}
        }
       }
@@ -2995,6 +3325,1314 @@
    }
   },
   {
+   "name": "登录页、载入与进度条",
+   "input": {
+    "format": 1,
+    "id": "screens",
+    "name": "x",
+    "colors": {
+     "light": {},
+     "dark": {}
+    },
+    "parts": {
+     "card": {
+      "border": {
+       "color": "$nope"
+      },
+      "shape": {
+       "style": "cut",
+       "size": 6
+      },
+      "text": "#FEFEFE",
+      "marks": [
+       {
+        "kind": "corner",
+        "at": "tl"
+       }
+      ]
+     },
+     "login.card": {
+      "marks": [
+       {
+        "kind": "index",
+        "at": "tl"
+       },
+       {
+        "kind": "bar",
+        "side": "left"
+       }
+      ],
+      "place": "left"
+     },
+     "login": {
+      "place": "right",
+      "border": null,
+      "texture": {
+       "kind": "image",
+       "src": "images/a.png",
+       "fit": "cover"
+      },
+      "marks": [
+       {
+        "kind": "index",
+        "at": "bl",
+        "size": 999,
+        "label": " dice!next 次世代 with a very long label ",
+        "x": 80
+       },
+       {
+        "kind": "index",
+        "at": "tr",
+        "ink": "$nope"
+       },
+       {
+        "kind": "text",
+        "text": "{page}",
+        "at": "tl",
+        "face": "mono"
+       },
+       {
+        "kind": "dots",
+        "at": "tr"
+       },
+       {
+        "kind": "dots",
+        "at": "bl",
+        "size": 1,
+        "rows": 12.5,
+        "color": "$primary/50"
+       },
+       {
+        "kind": "dots",
+        "at": "middle"
+       }
+      ]
+     },
+     "page": {
+      "marks": [
+       {
+        "kind": "index",
+        "at": "tl"
+       }
+      ],
+      "texture": {
+       "kind": "image",
+       "src": "images/a.png",
+       "fit": "stretch"
+      }
+     },
+     "page.header": {
+      "marks": [
+       {
+        "kind": "index",
+        "at": "tr",
+        "color": "#010203",
+        "ink": {
+         "light": "#040506",
+         "dark": "$primary"
+        }
+       }
+      ]
+     },
+     "loading": {
+      "text": "#FFFFFF",
+      "spinner": "blocks",
+      "label": "載入 now loading"
+     },
+     "progress": {
+      "thickness": 40
+     },
+     "progress.bar": {
+      "thickness": 4,
+      "motion": {
+       "kind": "shine",
+       "color": "#FFFFFF80"
+      }
+     }
+    }
+   },
+   "output": {
+    "skin": {
+     "format": 1,
+     "id": "screens",
+     "name": {
+      "zh-Hans": "x"
+     },
+     "version": "",
+     "author": "",
+     "description": {},
+     "modes": [
+      "light",
+      "dark"
+     ],
+     "colors": {
+      "light": {
+       "background": "#F6F7F9FF",
+       "foreground": "#252A37FF",
+       "card": "#FFFFFFFF",
+       "cardForeground": "#252A37FF",
+       "popover": "#FFFFFFFF",
+       "popoverForeground": "#252A37FF",
+       "primary": "#3A3DEEFF",
+       "primaryForeground": "#F8FAFCFF",
+       "secondary": "#F0F2F4FF",
+       "secondaryForeground": "#252A37FF",
+       "muted": "#F0F2F4FF",
+       "mutedForeground": "#6B7280FF",
+       "accent": "#EEEFF2FF",
+       "accentForeground": "#252A37FF",
+       "destructive": "#EF4444FF",
+       "destructiveForeground": "#F8FAFCFF",
+       "border": "#DFE2E7FF",
+       "input": "#D1D4DCFF",
+       "ring": "#3A3DEEFF",
+       "sidebar": "#FFFFFFFF",
+       "success": "#22C55EFF",
+       "warning": "#F59E0BFF",
+       "info": "#3B82F6FF",
+       "primaryText": "#3A3DEEFF"
+      },
+      "dark": {
+       "background": "#13151BFF",
+       "foreground": "#EBECEFFF",
+       "card": "#1A1D23FF",
+       "cardForeground": "#EBECEFFF",
+       "popover": "#1E2229FF",
+       "popoverForeground": "#EBECEFFF",
+       "primary": "#5659F0FF",
+       "primaryForeground": "#0F172AFF",
+       "secondary": "#272B34FF",
+       "secondaryForeground": "#EBECEFFF",
+       "muted": "#272B34FF",
+       "mutedForeground": "#9DA3AFFF",
+       "accent": "#2C303AFF",
+       "accentForeground": "#EBECEFFF",
+       "destructive": "#7F1D1DFF",
+       "destructiveForeground": "#F8FAFCFF",
+       "border": "#31353FFF",
+       "input": "#3E4451FF",
+       "ring": "#5659F0FF",
+       "sidebar": "#1A1D23FF",
+       "success": "#22C55EFF",
+       "warning": "#F59E0BFF",
+       "info": "#3B82F6FF",
+       "primaryText": "#5659F0FF"
+      }
+     },
+     "parts": {
+      "page": {
+       "light": {
+        "normal": {
+         "texture": {
+          "kind": "image",
+          "src": "images/a.png",
+          "scale": 1,
+          "fit": "tile"
+         },
+         "marks": []
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "texture": {
+          "kind": "image",
+          "src": "images/a.png",
+          "scale": 1,
+          "fit": "tile"
+         },
+         "marks": []
+        },
+        "states": {}
+       }
+      },
+      "page.header": {
+       "light": {
+        "normal": {
+         "marks": [
+          {
+           "kind": "index",
+           "at": "tr",
+           "size": 56,
+           "color": "#010203FF",
+           "ink": "#040506FF",
+           "label": "",
+           "x": 0,
+           "y": 0
+          }
+         ]
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "marks": [
+          {
+           "kind": "index",
+           "at": "tr",
+           "size": 56,
+           "color": "#010203FF",
+           "ink": "#5659F0FF",
+           "label": "",
+           "x": 0,
+           "y": 0
+          }
+         ]
+        },
+        "states": {}
+       }
+      },
+      "card": {
+       "light": {
+        "normal": {
+         "text": "#FEFEFEFF",
+         "shape": {
+          "style": "cut",
+          "corners": [
+           6,
+           6,
+           6,
+           6
+          ]
+         },
+         "marks": [
+          {
+           "kind": "corner",
+           "at": "tl",
+           "size": 8,
+           "color": "#3A3DEEFF"
+          }
+         ]
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "text": "#FEFEFEFF",
+         "shape": {
+          "style": "cut",
+          "corners": [
+           6,
+           6,
+           6,
+           6
+          ]
+         },
+         "marks": [
+          {
+           "kind": "corner",
+           "at": "tl",
+           "size": 8,
+           "color": "#5659F0FF"
+          }
+         ]
+        },
+        "states": {}
+       }
+      },
+      "progress": {
+       "light": {
+        "normal": {
+         "thickness": 16
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "thickness": 16
+        },
+        "states": {}
+       }
+      },
+      "progress.bar": {
+       "light": {
+        "normal": {
+         "motion": {
+          "kind": "shine",
+          "color": "#FFFFFF80"
+         }
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "motion": {
+          "kind": "shine",
+          "color": "#FFFFFF80"
+         }
+        },
+        "states": {}
+       }
+      },
+      "loading": {
+       "light": {
+        "normal": {
+         "text": "#FFFFFFFF",
+         "spinner": "blocks",
+         "label": "NOW LOADING"
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "text": "#FFFFFFFF",
+         "spinner": "blocks",
+         "label": "NOW LOADING"
+        },
+        "states": {}
+       }
+      },
+      "login": {
+       "light": {
+        "normal": {
+         "texture": {
+          "kind": "image",
+          "src": "images/a.png",
+          "scale": 1,
+          "fit": "cover"
+         },
+         "marks": [
+          {
+           "kind": "index",
+           "at": "bl",
+           "size": 160,
+           "color": "#3A3DEEFF",
+           "ink": "#252A37FF",
+           "label": "DICE!NEXT WITH A VERY LO",
+           "x": 64,
+           "y": 0
+          },
+          {
+           "kind": "text",
+           "text": "{page}",
+           "at": "tl",
+           "size": 24,
+           "color": "#3A3DEEFF",
+           "face": "mono",
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0,
+           "italic": false,
+           "rotate": 0,
+           "x": 0,
+           "y": 0
+          },
+          {
+           "kind": "dots",
+           "at": "tr",
+           "size": 8,
+           "rows": 28,
+           "color": "#3A3DEEFF"
+          },
+          {
+           "kind": "dots",
+           "at": "bl",
+           "size": 4,
+           "rows": 13,
+           "color": "#3A3DEE80"
+          }
+         ],
+         "place": "right"
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "texture": {
+          "kind": "image",
+          "src": "images/a.png",
+          "scale": 1,
+          "fit": "cover"
+         },
+         "marks": [
+          {
+           "kind": "index",
+           "at": "bl",
+           "size": 160,
+           "color": "#5659F0FF",
+           "ink": "#EBECEFFF",
+           "label": "DICE!NEXT WITH A VERY LO",
+           "x": 64,
+           "y": 0
+          },
+          {
+           "kind": "text",
+           "text": "{page}",
+           "at": "tl",
+           "size": 24,
+           "color": "#5659F0FF",
+           "face": "mono",
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0,
+           "italic": false,
+           "rotate": 0,
+           "x": 0,
+           "y": 0
+          },
+          {
+           "kind": "dots",
+           "at": "tr",
+           "size": 8,
+           "rows": 28,
+           "color": "#5659F0FF"
+          },
+          {
+           "kind": "dots",
+           "at": "bl",
+           "size": 4,
+           "rows": 13,
+           "color": "#5659F080"
+          }
+         ],
+         "place": "right"
+        },
+        "states": {}
+       }
+      },
+      "login.card": {
+       "light": {
+        "normal": {
+         "text": "#FEFEFEFF",
+         "shape": {
+          "style": "cut",
+          "corners": [
+           6,
+           6,
+           6,
+           6
+          ]
+         },
+         "marks": [
+          {
+           "kind": "bar",
+           "side": "left",
+           "align": "center",
+           "size": 3,
+           "length": 100,
+           "pattern": "solid",
+           "color": "#3A3DEEFF"
+          }
+         ]
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "text": "#FEFEFEFF",
+         "shape": {
+          "style": "cut",
+          "corners": [
+           6,
+           6,
+           6,
+           6
+          ]
+         },
+         "marks": [
+          {
+           "kind": "bar",
+           "side": "left",
+           "align": "center",
+           "size": 3,
+           "length": 100,
+           "pattern": "solid",
+           "color": "#5659F0FF"
+          }
+         ]
+        },
+        "states": {}
+       }
+      }
+     }
+    },
+    "issues": [
+     {
+      "level": "warning",
+      "path": "parts.page.marks.0",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.card.border.color",
+      "code": "color"
+     },
+     {
+      "level": "warning",
+      "path": "parts.progress.bar.thickness",
+      "code": "unknown_property"
+     },
+     {
+      "level": "warning",
+      "path": "parts.login.border",
+      "code": "unknown_property"
+     },
+     {
+      "level": "warning",
+      "path": "parts.login.marks.1.ink",
+      "code": "color"
+     },
+     {
+      "level": "warning",
+      "path": "parts.login.marks.1",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.login.marks.5",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.login.card.place",
+      "code": "unknown_property"
+     },
+     {
+      "level": "warning",
+      "path": "parts.login.card.marks.0",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.card.light",
+      "code": "contrast",
+      "detail": "1.0"
+     },
+     {
+      "level": "warning",
+      "path": "parts.loading.light",
+      "code": "contrast",
+      "detail": "1.1"
+     },
+     {
+      "level": "warning",
+      "path": "parts.login.card.light",
+      "code": "contrast",
+      "detail": "1.0"
+     },
+     {
+      "level": "warning",
+      "path": "colors.dark.primaryForeground",
+      "code": "contrast",
+      "detail": "primary 3.5"
+     },
+     {
+      "level": "warning",
+      "path": "colors.dark.primaryText",
+      "code": "contrast",
+      "detail": "card 3.3"
+     }
+    ]
+   }
+  },
+  {
+   "name": "登录页的错误写法",
+   "input": {
+    "format": 1,
+    "id": "screens-bad",
+    "name": "x",
+    "colors": {
+     "light": {}
+    },
+    "parts": {
+     "card": {
+      "fill": "#101010"
+     },
+     "login": {
+      "place": "top",
+      "effects": 3
+     },
+     "loading": {
+      "spinner": "wheel",
+      "label": 5,
+      "fill": "#000000"
+     },
+     "progress": {
+      "thickness": null
+     }
+    }
+   },
+   "output": {
+    "skin": {
+     "format": 1,
+     "id": "screens-bad",
+     "name": {
+      "zh-Hans": "x"
+     },
+     "version": "",
+     "author": "",
+     "description": {},
+     "modes": [
+      "light"
+     ],
+     "colors": {
+      "light": {
+       "background": "#F6F7F9FF",
+       "foreground": "#252A37FF",
+       "card": "#FFFFFFFF",
+       "cardForeground": "#252A37FF",
+       "popover": "#FFFFFFFF",
+       "popoverForeground": "#252A37FF",
+       "primary": "#3A3DEEFF",
+       "primaryForeground": "#F8FAFCFF",
+       "secondary": "#F0F2F4FF",
+       "secondaryForeground": "#252A37FF",
+       "muted": "#F0F2F4FF",
+       "mutedForeground": "#6B7280FF",
+       "accent": "#EEEFF2FF",
+       "accentForeground": "#252A37FF",
+       "destructive": "#EF4444FF",
+       "destructiveForeground": "#F8FAFCFF",
+       "border": "#DFE2E7FF",
+       "input": "#D1D4DCFF",
+       "ring": "#3A3DEEFF",
+       "sidebar": "#FFFFFFFF",
+       "success": "#22C55EFF",
+       "warning": "#F59E0BFF",
+       "info": "#3B82F6FF",
+       "primaryText": "#3A3DEEFF"
+      },
+      "dark": {
+       "background": "#F6F7F9FF",
+       "foreground": "#252A37FF",
+       "card": "#FFFFFFFF",
+       "cardForeground": "#252A37FF",
+       "popover": "#FFFFFFFF",
+       "popoverForeground": "#252A37FF",
+       "primary": "#3A3DEEFF",
+       "primaryForeground": "#F8FAFCFF",
+       "secondary": "#F0F2F4FF",
+       "secondaryForeground": "#252A37FF",
+       "muted": "#F0F2F4FF",
+       "mutedForeground": "#6B7280FF",
+       "accent": "#EEEFF2FF",
+       "accentForeground": "#252A37FF",
+       "destructive": "#EF4444FF",
+       "destructiveForeground": "#F8FAFCFF",
+       "border": "#DFE2E7FF",
+       "input": "#D1D4DCFF",
+       "ring": "#3A3DEEFF",
+       "sidebar": "#FFFFFFFF",
+       "success": "#22C55EFF",
+       "warning": "#F59E0BFF",
+       "info": "#3B82F6FF",
+       "primaryText": "#3A3DEEFF"
+      }
+     },
+     "parts": {
+      "card": {
+       "light": {
+        "normal": {
+         "fill": "#101010FF"
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "fill": "#101010FF"
+        },
+        "states": {}
+       }
+      },
+      "progress": {
+       "light": {
+        "normal": {
+         "thickness": 4
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "thickness": 4
+        },
+        "states": {}
+       }
+      },
+      "loading": {
+       "light": {
+        "normal": {
+         "label": ""
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "label": ""
+        },
+        "states": {}
+       }
+      },
+      "login": {
+       "light": {
+        "normal": {},
+        "states": {}
+       },
+       "dark": {
+        "normal": {},
+        "states": {}
+       }
+      },
+      "login.card": {
+       "light": {
+        "normal": {
+         "fill": "#101010FF"
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "fill": "#101010FF"
+        },
+        "states": {}
+       }
+      }
+     }
+    },
+    "issues": [
+     {
+      "level": "warning",
+      "path": "parts.loading.fill",
+      "code": "unknown_property"
+     },
+     {
+      "level": "warning",
+      "path": "parts.loading.spinner",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.login.place",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.login.effects",
+      "code": "value"
+     }
+    ]
+   }
+  },
+  {
+   "name": "动态背景与动效",
+   "input": {
+    "format": 1,
+    "id": "motion",
+    "name": "x",
+    "colors": {
+     "light": {}
+    },
+    "parts": {
+     "page": {
+      "effects": [
+       {
+        "kind": "drift",
+        "to": "tl",
+        "speed": 500
+       },
+       {
+        "kind": "drift"
+       },
+       {
+        "kind": "particles",
+        "style": "link",
+        "shape": "square",
+        "size": 0,
+        "count": 33.5,
+        "speed": 9
+       },
+       {
+        "kind": "scan",
+        "color": "$nope"
+       },
+       {
+        "kind": "scan"
+       },
+       {
+        "kind": "rain"
+       },
+       7
+      ]
+     },
+     "login": {
+      "effects": null
+     },
+     "sidebar": {
+      "effects": []
+     },
+     "button": {
+      "motion": {
+       "kind": "glow",
+       "color": {
+        "light": "#112233",
+        "dark": "#445566"
+       }
+      },
+      "states": {
+       "hover": {
+        "fill": "#000000",
+        "motion": {
+         "kind": "wipe"
+        }
+       }
+      }
+     },
+     "button.primary": {
+      "motion": null
+     },
+     "button.ghost": {
+      "motion": {
+       "kind": "spin"
+      }
+     },
+     "button.outline": {
+      "motion": 1
+     },
+     "tabs.item": {
+      "motion": {
+       "kind": "pulse",
+       "color": "#12"
+      }
+     },
+     "card": {
+      "motion": {
+       "kind": "wipe"
+      }
+     }
+    }
+   },
+   "output": {
+    "skin": {
+     "format": 1,
+     "id": "motion",
+     "name": {
+      "zh-Hans": "x"
+     },
+     "version": "",
+     "author": "",
+     "description": {},
+     "modes": [
+      "light"
+     ],
+     "colors": {
+      "light": {
+       "background": "#F6F7F9FF",
+       "foreground": "#252A37FF",
+       "card": "#FFFFFFFF",
+       "cardForeground": "#252A37FF",
+       "popover": "#FFFFFFFF",
+       "popoverForeground": "#252A37FF",
+       "primary": "#3A3DEEFF",
+       "primaryForeground": "#F8FAFCFF",
+       "secondary": "#F0F2F4FF",
+       "secondaryForeground": "#252A37FF",
+       "muted": "#F0F2F4FF",
+       "mutedForeground": "#6B7280FF",
+       "accent": "#EEEFF2FF",
+       "accentForeground": "#252A37FF",
+       "destructive": "#EF4444FF",
+       "destructiveForeground": "#F8FAFCFF",
+       "border": "#DFE2E7FF",
+       "input": "#D1D4DCFF",
+       "ring": "#3A3DEEFF",
+       "sidebar": "#FFFFFFFF",
+       "success": "#22C55EFF",
+       "warning": "#F59E0BFF",
+       "info": "#3B82F6FF",
+       "primaryText": "#3A3DEEFF"
+      },
+      "dark": {
+       "background": "#F6F7F9FF",
+       "foreground": "#252A37FF",
+       "card": "#FFFFFFFF",
+       "cardForeground": "#252A37FF",
+       "popover": "#FFFFFFFF",
+       "popoverForeground": "#252A37FF",
+       "primary": "#3A3DEEFF",
+       "primaryForeground": "#F8FAFCFF",
+       "secondary": "#F0F2F4FF",
+       "secondaryForeground": "#252A37FF",
+       "muted": "#F0F2F4FF",
+       "mutedForeground": "#6B7280FF",
+       "accent": "#EEEFF2FF",
+       "accentForeground": "#252A37FF",
+       "destructive": "#EF4444FF",
+       "destructiveForeground": "#F8FAFCFF",
+       "border": "#DFE2E7FF",
+       "input": "#D1D4DCFF",
+       "ring": "#3A3DEEFF",
+       "sidebar": "#FFFFFFFF",
+       "success": "#22C55EFF",
+       "warning": "#F59E0BFF",
+       "info": "#3B82F6FF",
+       "primaryText": "#3A3DEEFF"
+      }
+     },
+     "parts": {
+      "page": {
+       "light": {
+        "normal": {
+         "effects": [
+          {
+           "kind": "drift",
+           "to": "tl",
+           "speed": 60
+          },
+          {
+           "kind": "particles",
+           "style": "link",
+           "shape": "square",
+           "color": "#3A3DEE66",
+           "size": 1,
+           "count": 34,
+           "speed": 9
+          },
+          {
+           "kind": "scan",
+           "color": "#3A3DEE66",
+           "size": 160,
+           "seconds": 9
+          }
+         ]
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "effects": [
+          {
+           "kind": "drift",
+           "to": "tl",
+           "speed": 60
+          },
+          {
+           "kind": "particles",
+           "style": "link",
+           "shape": "square",
+           "color": "#3A3DEE66",
+           "size": 1,
+           "count": 34,
+           "speed": 9
+          },
+          {
+           "kind": "scan",
+           "color": "#3A3DEE66",
+           "size": 160,
+           "seconds": 9
+          }
+         ]
+        },
+        "states": {}
+       }
+      },
+      "sidebar": {
+       "light": {
+        "normal": {},
+        "states": {}
+       },
+       "dark": {
+        "normal": {},
+        "states": {}
+       }
+      },
+      "card": {
+       "light": {
+        "normal": {},
+        "states": {}
+       },
+       "dark": {
+        "normal": {},
+        "states": {}
+       }
+      },
+      "button.primary": {
+       "light": {
+        "normal": {
+         "motion": null
+        },
+        "states": {
+         "hover": {
+          "motion": null,
+          "fill": "#000000FF"
+         }
+        }
+       },
+       "dark": {
+        "normal": {
+         "motion": null
+        },
+        "states": {
+         "hover": {
+          "motion": null,
+          "fill": "#000000FF"
+         }
+        }
+       }
+      },
+      "button.secondary": {
+       "light": {
+        "normal": {
+         "motion": {
+          "kind": "glow",
+          "color": "#112233FF"
+         }
+        },
+        "states": {
+         "hover": {
+          "motion": {
+           "kind": "glow",
+           "color": "#112233FF"
+          },
+          "fill": "#000000FF"
+         }
+        }
+       },
+       "dark": {
+        "normal": {
+         "motion": {
+          "kind": "glow",
+          "color": "#112233FF"
+         }
+        },
+        "states": {
+         "hover": {
+          "motion": {
+           "kind": "glow",
+           "color": "#112233FF"
+          },
+          "fill": "#000000FF"
+         }
+        }
+       }
+      },
+      "button.outline": {
+       "light": {
+        "normal": {
+         "motion": {
+          "kind": "glow",
+          "color": "#112233FF"
+         }
+        },
+        "states": {
+         "hover": {
+          "motion": {
+           "kind": "glow",
+           "color": "#112233FF"
+          },
+          "fill": "#000000FF"
+         }
+        }
+       },
+       "dark": {
+        "normal": {
+         "motion": {
+          "kind": "glow",
+          "color": "#112233FF"
+         }
+        },
+        "states": {
+         "hover": {
+          "motion": {
+           "kind": "glow",
+           "color": "#112233FF"
+          },
+          "fill": "#000000FF"
+         }
+        }
+       }
+      },
+      "button.ghost": {
+       "light": {
+        "normal": {
+         "motion": {
+          "kind": "glow",
+          "color": "#112233FF"
+         }
+        },
+        "states": {
+         "hover": {
+          "motion": {
+           "kind": "glow",
+           "color": "#112233FF"
+          },
+          "fill": "#000000FF"
+         }
+        }
+       },
+       "dark": {
+        "normal": {
+         "motion": {
+          "kind": "glow",
+          "color": "#112233FF"
+         }
+        },
+        "states": {
+         "hover": {
+          "motion": {
+           "kind": "glow",
+           "color": "#112233FF"
+          },
+          "fill": "#000000FF"
+         }
+        }
+       }
+      },
+      "button.destructive": {
+       "light": {
+        "normal": {
+         "motion": {
+          "kind": "glow",
+          "color": "#112233FF"
+         }
+        },
+        "states": {
+         "hover": {
+          "motion": {
+           "kind": "glow",
+           "color": "#112233FF"
+          },
+          "fill": "#000000FF"
+         }
+        }
+       },
+       "dark": {
+        "normal": {
+         "motion": {
+          "kind": "glow",
+          "color": "#112233FF"
+         }
+        },
+        "states": {
+         "hover": {
+          "motion": {
+           "kind": "glow",
+           "color": "#112233FF"
+          },
+          "fill": "#000000FF"
+         }
+        }
+       }
+      },
+      "tabs.item": {
+       "light": {
+        "normal": {},
+        "states": {}
+       },
+       "dark": {
+        "normal": {},
+        "states": {}
+       }
+      },
+      "login": {
+       "light": {
+        "normal": {
+         "effects": null
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "effects": null
+        },
+        "states": {}
+       }
+      },
+      "login.card": {
+       "light": {
+        "normal": {},
+        "states": {}
+       },
+       "dark": {
+        "normal": {},
+        "states": {}
+       }
+      }
+     }
+    },
+    "issues": [
+     {
+      "level": "warning",
+      "path": "parts.page.effects.1",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.page.effects.3.color",
+      "code": "color"
+     },
+     {
+      "level": "warning",
+      "path": "parts.page.effects.3",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.page.effects.5",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.page.effects.6",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.sidebar.effects",
+      "code": "unknown_property"
+     },
+     {
+      "level": "warning",
+      "path": "parts.card.motion",
+      "code": "unknown_property"
+     },
+     {
+      "level": "warning",
+      "path": "parts.button.primary.states.hover.motion",
+      "code": "unknown_property"
+     },
+     {
+      "level": "warning",
+      "path": "parts.button.secondary.states.hover.motion",
+      "code": "unknown_property"
+     },
+     {
+      "level": "warning",
+      "path": "parts.button.outline.motion",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.button.outline.states.hover.motion",
+      "code": "unknown_property"
+     },
+     {
+      "level": "warning",
+      "path": "parts.button.ghost.motion",
+      "code": "value"
+     },
+     {
+      "level": "warning",
+      "path": "parts.button.ghost.states.hover.motion",
+      "code": "unknown_property"
+     },
+     {
+      "level": "warning",
+      "path": "parts.button.destructive.states.hover.motion",
+      "code": "unknown_property"
+     },
+     {
+      "level": "warning",
+      "path": "parts.tabs.item.motion.color",
+      "code": "color"
+     },
+     {
+      "level": "warning",
+      "path": "parts.tabs.item.motion",
+      "code": "value"
+     }
+    ]
+   }
+  },
+  {
    "name": "industrial",
    "input": {
     "format": 1,
@@ -3011,7 +4649,7 @@
      "en": "Black and white surfaces with contour lines, bright yellow markers and cut corners.",
      "ja": "白黒の面に等高線、明るい黄色のマーカーと角を落とした枠。"
     },
-    "version": "1.0.0",
+    "version": "1.1.0",
     "author": "Dice!Next",
     "colors": {
      "light": {
@@ -3088,7 +4726,100 @@
         "x": 10,
         "y": 24
        }
+      ],
+      "effects": [
+       {
+        "kind": "drift",
+        "to": "tl",
+        "speed": 6
+       }
       ]
+     },
+     "login": {
+      "fill": "$background",
+      "texture": {
+       "kind": "contour",
+       "color": {
+        "light": "$foreground/16",
+        "dark": "$foreground/14"
+       },
+       "size": 900
+      },
+      "place": "left",
+      "marks": [
+       {
+        "kind": "bar",
+        "side": "right",
+        "size": 14,
+        "pattern": "stripes",
+        "color": "$primary"
+       },
+       {
+        "kind": "text",
+        "text": "{page}",
+        "at": "br",
+        "size": 150,
+        "stretch": 1.1,
+        "color": {
+         "light": "$foreground/9",
+         "dark": "$foreground/11"
+        },
+        "x": 48,
+        "y": 40
+       },
+       {
+        "kind": "text",
+        "text": "DICE!NEXT",
+        "at": "tr",
+        "size": 22,
+        "spacing": 0.12,
+        "color": "$foreground/70",
+        "x": 48,
+        "y": 44
+       },
+       {
+        "kind": "text",
+        "text": "ACCESS TERMINAL / 00",
+        "face": "mono",
+        "at": "tr",
+        "size": 9,
+        "spacing": 0.3,
+        "color": "$foreground/60",
+        "x": 48,
+        "y": 26
+       }
+      ],
+      "effects": [
+       {
+        "kind": "drift",
+        "to": "tl",
+        "speed": 10
+       }
+      ]
+     },
+     "login.card": {
+      "marks": [
+       {
+        "kind": "bar",
+        "side": "left",
+        "size": 6,
+        "color": "$primary"
+       },
+       {
+        "kind": "corner",
+        "at": "br",
+        "size": 12,
+        "color": "$foreground/45"
+       }
+      ]
+     },
+     "loading": {
+      "text": {
+       "light": "$foreground",
+       "dark": "$primary"
+      },
+      "spinner": "blocks",
+      "label": "LOADING"
      },
      "page.header": {
       "marks": [
@@ -3127,6 +4858,9 @@
         8,
         0
        ]
+      },
+      "motion": {
+       "kind": "wipe"
       },
       "states": {
        "hover": {
@@ -3246,6 +4980,10 @@
      "button.primary": {
       "fill": "$primary",
       "text": "$primaryForeground",
+      "motion": {
+       "kind": "shine",
+       "color": "#FFFFFF99"
+      },
       "marks": [
        {
         "kind": "bar",
@@ -3303,6 +5041,9 @@
      "button.outline": {
       "fill": "$card",
       "text": "$foreground",
+      "motion": {
+       "kind": "wipe"
+      },
       "border": {
        "color": "$foreground/45",
        "width": 1
@@ -3655,6 +5396,7 @@
      },
      "progress": {
       "fill": "$foreground/15",
+      "thickness": 6,
       "shape": {
        "style": "round",
        "size": 0
@@ -3662,6 +5404,10 @@
      },
      "progress.bar": {
       "fill": "$primary",
+      "shape": {
+       "style": "round",
+       "size": 0
+      },
       "texture": {
        "kind": "stripes",
        "color": "#14141433",
@@ -3697,7 +5443,7 @@
       "en": "Industrial",
       "ja": "インダストリアル"
      },
-     "version": "1.0.0",
+     "version": "1.1.0",
      "author": "Dice!Next",
      "description": {
       "zh-Hans": "黑白底色、等高线底纹、亮黄标记与切角外框。",
@@ -3779,6 +5525,7 @@
            "at": "br",
            "size": 56,
            "color": "#1414140F",
+           "face": "bold",
            "outline": 0,
            "stretch": 1,
            "spacing": 0,
@@ -3786,6 +5533,13 @@
            "rotate": -90,
            "x": 10,
            "y": 24
+          }
+         ],
+         "effects": [
+          {
+           "kind": "drift",
+           "to": "tl",
+           "speed": 6
           }
          ]
         },
@@ -3805,6 +5559,7 @@
            "at": "br",
            "size": 56,
            "color": "#F0F0EE0F",
+           "face": "bold",
            "outline": 0,
            "stretch": 1,
            "spacing": 0,
@@ -3812,6 +5567,13 @@
            "rotate": -90,
            "x": 10,
            "y": 24
+          }
+         ],
+         "effects": [
+          {
+           "kind": "drift",
+           "to": "tl",
+           "speed": 6
           }
          ]
         },
@@ -3863,6 +5625,10 @@
            8,
            0
           ]
+         },
+         "motion": {
+          "kind": "wipe",
+          "color": "#FFE600FF"
          }
         },
         "states": {
@@ -3876,6 +5642,10 @@
             0
            ]
           },
+          "motion": {
+           "kind": "wipe",
+           "color": "#FFE600FF"
+          },
           "fill": "#14141414",
           "text": "#141414FF"
          },
@@ -3888,6 +5658,10 @@
             8,
             0
            ]
+          },
+          "motion": {
+           "kind": "wipe",
+           "color": "#FFE600FF"
           },
           "fill": "#141414FF",
           "text": "#FFFFFFFF",
@@ -3918,6 +5692,10 @@
            8,
            0
           ]
+         },
+         "motion": {
+          "kind": "wipe",
+          "color": "#FFE600FF"
          }
         },
         "states": {
@@ -3931,6 +5709,10 @@
             0
            ]
           },
+          "motion": {
+           "kind": "wipe",
+           "color": "#FFE600FF"
+          },
           "fill": "#F0F0EE14",
           "text": "#F0F0EEFF"
          },
@@ -3943,6 +5725,10 @@
             8,
             0
            ]
+          },
+          "motion": {
+           "kind": "wipe",
+           "color": "#FFE600FF"
           },
           "fill": "#FFE600FF",
           "text": "#141414FF",
@@ -3974,6 +5760,7 @@
            "at": "tr",
            "size": 56,
            "color": "#1414141A",
+           "face": "bold",
            "outline": 0,
            "stretch": 1.1,
            "spacing": 0,
@@ -3995,6 +5782,7 @@
            "at": "tr",
            "size": 56,
            "color": "#F0F0EE1F",
+           "face": "bold",
            "outline": 0,
            "stretch": 1.1,
            "spacing": 0,
@@ -4208,7 +5996,11 @@
            "pattern": "solid",
            "color": "#141414FF"
           }
-         ]
+         ],
+         "motion": {
+          "kind": "shine",
+          "color": "#FFFFFF99"
+         }
         },
         "states": {
          "hover": {
@@ -4237,7 +6029,11 @@
             "pattern": "solid",
             "color": "#FFE600FF"
            }
-          ]
+          ],
+          "motion": {
+           "kind": "shine",
+           "color": "#FFFFFF99"
+          }
          },
          "pressed": {
           "shape": {
@@ -4265,7 +6061,11 @@
             "pattern": "solid",
             "color": "#141414FF"
            }
-          ]
+          ],
+          "motion": {
+           "kind": "shine",
+           "color": "#FFFFFF99"
+          }
          }
         }
        },
@@ -4296,7 +6096,11 @@
            "pattern": "solid",
            "color": "#FFFFFFFF"
           }
-         ]
+         ],
+         "motion": {
+          "kind": "shine",
+          "color": "#FFFFFF99"
+         }
         },
         "states": {
          "hover": {
@@ -4325,7 +6129,11 @@
             "pattern": "solid",
             "color": "#FFE600FF"
            }
-          ]
+          ],
+          "motion": {
+           "kind": "shine",
+           "color": "#FFFFFF99"
+          }
          },
          "pressed": {
           "shape": {
@@ -4353,7 +6161,11 @@
             "pattern": "solid",
             "color": "#FFFFFFFF"
            }
-          ]
+          ],
+          "motion": {
+           "kind": "shine",
+           "color": "#FFFFFF99"
+          }
          }
         }
        }
@@ -4491,6 +6303,10 @@
          "border": {
           "color": "#14141473",
           "width": 1
+         },
+         "motion": {
+          "kind": "wipe",
+          "color": "#FFE600FF"
          }
         },
         "states": {
@@ -4513,6 +6329,10 @@
           "border": {
            "color": "#141414FF",
            "width": 1
+          },
+          "motion": {
+           "kind": "wipe",
+           "color": "#FFE600FF"
           }
          },
          "pressed": {
@@ -4534,6 +6354,10 @@
           "border": {
            "color": "#FFE600FF",
            "width": 1
+          },
+          "motion": {
+           "kind": "wipe",
+           "color": "#FFE600FF"
           }
          }
         }
@@ -4558,6 +6382,10 @@
          "border": {
           "color": "#F0F0EE73",
           "width": 1
+         },
+         "motion": {
+          "kind": "wipe",
+          "color": "#FFE600FF"
          }
         },
         "states": {
@@ -4580,6 +6408,10 @@
           "border": {
            "color": "#F0F0EEFF",
            "width": 1
+          },
+          "motion": {
+           "kind": "wipe",
+           "color": "#FFE600FF"
           }
          },
          "pressed": {
@@ -4601,6 +6433,10 @@
           "border": {
            "color": "#FFE600FF",
            "width": 1
+          },
+          "motion": {
+           "kind": "wipe",
+           "color": "#FFE600FF"
           }
          }
         }
@@ -5934,7 +7770,8 @@
            0,
            0
           ]
-         }
+         },
+         "thickness": 6
         },
         "states": {}
        },
@@ -5949,7 +7786,8 @@
            0,
            0
           ]
-         }
+         },
+         "thickness": 6
         },
         "states": {}
        }
@@ -5958,6 +7796,15 @@
        "light": {
         "normal": {
          "fill": "#FFE600FF",
+         "shape": {
+          "style": "round",
+          "corners": [
+           0,
+           0,
+           0,
+           0
+          ]
+         },
          "texture": {
           "kind": "stripes",
           "color": "#14141433",
@@ -5969,11 +7816,264 @@
        "dark": {
         "normal": {
          "fill": "#FFE600FF",
+         "shape": {
+          "style": "round",
+          "corners": [
+           0,
+           0,
+           0,
+           0
+          ]
+         },
          "texture": {
           "kind": "stripes",
           "color": "#14141433",
           "size": 6
          }
+        },
+        "states": {}
+       }
+      },
+      "loading": {
+       "light": {
+        "normal": {
+         "text": "#141414FF",
+         "spinner": "blocks",
+         "label": "LOADING"
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "text": "#FFE600FF",
+         "spinner": "blocks",
+         "label": "LOADING"
+        },
+        "states": {}
+       }
+      },
+      "login": {
+       "light": {
+        "normal": {
+         "fill": "#E9EAEBFF",
+         "texture": {
+          "kind": "contour",
+          "color": "#14141429",
+          "size": 900
+         },
+         "marks": [
+          {
+           "kind": "bar",
+           "side": "right",
+           "align": "center",
+           "size": 14,
+           "length": 100,
+           "pattern": "stripes",
+           "color": "#FFE600FF"
+          },
+          {
+           "kind": "text",
+           "text": "{page}",
+           "at": "br",
+           "size": 150,
+           "color": "#14141417",
+           "face": "bold",
+           "outline": 0,
+           "stretch": 1.1,
+           "spacing": 0,
+           "italic": false,
+           "rotate": 0,
+           "x": 48,
+           "y": 40
+          },
+          {
+           "kind": "text",
+           "text": "DICE!NEXT",
+           "at": "tr",
+           "size": 22,
+           "color": "#141414B3",
+           "face": "bold",
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0.12,
+           "italic": false,
+           "rotate": 0,
+           "x": 48,
+           "y": 44
+          },
+          {
+           "kind": "text",
+           "text": "ACCESS TERMINAL / 00",
+           "at": "tr",
+           "size": 9,
+           "color": "#14141499",
+           "face": "mono",
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0.3,
+           "italic": false,
+           "rotate": 0,
+           "x": 48,
+           "y": 26
+          }
+         ],
+         "place": "left",
+         "effects": [
+          {
+           "kind": "drift",
+           "to": "tl",
+           "speed": 10
+          }
+         ]
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "fill": "#101112FF",
+         "texture": {
+          "kind": "contour",
+          "color": "#F0F0EE24",
+          "size": 900
+         },
+         "marks": [
+          {
+           "kind": "bar",
+           "side": "right",
+           "align": "center",
+           "size": 14,
+           "length": 100,
+           "pattern": "stripes",
+           "color": "#FFE600FF"
+          },
+          {
+           "kind": "text",
+           "text": "{page}",
+           "at": "br",
+           "size": 150,
+           "color": "#F0F0EE1C",
+           "face": "bold",
+           "outline": 0,
+           "stretch": 1.1,
+           "spacing": 0,
+           "italic": false,
+           "rotate": 0,
+           "x": 48,
+           "y": 40
+          },
+          {
+           "kind": "text",
+           "text": "DICE!NEXT",
+           "at": "tr",
+           "size": 22,
+           "color": "#F0F0EEB3",
+           "face": "bold",
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0.12,
+           "italic": false,
+           "rotate": 0,
+           "x": 48,
+           "y": 44
+          },
+          {
+           "kind": "text",
+           "text": "ACCESS TERMINAL / 00",
+           "at": "tr",
+           "size": 9,
+           "color": "#F0F0EE99",
+           "face": "mono",
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0.3,
+           "italic": false,
+           "rotate": 0,
+           "x": 48,
+           "y": 26
+          }
+         ],
+         "place": "left",
+         "effects": [
+          {
+           "kind": "drift",
+           "to": "tl",
+           "speed": 10
+          }
+         ]
+        },
+        "states": {}
+       }
+      },
+      "login.card": {
+       "light": {
+        "normal": {
+         "border": {
+          "color": "#C9CBCEFF",
+          "width": 1
+         },
+         "shape": {
+          "style": "cut",
+          "corners": [
+           0,
+           16,
+           0,
+           0
+          ]
+         },
+         "marks": [
+          {
+           "kind": "bar",
+           "side": "left",
+           "align": "center",
+           "size": 6,
+           "length": 100,
+           "pattern": "solid",
+           "color": "#FFE600FF"
+          },
+          {
+           "kind": "corner",
+           "at": "br",
+           "size": 12,
+           "color": "#14141473"
+          }
+         ],
+         "shadow": null
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "border": {
+          "color": "#3A3C40FF",
+          "width": 1
+         },
+         "shape": {
+          "style": "cut",
+          "corners": [
+           0,
+           16,
+           0,
+           0
+          ]
+         },
+         "marks": [
+          {
+           "kind": "bar",
+           "side": "left",
+           "align": "center",
+           "size": 6,
+           "length": 100,
+           "pattern": "solid",
+           "color": "#FFE600FF"
+          },
+          {
+           "kind": "corner",
+           "at": "br",
+           "size": 12,
+           "color": "#F0F0EE73"
+          }
+         ],
+         "shadow": null
         },
         "states": {}
        }
@@ -6040,7 +8140,7 @@
      "en": "Black surfaces with heavy outlines, neon lime and halftone dots. Pill-shaped buttons and navigation. Dark only.",
      "ja": "黒地に太い枠、蛍光イエローグリーンと網点。ボタンとナビゲーションはカプセル型。ダークのみ。"
     },
-    "version": "1.0.0",
+    "version": "1.1.0",
     "author": "Dice!Next",
     "colors": {
      "dark": {
@@ -6078,6 +8178,63 @@
        "size": 16,
        "side": "bottom"
       }
+     },
+     "login": {
+      "fill": "#0B0B0C",
+      "texture": {
+       "kind": "halftone",
+       "color": "#CFFA2B2E",
+       "size": 24,
+       "side": "bottom"
+      },
+      "marks": [
+       {
+        "kind": "bar",
+        "side": "top",
+        "size": 16,
+        "pattern": "checker",
+        "color": "#F4F4EE33"
+       },
+       {
+        "kind": "text",
+        "text": "{page}",
+        "at": "tl",
+        "size": 150,
+        "stretch": 0.86,
+        "italic": true,
+        "outline": 2,
+        "color": "$foreground/30",
+        "x": 40,
+        "y": 56
+       },
+       {
+        "kind": "text",
+        "text": "DICE!NEXT",
+        "at": "br",
+        "size": 110,
+        "stretch": 0.86,
+        "italic": true,
+        "color": "$foreground/10",
+        "x": 40,
+        "y": 40
+       }
+      ],
+      "effects": [
+       {
+        "kind": "particles",
+        "style": "float",
+        "shape": "dot",
+        "color": "$primary/70",
+        "size": 2.5,
+        "count": 22,
+        "speed": 14
+       }
+      ]
+     },
+     "loading": {
+      "text": "$primary",
+      "spinner": "blocks",
+      "label": "NOW LOADING"
      },
      "sidebar": {
       "texture": {
@@ -6191,6 +8348,10 @@
      "button.primary": {
       "fill": "$primary",
       "text": "$primaryForeground",
+      "motion": {
+       "kind": "glow",
+       "color": "$primary/70"
+      },
       "border": {
        "color": "#111111",
        "width": 2
@@ -6456,6 +8617,7 @@
      },
      "progress": {
       "fill": "$foreground/18",
+      "thickness": 8,
       "shape": {
        "style": "pill"
       }
@@ -6469,6 +8631,10 @@
        "kind": "stripes",
        "color": "#11111140",
        "size": 5
+      },
+      "motion": {
+       "kind": "shine",
+       "color": "#FFFFFFA0"
       }
      },
      "table.header": {
@@ -6497,7 +8663,7 @@
       "en": "Street",
       "ja": "ストリート"
      },
-     "version": "1.0.0",
+     "version": "1.1.0",
      "author": "Dice!Next",
      "description": {
       "zh-Hans": "黑底、粗外框、荧光黄绿与网点，按钮和导航为胶囊形。仅提供深色。",
@@ -6745,6 +8911,7 @@
            "at": "tr",
            "size": 60,
            "color": "#F4F4EE3D",
+           "face": "bold",
            "outline": 1.5,
            "stretch": 0.86,
            "spacing": 0,
@@ -6766,6 +8933,7 @@
            "at": "tr",
            "size": 60,
            "color": "#F4F4EE3D",
+           "face": "bold",
            "outline": 1.5,
            "stretch": 0.86,
            "spacing": 0,
@@ -6935,6 +9103,10 @@
          "border": {
           "color": "#111111FF",
           "width": 2
+         },
+         "motion": {
+          "kind": "glow",
+          "color": "#CFFA2BB3"
          }
         },
         "states": {
@@ -6956,6 +9128,10 @@
           "border": {
            "color": "#111111FF",
            "width": 2
+          },
+          "motion": {
+           "kind": "glow",
+           "color": "#CFFA2BB3"
           }
          },
          "pressed": {
@@ -6976,6 +9152,10 @@
           "border": {
            "color": "#111111FF",
            "width": 2
+          },
+          "motion": {
+           "kind": "glow",
+           "color": "#CFFA2BB3"
           }
          }
         }
@@ -6999,6 +9179,10 @@
          "border": {
           "color": "#111111FF",
           "width": 2
+         },
+         "motion": {
+          "kind": "glow",
+          "color": "#CFFA2BB3"
          }
         },
         "states": {
@@ -7020,6 +9204,10 @@
           "border": {
            "color": "#111111FF",
            "width": 2
+          },
+          "motion": {
+           "kind": "glow",
+           "color": "#CFFA2BB3"
           }
          },
          "pressed": {
@@ -7040,6 +9228,10 @@
           "border": {
            "color": "#111111FF",
            "width": 2
+          },
+          "motion": {
+           "kind": "glow",
+           "color": "#CFFA2BB3"
           }
          }
         }
@@ -8465,7 +10657,8 @@
            0,
            0
           ]
-         }
+         },
+         "thickness": 8
         },
         "states": {}
        },
@@ -8480,7 +10673,8 @@
            0,
            0
           ]
-         }
+         },
+         "thickness": 8
         },
         "states": {}
        }
@@ -8502,6 +10696,10 @@
           "kind": "stripes",
           "color": "#11111140",
           "size": 5
+         },
+         "motion": {
+          "kind": "shine",
+          "color": "#FFFFFFA0"
          }
         },
         "states": {}
@@ -8522,6 +10720,230 @@
           "kind": "stripes",
           "color": "#11111140",
           "size": 5
+         },
+         "motion": {
+          "kind": "shine",
+          "color": "#FFFFFFA0"
+         }
+        },
+        "states": {}
+       }
+      },
+      "loading": {
+       "light": {
+        "normal": {
+         "text": "#CFFA2BFF",
+         "spinner": "blocks",
+         "label": "NOW LOADING"
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "text": "#CFFA2BFF",
+         "spinner": "blocks",
+         "label": "NOW LOADING"
+        },
+        "states": {}
+       }
+      },
+      "login": {
+       "light": {
+        "normal": {
+         "fill": "#0B0B0CFF",
+         "texture": {
+          "kind": "halftone",
+          "color": "#CFFA2B2E",
+          "size": 24,
+          "side": "bottom"
+         },
+         "marks": [
+          {
+           "kind": "bar",
+           "side": "top",
+           "align": "center",
+           "size": 16,
+           "length": 100,
+           "pattern": "checker",
+           "color": "#F4F4EE33"
+          },
+          {
+           "kind": "text",
+           "text": "{page}",
+           "at": "tl",
+           "size": 150,
+           "color": "#F4F4EE4D",
+           "face": "bold",
+           "outline": 2,
+           "stretch": 0.86,
+           "spacing": 0,
+           "italic": true,
+           "rotate": 0,
+           "x": 40,
+           "y": 56
+          },
+          {
+           "kind": "text",
+           "text": "DICE!NEXT",
+           "at": "br",
+           "size": 110,
+           "color": "#F4F4EE1A",
+           "face": "bold",
+           "outline": 0,
+           "stretch": 0.86,
+           "spacing": 0,
+           "italic": true,
+           "rotate": 0,
+           "x": 40,
+           "y": 40
+          }
+         ],
+         "effects": [
+          {
+           "kind": "particles",
+           "style": "float",
+           "shape": "dot",
+           "color": "#CFFA2BB3",
+           "size": 2.5,
+           "count": 22,
+           "speed": 14
+          }
+         ]
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "fill": "#0B0B0CFF",
+         "texture": {
+          "kind": "halftone",
+          "color": "#CFFA2B2E",
+          "size": 24,
+          "side": "bottom"
+         },
+         "marks": [
+          {
+           "kind": "bar",
+           "side": "top",
+           "align": "center",
+           "size": 16,
+           "length": 100,
+           "pattern": "checker",
+           "color": "#F4F4EE33"
+          },
+          {
+           "kind": "text",
+           "text": "{page}",
+           "at": "tl",
+           "size": 150,
+           "color": "#F4F4EE4D",
+           "face": "bold",
+           "outline": 2,
+           "stretch": 0.86,
+           "spacing": 0,
+           "italic": true,
+           "rotate": 0,
+           "x": 40,
+           "y": 56
+          },
+          {
+           "kind": "text",
+           "text": "DICE!NEXT",
+           "at": "br",
+           "size": 110,
+           "color": "#F4F4EE1A",
+           "face": "bold",
+           "outline": 0,
+           "stretch": 0.86,
+           "spacing": 0,
+           "italic": true,
+           "rotate": 0,
+           "x": 40,
+           "y": 40
+          }
+         ],
+         "effects": [
+          {
+           "kind": "particles",
+           "style": "float",
+           "shape": "dot",
+           "color": "#CFFA2BB3",
+           "size": 2.5,
+           "count": 22,
+           "speed": 14
+          }
+         ]
+        },
+        "states": {}
+       }
+      },
+      "login.card": {
+       "light": {
+        "normal": {
+         "border": {
+          "color": "#45454BFF",
+          "width": 2
+         },
+         "shape": {
+          "style": "round",
+          "corners": [
+           18,
+           18,
+           18,
+           18
+          ]
+         },
+         "marks": [
+          {
+           "kind": "bar",
+           "side": "top",
+           "align": "end",
+           "size": 8,
+           "length": 22,
+           "pattern": "stripes",
+           "color": "#CFFA2BFF"
+          }
+         ],
+         "shadow": {
+          "color": "#00000000",
+          "x": 0,
+          "y": 3,
+          "blur": 0
+         }
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "border": {
+          "color": "#45454BFF",
+          "width": 2
+         },
+         "shape": {
+          "style": "round",
+          "corners": [
+           18,
+           18,
+           18,
+           18
+          ]
+         },
+         "marks": [
+          {
+           "kind": "bar",
+           "side": "top",
+           "align": "end",
+           "size": 8,
+           "length": 22,
+           "pattern": "stripes",
+           "color": "#CFFA2BFF"
+          }
+         ],
+         "shadow": {
+          "color": "#00000000",
+          "x": 0,
+          "y": 3,
+          "blur": 0
          }
         },
         "states": {}
@@ -8584,62 +11006,62 @@
      "ja": "タクティカル"
     },
     "description": {
-     "zh-Hans": "炭黑与浅灰的直角面板，青蓝标记、十字底纹与角框。",
-     "zh-Hant": "炭黑與淺灰的直角面板，青藍標記、十字底紋與角框。",
-     "en": "Square panels in charcoal and light grey, with cyan markers, a cross pattern and corner brackets.",
-     "ja": "チャコールと淡いグレーの直角パネルに、シアンのマーカー、十字の模様とコーナーフレーム。"
+     "zh-Hans": "近黑与浅灰的直角面板，青蓝编号、点阵与扫描线，登录页与载入画面随之变化。",
+     "zh-Hant": "近黑與淺灰的直角面板，青藍編號、點陣與掃描線，登入頁與載入畫面隨之變化。",
+     "en": "Square panels in near-black and light grey, with cyan page numbers, dot fields and a scan line. Includes the sign-in and loading screens.",
+     "ja": "黒に近い色と淡いグレーの直角パネルに、シアンのページ番号、ドットと走査線。ログイン画面と読み込み画面も変わります。"
     },
-    "version": "1.0.0",
+    "version": "1.1.0",
     "author": "Dice!Next",
     "colors": {
      "light": {
-      "background": "#DFE1E4",
-      "foreground": "#23262B",
-      "card": "#F6F7F8",
-      "cardForeground": "#23262B",
+      "background": "#E4E6E8",
+      "foreground": "#15181B",
+      "card": "#F7F8F9",
+      "cardForeground": "#15181B",
       "popover": "#FFFFFF",
-      "popoverForeground": "#23262B",
-      "primary": "#0075AB",
-      "primaryForeground": "#FFFFFF",
-      "primaryText": "#006797",
-      "secondary": "#D3D6DA",
-      "secondaryForeground": "#23262B",
-      "muted": "#E8EAEC",
-      "mutedForeground": "#555B64",
-      "accent": "#D9DCE0",
-      "accentForeground": "#23262B",
+      "popoverForeground": "#15181B",
+      "primary": "#33D1FF",
+      "primaryForeground": "#081014",
+      "primaryText": "#00607D",
+      "secondary": "#D5D8DB",
+      "secondaryForeground": "#15181B",
+      "muted": "#EAECED",
+      "mutedForeground": "#535960",
+      "accent": "#DADDE0",
+      "accentForeground": "#15181B",
       "destructive": "#B3261E",
       "destructiveForeground": "#FFFFFF",
-      "border": "#C2C6CC",
-      "input": "#9AA0A8",
-      "ring": "#0075AB",
-      "sidebar": "#ECEEF0",
+      "border": "#C4C8CC",
+      "input": "#9AA0A6",
+      "ring": "#0093BF",
+      "sidebar": "#EEF0F1",
       "success": "#2E8B57",
       "warning": "#C77700",
       "info": "#5A62C9"
      },
      "dark": {
-      "background": "#121417",
-      "foreground": "#E9ECEF",
-      "card": "#1C2024",
-      "cardForeground": "#E9ECEF",
-      "popover": "#23282D",
-      "popoverForeground": "#E9ECEF",
-      "primary": "#27B5F0",
-      "primaryForeground": "#0C1013",
-      "primaryText": "#4CC4F5",
-      "secondary": "#30363C",
-      "secondaryForeground": "#E9ECEF",
-      "muted": "#272C31",
-      "mutedForeground": "#9BA3AB",
-      "accent": "#333A41",
-      "accentForeground": "#E9ECEF",
+      "background": "#0B0C0E",
+      "foreground": "#F2F4F5",
+      "card": "#141619",
+      "cardForeground": "#F2F4F5",
+      "popover": "#1A1D20",
+      "popoverForeground": "#F2F4F5",
+      "primary": "#33D1FF",
+      "primaryForeground": "#081014",
+      "primaryText": "#33D1FF",
+      "secondary": "#2A2E32",
+      "secondaryForeground": "#F2F4F5",
+      "muted": "#1F2225",
+      "mutedForeground": "#959CA3",
+      "accent": "#2B2F34",
+      "accentForeground": "#F2F4F5",
       "destructive": "#B3261E",
       "destructiveForeground": "#FFFFFF",
-      "border": "#363D44",
-      "input": "#535C65",
-      "ring": "#27B5F0",
-      "sidebar": "#171A1E",
+      "border": "#2C3035",
+      "input": "#4A5056",
+      "ring": "#33D1FF",
+      "sidebar": "#0F1113",
       "success": "#46C586",
       "warning": "#F0A030",
       "info": "#A3A8FF"
@@ -8648,96 +11070,188 @@
     "parts": {
      "page": {
       "texture": {
-       "kind": "cross",
+       "kind": "grid",
        "color": {
-        "light": "$foreground/14",
-        "dark": "$foreground/11"
+        "light": "$foreground/5",
+        "dark": "$foreground/4"
        },
-       "size": 40
+       "size": 120
       },
       "marks": [
        {
-        "kind": "corner",
-        "at": "br",
-        "size": 32,
-        "color": "$foreground/12"
+        "kind": "dots",
+        "at": "tr",
+        "size": 10,
+        "rows": 44,
+        "color": {
+         "light": "$foreground/34",
+         "dark": "$foreground/36"
+        }
+       },
+       {
+        "kind": "dots",
+        "at": "bl",
+        "size": 10,
+        "rows": 34,
+        "color": {
+         "light": "$foreground/26",
+         "dark": "$foreground/28"
+        }
        },
        {
         "kind": "text",
         "text": "DICE!NEXT // TERMINAL",
+        "face": "mono",
         "at": "br",
-        "size": 9,
-        "spacing": 0.35,
-        "color": "$foreground/35",
-        "x": 44,
+        "size": 8,
+        "spacing": 0.3,
+        "color": "$foreground/40",
+        "x": 16,
         "y": 12
        }
+      ],
+      "effects": [
+       {
+        "kind": "scan",
+        "color": {
+         "light": "$ring/30",
+         "dark": "$primary/35"
+        },
+        "size": 180,
+        "seconds": 14
+       }
       ]
+     },
+     "login": {
+      "fill": "$background",
+      "texture": {
+       "kind": "grid",
+       "color": {
+        "light": "$foreground/6",
+        "dark": "$foreground/5"
+       },
+       "size": 120
+      },
+      "place": "right",
+      "marks": [
+       {
+        "kind": "index",
+        "at": "bl",
+        "size": 132,
+        "x": 56,
+        "y": 60,
+        "color": "$primary",
+        "ink": "$foreground",
+        "label": "DICE!NEXT"
+       },
+       {
+        "kind": "dots",
+        "at": "tr",
+        "size": 10,
+        "rows": 60,
+        "color": {
+         "light": "$foreground/40",
+         "dark": "$foreground/42"
+        }
+       },
+       {
+        "kind": "dots",
+        "at": "bl",
+        "size": 10,
+        "rows": 48,
+        "color": {
+         "light": "$foreground/28",
+         "dark": "$foreground/30"
+        }
+       },
+       {
+        "kind": "text",
+        "text": "DICE!NEXT // CONTROL TERMINAL",
+        "face": "mono",
+        "at": "tl",
+        "size": 9,
+        "spacing": 0.3,
+        "color": "$foreground/55",
+        "x": 56,
+        "y": 40
+       },
+       {
+        "kind": "bar",
+        "side": "bottom",
+        "align": "start",
+        "size": 3,
+        "length": 36,
+        "color": "$primary"
+       }
+      ],
+      "effects": [
+       {
+        "kind": "particles",
+        "style": "rise",
+        "shape": "square",
+        "color": {
+         "light": "$ring/50",
+         "dark": "$primary/60"
+        },
+        "size": 1.5,
+        "count": 34,
+        "speed": 18
+       },
+       {
+        "kind": "scan",
+        "color": {
+         "light": "$ring/30",
+         "dark": "$primary/45"
+        },
+        "size": 220,
+        "seconds": 10
+       }
+      ]
+     },
+     "loading": {
+      "text": "$primaryText",
+      "spinner": "diamond",
+      "label": "LOADING"
      },
      "sidebar": {
       "marks": [
        {
-        "kind": "bar",
-        "side": "right",
-        "align": "start",
-        "size": 3,
-        "length": 18,
-        "color": "$primary"
+        "kind": "dots",
+        "at": "bl",
+        "size": 8,
+        "rows": 26,
+        "color": "$foreground/22"
        }
       ]
-     },
-     "topbar": {
-      "texture": {
-       "kind": "stripes",
-       "color": "$foreground/4",
-       "size": 7
-      }
      },
      "nav.item": {
       "shape": {
        "style": "round",
        "size": 0
       },
+      "motion": {
+       "kind": "wipe"
+      },
       "states": {
        "hover": {
         "fill": "$foreground/8",
-        "text": "$foreground",
-        "marks": [
-         {
-          "kind": "bar",
-          "side": "left",
-          "size": 2,
-          "color": "$foreground/50"
-         }
-        ]
+        "text": "$foreground"
        },
        "selected": {
         "fill": {
          "from": {
-          "light": "#2A2E34",
-          "dark": "#E9ECEF"
+          "light": "$primary/38",
+          "dark": "$primary/20"
          },
-         "to": {
-          "light": "#444A52",
-          "dark": "#C9CFD5"
-         },
+         "to": "$primary/0",
          "angle": 90
         },
-        "text": {
-         "light": "#FFFFFF",
-         "dark": "#14181B"
-        },
+        "text": "$primaryText",
         "marks": [
          {
           "kind": "bar",
           "side": "left",
-          "size": 4,
-          "color": "$primary"
-         },
-         {
-          "kind": "corner",
-          "at": "br",
-          "size": 9,
+          "size": 3,
           "color": "$primary"
          }
         ],
@@ -8750,47 +11264,34 @@
      "page.header": {
       "marks": [
        {
-        "kind": "text",
-        "text": "{page}",
+        "kind": "index",
         "at": "tr",
-        "size": 46,
-        "stretch": 1.25,
-        "spacing": 0.04,
-        "outline": 1,
-        "color": {
-         "light": "$foreground/24",
-         "dark": "$foreground/22"
-        }
+        "size": 58,
+        "color": "$primary",
+        "ink": "$foreground",
+        "label": "DICE!NEXT"
        }
       ]
      },
      "page.title": {
       "font": {
-       "weight": 700,
+       "weight": 800,
        "spacing": 0.02
       },
       "pad": [
        0,
        0,
-       0,
-       14
+       8,
+       0
       ],
       "marks": [
        {
         "kind": "bar",
-        "side": "left",
+        "side": "bottom",
         "align": "start",
-        "size": 4,
-        "length": 46,
+        "size": 3,
+        "length": 34,
         "color": "$primary"
-       },
-       {
-        "kind": "bar",
-        "side": "left",
-        "align": "end",
-        "size": 4,
-        "length": 46,
-        "color": "$foreground"
        }
       ]
      },
@@ -8820,26 +11321,18 @@
       },
       "marks": [
        {
-        "kind": "bracket",
-        "at": "tl",
-        "size": 12,
-        "width": 2,
-        "color": "$foreground/75"
-       },
-       {
-        "kind": "bracket",
-        "at": "br",
-        "size": 12,
-        "width": 2,
-        "color": "$foreground/75"
-       },
-       {
         "kind": "bar",
         "side": "top",
-        "align": "end",
-        "size": 3,
-        "length": 9,
+        "align": "start",
+        "size": 2,
+        "length": 12,
         "color": "$primary"
+       },
+       {
+        "kind": "corner",
+        "at": "br",
+        "size": 7,
+        "color": "$foreground/30"
        }
       ]
      },
@@ -8874,50 +11367,43 @@
      "button.primary": {
       "fill": "$primary",
       "text": "$primaryForeground",
-      "marks": [
-       {
-        "kind": "corner",
-        "at": "br",
-        "size": 8,
-        "color": {
-         "light": "#FFFFFF99",
-         "dark": "#0C101399"
-        }
-       }
-      ],
+      "motion": {
+       "kind": "wipe"
+      },
       "states": {
        "hover": {
         "fill": {
-         "light": "#005F8C",
-         "dark": "#6BD0F8"
+         "light": "#15181B",
+         "dark": "#F2F4F5"
+        },
+        "text": {
+         "light": "#FFFFFF",
+         "dark": "#081014"
         }
        },
        "pressed": {
-        "fill": {
-         "light": "#004C70",
-         "dark": "#1C93C4"
-        }
+        "fill": "#1FB4E0",
+        "text": "#081014"
        }
       }
      },
      "button.secondary": {
       "fill": {
-       "light": "#33383F",
-       "dark": "#3A4148"
+       "light": "#43484D",
+       "dark": "#585858"
       },
       "text": "#FFFFFF",
+      "motion": {
+       "kind": "wipe"
+      },
       "states": {
        "hover": {
-        "fill": {
-         "light": "#4A515A",
-         "dark": "#4B545D"
-        }
+        "fill": "$primary",
+        "text": "$primaryForeground"
        },
        "pressed": {
-        "fill": {
-         "light": "#23262B",
-         "dark": "#2A3036"
-        }
+        "fill": "#1FB4E0",
+        "text": "#081014"
        }
       }
      },
@@ -8925,35 +11411,24 @@
       "fill": "$card",
       "text": "$foreground",
       "border": {
-       "color": "$foreground/45",
+       "color": "$foreground/35",
        "width": 1
+      },
+      "motion": {
+       "kind": "wipe"
       },
       "states": {
        "hover": {
+        "fill": "$primary",
+        "text": "$primaryForeground",
         "border": {
          "color": "$primary",
          "width": 1
-        },
-        "text": "$primaryText",
-        "marks": [
-         {
-          "kind": "bracket",
-          "at": "tl",
-          "size": 7,
-          "width": 2,
-          "color": "$primary"
-         },
-         {
-          "kind": "bracket",
-          "at": "br",
-          "size": 7,
-          "width": 2,
-          "color": "$primary"
-         }
-        ]
+        }
        },
        "pressed": {
-        "fill": "$primary/20"
+        "fill": "#1FB4E0",
+        "text": "#081014"
        }
       }
      },
@@ -8990,7 +11465,7 @@
      "input": {
       "fill": {
        "light": "#FFFFFF",
-       "dark": "#121417"
+       "dark": "#0B0C0E"
       },
       "border": {
        "color": "$input",
@@ -9010,14 +11485,14 @@
        },
        "focus": {
         "border": {
-         "color": "$primary",
+         "color": "$ring",
          "width": 1
         },
         "marks": [
          {
           "kind": "bar",
-          "side": "left",
-          "size": 3,
+          "side": "bottom",
+          "size": 2,
           "color": "$primary"
          }
         ]
@@ -9045,7 +11520,12 @@
        "style": "round",
        "size": 0
       },
-      "shadow": null
+      "shadow": null,
+      "states": {
+       "selected": {
+        "fill": "#081014"
+       }
+      }
      },
      "checkbox": {
       "fill": "$card",
@@ -9091,13 +11571,10 @@
        },
        "selected": {
         "fill": {
-         "light": "#2A2E34",
-         "dark": "#E9ECEF"
+         "light": "#15181B",
+         "dark": "#0B0C0E"
         },
-        "text": {
-         "light": "#FFFFFF",
-         "dark": "#14181B"
-        },
+        "text": "#33D1FF",
         "marks": [
          {
           "kind": "bar",
@@ -9129,7 +11606,7 @@
      "dialog": {
       "fill": "$card",
       "border": {
-       "color": "$foreground/35",
+       "color": "$foreground/25",
        "width": 1
       },
       "shape": {
@@ -9138,32 +11615,25 @@
       },
       "marks": [
        {
-        "kind": "bracket",
-        "at": "tl",
-        "size": 20,
-        "width": 3,
+        "kind": "bar",
+        "side": "top",
+        "align": "start",
+        "size": 3,
+        "length": 24,
         "color": "$primary"
        },
        {
-        "kind": "bracket",
+        "kind": "dots",
         "at": "tr",
-        "size": 20,
-        "width": 3,
-        "color": "$foreground/60"
+        "size": 8,
+        "rows": 20,
+        "color": "$foreground/30"
        },
        {
-        "kind": "bracket",
+        "kind": "corner",
         "at": "br",
-        "size": 20,
-        "width": 3,
+        "size": 10,
         "color": "$primary"
-       },
-       {
-        "kind": "bracket",
-        "at": "bl",
-        "size": 20,
-        "width": 3,
-        "color": "$foreground/60"
        }
       ]
      },
@@ -9198,19 +11668,13 @@
       },
       "states": {
        "hover": {
-        "fill": {
-         "light": "#2A2E34",
-         "dark": "#E9ECEF"
-        },
-        "text": {
-         "light": "#FFFFFF",
-         "dark": "#14181B"
-        }
+        "fill": "$primary",
+        "text": "$primaryForeground"
        }
       }
      },
      "tooltip": {
-      "fill": "#1C2024",
+      "fill": "#141619",
       "text": "#FFFFFF",
       "border": {
        "color": "$primary",
@@ -9240,7 +11704,8 @@
       ]
      },
      "progress": {
-      "fill": "$foreground/15",
+      "fill": "$foreground/18",
+      "thickness": 3,
       "shape": {
        "style": "round",
        "size": 0
@@ -9251,12 +11716,16 @@
       "shape": {
        "style": "round",
        "size": 0
+      },
+      "motion": {
+       "kind": "shine",
+       "color": "#FFFFFFB0"
       }
      },
      "table.header": {
       "fill": {
-       "light": "#33383F",
-       "dark": "#2C3238"
+       "light": "#15181B",
+       "dark": "#22262A"
       },
       "text": "#F2F4F6",
       "font": {
@@ -9282,13 +11751,13 @@
       "en": "Tactical",
       "ja": "タクティカル"
      },
-     "version": "1.0.0",
+     "version": "1.1.0",
      "author": "Dice!Next",
      "description": {
-      "zh-Hans": "炭黑与浅灰的直角面板，青蓝标记、十字底纹与角框。",
-      "zh-Hant": "炭黑與淺灰的直角面板，青藍標記、十字底紋與角框。",
-      "en": "Square panels in charcoal and light grey, with cyan markers, a cross pattern and corner brackets.",
-      "ja": "チャコールと淡いグレーの直角パネルに、シアンのマーカー、十字の模様とコーナーフレーム。"
+      "zh-Hans": "近黑与浅灰的直角面板，青蓝编号、点阵与扫描线，登录页与载入画面随之变化。",
+      "zh-Hant": "近黑與淺灰的直角面板，青藍編號、點陣與掃描線，登入頁與載入畫面隨之變化。",
+      "en": "Square panels in near-black and light grey, with cyan page numbers, dot fields and a scan line. Includes the sign-in and loading screens.",
+      "ja": "黒に近い色と淡いグレーの直角パネルに、シアンのページ番号、ドットと走査線。ログイン画面と読み込み画面も変わります。"
      },
      "modes": [
       "light",
@@ -9296,56 +11765,56 @@
      ],
      "colors": {
       "light": {
-       "background": "#DFE1E4FF",
-       "foreground": "#23262BFF",
-       "card": "#F6F7F8FF",
-       "cardForeground": "#23262BFF",
+       "background": "#E4E6E8FF",
+       "foreground": "#15181BFF",
+       "card": "#F7F8F9FF",
+       "cardForeground": "#15181BFF",
        "popover": "#FFFFFFFF",
-       "popoverForeground": "#23262BFF",
-       "primary": "#0075ABFF",
-       "primaryForeground": "#FFFFFFFF",
-       "secondary": "#D3D6DAFF",
-       "secondaryForeground": "#23262BFF",
-       "muted": "#E8EAECFF",
-       "mutedForeground": "#555B64FF",
-       "accent": "#D9DCE0FF",
-       "accentForeground": "#23262BFF",
+       "popoverForeground": "#15181BFF",
+       "primary": "#33D1FFFF",
+       "primaryForeground": "#081014FF",
+       "secondary": "#D5D8DBFF",
+       "secondaryForeground": "#15181BFF",
+       "muted": "#EAECEDFF",
+       "mutedForeground": "#535960FF",
+       "accent": "#DADDE0FF",
+       "accentForeground": "#15181BFF",
        "destructive": "#B3261EFF",
        "destructiveForeground": "#FFFFFFFF",
-       "border": "#C2C6CCFF",
-       "input": "#9AA0A8FF",
-       "ring": "#0075ABFF",
-       "sidebar": "#ECEEF0FF",
+       "border": "#C4C8CCFF",
+       "input": "#9AA0A6FF",
+       "ring": "#0093BFFF",
+       "sidebar": "#EEF0F1FF",
        "success": "#2E8B57FF",
        "warning": "#C77700FF",
        "info": "#5A62C9FF",
-       "primaryText": "#006797FF"
+       "primaryText": "#00607DFF"
       },
       "dark": {
-       "background": "#121417FF",
-       "foreground": "#E9ECEFFF",
-       "card": "#1C2024FF",
-       "cardForeground": "#E9ECEFFF",
-       "popover": "#23282DFF",
-       "popoverForeground": "#E9ECEFFF",
-       "primary": "#27B5F0FF",
-       "primaryForeground": "#0C1013FF",
-       "secondary": "#30363CFF",
-       "secondaryForeground": "#E9ECEFFF",
-       "muted": "#272C31FF",
-       "mutedForeground": "#9BA3ABFF",
-       "accent": "#333A41FF",
-       "accentForeground": "#E9ECEFFF",
+       "background": "#0B0C0EFF",
+       "foreground": "#F2F4F5FF",
+       "card": "#141619FF",
+       "cardForeground": "#F2F4F5FF",
+       "popover": "#1A1D20FF",
+       "popoverForeground": "#F2F4F5FF",
+       "primary": "#33D1FFFF",
+       "primaryForeground": "#081014FF",
+       "secondary": "#2A2E32FF",
+       "secondaryForeground": "#F2F4F5FF",
+       "muted": "#1F2225FF",
+       "mutedForeground": "#959CA3FF",
+       "accent": "#2B2F34FF",
+       "accentForeground": "#F2F4F5FF",
        "destructive": "#B3261EFF",
        "destructiveForeground": "#FFFFFFFF",
-       "border": "#363D44FF",
-       "input": "#535C65FF",
-       "ring": "#27B5F0FF",
-       "sidebar": "#171A1EFF",
+       "border": "#2C3035FF",
+       "input": "#4A5056FF",
+       "ring": "#33D1FFFF",
+       "sidebar": "#0F1113FF",
        "success": "#46C586FF",
        "warning": "#F0A030FF",
        "info": "#A3A8FFFF",
-       "primaryText": "#4CC4F5FF"
+       "primaryText": "#33D1FFFF"
       }
      },
      "parts": {
@@ -9353,30 +11822,47 @@
        "light": {
         "normal": {
          "texture": {
-          "kind": "cross",
-          "color": "#23262B24",
-          "size": 40
+          "kind": "grid",
+          "color": "#15181B0D",
+          "size": 120
          },
          "marks": [
           {
-           "kind": "corner",
-           "at": "br",
-           "size": 32,
-           "color": "#23262B1F"
+           "kind": "dots",
+           "at": "tr",
+           "size": 10,
+           "rows": 44,
+           "color": "#15181B57"
+          },
+          {
+           "kind": "dots",
+           "at": "bl",
+           "size": 10,
+           "rows": 34,
+           "color": "#15181B42"
           },
           {
            "kind": "text",
            "text": "DICE!NEXT // TERMINAL",
            "at": "br",
-           "size": 9,
-           "color": "#23262B59",
+           "size": 8,
+           "color": "#15181B66",
+           "face": "mono",
            "outline": 0,
            "stretch": 1,
-           "spacing": 0.35,
+           "spacing": 0.3,
            "italic": false,
            "rotate": 0,
-           "x": 44,
+           "x": 16,
            "y": 12
+          }
+         ],
+         "effects": [
+          {
+           "kind": "scan",
+           "color": "#0093BF4D",
+           "size": 180,
+           "seconds": 14
           }
          ]
         },
@@ -9385,30 +11871,47 @@
        "dark": {
         "normal": {
          "texture": {
-          "kind": "cross",
-          "color": "#E9ECEF1C",
-          "size": 40
+          "kind": "grid",
+          "color": "#F2F4F50A",
+          "size": 120
          },
          "marks": [
           {
-           "kind": "corner",
-           "at": "br",
-           "size": 32,
-           "color": "#E9ECEF1F"
+           "kind": "dots",
+           "at": "tr",
+           "size": 10,
+           "rows": 44,
+           "color": "#F2F4F55C"
+          },
+          {
+           "kind": "dots",
+           "at": "bl",
+           "size": 10,
+           "rows": 34,
+           "color": "#F2F4F547"
           },
           {
            "kind": "text",
            "text": "DICE!NEXT // TERMINAL",
            "at": "br",
-           "size": 9,
-           "color": "#E9ECEF59",
+           "size": 8,
+           "color": "#F2F4F566",
+           "face": "mono",
            "outline": 0,
            "stretch": 1,
-           "spacing": 0.35,
+           "spacing": 0.3,
            "italic": false,
            "rotate": 0,
-           "x": 44,
+           "x": 16,
            "y": 12
+          }
+         ],
+         "effects": [
+          {
+           "kind": "scan",
+           "color": "#33D1FF59",
+           "size": 180,
+           "seconds": 14
           }
          ]
         },
@@ -9420,13 +11923,11 @@
         "normal": {
          "marks": [
           {
-           "kind": "bar",
-           "side": "right",
-           "align": "start",
-           "size": 3,
-           "length": 18,
-           "pattern": "solid",
-           "color": "#0075ABFF"
+           "kind": "dots",
+           "at": "bl",
+           "size": 8,
+           "rows": 26,
+           "color": "#15181B38"
           }
          ]
         },
@@ -9436,37 +11937,13 @@
         "normal": {
          "marks": [
           {
-           "kind": "bar",
-           "side": "right",
-           "align": "start",
-           "size": 3,
-           "length": 18,
-           "pattern": "solid",
-           "color": "#27B5F0FF"
+           "kind": "dots",
+           "at": "bl",
+           "size": 8,
+           "rows": 26,
+           "color": "#F2F4F538"
           }
          ]
-        },
-        "states": {}
-       }
-      },
-      "topbar": {
-       "light": {
-        "normal": {
-         "texture": {
-          "kind": "stripes",
-          "color": "#23262B0A",
-          "size": 7
-         }
-        },
-        "states": {}
-       },
-       "dark": {
-        "normal": {
-         "texture": {
-          "kind": "stripes",
-          "color": "#E9ECEF0A",
-          "size": 7
-         }
         },
         "states": {}
        }
@@ -9482,6 +11959,10 @@
            0,
            0
           ]
+         },
+         "motion": {
+          "kind": "wipe",
+          "color": "#33D1FFFF"
          }
         },
         "states": {
@@ -9495,19 +11976,12 @@
             0
            ]
           },
-          "fill": "#23262B14",
-          "text": "#23262BFF",
-          "marks": [
-           {
-            "kind": "bar",
-            "side": "left",
-            "align": "center",
-            "size": 2,
-            "length": 100,
-            "pattern": "solid",
-            "color": "#23262B80"
-           }
-          ]
+          "motion": {
+           "kind": "wipe",
+           "color": "#33D1FFFF"
+          },
+          "fill": "#15181B14",
+          "text": "#15181BFF"
          },
          "selected": {
           "shape": {
@@ -9519,27 +11993,25 @@
             0
            ]
           },
+          "motion": {
+           "kind": "wipe",
+           "color": "#33D1FFFF"
+          },
           "fill": {
-           "from": "#2A2E34FF",
-           "to": "#444A52FF",
+           "from": "#33D1FF61",
+           "to": "#33D1FF00",
            "angle": 90
           },
-          "text": "#FFFFFFFF",
+          "text": "#00607DFF",
           "marks": [
            {
             "kind": "bar",
             "side": "left",
             "align": "center",
-            "size": 4,
+            "size": 3,
             "length": 100,
             "pattern": "solid",
-            "color": "#0075ABFF"
-           },
-           {
-            "kind": "corner",
-            "at": "br",
-            "size": 9,
-            "color": "#0075ABFF"
+            "color": "#33D1FFFF"
            }
           ],
           "font": {
@@ -9558,6 +12030,10 @@
            0,
            0
           ]
+         },
+         "motion": {
+          "kind": "wipe",
+          "color": "#33D1FFFF"
          }
         },
         "states": {
@@ -9571,19 +12047,12 @@
             0
            ]
           },
-          "fill": "#E9ECEF14",
-          "text": "#E9ECEFFF",
-          "marks": [
-           {
-            "kind": "bar",
-            "side": "left",
-            "align": "center",
-            "size": 2,
-            "length": 100,
-            "pattern": "solid",
-            "color": "#E9ECEF80"
-           }
-          ]
+          "motion": {
+           "kind": "wipe",
+           "color": "#33D1FFFF"
+          },
+          "fill": "#F2F4F514",
+          "text": "#F2F4F5FF"
          },
          "selected": {
           "shape": {
@@ -9595,27 +12064,25 @@
             0
            ]
           },
+          "motion": {
+           "kind": "wipe",
+           "color": "#33D1FFFF"
+          },
           "fill": {
-           "from": "#E9ECEFFF",
-           "to": "#C9CFD5FF",
+           "from": "#33D1FF33",
+           "to": "#33D1FF00",
            "angle": 90
           },
-          "text": "#14181BFF",
+          "text": "#33D1FFFF",
           "marks": [
            {
             "kind": "bar",
             "side": "left",
             "align": "center",
-            "size": 4,
+            "size": 3,
             "length": 100,
             "pattern": "solid",
-            "color": "#27B5F0FF"
-           },
-           {
-            "kind": "corner",
-            "at": "br",
-            "size": 9,
-            "color": "#27B5F0FF"
+            "color": "#33D1FFFF"
            }
           ],
           "font": {
@@ -9630,16 +12097,12 @@
         "normal": {
          "marks": [
           {
-           "kind": "text",
-           "text": "{page}",
+           "kind": "index",
            "at": "tr",
-           "size": 46,
-           "color": "#23262B3D",
-           "outline": 1,
-           "stretch": 1.25,
-           "spacing": 0.04,
-           "italic": false,
-           "rotate": 0,
+           "size": 58,
+           "color": "#33D1FFFF",
+           "ink": "#15181BFF",
+           "label": "DICE!NEXT",
            "x": 0,
            "y": 0
           }
@@ -9651,16 +12114,12 @@
         "normal": {
          "marks": [
           {
-           "kind": "text",
-           "text": "{page}",
+           "kind": "index",
            "at": "tr",
-           "size": 46,
-           "color": "#E9ECEF38",
-           "outline": 1,
-           "stretch": 1.25,
-           "spacing": 0.04,
-           "italic": false,
-           "rotate": 0,
+           "size": 58,
+           "color": "#33D1FFFF",
+           "ink": "#F2F4F5FF",
+           "label": "DICE!NEXT",
            "x": 0,
            "y": 0
           }
@@ -9675,32 +12134,23 @@
          "marks": [
           {
            "kind": "bar",
-           "side": "left",
+           "side": "bottom",
            "align": "start",
-           "size": 4,
-           "length": 46,
+           "size": 3,
+           "length": 34,
            "pattern": "solid",
-           "color": "#0075ABFF"
-          },
-          {
-           "kind": "bar",
-           "side": "left",
-           "align": "end",
-           "size": 4,
-           "length": 46,
-           "pattern": "solid",
-           "color": "#23262BFF"
+           "color": "#33D1FFFF"
           }
          ],
          "font": {
-          "weight": 700,
+          "weight": 800,
           "spacing": 0.02
          },
          "pad": [
           0,
           0,
-          0,
-          14
+          8,
+          0
          ]
         },
         "states": {}
@@ -9710,32 +12160,23 @@
          "marks": [
           {
            "kind": "bar",
-           "side": "left",
+           "side": "bottom",
            "align": "start",
-           "size": 4,
-           "length": 46,
+           "size": 3,
+           "length": 34,
            "pattern": "solid",
-           "color": "#27B5F0FF"
-          },
-          {
-           "kind": "bar",
-           "side": "left",
-           "align": "end",
-           "size": 4,
-           "length": 46,
-           "pattern": "solid",
-           "color": "#E9ECEFFF"
+           "color": "#33D1FFFF"
           }
          ],
          "font": {
-          "weight": 700,
+          "weight": 800,
           "spacing": 0.02
          },
          "pad": [
           0,
           0,
-          0,
-          14
+          8,
+          0
          ]
         },
         "states": {}
@@ -9765,7 +12206,7 @@
        "light": {
         "normal": {
          "border": {
-          "color": "#C2C6CCFF",
+          "color": "#C4C8CCFF",
           "width": 1
          },
          "shape": {
@@ -9779,29 +12220,19 @@
          },
          "marks": [
           {
-           "kind": "bracket",
-           "at": "tl",
-           "size": 12,
-           "width": 2,
-           "inset": 0,
-           "color": "#23262BBF"
-          },
-          {
-           "kind": "bracket",
-           "at": "br",
-           "size": 12,
-           "width": 2,
-           "inset": 0,
-           "color": "#23262BBF"
-          },
-          {
            "kind": "bar",
            "side": "top",
-           "align": "end",
-           "size": 3,
-           "length": 9,
+           "align": "start",
+           "size": 2,
+           "length": 12,
            "pattern": "solid",
-           "color": "#0075ABFF"
+           "color": "#33D1FFFF"
+          },
+          {
+           "kind": "corner",
+           "at": "br",
+           "size": 7,
+           "color": "#15181B4D"
           }
          ],
          "shadow": {
@@ -9816,7 +12247,7 @@
        "dark": {
         "normal": {
          "border": {
-          "color": "#363D44FF",
+          "color": "#2C3035FF",
           "width": 1
          },
          "shape": {
@@ -9830,29 +12261,19 @@
          },
          "marks": [
           {
-           "kind": "bracket",
-           "at": "tl",
-           "size": 12,
-           "width": 2,
-           "inset": 0,
-           "color": "#E9ECEFBF"
-          },
-          {
-           "kind": "bracket",
-           "at": "br",
-           "size": 12,
-           "width": 2,
-           "inset": 0,
-           "color": "#E9ECEFBF"
-          },
-          {
            "kind": "bar",
            "side": "top",
-           "align": "end",
-           "size": 3,
-           "length": 9,
+           "align": "start",
+           "size": 2,
+           "length": 12,
            "pattern": "solid",
-           "color": "#27B5F0FF"
+           "color": "#33D1FFFF"
+          },
+          {
+           "kind": "corner",
+           "at": "br",
+           "size": 7,
+           "color": "#F2F4F54D"
           }
          ],
          "shadow": {
@@ -9870,7 +12291,7 @@
         "normal": {},
         "states": {
          "hover": {
-          "fill": "#23262B0F",
+          "fill": "#15181B0F",
           "marks": [
            {
             "kind": "bar",
@@ -9879,12 +12300,12 @@
             "size": 2,
             "length": 100,
             "pattern": "solid",
-            "color": "#0075ABFF"
+            "color": "#33D1FFFF"
            }
           ]
          },
          "pressed": {
-          "fill": "#23262B1F"
+          "fill": "#15181B1F"
          }
         }
        },
@@ -9892,7 +12313,7 @@
         "normal": {},
         "states": {
          "hover": {
-          "fill": "#E9ECEF0F",
+          "fill": "#F2F4F50F",
           "marks": [
            {
             "kind": "bar",
@@ -9901,12 +12322,12 @@
             "size": 2,
             "length": 100,
             "pattern": "solid",
-            "color": "#27B5F0FF"
+            "color": "#33D1FFFF"
            }
           ]
          },
          "pressed": {
-          "fill": "#E9ECEF1F"
+          "fill": "#F2F4F51F"
          }
         }
        }
@@ -9927,16 +12348,12 @@
          "font": {
           "weight": 600
          },
-         "fill": "#0075ABFF",
-         "text": "#FFFFFFFF",
-         "marks": [
-          {
-           "kind": "corner",
-           "at": "br",
-           "size": 8,
-           "color": "#FFFFFF99"
-          }
-         ]
+         "fill": "#33D1FFFF",
+         "text": "#081014FF",
+         "motion": {
+          "kind": "wipe",
+          "color": "#33D1FFFF"
+         }
         },
         "states": {
          "hover": {
@@ -9953,16 +12370,12 @@
           "font": {
            "weight": 600
           },
-          "fill": "#005F8CFF",
+          "fill": "#15181BFF",
           "text": "#FFFFFFFF",
-          "marks": [
-           {
-            "kind": "corner",
-            "at": "br",
-            "size": 8,
-            "color": "#FFFFFF99"
-           }
-          ]
+          "motion": {
+           "kind": "wipe",
+           "color": "#33D1FFFF"
+          }
          },
          "pressed": {
           "shape": {
@@ -9978,16 +12391,12 @@
           "font": {
            "weight": 600
           },
-          "fill": "#004C70FF",
-          "text": "#FFFFFFFF",
-          "marks": [
-           {
-            "kind": "corner",
-            "at": "br",
-            "size": 8,
-            "color": "#FFFFFF99"
-           }
-          ]
+          "fill": "#1FB4E0FF",
+          "text": "#081014FF",
+          "motion": {
+           "kind": "wipe",
+           "color": "#33D1FFFF"
+          }
          }
         }
        },
@@ -10006,16 +12415,12 @@
          "font": {
           "weight": 600
          },
-         "fill": "#27B5F0FF",
-         "text": "#0C1013FF",
-         "marks": [
-          {
-           "kind": "corner",
-           "at": "br",
-           "size": 8,
-           "color": "#0C101399"
-          }
-         ]
+         "fill": "#33D1FFFF",
+         "text": "#081014FF",
+         "motion": {
+          "kind": "wipe",
+          "color": "#33D1FFFF"
+         }
         },
         "states": {
          "hover": {
@@ -10032,16 +12437,12 @@
           "font": {
            "weight": 600
           },
-          "fill": "#6BD0F8FF",
-          "text": "#0C1013FF",
-          "marks": [
-           {
-            "kind": "corner",
-            "at": "br",
-            "size": 8,
-            "color": "#0C101399"
-           }
-          ]
+          "fill": "#F2F4F5FF",
+          "text": "#081014FF",
+          "motion": {
+           "kind": "wipe",
+           "color": "#33D1FFFF"
+          }
          },
          "pressed": {
           "shape": {
@@ -10057,16 +12458,12 @@
           "font": {
            "weight": 600
           },
-          "fill": "#1C93C4FF",
-          "text": "#0C1013FF",
-          "marks": [
-           {
-            "kind": "corner",
-            "at": "br",
-            "size": 8,
-            "color": "#0C101399"
-           }
-          ]
+          "fill": "#1FB4E0FF",
+          "text": "#081014FF",
+          "motion": {
+           "kind": "wipe",
+           "color": "#33D1FFFF"
+          }
          }
         }
        }
@@ -10087,8 +12484,12 @@
          "font": {
           "weight": 600
          },
-         "fill": "#33383FFF",
-         "text": "#FFFFFFFF"
+         "fill": "#43484DFF",
+         "text": "#FFFFFFFF",
+         "motion": {
+          "kind": "wipe",
+          "color": "#33D1FFFF"
+         }
         },
         "states": {
          "hover": {
@@ -10105,8 +12506,12 @@
           "font": {
            "weight": 600
           },
-          "fill": "#4A515AFF",
-          "text": "#FFFFFFFF"
+          "fill": "#33D1FFFF",
+          "text": "#081014FF",
+          "motion": {
+           "kind": "wipe",
+           "color": "#33D1FFFF"
+          }
          },
          "pressed": {
           "shape": {
@@ -10122,8 +12527,12 @@
           "font": {
            "weight": 600
           },
-          "fill": "#23262BFF",
-          "text": "#FFFFFFFF"
+          "fill": "#1FB4E0FF",
+          "text": "#081014FF",
+          "motion": {
+           "kind": "wipe",
+           "color": "#33D1FFFF"
+          }
          }
         }
        },
@@ -10142,8 +12551,12 @@
          "font": {
           "weight": 600
          },
-         "fill": "#3A4148FF",
-         "text": "#FFFFFFFF"
+         "fill": "#585858FF",
+         "text": "#FFFFFFFF",
+         "motion": {
+          "kind": "wipe",
+          "color": "#33D1FFFF"
+         }
         },
         "states": {
          "hover": {
@@ -10160,8 +12573,12 @@
           "font": {
            "weight": 600
           },
-          "fill": "#4B545DFF",
-          "text": "#FFFFFFFF"
+          "fill": "#33D1FFFF",
+          "text": "#081014FF",
+          "motion": {
+           "kind": "wipe",
+           "color": "#33D1FFFF"
+          }
          },
          "pressed": {
           "shape": {
@@ -10177,8 +12594,12 @@
           "font": {
            "weight": 600
           },
-          "fill": "#2A3036FF",
-          "text": "#FFFFFFFF"
+          "fill": "#1FB4E0FF",
+          "text": "#081014FF",
+          "motion": {
+           "kind": "wipe",
+           "color": "#33D1FFFF"
+          }
          }
         }
        }
@@ -10199,11 +12620,15 @@
          "font": {
           "weight": 600
          },
-         "fill": "#F6F7F8FF",
-         "text": "#23262BFF",
+         "fill": "#F7F8F9FF",
+         "text": "#15181BFF",
          "border": {
-          "color": "#23262B73",
+          "color": "#15181B59",
           "width": 1
+         },
+         "motion": {
+          "kind": "wipe",
+          "color": "#33D1FFFF"
          }
         },
         "states": {
@@ -10221,30 +12646,16 @@
           "font": {
            "weight": 600
           },
-          "fill": "#F6F7F8FF",
-          "text": "#006797FF",
+          "fill": "#33D1FFFF",
+          "text": "#081014FF",
           "border": {
-           "color": "#0075ABFF",
+           "color": "#33D1FFFF",
            "width": 1
           },
-          "marks": [
-           {
-            "kind": "bracket",
-            "at": "tl",
-            "size": 7,
-            "width": 2,
-            "inset": 0,
-            "color": "#0075ABFF"
-           },
-           {
-            "kind": "bracket",
-            "at": "br",
-            "size": 7,
-            "width": 2,
-            "inset": 0,
-            "color": "#0075ABFF"
-           }
-          ]
+          "motion": {
+           "kind": "wipe",
+           "color": "#33D1FFFF"
+          }
          },
          "pressed": {
           "shape": {
@@ -10260,11 +12671,15 @@
           "font": {
            "weight": 600
           },
-          "fill": "#0075AB33",
-          "text": "#23262BFF",
+          "fill": "#1FB4E0FF",
+          "text": "#081014FF",
           "border": {
-           "color": "#23262B73",
+           "color": "#15181B59",
            "width": 1
+          },
+          "motion": {
+           "kind": "wipe",
+           "color": "#33D1FFFF"
           }
          }
         }
@@ -10284,11 +12699,15 @@
          "font": {
           "weight": 600
          },
-         "fill": "#1C2024FF",
-         "text": "#E9ECEFFF",
+         "fill": "#141619FF",
+         "text": "#F2F4F5FF",
          "border": {
-          "color": "#E9ECEF73",
+          "color": "#F2F4F559",
           "width": 1
+         },
+         "motion": {
+          "kind": "wipe",
+          "color": "#33D1FFFF"
          }
         },
         "states": {
@@ -10306,30 +12725,16 @@
           "font": {
            "weight": 600
           },
-          "fill": "#1C2024FF",
-          "text": "#4CC4F5FF",
+          "fill": "#33D1FFFF",
+          "text": "#081014FF",
           "border": {
-           "color": "#27B5F0FF",
+           "color": "#33D1FFFF",
            "width": 1
           },
-          "marks": [
-           {
-            "kind": "bracket",
-            "at": "tl",
-            "size": 7,
-            "width": 2,
-            "inset": 0,
-            "color": "#27B5F0FF"
-           },
-           {
-            "kind": "bracket",
-            "at": "br",
-            "size": 7,
-            "width": 2,
-            "inset": 0,
-            "color": "#27B5F0FF"
-           }
-          ]
+          "motion": {
+           "kind": "wipe",
+           "color": "#33D1FFFF"
+          }
          },
          "pressed": {
           "shape": {
@@ -10345,11 +12750,15 @@
           "font": {
            "weight": 600
           },
-          "fill": "#27B5F033",
-          "text": "#E9ECEFFF",
+          "fill": "#1FB4E0FF",
+          "text": "#081014FF",
           "border": {
-           "color": "#E9ECEF73",
+           "color": "#F2F4F559",
            "width": 1
+          },
+          "motion": {
+           "kind": "wipe",
+           "color": "#33D1FFFF"
           }
          }
         }
@@ -10387,7 +12796,7 @@
           "font": {
            "weight": 600
           },
-          "fill": "#23262B1A"
+          "fill": "#15181B1A"
          },
          "pressed": {
           "shape": {
@@ -10403,7 +12812,7 @@
           "font": {
            "weight": 600
           },
-          "fill": "#23262B2E"
+          "fill": "#15181B2E"
          }
         }
        },
@@ -10438,7 +12847,7 @@
           "font": {
            "weight": 600
           },
-          "fill": "#E9ECEF1A"
+          "fill": "#F2F4F51A"
          },
          "pressed": {
           "shape": {
@@ -10454,7 +12863,7 @@
           "font": {
            "weight": 600
           },
-          "fill": "#E9ECEF2E"
+          "fill": "#F2F4F52E"
          }
         }
        }
@@ -10624,7 +13033,7 @@
         "normal": {
          "fill": "#FFFFFFFF",
          "border": {
-          "color": "#9AA0A8FF",
+          "color": "#9AA0A6FF",
           "width": 1
          },
          "shape": {
@@ -10642,7 +13051,7 @@
          "hover": {
           "fill": "#FFFFFFFF",
           "border": {
-           "color": "#23262B99",
+           "color": "#15181B99",
            "width": 1
           },
           "shape": {
@@ -10659,7 +13068,7 @@
          "focus": {
           "fill": "#FFFFFFFF",
           "border": {
-           "color": "#0075ABFF",
+           "color": "#0093BFFF",
            "width": 1
           },
           "shape": {
@@ -10675,12 +13084,12 @@
           "marks": [
            {
             "kind": "bar",
-            "side": "left",
+            "side": "bottom",
             "align": "center",
-            "size": 3,
+            "size": 2,
             "length": 100,
             "pattern": "solid",
-            "color": "#0075ABFF"
+            "color": "#33D1FFFF"
            }
           ]
          }
@@ -10688,9 +13097,9 @@
        },
        "dark": {
         "normal": {
-         "fill": "#121417FF",
+         "fill": "#0B0C0EFF",
          "border": {
-          "color": "#535C65FF",
+          "color": "#4A5056FF",
           "width": 1
          },
          "shape": {
@@ -10706,9 +13115,9 @@
         },
         "states": {
          "hover": {
-          "fill": "#121417FF",
+          "fill": "#0B0C0EFF",
           "border": {
-           "color": "#E9ECEF99",
+           "color": "#F2F4F599",
            "width": 1
           },
           "shape": {
@@ -10723,9 +13132,9 @@
           "shadow": null
          },
          "focus": {
-          "fill": "#121417FF",
+          "fill": "#0B0C0EFF",
           "border": {
-           "color": "#27B5F0FF",
+           "color": "#33D1FFFF",
            "width": 1
           },
           "shape": {
@@ -10741,12 +13150,12 @@
           "marks": [
            {
             "kind": "bar",
-            "side": "left",
+            "side": "bottom",
             "align": "center",
-            "size": 3,
+            "size": 2,
             "length": 100,
             "pattern": "solid",
-            "color": "#27B5F0FF"
+            "color": "#33D1FFFF"
            }
           ]
          }
@@ -10769,7 +13178,7 @@
         },
         "states": {
          "selected": {
-          "fill": "#0075ABFF",
+          "fill": "#33D1FFFF",
           "shape": {
            "style": "round",
            "corners": [
@@ -10797,7 +13206,7 @@
         },
         "states": {
          "selected": {
-          "fill": "#27B5F0FF",
+          "fill": "#33D1FFFF",
           "shape": {
            "style": "round",
            "corners": [
@@ -10826,7 +13235,21 @@
          },
          "shadow": null
         },
-        "states": {}
+        "states": {
+         "selected": {
+          "fill": "#081014FF",
+          "shape": {
+           "style": "round",
+           "corners": [
+            0,
+            0,
+            0,
+            0
+           ]
+          },
+          "shadow": null
+         }
+        }
        },
        "dark": {
         "normal": {
@@ -10842,15 +13265,29 @@
          },
          "shadow": null
         },
-        "states": {}
+        "states": {
+         "selected": {
+          "fill": "#081014FF",
+          "shape": {
+           "style": "round",
+           "corners": [
+            0,
+            0,
+            0,
+            0
+           ]
+          },
+          "shadow": null
+         }
+        }
        }
       },
       "checkbox": {
        "light": {
         "normal": {
-         "fill": "#F6F7F8FF",
+         "fill": "#F7F8F9FF",
          "border": {
-          "color": "#23262BB3",
+          "color": "#15181BB3",
           "width": 1
          },
          "shape": {
@@ -10866,9 +13303,9 @@
         },
         "states": {
          "selected": {
-          "fill": "#0075ABFF",
+          "fill": "#33D1FFFF",
           "border": {
-           "color": "#0075ABFF",
+           "color": "#33D1FFFF",
            "width": 1
           },
           "shape": {
@@ -10881,15 +13318,15 @@
            ]
           },
           "shadow": null,
-          "text": "#FFFFFFFF"
+          "text": "#081014FF"
          }
         }
        },
        "dark": {
         "normal": {
-         "fill": "#1C2024FF",
+         "fill": "#141619FF",
          "border": {
-          "color": "#E9ECEFB3",
+          "color": "#F2F4F5B3",
           "width": 1
          },
          "shape": {
@@ -10905,9 +13342,9 @@
         },
         "states": {
          "selected": {
-          "fill": "#27B5F0FF",
+          "fill": "#33D1FFFF",
           "border": {
-           "color": "#27B5F0FF",
+           "color": "#33D1FFFF",
            "width": 1
           },
           "shape": {
@@ -10920,7 +13357,7 @@
            ]
           },
           "shadow": null,
-          "text": "#0C1013FF"
+          "text": "#081014FF"
          }
         }
        }
@@ -10928,7 +13365,7 @@
       "tabs": {
        "light": {
         "normal": {
-         "fill": "#D3D6DAFF",
+         "fill": "#D5D8DBFF",
          "shape": {
           "style": "round",
           "corners": [
@@ -10943,7 +13380,7 @@
        },
        "dark": {
         "normal": {
-         "fill": "#30363CFF",
+         "fill": "#2A2E32FF",
          "shape": {
           "style": "round",
           "corners": [
@@ -10989,7 +13426,7 @@
           "font": {
            "weight": 600
           },
-          "fill": "#23262B14"
+          "fill": "#15181B14"
          },
          "selected": {
           "shape": {
@@ -11005,8 +13442,8 @@
           "font": {
            "weight": 600
           },
-          "fill": "#2A2E34FF",
-          "text": "#FFFFFFFF",
+          "fill": "#15181BFF",
+          "text": "#33D1FFFF",
           "marks": [
            {
             "kind": "bar",
@@ -11015,7 +13452,7 @@
             "size": 3,
             "length": 100,
             "pattern": "solid",
-            "color": "#0075ABFF"
+            "color": "#33D1FFFF"
            }
           ]
          }
@@ -11052,7 +13489,7 @@
           "font": {
            "weight": 600
           },
-          "fill": "#E9ECEF14"
+          "fill": "#F2F4F514"
          },
          "selected": {
           "shape": {
@@ -11068,8 +13505,8 @@
           "font": {
            "weight": 600
           },
-          "fill": "#E9ECEFFF",
-          "text": "#14181BFF",
+          "fill": "#0B0C0EFF",
+          "text": "#33D1FFFF",
           "marks": [
            {
             "kind": "bar",
@@ -11078,7 +13515,7 @@
             "size": 3,
             "length": 100,
             "pattern": "solid",
-            "color": "#27B5F0FF"
+            "color": "#33D1FFFF"
            }
           ]
          }
@@ -11100,8 +13537,8 @@
          "font": {
           "weight": 600
          },
-         "fill": "#D3D6DAFF",
-         "text": "#23262BFF"
+         "fill": "#D5D8DBFF",
+         "text": "#15181BFF"
         },
         "states": {}
        },
@@ -11119,8 +13556,8 @@
          "font": {
           "weight": 600
          },
-         "fill": "#30363CFF",
-         "text": "#E9ECEFFF"
+         "fill": "#2A2E32FF",
+         "text": "#F2F4F5FF"
         },
         "states": {}
        }
@@ -11140,8 +13577,8 @@
          "font": {
           "weight": 600
          },
-         "fill": "#0075ABFF",
-         "text": "#FFFFFFFF"
+         "fill": "#33D1FFFF",
+         "text": "#081014FF"
         },
         "states": {}
        },
@@ -11159,8 +13596,8 @@
          "font": {
           "weight": 600
          },
-         "fill": "#27B5F0FF",
-         "text": "#0C1013FF"
+         "fill": "#33D1FFFF",
+         "text": "#081014FF"
         },
         "states": {}
        }
@@ -11312,9 +13749,9 @@
       "dialog": {
        "light": {
         "normal": {
-         "fill": "#F6F7F8FF",
+         "fill": "#F7F8F9FF",
          "border": {
-          "color": "#23262B59",
+          "color": "#15181B40",
           "width": 1
          },
          "shape": {
@@ -11328,36 +13765,26 @@
          },
          "marks": [
           {
-           "kind": "bracket",
-           "at": "tl",
-           "size": 20,
-           "width": 3,
-           "inset": 0,
-           "color": "#0075ABFF"
+           "kind": "bar",
+           "side": "top",
+           "align": "start",
+           "size": 3,
+           "length": 24,
+           "pattern": "solid",
+           "color": "#33D1FFFF"
           },
           {
-           "kind": "bracket",
+           "kind": "dots",
            "at": "tr",
-           "size": 20,
-           "width": 3,
-           "inset": 0,
-           "color": "#23262B99"
+           "size": 8,
+           "rows": 20,
+           "color": "#15181B4D"
           },
           {
-           "kind": "bracket",
+           "kind": "corner",
            "at": "br",
-           "size": 20,
-           "width": 3,
-           "inset": 0,
-           "color": "#0075ABFF"
-          },
-          {
-           "kind": "bracket",
-           "at": "bl",
-           "size": 20,
-           "width": 3,
-           "inset": 0,
-           "color": "#23262B99"
+           "size": 10,
+           "color": "#33D1FFFF"
           }
          ]
         },
@@ -11365,9 +13792,9 @@
        },
        "dark": {
         "normal": {
-         "fill": "#1C2024FF",
+         "fill": "#141619FF",
          "border": {
-          "color": "#E9ECEF59",
+          "color": "#F2F4F540",
           "width": 1
          },
          "shape": {
@@ -11381,36 +13808,26 @@
          },
          "marks": [
           {
-           "kind": "bracket",
-           "at": "tl",
-           "size": 20,
-           "width": 3,
-           "inset": 0,
-           "color": "#27B5F0FF"
+           "kind": "bar",
+           "side": "top",
+           "align": "start",
+           "size": 3,
+           "length": 24,
+           "pattern": "solid",
+           "color": "#33D1FFFF"
           },
           {
-           "kind": "bracket",
+           "kind": "dots",
            "at": "tr",
-           "size": 20,
-           "width": 3,
-           "inset": 0,
-           "color": "#E9ECEF99"
+           "size": 8,
+           "rows": 20,
+           "color": "#F2F4F54D"
           },
           {
-           "kind": "bracket",
+           "kind": "corner",
            "at": "br",
-           "size": 20,
-           "width": 3,
-           "inset": 0,
-           "color": "#27B5F0FF"
-          },
-          {
-           "kind": "bracket",
-           "at": "bl",
-           "size": 20,
-           "width": 3,
-           "inset": 0,
-           "color": "#E9ECEF99"
+           "size": 10,
+           "color": "#33D1FFFF"
           }
          ]
         },
@@ -11421,7 +13838,7 @@
        "light": {
         "normal": {
          "border": {
-          "color": "#23262B59",
+          "color": "#15181B59",
           "width": 1
          },
          "shape": {
@@ -11441,7 +13858,7 @@
            "size": 2,
            "length": 100,
            "pattern": "solid",
-           "color": "#0075ABFF"
+           "color": "#33D1FFFF"
           }
          ],
          "shadow": {
@@ -11456,7 +13873,7 @@
        "dark": {
         "normal": {
          "border": {
-          "color": "#E9ECEF59",
+          "color": "#F2F4F559",
           "width": 1
          },
          "shape": {
@@ -11476,7 +13893,7 @@
            "size": 2,
            "length": 100,
            "pattern": "solid",
-           "color": "#27B5F0FF"
+           "color": "#33D1FFFF"
           }
          ],
          "shadow": {
@@ -11513,8 +13930,8 @@
             0
            ]
           },
-          "fill": "#2A2E34FF",
-          "text": "#FFFFFFFF"
+          "fill": "#33D1FFFF",
+          "text": "#081014FF"
          }
         }
        },
@@ -11541,8 +13958,8 @@
             0
            ]
           },
-          "fill": "#E9ECEFFF",
-          "text": "#14181BFF"
+          "fill": "#33D1FFFF",
+          "text": "#081014FF"
          }
         }
        }
@@ -11550,10 +13967,10 @@
       "tooltip": {
        "light": {
         "normal": {
-         "fill": "#1C2024FF",
+         "fill": "#141619FF",
          "text": "#FFFFFFFF",
          "border": {
-          "color": "#0075ABFF",
+          "color": "#33D1FFFF",
           "width": 1
          },
          "shape": {
@@ -11570,10 +13987,10 @@
        },
        "dark": {
         "normal": {
-         "fill": "#1C2024FF",
+         "fill": "#141619FF",
          "text": "#FFFFFFFF",
          "border": {
-          "color": "#27B5F0FF",
+          "color": "#33D1FFFF",
           "width": 1
          },
          "shape": {
@@ -11593,7 +14010,7 @@
        "light": {
         "normal": {
          "border": {
-          "color": "#23262B59",
+          "color": "#15181B59",
           "width": 1
          },
          "shape": {
@@ -11613,7 +14030,7 @@
            "size": 4,
            "length": 100,
            "pattern": "solid",
-           "color": "#0075ABFF"
+           "color": "#33D1FFFF"
           }
          ]
         },
@@ -11622,7 +14039,7 @@
        "dark": {
         "normal": {
          "border": {
-          "color": "#E9ECEF59",
+          "color": "#F2F4F559",
           "width": 1
          },
          "shape": {
@@ -11642,7 +14059,7 @@
            "size": 4,
            "length": 100,
            "pattern": "solid",
-           "color": "#27B5F0FF"
+           "color": "#33D1FFFF"
           }
          ]
         },
@@ -11652,7 +14069,7 @@
       "progress": {
        "light": {
         "normal": {
-         "fill": "#23262B26",
+         "fill": "#15181B2E",
          "shape": {
           "style": "round",
           "corners": [
@@ -11661,13 +14078,14 @@
            0,
            0
           ]
-         }
+         },
+         "thickness": 3
         },
         "states": {}
        },
        "dark": {
         "normal": {
-         "fill": "#E9ECEF26",
+         "fill": "#F2F4F52E",
          "shape": {
           "style": "round",
           "corners": [
@@ -11676,7 +14094,8 @@
            0,
            0
           ]
-         }
+         },
+         "thickness": 3
         },
         "states": {}
        }
@@ -11684,7 +14103,7 @@
       "progress.bar": {
        "light": {
         "normal": {
-         "fill": "#0075ABFF",
+         "fill": "#33D1FFFF",
          "shape": {
           "style": "round",
           "corners": [
@@ -11693,13 +14112,17 @@
            0,
            0
           ]
+         },
+         "motion": {
+          "kind": "shine",
+          "color": "#FFFFFFB0"
          }
         },
         "states": {}
        },
        "dark": {
         "normal": {
-         "fill": "#27B5F0FF",
+         "fill": "#33D1FFFF",
          "shape": {
           "style": "round",
           "corners": [
@@ -11708,6 +14131,272 @@
            0,
            0
           ]
+         },
+         "motion": {
+          "kind": "shine",
+          "color": "#FFFFFFB0"
+         }
+        },
+        "states": {}
+       }
+      },
+      "loading": {
+       "light": {
+        "normal": {
+         "text": "#00607DFF",
+         "spinner": "diamond",
+         "label": "LOADING"
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "text": "#33D1FFFF",
+         "spinner": "diamond",
+         "label": "LOADING"
+        },
+        "states": {}
+       }
+      },
+      "login": {
+       "light": {
+        "normal": {
+         "fill": "#E4E6E8FF",
+         "texture": {
+          "kind": "grid",
+          "color": "#15181B0F",
+          "size": 120
+         },
+         "marks": [
+          {
+           "kind": "index",
+           "at": "bl",
+           "size": 132,
+           "color": "#33D1FFFF",
+           "ink": "#15181BFF",
+           "label": "DICE!NEXT",
+           "x": 56,
+           "y": 60
+          },
+          {
+           "kind": "dots",
+           "at": "tr",
+           "size": 10,
+           "rows": 60,
+           "color": "#15181B66"
+          },
+          {
+           "kind": "dots",
+           "at": "bl",
+           "size": 10,
+           "rows": 48,
+           "color": "#15181B47"
+          },
+          {
+           "kind": "text",
+           "text": "DICE!NEXT // CONTROL TERMINAL",
+           "at": "tl",
+           "size": 9,
+           "color": "#15181B8C",
+           "face": "mono",
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0.3,
+           "italic": false,
+           "rotate": 0,
+           "x": 56,
+           "y": 40
+          },
+          {
+           "kind": "bar",
+           "side": "bottom",
+           "align": "start",
+           "size": 3,
+           "length": 36,
+           "pattern": "solid",
+           "color": "#33D1FFFF"
+          }
+         ],
+         "place": "right",
+         "effects": [
+          {
+           "kind": "particles",
+           "style": "rise",
+           "shape": "square",
+           "color": "#0093BF80",
+           "size": 1.5,
+           "count": 34,
+           "speed": 18
+          },
+          {
+           "kind": "scan",
+           "color": "#0093BF4D",
+           "size": 220,
+           "seconds": 10
+          }
+         ]
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "fill": "#0B0C0EFF",
+         "texture": {
+          "kind": "grid",
+          "color": "#F2F4F50D",
+          "size": 120
+         },
+         "marks": [
+          {
+           "kind": "index",
+           "at": "bl",
+           "size": 132,
+           "color": "#33D1FFFF",
+           "ink": "#F2F4F5FF",
+           "label": "DICE!NEXT",
+           "x": 56,
+           "y": 60
+          },
+          {
+           "kind": "dots",
+           "at": "tr",
+           "size": 10,
+           "rows": 60,
+           "color": "#F2F4F56B"
+          },
+          {
+           "kind": "dots",
+           "at": "bl",
+           "size": 10,
+           "rows": 48,
+           "color": "#F2F4F54D"
+          },
+          {
+           "kind": "text",
+           "text": "DICE!NEXT // CONTROL TERMINAL",
+           "at": "tl",
+           "size": 9,
+           "color": "#F2F4F58C",
+           "face": "mono",
+           "outline": 0,
+           "stretch": 1,
+           "spacing": 0.3,
+           "italic": false,
+           "rotate": 0,
+           "x": 56,
+           "y": 40
+          },
+          {
+           "kind": "bar",
+           "side": "bottom",
+           "align": "start",
+           "size": 3,
+           "length": 36,
+           "pattern": "solid",
+           "color": "#33D1FFFF"
+          }
+         ],
+         "place": "right",
+         "effects": [
+          {
+           "kind": "particles",
+           "style": "rise",
+           "shape": "square",
+           "color": "#33D1FF99",
+           "size": 1.5,
+           "count": 34,
+           "speed": 18
+          },
+          {
+           "kind": "scan",
+           "color": "#33D1FF73",
+           "size": 220,
+           "seconds": 10
+          }
+         ]
+        },
+        "states": {}
+       }
+      },
+      "login.card": {
+       "light": {
+        "normal": {
+         "border": {
+          "color": "#C4C8CCFF",
+          "width": 1
+         },
+         "shape": {
+          "style": "round",
+          "corners": [
+           0,
+           0,
+           0,
+           0
+          ]
+         },
+         "marks": [
+          {
+           "kind": "bar",
+           "side": "top",
+           "align": "start",
+           "size": 2,
+           "length": 12,
+           "pattern": "solid",
+           "color": "#33D1FFFF"
+          },
+          {
+           "kind": "corner",
+           "at": "br",
+           "size": 7,
+           "color": "#15181B4D"
+          }
+         ],
+         "shadow": {
+          "color": "#23262B1F",
+          "x": 0,
+          "y": 2,
+          "blur": 6
+         }
+        },
+        "states": {}
+       },
+       "dark": {
+        "normal": {
+         "border": {
+          "color": "#2C3035FF",
+          "width": 1
+         },
+         "shape": {
+          "style": "round",
+          "corners": [
+           0,
+           0,
+           0,
+           0
+          ]
+         },
+         "marks": [
+          {
+           "kind": "bar",
+           "side": "top",
+           "align": "start",
+           "size": 2,
+           "length": 12,
+           "pattern": "solid",
+           "color": "#33D1FFFF"
+          },
+          {
+           "kind": "corner",
+           "at": "br",
+           "size": 7,
+           "color": "#F2F4F54D"
+          }
+         ],
+         "shadow": {
+          "color": "#00000059",
+          "x": 0,
+          "y": 2,
+          "blur": 6
          }
         },
         "states": {}
@@ -11716,7 +14405,7 @@
       "table.header": {
        "light": {
         "normal": {
-         "fill": "#33383FFF",
+         "fill": "#15181BFF",
          "text": "#F2F4F6FF",
          "font": {
           "weight": 600
@@ -11726,7 +14415,7 @@
        },
        "dark": {
         "normal": {
-         "fill": "#2C3238FF",
+         "fill": "#22262AFF",
          "text": "#F2F4F6FF",
          "font": {
           "weight": 600
@@ -11740,7 +14429,7 @@
         "normal": {},
         "states": {
          "hover": {
-          "fill": "#0075AB1F"
+          "fill": "#33D1FF1F"
          }
         }
        },
@@ -11748,7 +14437,7 @@
         "normal": {},
         "states": {
          "hover": {
-          "fill": "#27B5F01F"
+          "fill": "#33D1FF1F"
          }
         }
        }

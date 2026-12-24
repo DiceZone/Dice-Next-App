@@ -362,32 +362,30 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => setState(() => _minLevel = lvl.$1),
-                    child: AnimatedContainer(
+                    child: SkinContainer(
+                      'tabs.item',
                       duration: const Duration(milliseconds: 140),
                       curve: Curves.easeOutCubic,
                       padding: EdgeInsets.symmetric(
                         horizontal: isDesktop ? 12 : 4,
                       ),
                       alignment: Alignment.center,
-                      decoration: tokens.skinned(
-                        'tabs.item',
-                        BoxDecoration(
-                          color: _minLevel == lvl.$1
-                              ? pillActiveBg
-                              : pillActiveBg.withValues(alpha: 0),
-                          borderRadius: BorderRadius.circular(tokens.r(7.5)),
-                          boxShadow: _minLevel == lvl.$1 && !isDark && !onCanvas
-                              ? [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.06),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 1),
-                                  ),
-                                ]
-                              : null,
-                        ),
-                        states: levelStates(lvl.$1),
+                      decoration: BoxDecoration(
+                        color: _minLevel == lvl.$1
+                            ? pillActiveBg
+                            : pillActiveBg.withValues(alpha: 0),
+                        borderRadius: BorderRadius.circular(tokens.r(7.5)),
+                        boxShadow: _minLevel == lvl.$1 && !isDark && !onCanvas
+                            ? [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.06),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 1),
+                                ),
+                              ]
+                            : null,
                       ),
+                      states: levelStates(lvl.$1),
                       child: OverflowText(
                         lvl.$2,
                         style: tokens
@@ -619,10 +617,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                       children: [
                         if (_loading && _rows.isEmpty)
                           Center(
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: tokens.primary,
-                            ),
+                            child: const StudioLoading(),
                           )
                         else if (filtered.isEmpty)
                           Center(

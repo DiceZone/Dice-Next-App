@@ -229,7 +229,7 @@ class _NoticeSettingsViewState extends State<NoticeSettingsView> {
             return const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: StudioLoading(),
               ),
             );
           }

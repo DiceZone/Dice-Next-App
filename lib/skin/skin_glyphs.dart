@@ -2,34 +2,33 @@ import 'dart:ui';
 
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
-import 'skin.dart';
 import 'skin_shapes.dart';
 
 /// 等高线图块，边长 1000，上下左右可以无缝拼接。
 final Path skinContour = _path(skinContourData);
 
-final Map<String, (double, Path)> _glyphs = {};
-final Map<(String, double, double, double, bool), (Size, Path)> _texts = {};
+final Map<(String, bool), (double, Path)> _glyphs = {};
+final Map<(String, bool, double, double, double, bool), (Size, Path)> _texts = {};
 
 /// 斜体的倾斜程度，约 10 度。
 const _slant = 0.18;
 
-/// 装饰文字的轮廓，左上角在原点，大写字母的高度为 [size]。
-(Size, Path) skinTextPath(SkinMark mark, String text, double size) {
+/// 一行字母的轮廓，左上角在原点，大写字母的高度为 [size]。
+(Size, Path) skinLetters(String text, double size, {bool mono = false, double stretch = 1, double spacing = 0, bool italic = false}) {
   if (_texts.length > 64) _texts.clear();
-  return _texts.putIfAbsent((text, size, mark.stretch, mark.spacing, mark.italic), () {
-    final scale = size / 1000, slant = mark.italic ? _slant : 0.0, path = Path();
+  return _texts.putIfAbsent((text, mono, size, stretch, spacing, italic), () {
+    final scale = size / 1000, slant = italic ? _slant : 0.0, path = Path();
     var x = 0.0;
     for (final char in text.split('')) {
-      final (advance, outline) = _glyphs.putIfAbsent(char, () {
-        final (width, data) = skinGlyphData[char] ?? (0, '');
+      final (advance, outline) = _glyphs.putIfAbsent((char, mono), () {
+        final (width, data) = (mono ? skinMonoGlyphData : skinGlyphData)[char] ?? (0, '');
         return (width.toDouble(), _path(data));
       });
       path.addPath(outline, Offset.zero,
-          matrix4: Matrix4(scale * mark.stretch, 0, 0, 0, -slant * scale, scale, 0, 0, 0, 0, 1, 0, x + slant * size, 0, 0, 1).storage);
-      x += advance * mark.stretch * scale + mark.spacing * size;
+          matrix4: Matrix4(scale * stretch, 0, 0, 0, -slant * scale, scale, 0, 0, 0, 0, 1, 0, x + slant * size, 0, 0, 1).storage);
+      x += advance * stretch * scale + spacing * size;
     }
-    return (Size((x - mark.spacing * size).clamp(0, double.infinity) + slant * size, size), path);
+    return (Size((x - spacing * size).clamp(0, double.infinity) + slant * size, size), path);
   });
 }
 

@@ -2536,17 +2536,15 @@ class _SettingsCategoryTileState extends State<_SettingsCategoryTile> {
         onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
           onTap: widget.onTap,
-          child: Container(
+          child: SkinContainer(
+            'nav.item',
             height: 36,
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: tokens.skinned(
-              'nav.item',
-              BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(tokens.r(8)),
-              ),
-              states: states,
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(tokens.r(8)),
             ),
+            states: states,
             child: Row(
               children: [
                 Icon(
@@ -2858,7 +2856,7 @@ class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
         if (_exitingInnerSub != null)
           FractionalTranslation(
             translation: Offset(animValue, 0),
-            child: DecoratedBox(
+            child: SkinSurface(
               decoration: AppTokens.of(context).page(
                 widget.surfaceColor,
                 boxShadow: [
@@ -2927,7 +2925,7 @@ class _SettingsSubRouteStackState extends State<_SettingsSubRouteStack>
         ignoring: ignoring,
         child: FractionalTranslation(
           translation: Offset(dx, 0),
-          child: DecoratedBox(
+          child: SkinSurface(
             decoration: AppTokens.of(context).page(
               widget.surfaceColor,
               boxShadow: shadowAlpha > 0.001

@@ -1375,7 +1375,7 @@ class _McpSettingsViewState extends State<McpSettingsView> {
                 const Center(
                   child: Padding(
                     padding: EdgeInsets.all(24),
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: StudioLoading(),
                   ),
                 )
               else

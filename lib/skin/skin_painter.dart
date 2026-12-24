@@ -13,14 +13,17 @@ typedef SkinImages = Map<String, ui.Image>;
 
 /// 按皮肤绘制一个元件。[base] 是元件原有外观，皮肤没有更改的内容沿用它。
 class SkinDecoration extends Decoration {
-  const SkinDecoration(this.box, this.base, this.images, {this.pageName = ''});
+  const SkinDecoration(this.box, this.base, this.images, {this.pageName = '', this.hover});
 
   final SkinBox box;
   final BoxDecoration base;
   final SkinImages images;
 
-  /// 当前页面的英文名称，只有页首使用。
+  /// 当前页面的英文名称，只有页首与登录页使用。
   final String pageName;
+
+  /// 悬停动效目前的进度；没有动效时为 null。
+  final SkinHover? hover;
 
   // 外框不影响元件尺寸：内边距始终与原有外观一致。
   @override
@@ -77,7 +80,7 @@ class SkinDecoration extends Decoration {
     }
     final from = a._border, to = b._border;
     if (from != null && to != null) values['border'] = SkinBorder(Color.lerp(from.color, to.color, t)!, to.width);
-    return SkinDecoration(SkinBox(values), b.base, b.images, pageName: b.pageName);
+    return SkinDecoration(SkinBox(values), b.base, b.images, pageName: b.pageName, hover: SkinHover.lerp(a.hover, b.hover, t));
   }
 
   @override
@@ -90,9 +93,23 @@ class SkinDecoration extends Decoration {
     _edge(canvas, rect, shape);
   }
 
+  /// 元件外侧的光。切角零件不绘制，与 WebUI 一致。
+  void paintGlow(Canvas canvas, Rect rect, Color color, double amount, [TextDirection? direction]) {
+    if (amount <= 0 || box.shape?.style == 'cut') return;
+    final shape = _outline(rect, direction);
+    canvas.save();
+    canvas.clipPath(Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(rect.inflate(48))
+      ..addPath(shape.path, Offset.zero));
+    canvas.drawPath(shape.inset(-1), BoxShadow(color: color.withValues(alpha: color.a * amount), blurRadius: 16).toPaint());
+    canvas.restore();
+  }
+
   void paint(Canvas canvas, Rect rect, [TextDirection? direction]) {
     if (rect.isEmpty) return;
     final shape = _outline(rect, direction);
+    if (hover case final hover? when hover.fill == null) paintGlow(canvas, rect, hover.color!, hover.amount, direction);
     // 切角零件不绘制阴影，与 WebUI 一致。
     if (box.shape?.style != 'cut') {
       if (box.has('shadow')) {
@@ -110,6 +127,12 @@ class SkinDecoration extends Decoration {
       canvas.drawPath(shape.path, Paint()..shader = _gradient(rect, fill));
     } else if (!box.has('fill') && base.gradient != null) {
       canvas.drawPath(shape.path, Paint()..shader = base.gradient!.createShader(rect, textDirection: direction));
+    }
+    if (hover case SkinHover(:final fill?, :final amount) when amount > 0) {
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(rect.left, rect.top, rect.width * amount, rect.height));
+      canvas.drawPath(shape.path, fill is SkinGradient ? (Paint()..shader = _gradient(rect, fill)) : (Paint()..color = fill as Color));
+      canvas.restore();
     }
     if (box.texture case final texture?) {
       canvas.save();
@@ -149,6 +172,14 @@ class SkinDecoration extends Decoration {
       final paint = Paint()..color = mark.color;
       if (mark.kind == 'text') {
         _text(canvas, rect, mark);
+        continue;
+      }
+      if (mark.kind == 'index') {
+        _index(canvas, rect, mark);
+        continue;
+      }
+      if (mark.kind == 'dots') {
+        _dots(canvas, rect, mark);
         continue;
       }
       if (mark.kind == 'bracket') {
@@ -217,9 +248,11 @@ class SkinDecoration extends Decoration {
     final named = mark.text == skinPageName;
     final text = named ? pageName : mark.text;
     if (text.isEmpty) return;
-    var (size, path) = skinTextPath(mark, text, mark.size);
+    (Size, Path) letters(double size) =>
+        skinLetters(text, size, mono: mark.face == 'mono', stretch: mark.stretch, spacing: mark.spacing, italic: mark.italic);
+    var (size, path) = letters(mark.size);
     final limit = rect.width * skinPageNameSpan;
-    if (named && size.width > limit) (size, path) = skinTextPath(mark, text, mark.size * limit / size.width);
+    if (named && size.width > limit) (size, path) = letters(mark.size * limit / size.width);
     final area = mark.rotate == 0 ? size : size.flipped;
     canvas.save();
     canvas.translate(
@@ -240,6 +273,64 @@ class SkinDecoration extends Decoration {
     canvas.restore();
   }
 
+  /// 页码组合各部分的位置，与 WebUI 的 `indexLayer` 相同。
+  static List<(Offset, Size, Path, Color)> _indexParts(SkinMark mark, String name) {
+    String two(int value) => '$value'.padLeft(2, '0');
+    final size = mark.size, ink = mark.ink!, at = name == skinLoginName ? '00' : two(skinPages.indexOf(name) + 1);
+    final (number, digits) = skinLetters(at, size, stretch: 1.1);
+    final (title, letters) = skinLetters(name, size * 0.4, stretch: 1.2, spacing: 0.03);
+    final (counter, count) = skinLetters('// $at / ${two(skinPages.length)}', size * 0.16, mono: true, spacing: 0.1);
+    final (label, words) = skinLetters(mark.label, size * 0.12, mono: true, spacing: 0.2);
+    final side = number.width + size * 0.16;
+    return [
+      (Offset.zero, number, digits, mark.color),
+      (Offset(size * 0.42, size * 0.64), title, letters, ink),
+      (Offset(side, size * 0.34), counter, count, ink),
+      (Offset(side, size * 0.08), label, words, ink.withValues(alpha: ink.a * 0.6)),
+    ];
+  }
+
+  /// 页码组合的宽度。
+  static double indexWidth(SkinMark mark, String name) => [
+        for (final (offset, size, _, _) in _indexParts(mark, name)) offset.dx + size.width,
+      ].reduce(math.max);
+
+  void _index(Canvas canvas, Rect rect, SkinMark mark) {
+    final login = pageName == skinLoginName;
+    // 窄而矮的窗口放不下页码组合，避免压住登录卡片下方的内容。
+    if (pageName.isEmpty || login && rect.width < 960 && rect.height < 760) return;
+    final width = indexWidth(mark, pageName);
+    final scale = math.min(1.0, rect.width * (login ? skinPageNameSpan : skinIndexSpan) / width);
+    canvas.save();
+    canvas.translate(
+      mark.side.endsWith('r') ? rect.right - mark.x - width * scale : rect.left + mark.x,
+      mark.side.startsWith('b') ? rect.bottom - mark.y - mark.size * skinIndexHeight * scale : rect.top + mark.y,
+    );
+    canvas.scale(scale);
+    for (final (offset, _, path, color) in _indexParts(mark, pageName)) {
+      canvas.drawPath(path.shift(offset), Paint()..color = color);
+    }
+    canvas.restore();
+  }
+
+  /// 从所在角向内逐渐变淡的点阵。
+  static void _dots(Canvas canvas, Rect rect, SkinMark mark) {
+    final right = mark.side.endsWith('r'), bottom = mark.side.startsWith('b'), reach = mark.size * mark.rows;
+    final corner = Offset(right ? rect.right : rect.left, bottom ? rect.bottom : rect.top);
+    final points = <double>[];
+    for (var y = mark.size / 2; y < math.min(reach, rect.height + mark.size); y += mark.size) {
+      for (var x = mark.size / 2; x < math.min(reach, rect.width + mark.size) && x * x + y * y < reach * reach; x += mark.size) {
+        points
+          ..add(corner.dx + (right ? -x : x))
+          ..add(corner.dy + (bottom ? -y : y));
+      }
+    }
+    canvas.drawRawPoints(ui.PointMode.points, Float32List.fromList(points), Paint()
+      ..shader = ui.Gradient.radial(corner, reach, [mark.color, mark.color.withAlpha(0)])
+      ..strokeWidth = mark.size * 2 / 7
+      ..strokeCap = StrokeCap.round);
+  }
+
   static void _squares(Canvas canvas, List<Offset> centers, double size, Color color) => canvas.drawPoints(
       ui.PointMode.points,
       centers,
@@ -252,12 +343,20 @@ class SkinDecoration extends Decoration {
     if (texture.kind == 'image') {
       final image = images[texture.src];
       if (image == null) return;
+      if (texture.fit == 'cover') {
+        return paintImage(canvas: canvas, rect: rect, image: image, fit: BoxFit.cover, filterQuality: FilterQuality.medium);
+      }
       final matrix = Matrix4.identity()
         ..translateByDouble(rect.left, rect.top, 0, 1)
         ..scaleByDouble(1 / texture.scale, 1 / texture.scale, 1, 1);
       canvas.drawRect(rect, Paint()..shader = ImageShader(image, TileMode.repeated, TileMode.repeated, matrix.storage));
       return;
     }
+    paintTexture(canvas, rect, texture);
+  }
+
+  /// 图片以外的底纹。
+  static void paintTexture(Canvas canvas, Rect rect, SkinTexture texture) {
     final size = texture.size, color = texture.color!;
     switch (texture.kind) {
       case 'stripes':
@@ -371,10 +470,30 @@ class SkinDecoration extends Decoration {
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) || other is SkinDecoration && identical(other.box, box) && other.base == base && other.pageName == pageName && identical(other.images, images);
+      identical(this, other) || other is SkinDecoration && identical(other.box, box) && other.base == base && other.pageName == pageName && identical(other.images, images) && other.hover == hover;
 
   @override
-  int get hashCode => Object.hash(identityHashCode(box), base, pageName);
+  int get hashCode => Object.hash(identityHashCode(box), base, pageName, hover);
+}
+
+/// 悬停动效。[fill] 不为 null 时由左侧展开这个底色（wipe），否则在外侧发出 [color] 的光（glow）。
+class SkinHover {
+  const SkinHover.wipe(Object this.fill, this.amount) : color = null;
+  const SkinHover.glow(Color this.color, this.amount) : fill = null;
+  const SkinHover._(this.fill, this.color, this.amount);
+
+  final Object? fill;
+  final Color? color;
+  final double amount;
+
+  static SkinHover? lerp(SkinHover? a, SkinHover? b, double t) =>
+      a == null || b == null ? b : SkinHover._(b.fill, b.color, a.amount + (b.amount - a.amount) * t);
+
+  @override
+  bool operator ==(Object other) => other is SkinHover && other.fill == fill && other.color == color && other.amount == amount;
+
+  @override
+  int get hashCode => Object.hash(fill, color, amount);
 }
 
 class _SkinPainter extends BoxPainter {

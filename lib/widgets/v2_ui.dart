@@ -18,7 +18,7 @@ import 'secret_text_field.dart';
 import 'studio_form_sheet.dart';
 import '../l10n/app_localizations.dart';
 
-export '../skin/skin_widgets.dart' show StudioAlertDialog, StudioDialog, StudioProgressBar;
+export '../skin/skin_widgets.dart' show StudioAlertDialog, StudioDialog, StudioLoading, StudioProgressBar;
 
 /// Brand wordmark `Dice!Next` with electric indigo exclamation mark.
 ///
@@ -213,7 +213,7 @@ class StudioCanvas extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
+  Widget build(BuildContext context) => SkinSurface(
         decoration: AppTokens.of(context)
             .page(color ?? AppTokens.of(context).canvasGrouped),
         child: StudioSurface(onCanvas: true, child: child),
@@ -876,10 +876,27 @@ class V2PageHeader extends StatelessWidget {
         showBack ?? routeShowBack ?? (shell?.showInlineBack == true);
     final backCallback = onBack ?? shell?.goBack;
 
+    final look = pageName.isEmpty ? null : tokens.skinBox('page.header');
+    final number = look?.sideIndex;
+    // The page number of a skin sits at the right end. Beside it is room for
+    // the title only on narrow screens, for the description too on wide ones.
+    Widget beside(Widget child) => number == null
+        ? child
+        : LayoutBuilder(
+            builder: (context, box) => Padding(
+              padding: EdgeInsets.only(
+                  right: 12 +
+                      math.min(SkinDecoration.indexWidth(number, pageName),
+                          box.maxWidth * skinIndexSpan)),
+              child: child,
+            ),
+          );
+    Widget narrow(Widget child) => wide ? child : beside(child);
+
     Widget titleCol = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        narrow(Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (effectiveShowBack && backCallback != null) ...[
@@ -919,7 +936,7 @@ class V2PageHeader extends StatelessWidget {
               badge!,
             ],
           ],
-        ),
+        )),
         if (description != null && description!.isNotEmpty) ...[
           const SizedBox(height: 4),
           Text(
@@ -934,14 +951,14 @@ class V2PageHeader extends StatelessWidget {
       ],
     );
 
-    if (tokens.skinBox('page.header') case final look? when pageName.isNotEmpty) {
+    if (look != null) {
       final [top, right, bottom, left] = look.pad ?? const [0.0, 0.0, 0.0, 0.0];
       titleCol = Container(
         width: double.infinity,
         constraints: BoxConstraints(minHeight: math.min(look.pageNameHeight, MediaQuery.sizeOf(context).width * 0.1)),
         padding: EdgeInsets.fromLTRB(left, top, right, bottom),
         decoration: tokens.skinned('page.header', const BoxDecoration(), pageName: pageName),
-        child: titleCol,
+        child: wide ? beside(titleCol) : titleCol,
       );
     }
 
@@ -1180,7 +1197,7 @@ class _StudioDirectionalSwitcherState extends State<StudioDirectionalSwitcher>
         offset: Offset(dx, 0),
         child: IgnorePointer(
           ignoring: ignorePointer,
-          child: DecoratedBox(
+          child: SkinSurface(
             decoration: AppTokens.of(context).page(
               bg,
               boxShadow: shadowAlpha > 0.001
@@ -1265,7 +1282,7 @@ class _StudioDirectionalSwitcherState extends State<StudioDirectionalSwitcher>
                         child: widget.underlyingChild!,
                       )
                     else
-                      DecoratedBox(
+                      SkinSurface(
                         key: const ValueKey<String>('__studio_backdrop__'),
                         decoration: tokens.page(bg),
                       ),
@@ -1297,7 +1314,7 @@ class _StudioDirectionalSwitcherState extends State<StudioDirectionalSwitcher>
                         curve: Curves.easeOutSine).transform(progress);
                     layers = [
                       if (bg != Colors.transparent)
-                        DecoratedBox(
+                        SkinSurface(
                           key: const ValueKey<String>('__studio_backdrop__'),
                           decoration: tokens.page(bg),
                         ),
@@ -1426,21 +1443,13 @@ class _StudioDelayedSpinnerState extends State<StudioDelayedSpinner> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
     return Padding(
       padding: widget.padding,
       child: Center(
         child: AnimatedOpacity(
           duration: const Duration(milliseconds: 140),
           opacity: _visible ? 1.0 : 0.0,
-          child: SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: tokens.primary,
-            ),
-          ),
+          child: const StudioLoading(size: 22),
         ),
       ),
     );
@@ -2518,26 +2527,24 @@ class _SegmentButton<T> extends StatelessWidget {
               if (selected) SkinState.selected,
             };
             final box = tokens.skinBox('tabs.item', states);
-            return Container(
+            return SkinContainer(
+              'tabs.item',
               padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
               alignment: Alignment.center,
-              decoration: tokens.skinned(
-                'tabs.item',
-                BoxDecoration(
-                  color: selected ? activeBg : activeBg.withValues(alpha: 0),
-                  borderRadius: BorderRadius.circular(tokens.r(7)),
-                  boxShadow: selected && !isDark && !onCanvas
-                      ? [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.06),
-                            blurRadius: 3,
-                            offset: const Offset(0, 1),
-                          ),
-                        ]
-                      : null,
-                ),
-                states: states,
+              decoration: BoxDecoration(
+                color: selected ? activeBg : activeBg.withValues(alpha: 0),
+                borderRadius: BorderRadius.circular(tokens.r(7)),
+                boxShadow: selected && !isDark && !onCanvas
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.06),
+                          blurRadius: 3,
+                          offset: const Offset(0, 1),
+                        ),
+                      ]
+                    : null,
               ),
+              states: states,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -3591,19 +3598,17 @@ class _V2ButtonState extends State<V2Button> {
             width: widget.size == V2ButtonSize.icon
                 ? height
                 : (widget.fullWidth ? double.infinity : null),
-            child: AnimatedContainer(
+            child: SkinContainer(
+              part,
               duration: const Duration(milliseconds: 120),
               padding: padding,
               alignment: expandWidth ? Alignment.center : null,
-              decoration: tokens.skinned(
-                part,
-                BoxDecoration(
-                  color: (_hovered && enabled) ? hoverBg : bg,
-                  borderRadius: BorderRadius.circular(radius),
-                  border: border != null ? Border.all(color: border) : null,
-                ),
-                states: states,
+              decoration: BoxDecoration(
+                color: (_hovered && enabled) ? hoverBg : bg,
+                borderRadius: BorderRadius.circular(radius),
+                border: border != null ? Border.all(color: border) : null,
               ),
+              states: states,
               child: content,
             ),
           ),

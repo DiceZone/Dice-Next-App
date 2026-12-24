@@ -199,7 +199,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
     if (_loading && _stats == null) {
       return Center(
-        child: CircularProgressIndicator(strokeWidth: 2, color: tokens.primary),
+        child: const StudioLoading(),
       );
     }
 

@@ -44,6 +44,7 @@ class PersonalizationConfig {
     this.customFontFamily = '',
     this.scrollLongText = true,
     this.skinId = '',
+    this.skinStill = false,
     this._radiusScale,
     this._windowRadiusScale,
   });
@@ -84,6 +85,9 @@ class PersonalizationConfig {
 
   /// The active skin; empty for the App's own look.
   final String skinId;
+
+  /// The animations of the active skin are stopped.
+  final bool skinStill;
   final double? _radiusScale;
   final double? _windowRadiusScale;
   double get radiusScale => _radiusScale ?? (_windowsVersion == null ? 1.0 : 0.7);
@@ -105,6 +109,7 @@ class PersonalizationConfig {
     String? customFontFamily,
     bool? scrollLongText,
     String? skinId,
+    bool? skinStill,
     double? radiusScale,
     double? windowRadiusScale,
   }) {
@@ -121,6 +126,7 @@ class PersonalizationConfig {
       customFontFamily: customFontFamily ?? this.customFontFamily,
       scrollLongText: scrollLongText ?? this.scrollLongText,
       skinId: skinId ?? this.skinId,
+      skinStill: skinStill ?? this.skinStill,
       radiusScale: (radiusScale ?? this.radiusScale).clamp(0.0, 2.0),
       windowRadiusScale:
           (windowRadiusScale ?? this.windowRadiusScale).clamp(0.0, 2.0),
@@ -139,6 +145,7 @@ class PersonalizationConfig {
         'customFontFamily': customFontFamily,
         'scrollLongText': scrollLongText,
         'skinId': skinId,
+        'skinStill': skinStill,
         'radiusScale': radiusScale,
         'windowRadiusScale': windowRadiusScale,
       };
@@ -164,6 +171,7 @@ class PersonalizationConfig {
       customFontFamily: json['customFontFamily']?.toString() ?? '',
       scrollLongText: json['scrollLongText'] != false,
       skinId: json['skinId']?.toString() ?? '',
+      skinStill: json['skinStill'] == true,
       radiusScale: radiusScale,
       // Older profiles had one explicit scale for both components and windows.
       windowRadiusScale:
@@ -197,6 +205,7 @@ class PersonalizationConfig {
         other.customFontFamily == customFontFamily &&
         other.scrollLongText == scrollLongText &&
         other.skinId == skinId &&
+        other.skinStill == skinStill &&
         other.radiusScale == radiusScale &&
         other.windowRadiusScale == windowRadiusScale;
   }
@@ -214,6 +223,7 @@ class PersonalizationConfig {
         customFontFamily,
         scrollLongText,
         skinId,
+        skinStill,
         radiusScale,
         windowRadiusScale,
       );
