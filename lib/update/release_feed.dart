@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -91,8 +92,22 @@ class _Source {
 /// same download mirrors the core uses (`assets/update-mirrors.json`).
 class ReleaseFeed {
   /// [github] is put before GitHub URLs; tests point it at a local server.
-  ReleaseFeed({Future<MirrorConfig> Function()? mirrors, this.github = ''})
-      : _mirrors = mirrors ?? _bundledMirrors;
+  ReleaseFeed({
+    Future<MirrorConfig> Function()? mirrors,
+    this.github = '',
+    this.slowWindow = const Duration(seconds: 30),
+    this.slowEta = const Duration(minutes: 5),
+    this.probeTime = const Duration(seconds: 5),
+  }) : _mirrors = mirrors ?? _bundledMirrors;
+
+  /// While another source is left to try, a download is given up when its
+  /// speed over the last [slowWindow] would need longer than [slowEta] to
+  /// finish the package (same rule as the core's updater).
+  final Duration slowWindow;
+  final Duration slowEta;
+
+  /// The longest that comparing the sources before a download may take.
+  final Duration probeTime;
 
   /// The official mirror's CDN caps each connection (5 Mbit/s); more
   /// parallel connections than this get the address rate-limited.
@@ -107,6 +122,8 @@ class ReleaseFeed {
   static const _coreManifest =
       'https://github.com/DiceZone/Dice-Next/releases/latest/download/update-manifest.json';
   static const _manifestLimit = 2 * 1024 * 1024;
+  static const _maxMirrors = 16;
+  static const _probeBytes = 1024 * 1024;
   static const _assetLimit = 512 * 1024 * 1024;
   static final _safeName = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$');
   static final _sha256 = RegExp(r'^[0-9a-f]{64}$');
@@ -151,6 +168,84 @@ class ReleaseFeed {
     } catch (_) {
       return const MirrorConfig();
     }
+  }
+
+  /// The third-party mirrors to download from. The official mirror maintains
+  /// and regularly ranks them; the bundled list is used when that cannot be
+  /// read.
+  static Future<List<String>> _rankedMirrors(MirrorConfig config) async {
+    if (config.official.isEmpty) return config.mirrors;
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    try {
+      final body = await _get(client, '${config.official}/update-mirrors.json', 64 * 1024)
+          .timeout(const Duration(seconds: 4));
+      final root = jsonDecode(utf8.decode(body));
+      final list = root is Map && root['schema'] == 1 ? root['mirrors'] : null;
+      // A list read over HTTPS may only name HTTPS mirrors.
+      final schemes = {'https', Uri.parse(config.official).scheme};
+      final ranked = <String>{
+        if (list is List)
+          for (final item in list)
+            if (item is String && schemes.contains(Uri.tryParse(item)?.scheme) &&
+                Uri.parse(item).host.isNotEmpty)
+              item.replaceAll(RegExp(r'/+$'), ''),
+      };
+      return ranked.isEmpty ? config.mirrors : ranked.take(_maxMirrors).toList();
+    } catch (_) {
+      return config.mirrors;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Orders [prefixes] by how fast they deliver the start of [asset] from
+  /// here and now, which the ranking made elsewhere cannot tell. All are tried
+  /// at once until one has delivered [_probeBytes] or [probeTime] is over;
+  /// those that delivered nothing stay in their order at the end.
+  Future<List<String>> _fastestFirst(List<String> prefixes, ReleaseAsset asset) async {
+    if (prefixes.length < 2 || asset.size < 4 * _probeBytes) return prefixes;
+    final received = List<int>.filled(prefixes.length, 0);
+    final clients = [
+      for (final _ in prefixes) HttpClient()..connectionTimeout = probeTime,
+    ];
+    final over = Completer<void>();
+    void finish() {
+      if (!over.isCompleted) over.complete();
+    }
+
+    Future<void> probe(int i) async {
+      try {
+        final request =
+            await clients[i].getUrl(Uri.parse(_through(prefixes[i], asset.url)));
+        request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-${_probeBytes - 1}');
+        final response = await request.close();
+        if (response.statusCode != HttpStatus.ok &&
+            response.statusCode != HttpStatus.partialContent) {
+          return;
+        }
+        await for (final chunk in response) {
+          if (over.isCompleted) return;
+          received[i] += chunk.length;
+          if (received[i] >= _probeBytes) return finish();
+        }
+        received[i] = 0; // Shorter than the package: an error page.
+      } catch (_) {
+        if (!over.isCompleted) received[i] = 0;
+      }
+    }
+
+    final timer = Timer(probeTime, finish);
+    unawaited(Future.wait([for (var i = 0; i < prefixes.length; i++) probe(i)])
+        .then((_) => finish()));
+    await over.future;
+    timer.cancel();
+    final speeds = [...received];
+    for (final client in clients) {
+      client.close(force: true);
+    }
+    final order = [for (var i = 0; i < prefixes.length; i++) i]
+      ..sort((a, b) => speeds[a] != speeds[b] ? speeds[b] - speeds[a] : a - b);
+    return [for (final i in order) prefixes[i]];
   }
 
   static String _label(String prefix) =>
@@ -379,26 +474,29 @@ class ReleaseFeed {
     );
   }
 
-  /// Downloads [asset] into [target] and checks its SHA-256. Tries the source
-  /// whose manifest was used first, then GitHub and the third-party mirrors;
-  /// the official mirror comes last, fetched as parallel byte ranges.
+  /// Downloads [asset] into [target] and checks its SHA-256. Starts with the
+  /// fastest of GitHub and the third-party mirrors; the official mirror comes
+  /// last, fetched as parallel byte ranges. A source that fails or is too slow
+  /// is given up for the next one. [onSource] is told the label of each source
+  /// as it is tried.
   Future<void> download(
     ReleaseAsset asset,
     File target, {
     void Function(int received, int total)? onProgress,
+    void Function(String label)? onSource,
     bool Function()? cancelled,
     String sourceMode = 'auto',
     String customMirror = '',
   }) async {
     final config = await _mirrors();
-    final List<String> prefixes;
+    List<String> prefixes;
     final bool allowOfficial;
     switch (sourceMode) {
       case 'direct':
         prefixes = <String>[github];
         allowOfficial = false;
       case 'mirror':
-        prefixes = <String>[...config.mirrors];
+        prefixes = <String>[...await _rankedMirrors(config)];
         allowOfficial = config.official.isNotEmpty;
         if (prefixes.isEmpty && !allowOfficial) {
           throw const ReleaseFeedException('no mirror sources configured');
@@ -411,12 +509,14 @@ class ReleaseFeed {
         prefixes = <String>[custom];
         allowOfficial = false;
       default:
-        prefixes = <String>[github, ...config.mirrors];
+        final mirrors = await _rankedMirrors(config);
+        prefixes = _preferred == github ? [github, ...mirrors] : [...mirrors, github];
         allowOfficial = config.official.isNotEmpty;
     }
     if (_preferred != config.official && prefixes.remove(_preferred)) {
       prefixes.insert(0, _preferred);
     }
+    prefixes = await _fastestFirst(prefixes, asset);
     Object? lastError;
     void remember(Object e) {
       // A checksum mismatch says more than a mirror that could not be reached.
@@ -426,13 +526,19 @@ class ReleaseFeed {
       }
     }
 
-    for (final prefix in prefixes) {
+    void use(String prefix) {
+      _lastSourceLabel = _label(prefix);
+      onSource?.call(_lastSourceLabel);
+    }
+
+    for (final (index, prefix) in prefixes.indexed) {
       if (cancelled?.call() == true) throw const ReleaseFeedException('cancelled');
+      use(prefix);
       final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
       try {
         await _downloadOnce(client, _through(prefix, asset.url), asset, target,
-            onProgress, cancelled);
-        _lastSourceLabel = _label(prefix);
+            onProgress, cancelled,
+            hasNext: allowOfficial || index + 1 < prefixes.length);
         return;
       } catch (e) {
         if (e is ReleaseFeedException && e.message == 'cancelled') rethrow;
@@ -443,11 +549,11 @@ class ReleaseFeed {
     }
     if (allowOfficial && config.official.isNotEmpty) {
       final url = _through(config.official, asset.url);
+      use(config.official);
       try {
         if (asset.size >= 4 * 1024 * 1024) {
           try {
             await _downloadRanges(url, asset, target, onProgress, cancelled);
-            _lastSourceLabel = _label(config.official);
             return;
           } on _RangeUnsupported {
             // Fall through to a single connection.
@@ -456,7 +562,6 @@ class ReleaseFeed {
         final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
         try {
           await _downloadOnce(client, url, asset, target, onProgress, cancelled);
-          _lastSourceLabel = _label(config.official);
           return;
         } finally {
           client.close(force: true);
@@ -596,10 +701,12 @@ class ReleaseFeed {
     ReleaseAsset asset,
     File target,
     void Function(int, int)? onProgress,
-    bool Function()? cancelled,
-  ) async {
+    bool Function()? cancelled, {
+    bool hasNext = false,
+  }) async {
+    final watch = Stopwatch()..start();
     final request = await client.getUrl(Uri.parse(url));
-    final response = await request.close();
+    final response = await request.close().timeout(const Duration(seconds: 30));
     if (response.statusCode != HttpStatus.ok) {
       await response.drain<void>();
       throw ReleaseFeedException('HTTP ${response.statusCode}');
@@ -611,6 +718,22 @@ class ReleaseFeed {
     final hasher = sha256.startChunkedConversion(digest);
     final sink = target.openWrite();
     var received = 0;
+    // The first entry is the newest one at least [slowWindow] old.
+    final samples = ListQueue<(Duration, int)>()..add((Duration.zero, 0));
+    void checkSpeed() {
+      final now = watch.elapsed;
+      if (now - samples.last.$1 >= slowWindow ~/ 100) samples.add((now, received));
+      while (samples.length > 1 && now - samples.elementAt(1).$1 >= slowWindow) {
+        samples.removeFirst();
+      }
+      final span = now - samples.first.$1;
+      if (span < slowWindow) return;
+      final rate = (received - samples.first.$2) * 1000 / span.inMilliseconds;
+      if (rate * slowEta.inMilliseconds / 1000 < total - received) {
+        throw ReleaseFeedException('download too slow: about ${rate ~/ 1024} KB/s');
+      }
+    }
+
     try {
       await for (final chunk in response.timeout(const Duration(seconds: 30))) {
         if (cancelled?.call() == true) throw const ReleaseFeedException('cancelled');
@@ -621,6 +744,7 @@ class ReleaseFeed {
         hasher.add(chunk);
         sink.add(chunk);
         onProgress?.call(received, total);
+        if (hasNext) checkSpeed();
       }
     } finally {
       await sink.close();

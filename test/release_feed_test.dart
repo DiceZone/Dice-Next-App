@@ -1,5 +1,6 @@
 // Manifest trust order (GitHub → official mirror → third-party mirrors) and
-// package download order (third-party first, official last in 8 ranges).
+// package download order (fastest of GitHub and the mirrors the official mirror
+// lists, slow sources given up, official last in 8 ranges).
 import 'dart:convert';
 import 'dart:io';
 
@@ -15,6 +16,9 @@ class _Server {
   final HttpServer _server;
   final requests = <String>[];
   final ranges = <String>[];
+
+  /// Requests for a whole package; the speed comparison asks for a range.
+  int packages = 0;
   _Handler handler = (request) async {
     request.response.statusCode = HttpStatus.notFound;
     await request.response.close();
@@ -26,6 +30,7 @@ class _Server {
       server.requests.add(request.uri.path);
       final range = request.headers.value(HttpHeaders.rangeHeader);
       if (range != null) server.ranges.add(range);
+      if (range == null && request.uri.path.endsWith('.exe')) server.packages++;
       await server.handler(request);
     });
     return server;
@@ -238,10 +243,148 @@ void main() {
       final target = File('${temp.path}/app.exe');
       await releases.download(info.assets.single, target);
       expect(sha256.convert(await target.readAsBytes()).toString(), digest);
-      expect(github.requests.where((p) => p.endsWith('.exe')), hasLength(1));
-      expect(mirror.requests.where((p) => p.endsWith('.exe')), hasLength(1));
+      expect(github.packages, 1);
+      expect(mirror.packages, 1);
       expect(official.ranges, hasLength(ReleaseFeed.officialSegments));
       expect(temp.listSync(), hasLength(1)); // no leftover range files
+    });
+
+    /// Serves [payload] in small pieces: about [perSecond] bytes a second.
+    _Handler trickle(int perSecond) => (request) async {
+          try {
+            request.response.bufferOutput = false;
+            final piece = perSecond ~/ 20;
+            for (var i = 0; i < payload.length; i += piece) {
+              request.response.add(payload.sublist(i, (i + piece).clamp(0, payload.length)));
+              await request.response.flush();
+              await Future<void>.delayed(const Duration(milliseconds: 50));
+            }
+            await request.response.close();
+          } catch (_) {
+            // The client gave up on this source.
+          }
+        };
+
+    /// [probe] answers the speed comparison, [package] the download itself.
+    _Handler split({required _Handler probe, required _Handler package}) => (request) =>
+        (request.headers.value(HttpHeaders.rangeHeader) != null ? probe : package)(request);
+
+    group('with several mirrors', () {
+      late _Server second;
+      setUp(() async => second = await _Server.start());
+      tearDown(() => second.close());
+
+      ReleaseFeed ranked({Duration window = const Duration(seconds: 30)}) => ReleaseFeed(
+            github: github.prefix,
+            mirrors: () async => MirrorConfig(
+              official: official.prefix,
+              mirrors: [mirror.prefix],
+            ),
+            slowWindow: window,
+            slowEta: const Duration(seconds: 5),
+            probeTime: const Duration(seconds: 1),
+          );
+
+      /// The official mirror: manifest, and the ranked list [mirrors].
+      _Handler officialWith(Object? mirrors) => (request) async {
+            if (request.uri.path == '/update-mirrors.json') {
+              await _respond(jsonEncode({'schema': 1, 'mirrors': mirrors}))(request);
+            } else if (request.uri.path.endsWith('.json')) {
+              await _respond(_manifest('1.2.3', sha: digest, size: payload.length))(request);
+            } else {
+              await _asset(payload, ranges: true)(request);
+            }
+          };
+
+      Future<ReleaseAsset> check(ReleaseFeed releases) async =>
+          (await releases.latest(ReleaseSource.app)).assets.single;
+
+      test('start with whichever source is fastest from here', () async {
+        // Listed first, and it answers the check, yet neither is the fastest.
+        official.handler = officialWith([mirror.prefix, second.prefix]);
+        mirror.handler = trickle(200 * 1024);
+        github.handler = (request) => request.uri.path.endsWith('.json')
+            ? _respond(_manifest('1.2.3', sha: digest, size: payload.length))(request)
+            : trickle(400 * 1024)(request);
+        second.handler = _asset(payload, ranges: true);
+        final releases = ranked();
+        final sources = <String>[];
+        await releases.download(await check(releases), File('${temp.path}/app.exe'),
+            onSource: sources.add);
+        expect([mirror.packages, github.packages, second.packages], [0, 0, 1]);
+        expect(official.ranges, isEmpty);
+        expect(sources, hasLength(1));
+
+        second.handler = _notFound(); // GitHub is the fastest of the rest
+        github.handler = split(probe: trickle(400 * 1024), package: _asset(payload, ranges: false));
+        await releases.download(
+            ReleaseAsset(os: '', arch: '', name: 'x', sha256: digest, size: payload.length,
+                url: 'https://github.com/a/b/releases/download/v1/x.exe'),
+            File('${temp.path}/app.exe'));
+        expect([mirror.packages, github.packages, second.packages], [0, 1, 1]);
+      });
+
+      test('put error pages and sources that do not answer last', () async {
+        official.handler = officialWith([mirror.prefix, second.prefix]);
+        mirror.handler = _respond('<html>please verify you are human</html>');
+        github.handler = split(
+            probe: (request) => Future<void>.delayed(const Duration(seconds: 2)),
+            package: _notFound());
+        second.handler = split(
+            probe: trickle(100 * 1024), package: _asset(payload, ranges: false));
+        final releases = ranked();
+        final asset = await check(releases);
+        final watch = Stopwatch()..start();
+        await releases.download(asset, File('${temp.path}/app.exe'));
+        expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+        expect([mirror.packages, github.packages, second.packages], [0, 0, 1]);
+      });
+
+      test('use the bundled mirrors when the maintained list is unusable', () async {
+        github.handler = _notFound();
+        mirror.handler = _asset(payload, ranges: true);
+        for (final list in [null, <String>[], ['javascript:x', 'http://', 5]]) {
+          official.handler = officialWith(list);
+          final releases = ranked();
+          await releases.download(await check(releases), File('${temp.path}/app.exe'));
+        }
+        expect(mirror.packages, 3);
+      });
+
+      test('leave a source that turns out too slow and report the next one', () async {
+        github.handler = _notFound();
+        official.handler = officialWith([mirror.prefix, second.prefix]);
+        // Needs about 50 s for the package, 5 s are allowed.
+        mirror.handler = split(probe: _asset(payload, ranges: true), package: trickle(100 * 1024));
+        second.handler = split(probe: trickle(100 * 1024), package: _asset(payload, ranges: false));
+        final releases = ranked(window: const Duration(seconds: 1));
+        final asset = await check(releases);
+        final target = File('${temp.path}/app.exe');
+        final sources = <String>[];
+        final watch = Stopwatch()..start();
+        await releases.download(asset, target, onSource: sources.add);
+        expect(watch.elapsed, lessThan(const Duration(seconds: 4)));
+        expect(sha256.convert(await target.readAsBytes()).toString(), digest);
+        expect(sources, hasLength(2));
+        expect([mirror.packages, second.packages], [1, 1]);
+        expect(official.ranges, isEmpty);
+      });
+
+      test('do not leave a source that is fast enough, nor the last one', () async {
+        github.handler = _notFound();
+        official.handler = officialWith([mirror.prefix]);
+        final releases = ranked(window: const Duration(seconds: 1));
+        final asset = await check(releases);
+        mirror.handler = trickle(3 * 1024 * 1024); // about 2 s
+        await releases.download(asset, File('${temp.path}/app.exe'));
+        expect(mirror.packages, 1);
+        expect(official.ranges, isEmpty);
+        // The only source: slower than allowed, yet finished.
+        mirror.handler = trickle(800 * 1024);
+        await releases.download(asset, File('${temp.path}/app.exe'),
+            sourceMode: 'custom', customMirror: mirror.prefix);
+        expect(mirror.packages, 2);
+      });
     });
 
     test('fall back to one connection when ranges are ignored', () async {

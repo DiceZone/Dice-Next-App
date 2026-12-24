@@ -30,6 +30,7 @@ class _Feed extends ReleaseFeed {
     ReleaseAsset asset,
     File target, {
     void Function(int, int)? onProgress,
+    void Function(String)? onSource,
     bool Function()? cancelled,
     String sourceMode = 'auto',
     String customMirror = '',

@@ -668,19 +668,26 @@ class AppUpdater extends ChangeNotifier {
   // ── Installation ──────────────────────────────────────────────────────────
 
   Future<void> _download(ReleaseAsset asset, File file) async {
+    // Until the first source is chosen, not the one that answered the check.
+    _lastSource = '';
+    notifyListeners();
     await _feed.download(
       asset,
       file,
       sourceMode: _settings.source,
       customMirror: _settings.customMirror,
       cancelled: () => _cancel,
+      onSource: (label) {
+        _lastSource = label;
+        _received = 0;
+        notifyListeners();
+      },
       onProgress: (received, total) {
         _received = received;
         _total = total;
         notifyListeners();
       },
     );
-    _lastSource = _feed.lastSourceLabel;
   }
 
   Future<void> _installWindows(AppInstallTarget target, ReleaseAsset asset) async {
