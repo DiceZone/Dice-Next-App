@@ -281,9 +281,10 @@ class _Reader {
     choice('place', skinPlaces);
     choice('spinner', skinSpinners);
     if (raw.containsKey('thickness')) result['thickness'] = _number(raw['thickness'], 1, 16, 4);
+    if (raw.containsKey('blur')) result['blur'] = _number(raw['blur'], 0, 32, 12);
     if (raw.containsKey('label')) result['label'] = _label(raw['label']);
     property('motion', (motion) {
-      final value = skinMotions.contains(motion['kind']) ? color(motion['color'] ?? r'$primary', '$path.motion.color') : null;
+      final value = skinMotions(part).contains(motion['kind']) ? color(motion['color'] ?? r'$primary', '$path.motion.color') : null;
       if (value != null) return SkinMotion(motion['kind'] as String, value);
       bad('motion');
       return null;
@@ -333,11 +334,11 @@ class _Reader {
     final raw = _object(source), kind = raw?['kind'];
     String pick(String key, List<String> options, String fallback) => options.contains(raw![key]) ? raw[key] as String : fallback;
     if (kind == 'drift') return SkinEffect('drift', to: pick('to', skinDrifts, 'left'), speed: _number(raw!['speed'], 2, 60, 8));
-    if (kind != 'scan' && kind != 'particles') return null;
+    if (kind != 'flow' && kind != 'particles') return null;
     final value = color(raw!['color'] ?? r'$primary/40', '$path.color');
     if (value == null) return null;
-    return kind == 'scan'
-        ? SkinEffect('scan', color: value, size: _number(raw['size'], 20, 400, 160), seconds: _number(raw['seconds'], 3, 30, 9))
+    return kind == 'flow'
+        ? SkinEffect('flow', color: value, size: _number(raw['size'], 8, 24, 12), seconds: _number(raw['seconds'], 10, 60, 24))
         : SkinEffect('particles',
             style: pick('style', skinParticles, 'float'),
             shape: raw['shape'] == 'square' ? 'square' : 'dot',

@@ -4509,7 +4509,6 @@
     "opt_diamond": "ひし形",
     "opt_drift": "模様の移動",
     "opt_particles": "パーティクル",
-    "opt_scan": "走査線",
     "opt_wipe": "塗りが広がる",
     "opt_shine": "光が横切る",
     "opt_glow": "ホバー時に発光",
@@ -4534,6 +4533,9 @@
     "field_seconds": "周期（秒）",
     "part_loading": "読み込み",
     "part_login": "ログイン画面の背景",
-    "part_login_card": "ログイン画面のカード"
+    "part_login_card": "ログイン画面のカード",
+    "opt_flow": "揺らぐドット",
+    "state_scrolled": "スクロール後",
+    "prop_blur": "背後の内容をぼかす"
   }
 }

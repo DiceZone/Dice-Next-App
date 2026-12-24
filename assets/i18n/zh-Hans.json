@@ -4466,7 +4466,6 @@
     "opt_diamond": "菱形",
     "opt_drift": "底纹移动",
     "opt_particles": "粒子",
-    "opt_scan": "扫描线",
     "opt_wipe": "底色展开",
     "opt_shine": "光带掠过",
     "opt_glow": "悬停时发光",
@@ -4491,6 +4490,9 @@
     "field_seconds": "周期（秒）",
     "part_loading": "载入动画",
     "part_login": "登录页背景",
-    "part_login_card": "登录页卡片"
+    "part_login_card": "登录页卡片",
+    "opt_flow": "流动网点",
+    "state_scrolled": "页面滚动后",
+    "prop_blur": "模糊下方内容"
   }
 }

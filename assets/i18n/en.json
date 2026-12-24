@@ -4509,7 +4509,6 @@
     "opt_diamond": "Diamond",
     "opt_drift": "Moving texture",
     "opt_particles": "Particles",
-    "opt_scan": "Scan line",
     "opt_wipe": "Fill slides in",
     "opt_shine": "Light sweep",
     "opt_glow": "Glow on hover",
@@ -4534,6 +4533,9 @@
     "field_seconds": "Period (seconds)",
     "part_loading": "Loading",
     "part_login": "Sign-in background",
-    "part_login_card": "Sign-in card"
+    "part_login_card": "Sign-in card",
+    "opt_flow": "Shifting dots",
+    "state_scrolled": "After scrolling",
+    "prop_blur": "Blur content behind"
   }
 }

@@ -29,7 +29,6 @@
       "fill": "#0B0B0C",
       "texture": { "kind": "halftone", "color": "#CFFA2B2E", "size": 24, "side": "bottom" },
       "marks": [
-        { "kind": "bar", "side": "top", "size": 16, "pattern": "checker", "color": "#F4F4EE33" },
         { "kind": "text", "text": "{page}", "at": "tl", "size": 150, "stretch": 0.86, "italic": true, "outline": 2, "color": "$foreground/30", "x": 40, "y": 56 },
         { "kind": "text", "text": "DICE!NEXT", "at": "br", "size": 110, "stretch": 0.86, "italic": true, "color": "$foreground/10", "x": 40, "y": 40 }
       ],
@@ -37,7 +36,7 @@
     },
     "loading": { "text": "$primary", "spinner": "blocks", "label": "NOW LOADING" },
     "sidebar": { "texture": { "kind": "dots", "color": "$foreground/6", "size": 10 } },
-    "topbar": { "marks": [{ "kind": "bar", "side": "bottom", "size": 8, "length": 100, "pattern": "checker", "color": "#F4F4EE1C" }] },
+    "topbar": { "states": { "scrolled": { "fill": "$card/52", "blur": 12 } } },
     "nav.item": {
       "shape": { "style": "pill" },
       "states": {
@@ -53,7 +52,7 @@
     "card": {
       "border": { "color": "#45454B", "width": 2 }, "shape": { "style": "round", "size": 18 },
       "shadow": { "color": "#00000000", "x": 0, "y": 3, "blur": 0 },
-      "marks": [{ "kind": "bar", "side": "top", "align": "end", "size": 8, "length": 22, "pattern": "stripes", "color": "$primary" }]
+      "marks": [{ "kind": "bar", "side": "top", "align": "end", "size": 5, "length": 16, "color": "$primary" }]
     },
     "row": { "states": { "hover": { "fill": "$primary/18" }, "pressed": { "fill": "$primary/32" } } },
     "button": { "shape": { "style": "pill" }, "font": { "weight": 700 } },
@@ -100,7 +99,7 @@
     "badge.primary": { "fill": "$primary", "text": "#111111" },
     "dialog": {
       "fill": "$card", "border": { "color": "#5C5C62", "width": 3 }, "shape": { "style": "round", "size": 22 },
-      "marks": [{ "kind": "bar", "side": "top", "size": 10, "pattern": "checker", "color": "$primary" }]
+      "marks": [{ "kind": "bar", "side": "top", "size": 5, "color": "$primary" }]
     },
     "menu": {
       "border": { "color": "#5C5C62", "width": 2 }, "shape": { "style": "round", "size": 14 },
@@ -110,7 +109,7 @@
     "tooltip": { "fill": "#111111", "text": "#CFFA2B", "border": { "color": "#CFFA2B", "width": 1.5 }, "shape": { "style": "round", "size": 8 } },
     "toast": { "border": { "color": "#5C5C62", "width": 2 }, "shape": { "style": "round", "size": 16 } },
     "progress": { "fill": "$foreground/18", "thickness": 8, "shape": { "style": "pill" } },
-    "progress.bar": { "fill": "$primary", "shape": { "style": "pill" }, "texture": { "kind": "stripes", "color": "#11111140", "size": 5 }, "motion": { "kind": "shine", "color": "#FFFFFFA0" } },
+    "progress.bar": { "fill": "$primary", "shape": { "style": "pill" }, "motion": { "kind": "shine", "color": "#FFFFFFA0" } },
     "table.header": { "fill": "#28282B", "text": "#F4F4EE", "font": { "weight": 700 } },
     "table.row": { "states": { "hover": { "fill": "$primary/20" } } }
   }

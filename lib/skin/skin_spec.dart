@@ -7,7 +7,9 @@ library;
 const int skinFormat = 1;
 
 /// 由低到高：同时处于多个状态时，以排在后面的为准。
-enum SkinState { hover, selected, pressed, focus, disabled }
+///
+/// scrolled 是页面向下滚动后的顶栏，只在 WebUI 使用。
+enum SkinState { hover, selected, pressed, focus, disabled, scrolled }
 
 enum SkinMode { light, dark }
 
@@ -49,7 +51,7 @@ const _active = [..._box, 'motion'];
 const Map<String, SkinPartSpec> skinParts = {
   'page': SkinPartSpec([..._flat, 'effects']),
   'sidebar': SkinPartSpec(_flat),
-  'topbar': SkinPartSpec(_flat),
+  'topbar': SkinPartSpec([..._flat, 'blur'], [SkinState.scrolled]),
   'nav.item': SkinPartSpec(_active, [SkinState.hover, SkinState.selected, SkinState.pressed, SkinState.focus]),
   'page.header': SkinPartSpec(_header),
   'page.title': SkinPartSpec(_title),
@@ -123,8 +125,8 @@ const double skinIndexSpan = 0.4;
 /// 页码组合的高度与页码字高之比。
 const double skinIndexHeight = 1.04;
 
-/// 元件的动效：wipe 悬停时底色从左侧展开，shine 光带掠过，glow 悬停时发光，pulse 持续的呼吸光。
-const skinMotions = ['wipe', 'shine', 'glow', 'pulse'];
+/// 元件的动效：wipe 悬停时底色从左侧展开，glow 悬停时发光，pulse 持续的呼吸光。进度条只有 shine：光带持续掠过。
+List<String> skinMotions(String part) => part == 'progress.bar' ? const ['shine'] : const ['wipe', 'glow', 'pulse'];
 const skinDrifts = ['left', 'right', 'up', 'down', 'tl', 'tr', 'bl', 'br'];
 const skinParticles = ['rise', 'fall', 'float', 'link'];
 const skinSpinners = ['ring', 'blocks', 'diamond'];

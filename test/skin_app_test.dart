@@ -169,6 +169,17 @@ void main() {
     expect(look(), isNot(normal));
   });
 
+  testWidgets('an empty checkbox keeps its border', (tester) async {
+    final app = _app();
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: false, discoverLocalCore: false));
+    await tester.runAsync(() => app.setSkin('tactical'));
+    await tester.pumpWidget(_host(app, Checkbox(value: false, onChanged: (_) {})));
+    await tester.pumpAndSettle();
+    final border = app.skin!.skin.parts['checkbox']![Brightness.light == Theme.of(tester.element(find.byType(Checkbox))).brightness ? SkinMode.light : SkinMode.dark]!.normal.border!;
+    expect(find.byType(Checkbox), paints..path(style: PaintingStyle.fill)..path(style: PaintingStyle.stroke, color: border.color, strokeWidth: border.width));
+  });
+
   testWidgets('a dark-only skin explains why the mode cannot be switched', (tester) async {
     final app = _app();
     addTearDown(app.dispose);
@@ -234,22 +245,26 @@ void main() {
         return const StudioCanvas(child: Center(child: TextField()));
       }),
     ));
-    Finder playing() => find.byWidgetPredicate((widget) => '${widget.runtimeType}' == '_Backdrop');
+    final backdrop = find.descendant(of: find.byWidgetPredicate((widget) => '${widget.runtimeType}' == '_Backdrop'), matching: find.byType(CustomPaint));
+    bool playing() => tester.widget<CustomPaint>(backdrop).willChange;
+    final dots = paints..something((method, _) => method == #drawRawPoints);
     await tester.enterText(find.byType(TextField), '希亚');
     expect(button, isNull);
-    expect(playing(), findsNothing);
+    expect(backdrop, findsNothing);
 
     await tester.runAsync(() => app.setSkin('tactical'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(playing(), findsOneWidget);
+    expect(playing(), isTrue);
+    expect(backdrop, dots);
     expect(button!.label, '停止特效');
     expect(find.text('希亚'), findsOneWidget);
 
     button!.toggle();
-    // Nothing keeps drawing once the effects are stopped.
+    // The dots stay, but nothing keeps drawing once the effects are stopped.
     await tester.pumpAndSettle();
-    expect(playing(), findsNothing);
+    expect(playing(), isFalse);
+    expect(backdrop, dots);
     expect(button!.label, '播放特效');
     expect(find.text('希亚'), findsOneWidget);
     final next = _app();
@@ -262,11 +277,11 @@ void main() {
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
-    expect(playing(), findsOneWidget);
+    expect(playing(), isTrue);
     tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await tester.pumpAndSettle();
-    expect(playing(), findsNothing);
+    expect(playing(), isFalse);
     expect(button, isNull);
   });
 

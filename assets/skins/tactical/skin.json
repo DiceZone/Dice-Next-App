@@ -3,10 +3,10 @@
   "id": "tactical",
   "name": { "zh-Hans": "战术", "zh-Hant": "戰術", "en": "Tactical", "ja": "タクティカル" },
   "description": {
-    "zh-Hans": "近黑与浅灰的直角面板，青蓝编号、点阵与扫描线，登录页与载入画面随之变化。",
-    "zh-Hant": "近黑與淺灰的直角面板，青藍編號、點陣與掃描線，登入頁與載入畫面隨之變化。",
-    "en": "Square panels in near-black and light grey, with cyan page numbers, dot fields and a scan line. Includes the sign-in and loading screens.",
-    "ja": "黒に近い色と淡いグレーの直角パネルに、シアンのページ番号、ドットと走査線。ログイン画面と読み込み画面も変わります。"
+    "zh-Hans": "近黑与浅灰的直角面板，青蓝编号与流动的网点，登录页与载入画面随之变化。",
+    "zh-Hant": "近黑與淺灰的直角面板，青藍編號與流動的網點，登入頁與載入畫面隨之變化。",
+    "en": "Square panels in near-black and light grey, with cyan page numbers over shifting halftone dots. Includes the sign-in and loading screens.",
+    "ja": "黒に近い色と淡いグレーの直角パネルに、シアンのページ番号と揺らぐドット。ログイン画面と読み込み画面も変わります。"
   },
   "version": "1.1.0",
   "author": "Dice!Next",
@@ -34,11 +34,9 @@
     "page": {
       "texture": { "kind": "grid", "color": { "light": "$foreground/5", "dark": "$foreground/4" }, "size": 120 },
       "marks": [
-        { "kind": "dots", "at": "tr", "size": 10, "rows": 44, "color": { "light": "$foreground/34", "dark": "$foreground/36" } },
-        { "kind": "dots", "at": "bl", "size": 10, "rows": 34, "color": { "light": "$foreground/26", "dark": "$foreground/28" } },
         { "kind": "text", "text": "DICE!NEXT // TERMINAL", "face": "mono", "at": "br", "size": 8, "spacing": 0.3, "color": "$foreground/40", "x": 16, "y": 12 }
       ],
-      "effects": [{ "kind": "scan", "color": { "light": "$ring/30", "dark": "$primary/35" }, "size": 180, "seconds": 14 }]
+      "effects": [{ "kind": "flow", "color": { "light": "$foreground/10", "dark": "$foreground/12" }, "size": 12, "seconds": 28 }]
     },
     "login": {
       "fill": "$background",
@@ -46,18 +44,14 @@
       "place": "right",
       "marks": [
         { "kind": "index", "at": "bl", "size": 132, "x": 56, "y": 60, "color": "$primary", "ink": "$foreground", "label": "DICE!NEXT" },
-        { "kind": "dots", "at": "tr", "size": 10, "rows": 60, "color": { "light": "$foreground/40", "dark": "$foreground/42" } },
-        { "kind": "dots", "at": "bl", "size": 10, "rows": 48, "color": { "light": "$foreground/28", "dark": "$foreground/30" } },
         { "kind": "text", "text": "DICE!NEXT // CONTROL TERMINAL", "face": "mono", "at": "tl", "size": 9, "spacing": 0.3, "color": "$foreground/55", "x": 56, "y": 40 },
         { "kind": "bar", "side": "bottom", "align": "start", "size": 3, "length": 36, "color": "$primary" }
       ],
-      "effects": [
-        { "kind": "particles", "style": "rise", "shape": "square", "color": { "light": "$ring/50", "dark": "$primary/60" }, "size": 1.5, "count": 34, "speed": 18 },
-        { "kind": "scan", "color": { "light": "$ring/30", "dark": "$primary/45" }, "size": 220, "seconds": 10 }
-      ]
+      "effects": [{ "kind": "flow", "color": { "light": "$foreground/18", "dark": "$foreground/24" }, "size": 12, "seconds": 24 }]
     },
     "loading": { "text": "$primaryText", "spinner": "diamond", "label": "LOADING" },
     "sidebar": { "marks": [{ "kind": "dots", "at": "bl", "size": 8, "rows": 26, "color": "$foreground/22" }] },
+    "topbar": { "states": { "scrolled": { "fill": { "light": "$card/58", "dark": "$card/52" }, "blur": 12 } } },
     "nav.item": {
       "shape": { "style": "round", "size": 0 }, "motion": { "kind": "wipe" },
       "states": {

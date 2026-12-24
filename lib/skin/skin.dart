@@ -205,7 +205,7 @@ class SkinMotion {
 ///
 /// - drift：底纹向 [to] 匀速移动，[speed] 为每秒像素数。
 /// - particles：[count] 为每百万平方像素的粒子数。
-/// - scan：扫描线自上而下掠过；[size] 为拖尾的高度，[seconds] 为一次所需的时间。
+/// - flow：网点成片地变大、变小；[size] 为网点间距，[seconds] 为一次起伏所需的时间。停止特效后保持不动。
 class SkinEffect {
   const SkinEffect(this.kind, {this.to = '', this.speed = 0, this.color, this.size = 0, this.seconds = 0, this.style = '', this.shape = '', this.count = 0});
   final String kind, to, style, shape;
@@ -217,7 +217,7 @@ class SkinEffect {
         'kind': kind,
         ...switch (kind) {
           'drift' => {'to': to, 'speed': speed},
-          'scan' => {'color': skinHex(color!), 'size': size, 'seconds': seconds},
+          'flow' => {'color': skinHex(color!), 'size': size, 'seconds': seconds},
           _ => {'style': style, 'shape': shape, 'color': skinHex(color!), 'size': size, 'count': count, 'speed': speed},
         },
       };

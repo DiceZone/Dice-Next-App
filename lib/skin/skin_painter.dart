@@ -544,9 +544,9 @@ class _Outline {
 }
 
 /// 供弹窗、通知等使用 Material 外形的元件。底色由 Material 绘制，
-/// [foreground] 为真时在上层画出外框与标记。
+/// [foreground] 为真时在上层画出外框与标记；为假时只画元件指定的 [side]，例如勾选框的外框。
 class SkinShapeBorder extends OutlinedBorder {
-  const SkinShapeBorder(this.decoration, {this.foreground = true});
+  const SkinShapeBorder(this.decoration, {this.foreground = true, super.side});
 
   final SkinDecoration decoration;
   final bool foreground;
@@ -562,20 +562,22 @@ class SkinShapeBorder extends OutlinedBorder {
 
   @override
   void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
-    if (foreground) decoration.paintForeground(canvas, rect, textDirection);
+    if (foreground) return decoration.paintForeground(canvas, rect, textDirection);
+    if (side.style == BorderStyle.none || side.width == 0) return;
+    canvas.drawPath(decoration._outline(rect, textDirection).inset(side.width / 2), side.toPaint());
   }
 
   @override
-  OutlinedBorder copyWith({BorderSide? side}) => this;
+  OutlinedBorder copyWith({BorderSide? side}) => foreground ? this : SkinShapeBorder(decoration, foreground: false, side: side ?? this.side);
 
   @override
   ShapeBorder scale(double t) => this;
 
   @override
-  bool operator ==(Object other) => other is SkinShapeBorder && other.decoration == decoration && other.foreground == foreground;
+  bool operator ==(Object other) => other is SkinShapeBorder && other.decoration == decoration && other.foreground == foreground && other.side == side;
 
   @override
-  int get hashCode => Object.hash(decoration, foreground);
+  int get hashCode => Object.hash(decoration, foreground, side);
 }
 
 /// 输入框。整个外观都由它绘制，因此输入框自身不再填充底色。

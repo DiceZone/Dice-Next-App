@@ -4509,7 +4509,6 @@
     "opt_diamond": "菱形",
     "opt_drift": "底紋移動",
     "opt_particles": "粒子",
-    "opt_scan": "掃描線",
     "opt_wipe": "底色展開",
     "opt_shine": "光帶掠過",
     "opt_glow": "懸停時發光",
@@ -4534,6 +4533,9 @@
     "field_seconds": "週期（秒）",
     "part_loading": "載入動畫",
     "part_login": "登入頁背景",
-    "part_login_card": "登入頁卡片"
+    "part_login_card": "登入頁卡片",
+    "opt_flow": "流動網點",
+    "state_scrolled": "頁面捲動後",
+    "prop_blur": "模糊下方內容"
   }
 }
