@@ -13,8 +13,11 @@ final Map<(String, String, double, double, double, bool), (Size, Path)> _texts =
 /// 斜体的倾斜程度，约 10 度。
 const _slant = 0.18;
 
-/// [face] 可用 bold、mono 或 digits；digits 只有数字与斜线，是编号使用的中心线，需要描边。
-const _faces = {'bold': skinGlyphData, 'mono': skinMonoGlyphData, 'digits': skinDigitData};
+/// [face] 可用 bold、mono 或 line；line 是字母的中心线，需要描边。
+const _faces = {'bold': skinGlyphData, 'mono': skinMonoGlyphData, 'line': skinLineGlyphData};
+
+/// 描边的粗细；0 为实心。[outline] 是皮肤指定的粗细，细线字母没有指定时约为字高的八分之一。
+double skinStroke(String face, double size, double outline) => outline > 0 ? outline : face == 'line' ? size * 0.12 : 0;
 
 /// 一行字母的轮廓，左上角在原点，大写字母的高度为 [size]。
 (Size, Path) skinLetters(String text, double size, {String face = 'bold', double stretch = 1, double spacing = 0, bool italic = false}) {

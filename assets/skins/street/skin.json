@@ -18,7 +18,8 @@
       "secondary": "#303034", "secondaryForeground": "#F4F4EE", "muted": "#28282B", "mutedForeground": "#A6A6A0",
       "accent": "#34343A", "accentForeground": "#F4F4EE", "destructive": "#D3310F", "destructiveForeground": "#FFFFFF",
       "border": "#3B3B40", "input": "#5C5C62", "ring": "#CFFA2B",
-      "sidebar": "#131314", "success": "#3DD67F", "warning": "#FF9A1F", "info": "#4FB4FF"
+      "sidebar": "#131314", "success": "#3DD67F", "warning": "#FF9A1F", "info": "#4FB4FF",
+      "loadLow": "#CFFA2B", "loadMedium": "#FF9A1F", "loadHigh": "#FF4B2B", "chart1": "#CFFA2B", "chart2": "#D9D9D2", "chart3": "#FF9A1F"
     }
   },
   "parts": {
@@ -35,7 +36,7 @@
       "effects": [{ "kind": "particles", "style": "float", "shape": "dot", "color": "$primary/70", "size": 2.5, "count": 22, "speed": 14 }]
     },
     "scrollbar": { "fill": "$primary", "shape": { "style": "pill" }, "states": { "hover": { "fill": "#E3FF7A" } } },
-    "loading": { "text": "$primary", "spinner": "blocks", "label": "NOW LOADING" },
+    "loading": { "text": "$foreground", "spinner": "pill", "label": { "text": "NOW LOADING", "face": "line", "size": 10, "spacing": 0.2, "italic": true } },
     "sidebar": { "texture": { "kind": "dots", "color": "$foreground/6", "size": 10 } },
     "topbar": { "states": { "scrolled": { "fill": "$card/52", "blur": 12 } } },
     "nav.item": {
@@ -110,7 +111,7 @@
     "tooltip": { "fill": "#111111", "text": "#CFFA2B", "border": { "color": "#CFFA2B", "width": 1.5 }, "shape": { "style": "round", "size": 8 } },
     "toast": { "border": { "color": "#5C5C62", "width": 2 }, "shape": { "style": "round", "size": 16 } },
     "progress": { "fill": "$foreground/18", "thickness": 8, "shape": { "style": "pill" } },
-    "progress.bar": { "fill": "$primary", "shape": { "style": "pill" } },
+    "progress.bar": { "fill": "$primary", "shape": { "style": "pill" }, "motion": { "kind": "tip" } },
     "table.header": { "fill": "#28282B", "text": "#F4F4EE", "font": { "weight": 700 } },
     "table.row": { "states": { "hover": { "fill": "$primary/20" } } }
   }

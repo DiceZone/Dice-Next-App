@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../api/api_models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../skin/skin_theme.dart';
+import '../../skin/skin_widgets.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/brand_icons.dart';
@@ -745,7 +746,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
     AppTokens tokens,
     List<Map<String, dynamic>> daily,
   ) {
-    const cyanColor = Color(0xFF06B6D4);
+    final cmdColor = tokens.skinColor('chart1', tokens.primary);
+    final rollColor = tokens.skinColor('chart2', const Color(0xFF06B6D4));
     final hovered = (_hoveredDailyIdx != null &&
             _hoveredDailyIdx! >= 0 &&
             _hoveredDailyIdx! < daily.length)
@@ -786,9 +788,9 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 ),
               ),
               const SizedBox(width: 10),
-              _LegendDot(color: tokens.primary, label: context.tr('common.command_count')),
+              _LegendDot(color: cmdColor, label: context.tr('common.command_count')),
               const SizedBox(width: 12),
-              _LegendDot(color: cyanColor, label: context.tr('app_native.ui.statistics.s030')),
+              _LegendDot(color: rollColor, label: context.tr('app_native.ui.statistics.s030')),
             ],
           ),
           const SizedBox(height: 16),
@@ -831,8 +833,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
                           child: CustomPaint(
                             painter: _DailyTrendLinePainter(
                               items: daily,
-                              cmdColor: tokens.primary,
-                              rollColor: cyanColor,
+                              cmdColor: cmdColor,
+                              rollColor: rollColor,
                               gridColor: tokens.hairline,
                               labelColor: tokens.mutedForeground,
                               cardBg: tokens.card,
@@ -871,7 +873,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
     AppTokens tokens,
     List<Map<String, dynamic>> hourly,
   ) {
-    const cyanColor = Color(0xFF06B6D4);
+    final cmdColor = tokens.skinColor('chart1', tokens.primary);
+    final rollColor = tokens.skinColor('chart2', const Color(0xFF06B6D4));
     final hovered = (_hoveredHourIdx != null &&
             _hoveredHourIdx! >= 0 &&
             _hoveredHourIdx! < hourly.length)
@@ -935,8 +938,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
                           child: CustomPaint(
                             painter: _HourlyBarsPainter(
                               items: hourly,
-                              cmdColor: tokens.primary,
-                              rollColor: cyanColor,
+                              cmdColor: cmdColor,
+                              rollColor: rollColor,
                               gridColor: tokens.hairline,
                               hoveredIdx: _hoveredHourIdx,
                             ),
@@ -2419,14 +2422,16 @@ class _ProgressMetricRow extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: FractionallySizedBox(
               widthFactor: ratio.clamp(0.0, 1.0),
-              child: Container(
-                decoration: tokens.skinned(
-                  'progress.bar',
-                  BoxDecoration(
-                    color: barColor,
-                    borderRadius: BorderRadius.circular(tokens.r(4)),
+              child: SkinTip(
+                child: Container(
+                  decoration: tokens.skinned(
+                    'progress.bar',
+                    BoxDecoration(
+                      color: barColor,
+                      borderRadius: BorderRadius.circular(tokens.r(4)),
+                    ),
+                    own: const {'fill'},
                   ),
-                  own: const {'fill'},
                 ),
               ),
             ),

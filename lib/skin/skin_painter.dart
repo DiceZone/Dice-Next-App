@@ -248,12 +248,10 @@ class SkinDecoration extends Decoration {
     final named = mark.text == skinPageName;
     final text = named ? pageName : mark.text;
     if (text.isEmpty) return;
-    (Size, Path) letters(double size) =>
-        skinLetters(text, size, face: mark.face, stretch: mark.stretch, spacing: mark.spacing, italic: mark.italic);
-    var (size, path) = letters(mark.size);
+    var (size, path) = _letters(mark, text, mark.size);
     final limit = rect.width * skinPageNameSpan;
-    if (named && size.width > limit) (size, path) = letters(mark.size * limit / size.width);
-    final area = mark.rotate == 0 ? size : size.flipped;
+    if (named && size.width > limit) (size, path) = _letters(mark, text, mark.size * limit / size.width);
+    final area = mark.rotate == 0 ? size : size.flipped, stroke = skinStroke(mark.face, size.height, mark.outline);
     canvas.save();
     canvas.translate(
       mark.side.endsWith('r') ? rect.right - mark.x - area.width : rect.left + mark.x,
@@ -268,8 +266,8 @@ class SkinDecoration extends Decoration {
     }
     canvas.drawPath(path, Paint()
       ..color = mark.color
-      ..style = mark.outline > 0 ? PaintingStyle.stroke : PaintingStyle.fill
-      ..strokeWidth = mark.outline);
+      ..style = stroke > 0 ? PaintingStyle.stroke : PaintingStyle.fill
+      ..strokeWidth = stroke);
     canvas.restore();
   }
 
@@ -279,7 +277,7 @@ class SkinDecoration extends Decoration {
     final size = mark.size, ink = mark.ink!, at = name == skinLoginName ? '00' : two(skinPages.indexOf(name) + 1);
     final (number, digits) = skinLetters(at, size, stretch: 0.95, spacing: -0.03);
     final (title, letters) = skinLetters(name, size * 0.25, spacing: 0.1);
-    final (counter, count) = skinLetters('// $at / ${two(skinPages.length)}', size * 0.18, face: 'digits');
+    final (counter, count) = skinLetters('// $at / ${two(skinPages.length)}', size * 0.18, face: 'line');
     final (label, words) = skinLetters(mark.label, size * 0.095, spacing: 0.4);
     // 编号字形右侧有空隙，靠右对齐时不计算在内。
     final countWidth = counter.width - size * 0.18 * 0.14;
@@ -296,6 +294,19 @@ class SkinDecoration extends Decoration {
   static double indexWidth(SkinMark mark, String name) => [
         for (final (offset, size, _, _) in _indexParts(mark, name)) offset.dx + size.width,
       ].reduce(math.max);
+
+  /// 页首里页面名称或页码组合画出来的高度；没有使用时为 0。[width] 较窄时按比例缩小，与 WebUI 的 `pageNameStyle` 相同。
+  static double pageNameHeight(SkinBox box, String name, double width) => [
+        0.0,
+        for (final mark in box.marks)
+          if (mark.kind == 'index')
+            mark.size * skinIndexHeight * math.min(1, width * skinIndexSpan / indexWidth(mark, name))
+          else if (mark.text == skinPageName)
+            mark.size * math.min(1, width * skinPageNameSpan / _letters(mark, name, mark.size).$1.width),
+      ].reduce(math.max);
+
+  static (Size, Path) _letters(SkinMark mark, String text, double size) =>
+      skinLetters(text, size, face: mark.face, stretch: mark.stretch, spacing: mark.spacing, italic: mark.italic);
 
   void _index(Canvas canvas, Rect rect, SkinMark mark) {
     final login = pageName == skinLoginName;

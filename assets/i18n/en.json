@@ -4547,6 +4547,15 @@
     "opt_all": "All in turn",
     "field_x_percent": "Horizontal position (%)",
     "field_y_percent": "Vertical position (%)",
-    "part_scrollbar": "Scrollbar"
+    "part_scrollbar": "Scrollbar",
+    "tip_note": "A short segment at the front of the bar is set apart and slowly dims and brightens.",
+    "opt_line": "Thin line",
+    "opt_tip": "Breathing tip",
+    "color_loadLow": "Usage: low",
+    "color_loadMedium": "Usage: 70% and above",
+    "color_loadHigh": "Usage: 90% and above",
+    "color_chart1": "Chart line 1",
+    "color_chart2": "Chart line 2",
+    "color_chart3": "Chart line 3"
   }
 }

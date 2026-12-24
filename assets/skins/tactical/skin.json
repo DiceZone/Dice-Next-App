@@ -18,7 +18,8 @@
       "secondary": "#D3D6DA", "secondaryForeground": "#23262B", "muted": "#E8EAEC", "mutedForeground": "#555B64",
       "accent": "#D9DCE0", "accentForeground": "#23262B", "destructive": "#B3261E", "destructiveForeground": "#FFFFFF",
       "border": "#C2C6CC", "input": "#9AA0A8", "ring": "#0075AB",
-      "sidebar": "#ECEEF0", "success": "#2E8B57", "warning": "#C77700", "info": "#5A62C9"
+      "sidebar": "#ECEEF0", "success": "#2E8B57", "warning": "#C77700", "info": "#5A62C9",
+      "loadLow": "#1FB4E0", "loadMedium": "#E07B00", "loadHigh": "#C9302A", "chart1": "#0092C2", "chart2": "#3A3F46", "chart3": "#E07B00"
     },
     "dark": {
       "background": "#121417", "foreground": "#E9ECEF", "card": "#1C2024", "cardForeground": "#E9ECEF",
@@ -27,7 +28,8 @@
       "secondary": "#30363C", "secondaryForeground": "#E9ECEF", "muted": "#272C31", "mutedForeground": "#9BA3AB",
       "accent": "#333A41", "accentForeground": "#E9ECEF", "destructive": "#B3261E", "destructiveForeground": "#FFFFFF",
       "border": "#363D44", "input": "#535C65", "ring": "#27B5F0",
-      "sidebar": "#171A1E", "success": "#46C586", "warning": "#F0A030", "info": "#A3A8FF"
+      "sidebar": "#171A1E", "success": "#46C586", "warning": "#F0A030", "info": "#A3A8FF",
+      "loadLow": "#33D1FF", "loadMedium": "#FFA23A", "loadHigh": "#F0503F", "chart1": "#33D1FF", "chart2": "#BFC6CD", "chart3": "#FFA23A"
     }
   },
   "parts": {
@@ -52,7 +54,7 @@
       "effects": [{ "kind": "drift", "to": "tl", "speed": 8 }]
     },
     "scrollbar": { "fill": "$foreground/70", "shape": { "style": "round", "size": 0 }, "states": { "hover": { "fill": "$primary" } } },
-    "loading": { "text": "$primaryText", "spinner": "blocks", "label": "LOADING" },
+    "loading": { "text": "$foreground", "spinner": "bracket", "label": { "text": "LOADING", "face": "line", "size": 9, "spacing": 0.32 } },
     "sidebar": { "marks": [{ "kind": "bar", "side": "right", "align": "start", "size": 3, "length": 18, "color": "$primary" }] },
     "topbar": { "states": { "scrolled": { "fill": { "light": "$card/58", "dark": "$card/52" }, "blur": 12 } } },
     "nav.item": {
@@ -147,8 +149,8 @@
     "menu.item": { "shape": { "style": "round", "size": 0 }, "states": { "hover": { "fill": { "light": "#2A2E34", "dark": "#E9ECEF" }, "text": { "light": "#FFFFFF", "dark": "#14181B" } } } },
     "tooltip": { "fill": "#1C2024", "text": "#FFFFFF", "border": { "color": "$primary", "width": 1 }, "shape": { "style": "round", "size": 0 } },
     "toast": { "border": { "color": "$foreground/35", "width": 1 }, "shape": { "style": "round", "size": 0 }, "marks": [{ "kind": "bar", "side": "left", "size": 4, "color": "$primary" }] },
-    "progress": { "fill": "$foreground/15", "shape": { "style": "round", "size": 0 } },
-    "progress.bar": { "fill": "$primary", "shape": { "style": "round", "size": 0 } },
+    "progress": { "fill": "$foreground/15", "thickness": 4, "shape": { "style": "round", "size": 0 } },
+    "progress.bar": { "fill": "$primary", "shape": { "style": "round", "size": 0 }, "motion": { "kind": "tip" } },
     "table.header": { "fill": { "light": "#33383F", "dark": "#2C3238" }, "text": "#F2F4F6", "font": { "weight": 600 } },
     "table.row": { "states": { "hover": { "fill": "$primary/12" } } }
   }

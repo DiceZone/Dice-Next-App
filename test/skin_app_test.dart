@@ -9,6 +9,7 @@ import 'package:dice_next_app/pages/personalization_settings_view.dart';
 import 'package:dice_next_app/skin/skin_spec.dart';
 import 'package:dice_next_app/skin/skin_store.dart';
 import 'package:dice_next_app/skin/skin_theme.dart';
+import 'package:dice_next_app/skin/skin_widgets.dart';
 import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
 import 'package:dice_next_app/theme/app_tokens.dart';
@@ -236,6 +237,90 @@ void main() {
     expect(named(), findsOneWidget);
     expect(tester.getSize(find.byType(V2PageHeader)).height, greaterThan(height));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('on a phone the page number is not cut off and the description starts below it', (tester) async {
+    tester.view.physicalSize = const Size(393, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final app = _app();
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: false, discoverLocalCore: false));
+    for (final skin in ['terminal', 'tactical']) {
+      await tester.runAsync(() => app.setSkin(skin));
+      await tester.pumpWidget(_host(app, const V2PageHeader(title: '控制', pageName: 'CONTROL')));
+      await tester.pumpAndSettle();
+      final box = AppTokens.of(tester.element(find.text('控制'))).skinBox('page.header')!;
+      final height = SkinDecoration.pageNameHeight(box, 'CONTROL', 393);
+      expect(height, inInclusiveRange(40, 74 * skinIndexHeight), reason: skin);
+      expect(tester.getSize(find.byType(V2PageHeader)).height, greaterThanOrEqualTo(height), reason: skin);
+
+      await tester.pumpWidget(_host(app, V2PageHeader(title: '控制', pageName: 'CONTROL', description: '说明' * 30)));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('说明' * 30)).dy - tester.getTopLeft(find.byType(V2PageHeader)).dy, greaterThanOrEqualTo(height), reason: skin);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('a page behind another page leaves out the lettering in its corners', (tester) async {
+    final app = _app();
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: false, discoverLocalCore: false));
+    await tester.runAsync(() => app.setSkin('terminal'));
+    await tester.pumpWidget(_host(app, const Text('x')));
+    final tokens = AppTokens.of(tester.element(find.text('x')));
+    List<String> kinds(bool covered) => [for (final mark in (tokens.page(tokens.background, covered: covered) as SkinDecoration).box.marks) mark.kind];
+    expect(kinds(false), contains('text'));
+    expect(kinds(true).toSet(), {'dots'});
+    expect(tokens.page(Colors.transparent, covered: true), isA<BoxDecoration>());
+  });
+
+  testWidgets('progress bars use the load colors of the skin and stop moving with the effects', (tester) async {
+    final app = _app();
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: false, discoverLocalCore: false));
+    await tester.pumpWidget(_host(app, const StudioProgressBar(value: 0.4)));
+    AppTokens tokens() => AppTokens.of(tester.element(find.byType(StudioProgressBar)));
+    expect([10.0, 69.9, 70.0, 89.9, 90.0].map(tokens().loadColor), const [
+      Color(0xFF22C55E), Color(0xFF22C55E), Color(0xFFF59E0B), Color(0xFFF59E0B), Color(0xFFEF4444),
+    ]);
+    Finder tip() => find.descendant(of: find.byType(SkinTip), matching: find.byType(ClipPath));
+    expect(tip(), findsNothing);
+
+    await tester.runAsync(() => app.setSkin('terminal'));
+    await tester.pumpAndSettle();
+    final colors = app.skin!.skin.colors[tokens().skin!.mode]!;
+    expect([10.0, 70.0, 90.0].map(tokens().loadColor), [colors['loadLow'], colors['loadMedium'], colors['loadHigh']]);
+    expect(tokens().skinColor('chart2', Colors.white), colors['chart2']);
+    final paint = find.descendant(of: find.byType(SkinTip), matching: find.byWidgetPredicate((widget) => widget is CustomPaint && widget.foregroundPainter != null));
+    expect(tip(), findsOneWidget);
+    // Between the filled part and its end is a gap.
+    final size = tester.getSize(tip()), clip = tester.widget<ClipPath>(tip()).clipper!.getClip(size);
+    expect([size.width - 1, size.width - 5, size.width - 8].map((x) => clip.contains(Offset(x, size.height / 2))), [true, false, true]);
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(paint, paints..rect());
+
+    await app.updatePersonalization(app.personalization.copyWith(skinStill: true));
+    await tester.pumpAndSettle();
+    expect(tip(), findsOneWidget);
+    expect(paint, isNot(paints..rect()));
+  });
+
+  testWidgets('every skin has its own loading animation', (tester) async {
+    final app = _app();
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: false, discoverLocalCore: false));
+    final builtIn = [for (final skin in (await tester.runAsync(builtinSkins))!) skin.id], sizes = <String, Size>{};
+    for (final skin in builtIn) {
+      await tester.runAsync(() => app.setSkin(skin));
+      await tester.pumpWidget(_host(app, const Row(children: [StudioLoading(), StudioLoading(showLabel: false)])));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(CircularProgressIndicator), findsNothing, reason: skin);
+      sizes[skin] = tester.getSize(find.byType(StudioLoading).first);
+      expect(sizes[skin]!.height, greaterThan(tester.getSize(find.byType(StudioLoading).last).height), reason: skin);
+      expect(tester.takeException(), isNull, reason: skin);
+    }
+    expect(sizes.values.toSet(), hasLength(builtIn.length));
   });
 
   test('every page name in the App has a number', () {

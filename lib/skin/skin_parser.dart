@@ -136,7 +136,7 @@ Map<String, Color> _palette(Map<String, dynamic> raw, SkinMode mode, _Report rep
   for (final key in skinColorKeys) {
     final color = parseSkinHex(raw[key]);
     if (raw[key] != null && color == null) report('warning', 'colors.${mode.name}.$key', 'color');
-    result[key] = color ?? (key == 'primaryText' ? result['primary']! : parseSkinHex(skinDefaultColors[mode]![key])!);
+    result[key] = color ?? result[skinColorFallbacks[key]] ?? parseSkinHex(skinDefaultColors[mode]![key])!;
   }
   for (final key in raw.keys) {
     if (!skinColorKeys.contains(key)) report('warning', 'colors.${mode.name}.$key', 'unknown_color');
@@ -282,9 +282,18 @@ class _Reader {
     choice('spinner', skinSpinners);
     if (raw.containsKey('thickness')) result['thickness'] = _number(raw['thickness'], 1, 16, 4);
     if (raw.containsKey('blur')) result['blur'] = _number(raw['blur'], 0, 32, 12);
-    if (raw.containsKey('label')) result['label'] = _label(raw['label']);
+    if (raw.containsKey('label')) {
+      final from = _object(raw['label']) ?? {'text': raw['label']};
+      result['label'] = SkinLabel(_label(from['text']),
+          face: skinFaces.contains(from['face']) ? from['face'] as String : 'line',
+          size: _number(from['size'], 6, 32, 9),
+          outline: _number(from['outline'], 0, 2, 0),
+          stretch: _number(from['stretch'], 0.5, 1.6, 1),
+          spacing: _number(from['spacing'], 0, 1, 0.32),
+          italic: from['italic'] == true);
+    }
     property('motion', (motion) {
-      final value = skinMotions.contains(motion['kind']) ? color(motion['color'] ?? r'$primary', '$path.motion.color') : null;
+      final value = skinMotionsOf(part).contains(motion['kind']) ? color(motion['color'] ?? r'$primary', '$path.motion.color') : null;
       if (value != null) return SkinMotion(motion['kind'] as String, value);
       bad('motion');
       return null;
@@ -412,7 +421,7 @@ class _Reader {
         if (text.isNotEmpty) {
           return SkinMark('text', corner, _number(raw['size'], 6, 160, 24), value,
               text: text,
-              face: raw['face'] == 'mono' ? 'mono' : 'bold',
+              face: skinFaces.contains(raw['face']) ? raw['face'] as String : 'bold',
               outline: _number(raw['outline'], 0, 4, 0),
               stretch: _number(raw['stretch'], 0.5, 1.6, 1),
               spacing: _number(raw['spacing'], 0, 1, 0),

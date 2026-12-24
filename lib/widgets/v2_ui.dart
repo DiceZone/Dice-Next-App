@@ -879,7 +879,8 @@ class V2PageHeader extends StatelessWidget {
     final look = pageName.isEmpty ? null : tokens.skinBox('page.header');
     final number = look?.sideIndex;
     // The page number of a skin sits at the right end. Beside it is room for
-    // the title only on narrow screens, for the description too on wide ones.
+    // the title and description on wide screens; on narrow ones only for the
+    // title, and the description starts below it.
     Widget beside(Widget child) => number == null
         ? child
         : LayoutBuilder(
@@ -891,7 +892,13 @@ class V2PageHeader extends StatelessWidget {
               child: child,
             ),
           );
-    Widget narrow(Widget child) => wide ? child : beside(child);
+    final height = look == null ? 0.0 : SkinDecoration.pageNameHeight(look, pageName, MediaQuery.sizeOf(context).width);
+    Widget narrow(Widget child) => wide || number == null
+        ? child
+        : ConstrainedBox(
+            constraints: BoxConstraints(minHeight: height),
+            child: Align(alignment: Alignment.centerLeft, child: beside(child)),
+          );
 
     Widget titleCol = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -955,7 +962,7 @@ class V2PageHeader extends StatelessWidget {
       final [top, right, bottom, left] = look.pad ?? const [0.0, 0.0, 0.0, 0.0];
       titleCol = Container(
         width: double.infinity,
-        constraints: BoxConstraints(minHeight: math.min(look.pageNameHeight, MediaQuery.sizeOf(context).width * 0.1)),
+        constraints: BoxConstraints(minHeight: height),
         padding: EdgeInsets.fromLTRB(left, top, right, bottom),
         decoration: tokens.skinned('page.header', const BoxDecoration(), pageName: pageName),
         child: wide ? beside(titleCol) : titleCol,

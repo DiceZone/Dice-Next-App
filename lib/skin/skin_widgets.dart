@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_tokens.dart';
+import 'skin_effects.dart' show SkinClock;
 import 'skin_glyphs.dart';
 import 'skin_painter.dart';
 import 'skin_theme.dart';
@@ -236,10 +237,12 @@ class StudioProgressBar extends StatelessWidget {
         child: FractionallySizedBox(
           widthFactor: ratio.clamp(0.0, 1.0),
           heightFactor: 1,
-          child: SkinContainer(
-            'progress.bar',
-            decoration: BoxDecoration(color: color ?? tokens.primaryFill, borderRadius: BorderRadius.circular(999)),
-            own: {if (color != null) 'fill'},
+          child: SkinTip(
+            child: SkinContainer(
+              'progress.bar',
+              decoration: BoxDecoration(color: color ?? tokens.primaryFill, borderRadius: BorderRadius.circular(999)),
+              own: {if (color != null) 'fill'},
+            ),
           ),
         ),
       ),
@@ -247,7 +250,64 @@ class StudioProgressBar extends StatelessWidget {
   }
 }
 
-/// 页面载入中的动画。皮肤可以更换样式，并在下方显示一行文字。
+/// 进度条 `tip` 动效：末尾留出一道空隙，最前面的一小段缓慢变暗再亮起；胶囊形的末端是圆点。
+/// 停止特效后保留空隙，不再变化。皮肤没有使用这种动效时原样返回 [child]。
+class SkinTip extends StatelessWidget {
+  const SkinTip({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context), box = tokens.skinBox('progress.bar');
+    if (box?.motion?.kind != 'tip') return child;
+    final pill = box!.shape?.style == 'pill';
+    return RepaintBoundary(
+      child: ClipPath(
+        clipper: _TipClipper(pill),
+        child: CustomPaint(foregroundPainter: _TipPainter(pill, tokens.card, skinPlays(context) ? SkinClock.instance : null), child: child),
+      ),
+    );
+  }
+}
+
+/// 与 WebUI 的 `tipRules` 相同。
+double _tipWidth(bool pill, Size size) => pill ? size.height : 4;
+
+class _TipClipper extends CustomClipper<Path> {
+  const _TipClipper(this.pill);
+  final bool pill;
+
+  @override
+  Path getClip(Size size) {
+    final tip = _tipWidth(pill, size), rest = Rect.fromLTRB(0, 0, math.max(0, size.width - tip - 3), size.height);
+    final end = Rect.fromLTRB(size.width - tip, 0, size.width, size.height);
+    if (!pill) return Path()..addRect(rest)..addRect(end);
+    return Path()..addRRect(RRect.fromRectAndRadius(rest, Radius.circular(size.height / 2)))..addOval(end);
+  }
+
+  @override
+  bool shouldReclip(_TipClipper old) => old.pill != pill;
+}
+
+class _TipPainter extends CustomPainter {
+  const _TipPainter(this.pill, this.color, this.clock) : super(repaint: clock);
+  final bool pill;
+  final Color color;
+  final SkinClock? clock;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (clock == null) return;
+    final phase = clock!.seconds / 1.6 % 2, at = phase > 1 ? 2 - phase : phase;
+    final shade = 0.8 * Curves.easeInOut.transform(((at - 0.2) / 0.8).clamp(0, 1));
+    canvas.drawRect(Rect.fromLTRB(size.width - _tipWidth(pill, size), 0, size.width, size.height), Paint()..color = color.withValues(alpha: shade));
+  }
+
+  @override
+  bool shouldRepaint(_TipPainter old) => old.pill != pill || old.color != color || old.clock != clock;
+}
+
+/// 页面载入中的动画。皮肤可以更换样式，并显示一行文字。
 class StudioLoading extends StatelessWidget {
   const StudioLoading({super.key, this.size, this.showLabel = true});
 
@@ -260,28 +320,54 @@ class StudioLoading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context), box = tokens.skinBox('loading');
-    if (box == null || box.spinner == 'ring' && (!showLabel || box.label.isEmpty)) {
-      final ring = CircularProgressIndicator(strokeWidth: 2, color: box.ink(tokens.primary));
+    final text = showLabel ? box?.label : null, ink = box.ink(tokens.primary);
+    final label = text == null || text.text.isEmpty ? null : _SpinnerLabel(text, ink);
+    if (box == null || box.spinner == 'ring' && label == null) {
+      final ring = CircularProgressIndicator(strokeWidth: 2, color: ink);
       return size == null ? ring : SizedBox.square(dimension: size, child: ring);
     }
-    final ink = box.ink(tokens.primary);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (box.spinner == 'ring')
-          SizedBox.square(dimension: size ?? 36, child: CircularProgressIndicator(strokeWidth: 2, color: ink))
-        else
-          _Spinner(box.spinner, ink),
-        if (showLabel && box.label.isNotEmpty) ...[const SizedBox(height: 16), _SpinnerLabel(box.label, ink)],
-      ],
+    final kind = box.spinner;
+    if (kind == 'bracket') {
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        child: _Spinner(kind, ink, tokens.primaryFill, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 18), child: label)),
+      );
+    }
+    final spinner = kind == 'ring'
+        ? SizedBox.square(dimension: size ?? 36, child: CircularProgressIndicator(strokeWidth: 2, color: ink))
+        : _Spinner(kind, ink, tokens.primaryFill);
+    // 有标记移动的几种，文字在上方；细线与色带的文字和线的起点对齐。
+    final above = _tracks.containsKey(kind);
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: kind == 'line' || kind == 'bar' ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+        children: [
+          if (above && label != null) ...[label, SizedBox(height: kind == 'pill' ? 14 : 12)],
+          spinner,
+          if (!above && label != null) ...[const SizedBox(height: 16), label],
+        ],
+      ),
     );
   }
 }
 
+/// 在直线上来回移动的标记：长度、粗细与标记的长度。与 WebUI 的 `TRACKS` 相同。
+const Map<String, (Size, double)> _tracks = {
+  'line': (Size(168, 3), 28),
+  'bar': (Size(168, 6), 34),
+  'pill': (Size(150, 14), 34),
+};
+
 class _Spinner extends StatefulWidget {
-  const _Spinner(this.kind, this.color);
+  const _Spinner(this.kind, this.color, this.mark, {this.child});
   final String kind;
   final Color color;
+
+  /// 移动的标记的颜色。
+  final Color mark;
+  final Widget? child;
 
   @override
   State<_Spinner> createState() => _SpinnerState();
@@ -295,9 +381,10 @@ class _SpinnerState extends State<_Spinner> with SingleTickerProviderStateMixin 
     super.didChangeDependencies();
     if (MediaQuery.disableAnimationsOf(context)) {
       _controller.stop();
-    } else {
-      _controller.repeat(period: Duration(milliseconds: widget.kind == 'blocks' ? 1000 : 1600));
+      return;
     }
+    final (duration, back) = switch (widget.kind) { 'blocks' => (1000, false), 'diamond' => (1600, false), 'bracket' => (1400, true), _ => (1700, true) };
+    _controller.repeat(period: Duration(milliseconds: duration), reverse: back);
   }
 
   @override
@@ -309,26 +396,57 @@ class _SpinnerState extends State<_Spinner> with SingleTickerProviderStateMixin 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
         child: CustomPaint(
-          size: widget.kind == 'blocks' ? const Size(56, 8) : const Size(26, 26),
-          painter: _SpinnerPainter(widget.kind, widget.color, _controller),
+          size: widget.kind == 'blocks' ? const Size(56, 8) : _tracks[widget.kind]?.$1 ?? const Size(26, 26),
+          painter: _SpinnerPainter(widget.kind, widget.color, widget.mark, _controller),
+          child: widget.child,
         ),
       );
 }
 
 class _SpinnerPainter extends CustomPainter {
-  _SpinnerPainter(this.kind, this.color, this.progress) : super(repaint: progress);
+  _SpinnerPainter(this.kind, this.color, this.mark, this.progress) : super(repaint: progress);
   final String kind;
-  final Color color;
+  final Color color, mark;
   final Animation<double> progress;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
+    final paint = Paint()..color = color, accent = Paint()..color = mark;
     if (kind == 'blocks') {
       final lit = (progress.value * 5).floor() % 5;
       for (var i = 0; i < 5; i++) {
         canvas.drawRect(Rect.fromLTWH(i * 12, 0, 8, 8), paint..color = i == lit ? color : color.withValues(alpha: color.a * 0.25));
       }
+      return;
+    }
+    if (_tracks[kind] case (_, final length)?) {
+      final at = const Cubic(0.65, 0, 0.35, 1).transform(progress.value);
+      if (kind == 'pill') {
+        Rect inset(double by) => (Offset.zero & size).deflate(by);
+        final inner = inset(4);
+        canvas
+          ..drawRRect(RRect.fromRectAndRadius(inset(1), Radius.circular(size.height / 2)), paint
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2)
+          ..drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(inner.left + at * (inner.width - length), inner.top, length, inner.height), Radius.circular(inner.height / 2)), accent);
+        return;
+      }
+      final track = kind == 'line' ? Rect.fromLTWH(0, (size.height - 1) / 2, size.width, 1) : Offset.zero & size;
+      canvas
+        ..drawRect(track, paint..color = color.withValues(alpha: color.a * (kind == 'line' ? 0.3 : 0.14)))
+        ..drawRect(Rect.fromLTWH(at * (size.width - length), 0, length, size.height), accent);
+      return;
+    }
+    if (kind == 'bracket') {
+      // 左上与右下的角括号围住文字，缓慢地张开与收拢；右上是主色的短标记。
+      const arm = 10.0, line = 2.0;
+      final d = 7 * (1 - Curves.easeInOut.transform(progress.value)), right = size.width - d, bottom = size.height - d;
+      canvas
+        ..drawRect(Rect.fromLTWH(d, d, arm, line), paint)
+        ..drawRect(Rect.fromLTWH(d, d + line, line, arm - line), paint)
+        ..drawRect(Rect.fromLTWH(right - arm, bottom - line, arm, line), paint)
+        ..drawRect(Rect.fromLTWH(right - line, bottom - arm, line, arm - line), paint)
+        ..drawRect(Rect.fromLTWH(right - 12, d, 12, 3), accent);
       return;
     }
     canvas
@@ -340,30 +458,36 @@ class _SpinnerPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SpinnerPainter old) => old.kind != kind || old.color != color;
+  bool shouldRepaint(_SpinnerPainter old) => old.kind != kind || old.color != color || old.mark != mark;
 }
 
 /// 用字母轮廓绘制，不受系统字体影响。
 class _SpinnerLabel extends StatelessWidget {
-  const _SpinnerLabel(this.text, this.color);
-  final String text;
+  const _SpinnerLabel(this.label, this.color);
+  final SkinLabel label;
   final Color color;
 
   @override
   Widget build(BuildContext context) {
-    final (size, path) = skinLetters(text, 8, face: 'mono', spacing: 0.41);
-    return CustomPaint(size: size, painter: _LettersPainter(path, color));
+    final (size, path) = skinLetters(label.text, label.size, face: label.face, stretch: label.stretch, spacing: label.spacing, italic: label.italic);
+    return CustomPaint(size: size, painter: _LettersPainter(path, color, skinStroke(label.face, label.size, label.outline)));
   }
 }
 
 class _LettersPainter extends CustomPainter {
-  const _LettersPainter(this.path, this.color);
+  const _LettersPainter(this.path, this.color, this.stroke);
   final Path path;
   final Color color;
 
-  @override
-  void paint(Canvas canvas, Size size) => canvas.drawPath(path, Paint()..color = color);
+  /// 描边的粗细；0 为实心。
+  final double stroke;
 
   @override
-  bool shouldRepaint(_LettersPainter old) => !identical(old.path, path) || old.color != color;
+  void paint(Canvas canvas, Size size) => canvas.drawPath(path, Paint()
+    ..color = color
+    ..style = stroke > 0 ? PaintingStyle.stroke : PaintingStyle.fill
+    ..strokeWidth = stroke);
+
+  @override
+  bool shouldRepaint(_LettersPainter old) => !identical(old.path, path) || old.color != color || old.stroke != stroke;
 }

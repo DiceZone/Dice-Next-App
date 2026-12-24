@@ -935,15 +935,13 @@ class _CoreUpdatePageState extends State<CoreUpdatePage> {
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(999),
-                      child: SizedBox(
-                        height: 5,
-                        child: StudioProgressBar(
-                          value: upd.totalBytes > 0
-                              ? (upd.downloadedBytes / upd.totalBytes)
-                                  .clamp(0.0, 1.0)
-                              : null,
-                          backgroundColor: tokens.hairline,
-                        ),
+                      child: StudioProgressBar(
+                        minHeight: 5,
+                        value: upd.totalBytes > 0
+                            ? (upd.downloadedBytes / upd.totalBytes)
+                                .clamp(0.0, 1.0)
+                            : null,
+                        backgroundColor: tokens.hairline,
                       ),
                     ),
                     const SizedBox(height: 8),

@@ -20,6 +20,7 @@ class SkinBox {
   SkinImage? get image => values['image'] as SkinImage?;
   SkinTexture? get texture => values['texture'] as SkinTexture?;
   List<SkinMark> get marks => values['marks'] as List<SkinMark>? ?? const [];
+  SkinBox withMarks(bool Function(SkinMark mark) keep) => SkinBox({...values, 'marks': marks.where(keep).toList()});
   SkinShadow? get shadow => values['shadow'] as SkinShadow?;
   SkinFont? get font => values['font'] as SkinFont?;
 
@@ -31,18 +32,11 @@ class SkinBox {
 
   /// 载入动画的样式，与整页载入时显示的文字。
   String get spinner => values['spinner'] as String? ?? 'ring';
-  String get label => values['label'] as String? ?? '';
+  SkinLabel? get label => values['label'] as SkinLabel?;
 
   /// 动态背景，每种最多一个。
   List<SkinEffect> get effects => values['effects'] as List<SkinEffect>? ?? const [];
   SkinMotion? get motion => values['motion'] as SkinMotion?;
-
-  /// 页首里页面名称或页码组合的高度；没有使用时为 0。
-  double get pageNameHeight => [
-        0.0,
-        for (final mark in marks)
-          if (mark.kind == 'index') mark.size * skinIndexHeight else if (mark.text == skinPageName) mark.size,
-      ].reduce(math.max);
 
   /// 页首右侧的页码组合。标题与说明需要为它让出位置。
   SkinMark? get sideIndex => marks.where((mark) => mark.kind == 'index' && mark.side.endsWith('r')).firstOrNull;
@@ -167,7 +161,7 @@ class SkinMark {
   final int rotate;
   final double x, y;
 
-  /// 装饰文字：bold 为粗体，mono 为等宽字体。
+  /// 装饰文字：bold 为粗体，mono 为等宽字体，line 为细线字母。
   final String face;
 
   /// 点阵的排数。
@@ -191,6 +185,17 @@ class SkinMark {
           _ => const {},
         },
       };
+}
+
+/// 载入动画旁的文字，用字母轮廓绘制。各项的含义与装饰文字相同。
+class SkinLabel {
+  const SkinLabel(this.text, {this.face = 'line', this.size = 9, this.outline = 0, this.stretch = 1, this.spacing = 0.32, this.italic = false});
+  final String text, face;
+  final double size, outline, stretch, spacing;
+  final bool italic;
+
+  Map<String, Object?> toJson() =>
+      {'text': text, 'face': face, 'size': size, 'outline': outline, 'stretch': stretch, 'spacing': spacing, 'italic': italic};
 }
 
 /// 元件的动效，见 [skinMotions]。

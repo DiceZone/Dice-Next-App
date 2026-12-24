@@ -14,10 +14,10 @@ import 'skin_theme.dart';
 bool skinPlays(BuildContext context) =>
     AppTokens.of(context).skin?.still == false && !MediaQuery.disableAnimationsOf(context) && TickerMode.valuesOf(context).enabled;
 
-/// 动态背景共用的时钟。没有画面使用时停止，App 在后台时不计时。
-class _Clock extends ChangeNotifier {
-  _Clock._();
-  static final instance = _Clock._();
+/// 动态背景与进度条共用的时钟。没有画面使用时停止，App 在后台时不计时。
+class SkinClock extends ChangeNotifier {
+  SkinClock._();
+  static final instance = SkinClock._();
 
   /// 每秒约 30 次。
   static const interval = 33;
@@ -151,7 +151,7 @@ class _BackdropState extends State<_Backdrop> {
 }
 
 class _EffectPainter extends CustomPainter {
-  _EffectPainter(this.box, this.tile, this.field) : super(repaint: field == null ? null : _Clock.instance);
+  _EffectPainter(this.box, this.tile, this.field) : super(repaint: field == null ? null : SkinClock.instance);
 
   final SkinBox box;
   final ui.Image? tile;
@@ -161,7 +161,7 @@ class _EffectPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final now = _Clock.instance.seconds, field = this.field;
+    final now = SkinClock.instance.seconds, field = this.field;
     for (final effect in box.effects) {
       if (effect.kind == 'marquee') {
         _marquee(canvas, size, effect, field == null ? 0 : now);

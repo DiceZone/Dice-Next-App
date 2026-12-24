@@ -2926,7 +2926,7 @@ class StudioMobilePrimaryShell extends StatelessWidget {
     final showBottomBar = activeTab != '/chat' || shell?.hideBottomBar != true;
 
     final Widget tabContent = SkinSurface(
-      decoration: tokens.page(pageBg),
+      decoration: tokens.page(pageBg, covered: showBottomBar),
       child: Stack(
         fit: StackFit.expand,
         children: [

@@ -187,9 +187,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Color _loadColor(double pct, AppTokens tokens) {
     if (!pct.isFinite || pct < 0) return tokens.mutedForeground;
-    if (pct >= 90) return const Color(0xFFEF4444);
-    if (pct >= 70) return const Color(0xFFF59E0B);
-    return const Color(0xFF22C55E);
+    return tokens.loadColor(pct);
   }
 
   @override
@@ -911,13 +909,11 @@ class _DashboardPageState extends State<DashboardPage> {
         const SizedBox(height: 7),
         ClipRRect(
           borderRadius: BorderRadius.circular(999),
-          child: SizedBox(
-            height: 6,
-            child: StudioProgressBar(
-              value: pct / 100.0,
-              backgroundColor: tokens.muted,
-              color: barColor,
-            ),
+          child: StudioProgressBar(
+            minHeight: 6,
+            value: pct / 100.0,
+            backgroundColor: tokens.muted,
+            color: barColor,
           ),
         ),
       ],
@@ -1138,13 +1134,11 @@ class _InteractiveMetricChartState extends State<_InteractiveMetricChart> {
         const SizedBox(height: 8),
         ClipRRect(
           borderRadius: BorderRadius.circular(999),
-          child: SizedBox(
-            height: 4.5,
-            child: StudioProgressBar(
-              value: percent / 100.0,
-              backgroundColor: tokens.muted,
-              color: widget.color,
-            ),
+          child: StudioProgressBar(
+            minHeight: 4.5,
+            value: percent / 100.0,
+            backgroundColor: tokens.muted,
+            color: widget.color,
           ),
         ),
         const SizedBox(height: 8),

@@ -4504,6 +4504,15 @@
     "opt_all": "依次变换",
     "field_x_percent": "水平位置（%）",
     "field_y_percent": "垂直位置（%）",
-    "part_scrollbar": "滚动条"
+    "part_scrollbar": "滚动条",
+    "tip_note": "进度条最前面的一小段与其余部分隔开，缓慢变暗再亮起。",
+    "opt_line": "细线",
+    "opt_tip": "前端明暗变化",
+    "color_loadLow": "占用率：较低",
+    "color_loadMedium": "占用率：70% 以上",
+    "color_loadHigh": "占用率：90% 以上",
+    "color_chart1": "折线 1",
+    "color_chart2": "折线 2",
+    "color_chart3": "折线 3"
   }
 }

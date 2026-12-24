@@ -140,10 +140,27 @@ extension SkinnedTokens on AppTokens {
   }
 
   /// 页面底。[color] 透明时（例如显示背景图片）不绘制皮肤的底色与底纹。
-  Decoration page(Color color, {List<BoxShadow>? boxShadow}) {
+  /// [covered] 用于大部分被另一层页面底盖住的外层：角上的文字与图形由盖在上面的那一层绘制，避免重复出现。
+  Decoration page(Color color, {List<BoxShadow>? boxShadow, bool covered = false}) {
     final base = BoxDecoration(color: color, boxShadow: boxShadow);
-    return color.a == 0 ? base : skinned('page', base);
+    if (color.a == 0) return base;
+    final look = skinned('page', base);
+    if (!covered || look is! SkinDecoration || look.box.marks.isEmpty) return look;
+    return SkinDecoration(_covered[look.box] ??= look.box.withMarks((mark) => mark.kind == 'dots'), base, look.images);
   }
+
+  /// 按原来的外观保存，外观不变时返回同一个对象，动态背景不会重新开始。
+  static final _covered = Expando<SkinBox>();
+
+  /// 皮肤配色里的颜色，例如占用率与折线；没有启用皮肤时为 [normal]。
+  Color skinColor(String key, Color normal) => skin?.loaded.skin.colors[skin!.mode]?[key] ?? normal;
+
+  /// 占用率的进度条与折线：低于 70%、低于 90%、90% 以上。
+  Color loadColor(double percent) => percent >= 90
+      ? skinColor('loadHigh', const Color(0xFFEF4444))
+      : percent >= 70
+          ? skinColor('loadMedium', const Color(0xFFF59E0B))
+          : skinColor('loadLow', const Color(0xFF22C55E));
 
   /// 状态色用作文字时的颜色：皮肤启用时由皮肤的状态色推出，否则为 [normal]。
   Color statusInk(Color status, Color normal, {required bool isDark}) => skin == null

@@ -4547,6 +4547,15 @@
     "opt_all": "順番に切り替え",
     "field_x_percent": "横の位置（%）",
     "field_y_percent": "縦の位置（%）",
-    "part_scrollbar": "スクロールバー"
+    "part_scrollbar": "スクロールバー",
+    "tip_note": "バーの先端の短い部分が区切られ、ゆっくり暗くなって再び明るくなります。",
+    "opt_line": "細い線",
+    "opt_tip": "先端の明滅",
+    "color_loadLow": "使用率：低",
+    "color_loadMedium": "使用率：70% 以上",
+    "color_loadHigh": "使用率：90% 以上",
+    "color_chart1": "折れ線 1",
+    "color_chart2": "折れ線 2",
+    "color_chart3": "折れ線 3"
   }
 }

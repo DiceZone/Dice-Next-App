@@ -15,6 +15,7 @@ import '../platform/android_bridge.dart';
 import '../platform/desktop_windows.dart';
 import '../platform/device_hardware.dart';
 import '../platform/performance_sampler.dart';
+import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../utils/core_time.dart';
@@ -508,7 +509,11 @@ class _MetricRowState extends State<_MetricRow> {
     final end = rows.lastOrNull?.t ?? 0;
     final start = end - widget.span;
     final latest = rows.lastOrNull;
-    final palette = [colors.success, colors.info, colors.warning];
+    final palette = [
+      colors.skinColor('chart1', colors.success),
+      colors.skinColor('chart2', colors.info),
+      colors.skinColor('chart3', colors.warning),
+    ];
     final peaks = [
       for (final metric in series)
         rows
@@ -521,8 +526,12 @@ class _MetricRowState extends State<_MetricRow> {
     final ratio = single && latest != null
         ? series.first.ratio(series.first.read(latest))
         : null;
-    if (ratio != null && ratio >= .70) {
-      palette[0] = ratio >= .90 ? colors.destructive : colors.warning;
+    if (ratio != null) {
+      palette[0] = ratio >= .90
+          ? colors.skinColor('loadHigh', colors.destructive)
+          : ratio >= .70
+              ? colors.skinColor('loadMedium', colors.warning)
+              : colors.skinColor('loadLow', colors.success);
     }
     final solo = _solo != null && _solo! < series.length && peaks[_solo!] >= 0
         ? _solo
