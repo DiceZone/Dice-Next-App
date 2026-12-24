@@ -44,6 +44,22 @@ function Assert-PeArchitecture([string]$path) {
 
 Assert-PeArchitecture (Join-Path $release 'dice_next_app.exe')
 
+# Compress-Archive in Windows PowerShell 5.1 ends folder names with a backslash,
+# which the launcher and other unzip tools take for files.
+function Write-Zip([string]$source, [string]$target) {
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $root = (Get-Item -LiteralPath $source).FullName.TrimEnd('\')
+    $zip = [IO.Compression.ZipFile]::Open($target, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
+            $name = $file.FullName.Substring($root.Length + 1).Replace('\', '/')
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file.FullName, $name)
+        }
+    } finally {
+        $zip.Dispose()
+    }
+}
+
 $pubspec = Get-Content (Join-Path $appRoot 'pubspec.yaml') -Raw
 if ($pubspec -notmatch '(?m)^version:\s*([0-9]+\.[0-9]+\.[0-9]+)(\+([0-9]+))?') { throw 'Cannot read the version in pubspec.yaml' }
 if (-not $Version) { $Version = $Matches[1] }
@@ -75,7 +91,7 @@ try {
         $launcher = Join-Path $stageRoot 'launcher'
         New-Item -ItemType Directory -Path $launcher | Out-Null
         Copy-Item (Join-Path $appRoot 'tool/windows_launcher.go') $launcher
-        Compress-Archive -Path (Join-Path $app '*') -DestinationPath (Join-Path $launcher 'app.zip')
+        Write-Zip $app (Join-Path $launcher 'app.zip')
         $name = "DiceNext-App-$Version-$Build-windows-$Architecture.exe"
         Push-Location $launcher
         try {
