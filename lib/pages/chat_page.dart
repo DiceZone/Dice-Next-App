@@ -3536,7 +3536,8 @@ class _ChatPageState extends State<ChatPage> {
       context, _chatFill(tokens, isDark));
 
     return Container(
-      color: showWallpaper
+      // Under a skin the page behind the list already shows its pattern.
+      color: showWallpaper || !isSplit && tokens.skin != null
           ? Colors.transparent
           : (isSplit ? tokens.card : StudioSurface.page(context, tokens.background)),
       child: Column(

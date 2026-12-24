@@ -512,7 +512,8 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
               );
 
         final mainPane = ColoredBox(
-          color: hasWallpaper ? Colors.transparent : pageBg,
+          // Under a skin the page behind already shows its pattern.
+          color: hasWallpaper || tokens.skin != null ? Colors.transparent : pageBg,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
