@@ -83,6 +83,7 @@ class _ExtensionsHubPageState extends State<ExtensionsHubPage> {
     final l10n = AppLocalizations.of(context);
     return _HubScaffold(
       title: l10n.t('nav.ext_mgmt'),
+      pageName: 'EXTENSIONS',
       storageKey: 'extensions-hub-list',
       onRefresh: _loadCounts,
       children: [
@@ -116,6 +117,7 @@ class DataHubPage extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return _HubScaffold(
       title: l10n.t('nav.data_mgmt'),
+      pageName: 'DATA',
       storageKey: 'data-hub-list',
       children: [
         for (final (index, item) in appDataGroup.children.indexed) ...[
@@ -160,6 +162,7 @@ class ControlHubPage extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return _HubScaffold(
       title: l10n.t('app.tab_control'),
+      pageName: 'CONTROL',
       storageKey: 'control-hub-list',
       isTab: true,
       children: [
@@ -217,6 +220,7 @@ Widget _hubRow(
 class _HubScaffold extends StatelessWidget {
   const _HubScaffold({
     required this.title,
+    required this.pageName,
     required this.storageKey,
     required this.children,
     this.isTab = false,
@@ -224,6 +228,7 @@ class _HubScaffold extends StatelessWidget {
   });
 
   final String title;
+  final String pageName;
   final String storageKey;
   final List<Widget> children;
   final bool isTab;
@@ -253,7 +258,7 @@ class _HubScaffold extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (!showBar) ...[
-                    V2PageHeader(title: title),
+                    V2PageHeader(title: title, pageName: pageName),
                     const SizedBox(height: 16),
                   ],
                   ...children,

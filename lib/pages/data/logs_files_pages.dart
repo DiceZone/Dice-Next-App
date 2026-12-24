@@ -1075,6 +1075,7 @@ class _FilesPageState extends DataSectionState<FilesPage> {
                     if (MediaQuery.sizeOf(context).width >= 860) ...[
                     V2PageHeader(
                       title: sectionTitle,
+                      pageName: 'FILES',
                       badge: _tab != 'images' ? null : V2Badge(
                         label: '$_total',
                         variant: V2BadgeVariant.neutral,

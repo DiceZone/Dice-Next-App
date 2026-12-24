@@ -22,6 +22,10 @@ class SkinBox {
   List<SkinMark> get marks => values['marks'] as List<SkinMark>? ?? const [];
   SkinShadow? get shadow => values['shadow'] as SkinShadow?;
   SkinFont? get font => values['font'] as SkinFont?;
+
+  /// 页首里页面名称的字高；没有使用时为 0。
+  double get pageNameHeight =>
+      [0.0, for (final mark in marks) if (mark.text == skinPageName) mark.size].reduce(math.max);
   List<double>? get pad => values['pad'] as List<double>?;
 
   /// 后者整项覆盖前者；只有 font 逐项合并。
@@ -29,7 +33,7 @@ class SkinBox {
     final result = {...values, ...over.values};
     final base = font, next = over.font;
     if (base != null && next != null) {
-      result['font'] = SkinFont(weight: next.weight ?? base.weight, spacing: next.spacing ?? base.spacing, upper: next.upper ?? base.upper);
+      result['font'] = SkinFont(weight: next.weight ?? base.weight, spacing: next.spacing ?? base.spacing, upper: next.upper ?? base.upper, italic: next.italic ?? base.italic);
     }
     return SkinBox(result);
   }
@@ -69,33 +73,75 @@ class SkinImage {
 }
 
 class SkinTexture {
-  const SkinTexture(this.kind, {this.color, this.size = 0, this.src = '', this.scale = 1});
+  const SkinTexture(this.kind, {this.color, this.size = 0, this.side = '', this.src = '', this.scale = 1});
   final String kind;
   final Color? color;
   final double size;
+
+  /// 半调网点靠近的一边：top 或 bottom。
+  final String side;
   final String src;
   final double scale;
   Map<String, Object?> toJson() => kind == 'image'
       ? {'kind': kind, 'src': src, 'scale': scale}
-      : {'kind': kind, 'color': skinHex(color!), 'size': size};
+      : {'kind': kind, 'color': skinHex(color!), 'size': size, if (side.isNotEmpty) 'side': side};
 }
 
 class SkinMark {
-  const SkinMark.corner(this.side, this.size, this.color)
-      : kind = 'corner', align = '', length = 0, stripes = false;
-  const SkinMark.bar(this.side, this.align, this.size, this.length, this.stripes, this.color) : kind = 'bar';
+  const SkinMark(
+    this.kind,
+    this.side,
+    this.size,
+    this.color, {
+    this.align = '',
+    this.length = 0,
+    this.pattern = '',
+    this.width = 0,
+    this.inset = 0,
+    this.text = '',
+    this.outline = 0,
+    this.stretch = 1,
+    this.spacing = 0,
+    this.italic = false,
+    this.rotate = 0,
+    this.x = 0,
+    this.y = 0,
+  });
+
+  /// bar 色条、corner 角标、bracket 角框、text 装饰文字。
   final String kind;
 
-  /// 色条为 left / right / top / bottom；角标为 tl / tr / br / bl。
+  /// 色条为 left / right / top / bottom；其余为 tl / tr / br / bl。
   final String side;
-  final String align;
   final double size;
-  final double length;
-  final bool stripes;
   final Color color;
-  Map<String, Object?> toJson() => kind == 'corner'
-      ? {'kind': kind, 'at': side, 'size': size, 'color': skinHex(color)}
-      : {'kind': kind, 'side': side, 'align': align, 'size': size, 'length': length, 'pattern': stripes ? 'stripes' : 'solid', 'color': skinHex(color)};
+
+  /// 色条：solid、stripes 或 checker。
+  final String align, pattern;
+  final double length;
+
+  /// 角框的线宽与内缩。
+  final double width, inset;
+
+  /// 装饰文字。
+  final String text;
+  final double outline, stretch, spacing;
+  final bool italic;
+  final int rotate;
+  final double x, y;
+
+  Map<String, Object?> toJson() => {
+        'kind': kind,
+        kind == 'bar' ? 'side' : 'at': side,
+        'size': size,
+        'color': skinHex(color),
+        ...switch (kind) {
+          'bar' => {'align': align, 'length': length, 'pattern': pattern},
+          'bracket' => {'width': width, 'inset': inset},
+          'text' => {'text': text, 'outline': outline, 'stretch': stretch, 'spacing': spacing, 'italic': italic, 'rotate': rotate, 'x': x, 'y': y},
+          _ => const {},
+        },
+      };
 }
 
 class SkinShadow {
@@ -106,10 +152,10 @@ class SkinShadow {
 }
 
 class SkinFont {
-  const SkinFont({this.weight, this.spacing, this.upper});
+  const SkinFont({this.weight, this.spacing, this.upper, this.italic});
   final double? weight, spacing;
-  final bool? upper;
-  Map<String, Object?> toJson() => {'weight': ?weight, 'spacing': ?spacing, 'upper': ?upper};
+  final bool? upper, italic;
+  Map<String, Object?> toJson() => {'weight': ?weight, 'spacing': ?spacing, 'upper': ?upper, 'italic': ?italic};
 }
 
 class SkinPart {

@@ -309,7 +309,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    V2PageHeader(title: l10n.t('nav.statistics')),
+                    V2PageHeader(title: l10n.t('nav.statistics'), pageName: 'STATISTICS'),
                     const SizedBox(height: 16),
                     if (_loadFailed) ...[
                       LoadFailureBanner(onRetry: _load),

@@ -721,6 +721,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
                 V2PageHeader(
                   title: l10n.t('adapters.title'),
                   description: l10n.t('adapters.subtitle'),
+                  pageName: 'CONNECTIONS',
                   badge: _adapters.isNotEmpty
                       ? V2Badge(
                           label: '${_adapters.length}',

@@ -15,6 +15,7 @@ import '../theme/dice_logo.dart';
 import '../widgets/brand_icons.dart';
 import '../widgets/overflow_text.dart';
 import '../widgets/secret_text_field.dart';
+import '../widgets/theme_switch.dart';
 import '../widgets/v2_ui.dart';
 import 'panel_password.dart';
 import 'sso_login.dart';
@@ -615,11 +616,7 @@ class _AuthGateState extends State<AuthGate> {
         const SizedBox(width: 8),
         InkWell(
           borderRadius: BorderRadius.circular(tokens.r(15)),
-          onTap: app.skin?.lockedMode != null
-              ? null
-              : () => app.cycleThemeMode(
-                    MediaQuery.platformBrightnessOf(context),
-                  ),
+          onTap: () => switchThemeMode(context, app),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(

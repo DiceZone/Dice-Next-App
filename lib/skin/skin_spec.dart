@@ -41,6 +41,7 @@ class SkinPartSpec {
 
 const _box = ['fill', 'text', 'border', 'shape', 'image', 'texture', 'marks', 'shadow', 'font'];
 const _flat = ['fill', 'text', 'border', 'texture', 'marks', 'font'];
+const _header = ['fill', 'border', 'shape', 'image', 'texture', 'marks', 'pad'];
 const _title = ['fill', 'text', 'shape', 'texture', 'marks', 'font', 'pad'];
 const _button = [SkinState.hover, SkinState.pressed, SkinState.focus, SkinState.disabled];
 
@@ -49,6 +50,7 @@ const Map<String, SkinPartSpec> skinParts = {
   'sidebar': SkinPartSpec(_flat),
   'topbar': SkinPartSpec(_flat),
   'nav.item': SkinPartSpec(_box, [SkinState.hover, SkinState.selected, SkinState.pressed, SkinState.focus]),
+  'page.header': SkinPartSpec(_header),
   'page.title': SkinPartSpec(_title),
   'section.title': SkinPartSpec(_title),
   'card': SkinPartSpec(_box),
@@ -80,6 +82,26 @@ const Map<String, SkinPartSpec> skinParts = {
   'table.header': SkinPartSpec(_flat),
   'table.row': SkinPartSpec(_flat, [SkinState.hover, SkinState.selected]),
 };
+
+/// 各种底纹的最小、最大与默认大小。
+const Map<String, (double, double, double)> skinTextureSizes = {
+  'dots': (3, 64, 12), 'grid': (3, 64, 12), 'stripes': (3, 64, 12), 'cross': (8, 96, 32), 'checker': (3, 64, 12),
+  'contour': (200, 1200, 640), 'halftone': (4, 24, 8),
+};
+
+/// 半调网点由边缘向内逐行缩小的行数。
+const int skinHalftoneRows = 14;
+
+const int skinMaxMarks = 8;
+
+/// 装饰文字里代表当前页面英文名称的写法，只能用在 page.header。
+const String skinPageName = '{page}';
+
+/// 页面名称最多占页首宽度的比例，避免在窄屏上压住标题。
+const double skinPageNameSpan = 0.62;
+
+/// 装饰文字可以使用的字符；其余字符会被去掉。
+const String skinTextChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#%&()+-./:<>?[]_|'*= ";
 
 /// 分组：只用来被同名零件继承，自身不对应界面元素。
 const skinGroups = ['button', 'badge'];

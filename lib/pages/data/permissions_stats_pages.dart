@@ -213,7 +213,7 @@ class _PermissionsPageState extends DataSectionState<PermissionsPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (MediaQuery.sizeOf(context).width >= 860) ...[
-                      V2PageHeader(title: sectionTitle),
+                      V2PageHeader(title: sectionTitle, pageName: 'PERMISSIONS'),
                       const SizedBox(height: 16),
                     ],
                     if (selectedPart == 'base')

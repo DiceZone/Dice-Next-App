@@ -628,6 +628,7 @@ class _GroupsPageState extends DataSectionState<GroupsPage> {
                 if (MediaQuery.sizeOf(context).width >= 860) ...[
                 V2PageHeader(
                   title: sectionTitle,
+                  pageName: 'GROUPS',
                   badge: V2Badge(
                     label: '${filtered.length}',
                     variant: V2BadgeVariant.neutral,
@@ -1585,6 +1586,7 @@ class _PlayersPageState extends DataSectionState<PlayersPage> {
                 if (MediaQuery.sizeOf(context).width >= 860) ...[
                 V2PageHeader(
                   title: sectionTitle,
+                  pageName: 'PLAYERS',
                   badge: V2Badge(
                     label: '${filtered.length}',
                     variant: V2BadgeVariant.neutral,

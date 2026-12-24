@@ -3,10 +3,10 @@
   "id": "industrial",
   "name": { "zh-Hans": "工业", "zh-Hant": "工業", "en": "Industrial", "ja": "インダストリアル" },
   "description": {
-    "zh-Hans": "黑白底色、亮黄标记与切角外框。",
-    "zh-Hant": "黑白底色、亮黃標記與切角外框。",
-    "en": "Black and white surfaces with bright yellow markers and cut corners.",
-    "ja": "白黒の面に明るい黄色のマーカーと角を落とした枠。"
+    "zh-Hans": "黑白底色、等高线底纹、亮黄标记与切角外框。",
+    "zh-Hant": "黑白底色、等高線底紋、亮黃標記與切角外框。",
+    "en": "Black and white surfaces with contour lines, bright yellow markers and cut corners.",
+    "ja": "白黒の面に等高線、明るい黄色のマーカーと角を落とした枠。"
   },
   "version": "1.0.0",
   "author": "Dice!Next",
@@ -31,7 +31,13 @@
     }
   },
   "parts": {
-    "page": { "texture": { "kind": "grid", "color": "$foreground/4", "size": 24 } },
+    "page": {
+      "texture": { "kind": "contour", "color": { "light": "$foreground/11", "dark": "$foreground/9" }, "size": 720 },
+      "marks": [{ "kind": "text", "text": "DICE!NEXT", "at": "br", "size": 56, "color": "$foreground/6", "rotate": -90, "x": 10, "y": 24 }]
+    },
+    "page.header": {
+      "marks": [{ "kind": "text", "text": "{page}", "at": "tr", "size": 56, "stretch": 1.1, "color": { "light": "$foreground/10", "dark": "$foreground/12" } }]
+    },
     "topbar": {
       "marks": [{ "kind": "bar", "side": "bottom", "align": "start", "size": 4, "length": 10, "pattern": "stripes", "color": "$foreground" }]
     },

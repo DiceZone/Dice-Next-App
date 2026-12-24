@@ -4255,10 +4255,10 @@
   "skin": {
     "title": "Skin",
     "desc": "Change how buttons, cards, menus and other controls look. Applies to this browser only.",
-    "help": "A skin changes colors, outlines, textures and markers. Page layout and features stay the same. Light and dark are still set under Theme.",
+    "help": "A skin changes colors, outlines, textures and markers. Page layout and features stay the same. Light and dark are still set under Theme; a skin with only one of them stays in that mode.",
     "recover": "Open the address with ?skin=off at the end to return to the default skin.",
     "default_desc": "The original panel look.",
-    "only_light": "This skin only has a light mode.",
-    "only_dark": "This skin only has a dark mode."
+    "only_light": "This skin only has a light mode, so dark mode is unavailable. Choose another skin to switch.",
+    "only_dark": "This skin only has a dark mode, so light mode is unavailable. Choose another skin to switch."
   }
 }

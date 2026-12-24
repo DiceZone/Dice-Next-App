@@ -91,11 +91,13 @@ extension SkinnedTokens on AppTokens {
   /// 元件 [part] 的外观。没有启用皮肤，或皮肤没有更改这个零件时，原样返回 [base]。
   ///
   /// [own] 列出由调用处指定、带有含义的内容（例如红色的外框），皮肤不覆盖它们。
-  Decoration skinned(String part, BoxDecoration base, {Set<SkinState> states = const {}, Set<String> own = const {}}) {
+  ///
+  /// [pageName] 是页首装饰文字使用的英文页面名称。
+  Decoration skinned(String part, BoxDecoration base, {Set<SkinState> states = const {}, Set<String> own = const {}, String pageName = ''}) {
     final box = skinBox(part, states);
     if (box == null || box.values.isEmpty) return base;
     final kept = own.isEmpty ? box : SkinBox({for (final MapEntry(:key, :value) in box.values.entries) if (!own.contains(key)) key: value});
-    return SkinDecoration(kept, base, skin!.loaded.images);
+    return SkinDecoration(kept, base, skin!.loaded.images, pageName: pageName);
   }
 
   /// 与 [skinned] 相同，供由 Material 绘制底色与阴影的元件使用。
@@ -128,6 +130,7 @@ extension SkinText on SkinBox? {
     return normal.copyWith(
       color: box.text,
       fontWeight: font?.weight == null ? null : FontWeight.values[(font!.weight! / 100).round() - 1],
+      fontStyle: font?.italic == null ? null : font!.italic! ? FontStyle.italic : FontStyle.normal,
       letterSpacing: font?.spacing == null ? null : font!.spacing! * (normal.fontSize ?? 14),
     );
   }

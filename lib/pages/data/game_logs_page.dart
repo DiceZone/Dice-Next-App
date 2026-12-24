@@ -960,6 +960,7 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
                     if (MediaQuery.sizeOf(context).width >= 860) ...[
                       V2PageHeader(
                         title: sectionTitle,
+                        pageName: 'RECORDS',
                         badge: V2Badge(label: '${list.total}', variant: V2BadgeVariant.neutral),
                         description: l10n.t('logs.subtitle'),
                       ),

@@ -257,6 +257,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 V2PageHeader(
                   title: l10n.t('nav.dashboard'),
                   description: l10n.t('dashboard.subtitle'),
+                  pageName: 'OVERVIEW',
                 ),
                 const SizedBox(height: 20),
 

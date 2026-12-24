@@ -9,6 +9,7 @@ import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
 import 'package:dice_next_app/theme/app_tokens.dart';
 import 'package:dice_next_app/theme/personalization.dart';
+import 'package:dice_next_app/widgets/theme_switch.dart';
 import 'package:dice_next_app/widgets/v2_ui.dart';
 import 'package:dice_next_app/ws/ws_client.dart';
 import 'package:flutter/gestures.dart';
@@ -160,6 +161,48 @@ void main() {
     await mouse.moveTo(tester.getCenter(button));
     await tester.pumpAndSettle();
     expect(look(), isNot(normal));
+  });
+
+  testWidgets('a dark-only skin explains why the mode cannot be switched', (tester) async {
+    final app = _app();
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: false, discoverLocalCore: false));
+    await app.setThemeMode(ThemeMode.light);
+    await tester.pumpWidget(_host(
+      app,
+      Builder(builder: (context) => TextButton(onPressed: () => switchThemeMode(context, app), child: const Text('切换'))),
+    ));
+    final note = find.textContaining('不能切换为浅色');
+    await tester.tap(find.text('切换'));
+    await tester.pump();
+    expect(app.themeMode, isNot(ThemeMode.light));
+    expect(note, findsNothing);
+
+    await app.setThemeMode(ThemeMode.light);
+    await tester.runAsync(() => app.setSkin('street'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('切换'));
+    await tester.pump();
+    expect(note, findsOneWidget);
+    expect(app.themeMode, ThemeMode.light);
+    expect(app.shownThemeMode, ThemeMode.dark);
+  });
+
+  testWidgets('the page header shows its English name only when the skin asks for it', (tester) async {
+    final app = _app();
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: false, discoverLocalCore: false));
+    await tester.pumpWidget(_host(app, const V2PageHeader(title: '数据统计', pageName: 'STATISTICS')));
+    final height = tester.getSize(find.byType(V2PageHeader)).height;
+    Finder named() => find.byWidgetPredicate(
+        (widget) => widget is Container && widget.decoration is SkinDecoration && (widget.decoration! as SkinDecoration).pageName == 'STATISTICS');
+    expect(named(), findsNothing);
+
+    await tester.runAsync(() => app.setSkin('industrial'));
+    await tester.pumpAndSettle();
+    expect(named(), findsOneWidget);
+    expect(tester.getSize(find.byType(V2PageHeader)).height, greaterThan(height));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('settings: choose a skin, then return to the default', (tester) async {

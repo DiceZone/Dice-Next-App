@@ -25,6 +25,7 @@ import '../widgets/draggable_panel.dart';
 import '../widgets/overflow_text.dart';
 import '../widgets/secret_text_field.dart';
 import '../widgets/v2_ui.dart';
+import '../widgets/theme_switch.dart';
 import '../widgets/windows_frame_style.dart';
 import 'about_page.dart';
 import 'bot_basic_settings_view.dart';
@@ -1800,7 +1801,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 mode: ThemeMode.light,
                 label: l10n.t('settings.theme_light'),
                 skin: skin,
-                selected: !followSystem && app.themeMode == ThemeMode.light,
+                selected: !(followSystem && lockedMode == null) && app.shownThemeMode == ThemeMode.light,
                 onTap: () => app.setThemeMode(ThemeMode.light),
               ),
             ),
@@ -1812,7 +1813,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 mode: ThemeMode.dark,
                 label: l10n.t('settings.theme_dark'),
                 skin: skin,
-                selected: !followSystem && app.themeMode == ThemeMode.dark,
+                selected: !(followSystem && lockedMode == null) && app.shownThemeMode == ThemeMode.dark,
                 onTap: () => app.setThemeMode(ThemeMode.dark),
               ),
             ),
@@ -1826,11 +1827,7 @@ class _SettingsPageState extends State<SettingsPage> {
       children: [
         StudioGroupedSection(
           title: l10n.t('settings.theme'),
-          footer: switch (lockedMode) {
-            ThemeMode.light => l10n.t('skin.only_light'),
-            ThemeMode.dark => l10n.t('skin.only_dark'),
-            _ => null,
-          },
+          footer: lockedThemeNote(context, app),
           children: [
             IgnorePointer(
               ignoring: fixedMode,

@@ -23,6 +23,7 @@ import '../widgets/brand_icons.dart';
 import '../widgets/overflow_text.dart';
 import '../widgets/studio_form_sheet.dart';
 import '../widgets/v2_ui.dart';
+import '../widgets/theme_switch.dart';
 import '../widgets/windows_caption_bar.dart';
 import 'app_nav_catalog.dart';
 import 'app_router.dart';
@@ -517,7 +518,7 @@ class _AppShellState extends State<AppShell> {
     );
     if (result == null || !context.mounted) return;
     if (result == 'action:theme') {
-      await app.cycleThemeMode(MediaQuery.platformBrightnessOf(context));
+      await switchThemeMode(context, app);
     } else if (result == 'action:core') {
       await _showCoreUrlDialog(context, app);
     } else if (result == 'action:browser') {
@@ -1400,17 +1401,13 @@ class _ThemeSvgButtonState extends State<_ThemeSvgButton> {
     final tokens = AppTokens.of(context);
     final l10n = AppLocalizations.of(context);
     return Tooltip(
-      message: l10n.t('header.toggle_theme'),
+      message: lockedThemeNote(context, widget.app) ?? l10n.t('header.toggle_theme'),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
-          onTap: widget.app.skin?.lockedMode != null
-              ? null
-              : () => widget.app.cycleThemeMode(
-                    MediaQuery.platformBrightnessOf(context),
-                  ),
+          onTap: () => switchThemeMode(context, widget.app),
           child: Container(
             width: widget.large ? 44 : 30,
             height: widget.large ? 44 : 30,

@@ -5,17 +5,22 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import 'skin.dart';
+import 'skin_glyphs.dart';
+import 'skin_spec.dart';
 
 /// 皮肤里引用的图片，键为 `images/...`。
 typedef SkinImages = Map<String, ui.Image>;
 
 /// 按皮肤绘制一个元件。[base] 是元件原有外观，皮肤没有更改的内容沿用它。
 class SkinDecoration extends Decoration {
-  const SkinDecoration(this.box, this.base, this.images);
+  const SkinDecoration(this.box, this.base, this.images, {this.pageName = ''});
 
   final SkinBox box;
   final BoxDecoration base;
   final SkinImages images;
+
+  /// 当前页面的英文名称，只有页首使用。
+  final String pageName;
 
   // 外框不影响元件尺寸：内边距始终与原有外观一致。
   @override
@@ -72,7 +77,7 @@ class SkinDecoration extends Decoration {
     }
     final from = a._border, to = b._border;
     if (from != null && to != null) values['border'] = SkinBorder(Color.lerp(from.color, to.color, t)!, to.width);
-    return SkinDecoration(SkinBox(values), b.base, b.images);
+    return SkinDecoration(SkinBox(values), b.base, b.images, pageName: b.pageName);
   }
 
   @override
@@ -142,6 +147,26 @@ class SkinDecoration extends Decoration {
     // 靠前的标记画在上层。
     for (final mark in box.marks.reversed) {
       final paint = Paint()..color = mark.color;
+      if (mark.kind == 'text') {
+        _text(canvas, rect, mark);
+        continue;
+      }
+      if (mark.kind == 'bracket') {
+        final right = mark.side.endsWith('r'), bottom = mark.side.startsWith('b'), half = mark.width / 2;
+        final corner = Offset(right ? rect.right - mark.inset - half : rect.left + mark.inset + half,
+            bottom ? rect.bottom - mark.inset - half : rect.top + mark.inset + half);
+        final arm = mark.size - half;
+        canvas.drawPath(
+          Path()
+            ..moveTo(corner.dx, corner.dy + (bottom ? -arm : arm))
+            ..lineTo(corner.dx, corner.dy)
+            ..lineTo(corner.dx + (right ? -arm : arm), corner.dy),
+          paint
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = mark.width,
+        );
+        continue;
+      }
       if (mark.kind == 'corner') {
         final (corner, x, y) = switch (mark.side) {
           'tl' => (rect.topLeft, 1, 1),
@@ -162,17 +187,66 @@ class SkinDecoration extends Decoration {
       final along = switch (mark.align) { 'start' => -1.0, 'end' => 1.0, _ => 0.0 };
       final across = mark.side == 'left' || mark.side == 'top' ? -1.0 : 1.0;
       final bar = (vertical ? Alignment(across, along) : Alignment(along, across)).inscribe(size, rect);
-      if (!mark.stripes) {
+      if (mark.pattern == 'solid') {
         canvas.drawRect(bar, paint);
-      } else {
-        canvas.save();
-        canvas.clipRect(bar);
-        _diagonals(canvas, bar, 4, 8, mark.color);
-        canvas.restore();
+        continue;
       }
+      canvas.save();
+      canvas.clipRect(bar);
+      if (mark.pattern == 'stripes') {
+        _diagonals(canvas, bar, 4, 8, mark.color);
+      } else {
+        // 两行方格，靠边缘的一行在先；另一行错开一格。
+        final cell = mark.size / 2, length = vertical ? bar.height : bar.width;
+        final near = mark.side == 'left' || mark.side == 'top';
+        final squares = <Offset>[];
+        for (var row = 0; row < 2; row++) {
+          final depth = (near ? row + 0.5 : 1.5 - row) * cell;
+          for (var at = row * cell; at < length; at += cell * 2) {
+            squares.add(bar.topLeft + (vertical ? Offset(depth, at + cell / 2) : Offset(at + cell / 2, depth)));
+          }
+        }
+        _squares(canvas, squares, cell, mark.color);
+      }
+      canvas.restore();
     }
     canvas.restore();
   }
+
+  void _text(Canvas canvas, Rect rect, SkinMark mark) {
+    final named = mark.text == skinPageName;
+    final text = named ? pageName : mark.text;
+    if (text.isEmpty) return;
+    var (size, path) = skinTextPath(mark, text, mark.size);
+    final limit = rect.width * skinPageNameSpan;
+    if (named && size.width > limit) (size, path) = skinTextPath(mark, text, mark.size * limit / size.width);
+    final area = mark.rotate == 0 ? size : size.flipped;
+    canvas.save();
+    canvas.translate(
+      mark.side.endsWith('r') ? rect.right - mark.x - area.width : rect.left + mark.x,
+      mark.side.startsWith('b') ? rect.bottom - mark.y - area.height : rect.top + mark.y,
+    );
+    if (mark.rotate == 90) {
+      canvas.translate(area.width, 0);
+      canvas.rotate(math.pi / 2);
+    } else if (mark.rotate == -90) {
+      canvas.translate(0, area.height);
+      canvas.rotate(-math.pi / 2);
+    }
+    canvas.drawPath(path, Paint()
+      ..color = mark.color
+      ..style = mark.outline > 0 ? PaintingStyle.stroke : PaintingStyle.fill
+      ..strokeWidth = mark.outline);
+    canvas.restore();
+  }
+
+  static void _squares(Canvas canvas, List<Offset> centers, double size, Color color) => canvas.drawPoints(
+      ui.PointMode.points,
+      centers,
+      Paint()
+        ..color = color
+        ..strokeWidth = size
+        ..strokeCap = StrokeCap.square);
 
   void _texture(Canvas canvas, Rect rect, SkinTexture texture) {
     if (texture.kind == 'image') {
@@ -185,7 +259,60 @@ class SkinDecoration extends Decoration {
       return;
     }
     final size = texture.size, color = texture.color!;
-    if (texture.kind == 'stripes') return _diagonals(canvas, rect, 1, size, color);
+    switch (texture.kind) {
+      case 'stripes':
+        return _diagonals(canvas, rect, 1, size, color);
+      case 'contour':
+        final scale = size / 1000;
+        for (var y = rect.top; y < rect.bottom; y += size) {
+          for (var x = rect.left; x < rect.right; x += size) {
+            canvas.save();
+            canvas.clipRect(Rect.fromLTWH(x, y, size, size));
+            canvas.translate(x, y);
+            canvas.scale(scale);
+            canvas.drawPath(skinContour, Paint()
+              ..color = color
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1 / scale);
+            canvas.restore();
+          }
+        }
+        return;
+      case 'checker':
+        return _squares(canvas, [
+          for (var (y, row) = (rect.top + size / 2, 0); y - size / 2 < rect.bottom; y += size, row++)
+            for (var x = rect.left + size * (row.isEven ? 1.5 : 0.5); x - size / 2 < rect.right; x += size * 2) Offset(x, y),
+        ], size, color);
+      case 'halftone':
+        final top = texture.side == 'top';
+        for (var row = 0; row < skinHalftoneRows; row++) {
+          final y = top ? rect.top + (row + 0.5) * size : rect.bottom - (row + 0.5) * size;
+          canvas.drawPoints(
+            ui.PointMode.points,
+            [for (var x = rect.left + (row.isEven ? size / 2 : 0); x - size / 2 < rect.right; x += size) Offset(x, y)],
+            Paint()
+              ..color = color
+              ..strokeWidth = size * (1 - (row + 0.5) / skinHalftoneRows)
+              ..strokeCap = StrokeCap.round,
+          );
+        }
+        return;
+      case 'cross':
+        final middle = (size / 2).floor() + 0.5, arm = math.max(2.5, (size / 10).round() + 0.5);
+        canvas.drawPoints(
+          ui.PointMode.lines,
+          [
+            for (var y = rect.top + middle; y - arm < rect.bottom; y += size)
+              for (var x = rect.left + middle; x - arm < rect.right; x += size) ...[
+                Offset(x - arm, y), Offset(x + arm, y), Offset(x, y - arm), Offset(x, y + arm),
+              ],
+          ],
+          Paint()
+            ..color = color
+            ..strokeWidth = 1,
+        );
+        return;
+    }
     final points = <double>[];
     if (texture.kind == 'grid') {
       for (var x = rect.left + 0.5; x < rect.right; x += size) {
@@ -244,10 +371,10 @@ class SkinDecoration extends Decoration {
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) || other is SkinDecoration && identical(other.box, box) && other.base == base && identical(other.images, images);
+      identical(this, other) || other is SkinDecoration && identical(other.box, box) && other.base == base && other.pageName == pageName && identical(other.images, images);
 
   @override
-  int get hashCode => Object.hash(identityHashCode(box), base);
+  int get hashCode => Object.hash(identityHashCode(box), base, pageName);
 }
 
 class _SkinPainter extends BoxPainter {

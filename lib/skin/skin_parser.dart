@@ -57,7 +57,7 @@ typedef _Report = void Function(String level, String path, String code, [String?
     parts[part] = {
       for (final mode in SkinMode.values)
         mode: _part(part, spec, layers, own,
-            _Reader(modes.contains(mode) ? mode : modes.first, colors[mode]!, spec.allows, mode == modes.first ? report : _silent)),
+            _Reader(part, modes.contains(mode) ? mode : modes.first, colors[mode]!, spec.allows, mode == modes.first ? report : _silent)),
     };
   }
 
@@ -146,7 +146,8 @@ double _number(Object? value, double min, double max, double fallback) =>
 String? _image(Object? value) => value is String && _imagePath.hasMatch(value) && !value.contains('..') ? value : null;
 
 class _Reader {
-  const _Reader(this.mode, this.palette, this.allows, this.report);
+  const _Reader(this.part, this.mode, this.palette, this.allows, this.report);
+  final String part;
   final SkinMode mode;
   final Map<String, Color> palette;
   final List<String> allows;
@@ -239,8 +240,8 @@ class _Reader {
       if (marks == null) {
         result['marks'] = null;
       } else if (marks is List) {
-        result['marks'] = [for (final (i, mark) in marks.take(4).indexed) ?_mark(mark, '$path.marks.$i')];
-        if (marks.length > 4) bad('marks', 'too_many');
+        result['marks'] = [for (final (i, mark) in marks.take(skinMaxMarks).indexed) ?_mark(mark, '$path.marks.$i')];
+        if (marks.length > skinMaxMarks) bad('marks', 'too_many');
       } else {
         bad('marks');
       }
@@ -255,6 +256,7 @@ class _Reader {
           weight: font.containsKey('weight') ? (_number(font['weight'], 400, 800, 500) / 100).round() * 100.0 : null,
           spacing: font.containsKey('spacing') ? _number(font['spacing'], 0, 0.2, 0) : null,
           upper: font.containsKey('upper') ? font['upper'] == true : null,
+          italic: font.containsKey('italic') ? font['italic'] == true : null,
         );
       } else {
         bad('font');
@@ -273,21 +275,53 @@ class _Reader {
       final src = _image(raw['src']);
       return src == null ? null : SkinTexture('image', src: src, scale: _number(raw['scale'], 1, 4, 1));
     }
-    if (!const ['dots', 'grid', 'stripes'].contains(kind)) return null;
+    final range = skinTextureSizes[kind];
+    if (range == null) return null;
     final value = color(raw['color'] ?? r'$foreground/8', '$path.color');
-    return value == null ? null : SkinTexture(kind as String, color: value, size: _number(raw['size'], 3, 64, 12));
+    if (value == null) return null;
+    final (min, max, fallback) = range;
+    return SkinTexture(kind as String,
+        color: value, size: _number(raw['size'], min, max, fallback), side: kind != 'halftone' ? '' : raw['side'] == 'top' ? 'top' : 'bottom');
+  }
+
+  String _markText(Object? value) {
+    if (value == skinPageName) return part == 'page.header' ? skinPageName : '';
+    if (value is! String) return '';
+    final text = value.toUpperCase().split('').where(skinTextChars.contains).join().replaceAll(RegExp(' +'), ' ').trim();
+    return (text.length > 48 ? text.substring(0, 48) : text).trim();
   }
 
   SkinMark? _mark(Object? source, String path) {
     final raw = _object(source);
     final value = raw == null ? null : color(raw['color'] ?? r'$primary', '$path.color');
     if (raw != null && value != null) {
-      if (raw['kind'] == 'corner' && const ['tl', 'tr', 'br', 'bl'].contains(raw['at'])) {
-        return SkinMark.corner(raw['at'] as String, _number(raw['size'], 2, 32, 8), value);
+      final corner = const ['tl', 'tr', 'br', 'bl'].contains(raw['at']) ? raw['at'] as String : null;
+      if (raw['kind'] == 'corner' && corner != null) {
+        return SkinMark('corner', corner, _number(raw['size'], 2, 32, 8), value);
       }
       if (raw['kind'] == 'bar' && const ['left', 'right', 'top', 'bottom'].contains(raw['side'])) {
-        return SkinMark.bar(raw['side'] as String, const ['start', 'end'].contains(raw['align']) ? raw['align'] as String : 'center',
-            _number(raw['size'], 1, 16, 3), _number(raw['length'], 5, 100, 100), raw['pattern'] == 'stripes', value);
+        return SkinMark('bar', raw['side'] as String, _number(raw['size'], 1, 16, 3), value,
+            align: const ['start', 'end'].contains(raw['align']) ? raw['align'] as String : 'center',
+            length: _number(raw['length'], 5, 100, 100),
+            pattern: const ['stripes', 'checker'].contains(raw['pattern']) ? raw['pattern'] as String : 'solid');
+      }
+      if (raw['kind'] == 'bracket' && corner != null) {
+        return SkinMark('bracket', corner, _number(raw['size'], 4, 48, 12), value,
+            width: _number(raw['width'], 1, 6, 2), inset: _number(raw['inset'], 0, 24, 0));
+      }
+      if (raw['kind'] == 'text' && corner != null) {
+        final text = _markText(raw['text']);
+        if (text.isNotEmpty) {
+          return SkinMark('text', corner, _number(raw['size'], 6, 160, 24), value,
+              text: text,
+              outline: _number(raw['outline'], 0, 4, 0),
+              stretch: _number(raw['stretch'], 0.5, 1.6, 1),
+              spacing: _number(raw['spacing'], 0, 1, 0),
+              italic: raw['italic'] == true,
+              rotate: raw['rotate'] == 90 || raw['rotate'] == -90 ? (raw['rotate'] as num).toInt() : 0,
+              x: _number(raw['x'], -64, 64, 0),
+              y: _number(raw['y'], -64, 64, 0));
+        }
       }
     }
     report('warning', path, 'value');
@@ -296,7 +330,7 @@ class _Reader {
 }
 
 const _surfaces = {
-  'page': 'background', 'page.title': 'background', 'topbar': 'card', 'sidebar': 'sidebar', 'nav.item': 'sidebar',
+  'page': 'background', 'page.header': 'background', 'page.title': 'background', 'topbar': 'card', 'sidebar': 'sidebar', 'nav.item': 'sidebar',
   'dialog': 'card', 'menu': 'popover', 'menu.item': 'popover', 'tooltip': 'popover',
 };
 
@@ -312,7 +346,11 @@ void _checkContrast(Skin skin, SkinMode mode, _Report report) {
     if (ratio < least) report('warning', 'colors.${mode.name}.$front', 'contrast', '$back ${ratio.toStringAsFixed(1)}');
   }
   for (final MapEntry(key: part, value: entry) in skin.parts.entries) {
-    final under = colors[_surfaces[part] ?? 'card']!;
+    final base = colors[_surfaces[part] ?? 'card']!;
+    // 选项与菜单项放在各自的底上。
+    final holder = switch (part) { 'tabs.item' => 'tabs', 'menu.item' => 'menu', _ => null };
+    final held = skin.parts[holder]?[mode]?.normal.values['fill'];
+    final under = held is Color ? skinFlatten(held, base) : base;
     for (final (state, box) in [('', entry[mode]!.normal), for (final item in entry[mode]!.states.entries) (item.key.name, item.value)]) {
       if (box.text == null || box.image != null || state == 'disabled') continue;
       final fill = box.values['fill'];

@@ -527,6 +527,7 @@ class _RuntimeLogsPageState extends State<RuntimeLogsPage> {
                     V2PageHeader(
                       title: l10n.t('app.runtime_logs'),
                       description: l10n.t('app.runtime_logs_desc'),
+                      pageName: 'LOGS',
                       actionsInline: true,
                       actions: Tooltip(
                         message: l10n.t('settings.log_title'),

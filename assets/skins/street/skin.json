@@ -1,0 +1,106 @@
+{
+  "format": 1,
+  "id": "street",
+  "name": { "zh-Hans": "街头", "zh-Hant": "街頭", "en": "Street", "ja": "ストリート" },
+  "description": {
+    "zh-Hans": "黑底、粗外框、荧光黄绿与网点，按钮和导航为胶囊形。仅提供深色。",
+    "zh-Hant": "黑底、粗外框、螢光黃綠與網點，按鈕和導覽為膠囊形。僅提供深色。",
+    "en": "Black surfaces with heavy outlines, neon lime and halftone dots. Pill-shaped buttons and navigation. Dark only.",
+    "ja": "黒地に太い枠、蛍光イエローグリーンと網点。ボタンとナビゲーションはカプセル型。ダークのみ。"
+  },
+  "version": "1.0.0",
+  "author": "Dice!Next",
+  "colors": {
+    "dark": {
+      "background": "#0B0B0C", "foreground": "#F4F4EE", "card": "#1B1B1D", "cardForeground": "#F4F4EE",
+      "popover": "#232326", "popoverForeground": "#F4F4EE",
+      "primary": "#CFFA2B", "primaryForeground": "#111111", "primaryText": "#CFFA2B",
+      "secondary": "#303034", "secondaryForeground": "#F4F4EE", "muted": "#28282B", "mutedForeground": "#A6A6A0",
+      "accent": "#34343A", "accentForeground": "#F4F4EE", "destructive": "#D3310F", "destructiveForeground": "#FFFFFF",
+      "border": "#3B3B40", "input": "#5C5C62", "ring": "#CFFA2B",
+      "sidebar": "#131314", "success": "#3DD67F", "warning": "#FF9A1F", "info": "#4FB4FF"
+    }
+  },
+  "parts": {
+    "page": {
+      "texture": { "kind": "halftone", "color": "#F4F4EE14", "size": 16, "side": "bottom" }
+    },
+    "sidebar": { "texture": { "kind": "dots", "color": "$foreground/6", "size": 10 } },
+    "topbar": { "marks": [{ "kind": "bar", "side": "bottom", "size": 8, "length": 100, "pattern": "checker", "color": "#F4F4EE1C" }] },
+    "nav.item": {
+      "shape": { "style": "pill" },
+      "states": {
+        "hover": { "fill": "$foreground/10", "text": "$foreground" },
+        "selected": { "fill": "$primary", "text": "#111111", "font": { "weight": 800, "italic": true } }
+      }
+    },
+    "page.header": {
+      "marks": [{ "kind": "text", "text": "{page}", "at": "tr", "size": 60, "stretch": 0.86, "italic": true, "outline": 1.5, "color": "$foreground/24" }]
+    },
+    "page.title": { "font": { "weight": 800, "italic": true } },
+    "section.title": { "font": { "weight": 800, "italic": true } },
+    "card": {
+      "border": { "color": "#45454B", "width": 2 }, "shape": { "style": "round", "size": 18 },
+      "shadow": { "color": "#00000000", "x": 0, "y": 3, "blur": 0 },
+      "marks": [{ "kind": "bar", "side": "top", "align": "end", "size": 8, "length": 22, "pattern": "stripes", "color": "$primary" }]
+    },
+    "row": { "states": { "hover": { "fill": "$primary/18" }, "pressed": { "fill": "$primary/32" } } },
+    "button": { "shape": { "style": "pill" }, "font": { "weight": 700 } },
+    "button.primary": {
+      "fill": "$primary", "text": "$primaryForeground", "border": { "color": "#111111", "width": 2 },
+      "states": {
+        "hover": { "fill": "#FFFFFF", "text": "#111111" },
+        "pressed": { "fill": "#A6CC10", "text": "#111111" }
+      }
+    },
+    "button.secondary": {
+      "fill": "#38383D", "text": "#F4F4EE",
+      "states": { "hover": { "fill": "#4A4A51" }, "pressed": { "fill": "$primary", "text": "#111111" } }
+    },
+    "button.outline": {
+      "fill": "$card", "text": "$foreground", "border": { "color": "#6E6E75", "width": 2 },
+      "states": { "hover": { "fill": "$primary", "text": "#111111", "border": { "color": "$primary", "width": 2 } }, "pressed": { "fill": "#A6CC10", "text": "#111111" } }
+    },
+    "button.ghost": { "states": { "hover": { "fill": "$foreground/12" }, "pressed": { "fill": "$foreground/22" } } },
+    "button.destructive": {
+      "fill": "$destructive", "text": "$destructiveForeground", "border": { "color": "#00000000", "width": 2 },
+      "states": { "hover": { "fill": "#AE260A" }, "pressed": { "fill": "#8C1D06" } }
+    },
+    "input": {
+      "fill": "#101011", "border": { "color": "$input", "width": 1.5 }, "shape": { "style": "round", "size": 12 }, "shadow": null,
+      "states": { "hover": { "border": { "color": "$foreground/70", "width": 1.5 } }, "focus": { "border": { "color": "$primary", "width": 2.5 } } }
+    },
+    "switch": {
+      "fill": "#4A4A50", "shape": { "style": "pill" }, "border": { "color": "#00000000", "width": 2 },
+      "states": { "selected": { "fill": "$primary" } }
+    },
+    "switch.thumb": { "fill": "#FFFFFF", "shape": { "style": "pill" }, "shadow": null, "states": { "selected": { "fill": "#111111" } } },
+    "checkbox": {
+      "fill": "$card", "border": { "color": "$foreground/80", "width": 2 }, "shape": { "style": "round", "size": 5 }, "shadow": null,
+      "states": { "selected": { "fill": "$primary", "text": "#111111", "border": { "color": "#111111", "width": 2 } } }
+    },
+    "tabs": { "fill": "#28282B", "text": "#A6A6A0", "shape": { "style": "pill" } },
+    "tabs.item": {
+      "shape": { "style": "pill" }, "shadow": null, "font": { "weight": 700 }, "text": "#B4B4AE",
+      "states": { "hover": { "text": "#FFFFFF" }, "selected": { "fill": "$primary", "text": "#111111" } }
+    },
+    "badge": { "shape": { "style": "pill" }, "font": { "weight": 700 } },
+    "badge.neutral": { "fill": "$secondary", "text": "$secondaryForeground" },
+    "badge.primary": { "fill": "$primary", "text": "#111111" },
+    "dialog": {
+      "fill": "$card", "border": { "color": "#5C5C62", "width": 3 }, "shape": { "style": "round", "size": 22 },
+      "marks": [{ "kind": "bar", "side": "top", "size": 10, "pattern": "checker", "color": "$primary" }]
+    },
+    "menu": {
+      "border": { "color": "#5C5C62", "width": 2 }, "shape": { "style": "round", "size": 14 },
+      "shadow": { "color": "#00000080", "x": 3, "y": 3, "blur": 0 }
+    },
+    "menu.item": { "shape": { "style": "round", "size": 9 }, "states": { "hover": { "fill": "$primary", "text": "#111111" } } },
+    "tooltip": { "fill": "#111111", "text": "#CFFA2B", "border": { "color": "#CFFA2B", "width": 1.5 }, "shape": { "style": "round", "size": 8 } },
+    "toast": { "border": { "color": "#5C5C62", "width": 2 }, "shape": { "style": "round", "size": 16 } },
+    "progress": { "fill": "$foreground/18", "shape": { "style": "pill" } },
+    "progress.bar": { "fill": "$primary", "shape": { "style": "pill" }, "texture": { "kind": "stripes", "color": "#11111140", "size": 5 } },
+    "table.header": { "fill": "#28282B", "text": "#F4F4EE", "font": { "weight": 700 } },
+    "table.row": { "states": { "hover": { "fill": "$primary/20" } } }
+  }
+}

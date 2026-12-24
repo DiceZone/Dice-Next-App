@@ -848,10 +848,14 @@ class V2PageHeader extends StatelessWidget {
     this.showBack,
     this.onBack,
     this.actionsInline = false,
+    this.pageName = '',
   });
 
   final String title;
   final String? description;
+
+  /// 页面的英文名称，供皮肤在标题后方显示大号装饰文字。
+  final String pageName;
   final Widget? leading;
   final IconData? icon;
   final Widget? actions;
@@ -872,7 +876,7 @@ class V2PageHeader extends StatelessWidget {
         showBack ?? routeShowBack ?? (shell?.showInlineBack == true);
     final backCallback = onBack ?? shell?.goBack;
 
-    final titleCol = Column(
+    Widget titleCol = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
@@ -929,6 +933,17 @@ class V2PageHeader extends StatelessWidget {
         ],
       ],
     );
+
+    if (tokens.skinBox('page.header') case final look? when pageName.isNotEmpty) {
+      final [top, right, bottom, left] = look.pad ?? const [0.0, 0.0, 0.0, 0.0];
+      titleCol = Container(
+        width: double.infinity,
+        constraints: BoxConstraints(minHeight: math.min(look.pageNameHeight, MediaQuery.sizeOf(context).width * 0.1)),
+        padding: EdgeInsets.fromLTRB(left, top, right, bottom),
+        decoration: tokens.skinned('page.header', const BoxDecoration(), pageName: pageName),
+        child: titleCol,
+      );
+    }
 
     if (!wide && actions != null && !actionsInline) {
       return Column(
