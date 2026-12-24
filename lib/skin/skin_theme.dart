@@ -13,9 +13,15 @@ export 'skin_spec.dart' show SkinMode, SkinState;
 
 /// 已经载入图片、可以直接使用的皮肤。
 class LoadedSkin {
-  const LoadedSkin(this.skin, [this.images = const {}]);
+  const LoadedSkin(this.skin, [this.images = const {}, this.imported = false]);
   final Skin skin;
   final SkinImages images;
+
+  /// 由用户导入，不是随 App 附带的皮肤。
+  final bool imported;
+
+  /// 设置里保存的 id。
+  String get id => imported ? 'user:${skin.id}' : skin.id;
 
   /// 只提供一种明暗的皮肤会固定 App 的明暗模式。
   ThemeMode? get lockedMode => skin.modes.length != 1 ? null : skin.modes.single == SkinMode.light ? ThemeMode.light : ThemeMode.dark;

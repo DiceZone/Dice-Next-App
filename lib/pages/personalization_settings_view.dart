@@ -5,12 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../platform/desktop_shell.dart';
+import '../skin/skin_pack.dart';
 import '../skin/skin_store.dart';
 import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../theme/personalization.dart';
 import '../utils/local_file_io.dart';
+import '../widgets/confirm_dialog.dart';
 import '../widgets/v2_ui.dart';
 import '../l10n/app_localizations.dart';
 
@@ -32,7 +34,19 @@ class PersonalizationSettingsView extends StatefulWidget {
 class _PersonalizationSettingsViewState
     extends State<PersonalizationSettingsView> {
   bool _importing = false;
-  late final Future<List<Skin>> _skins = builtinSkins();
+  late final Future<List<Skin>> _builtinSkins = builtinSkins();
+  List<Skin> _importedSkins = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _reloadSkins();
+  }
+
+  Future<void> _reloadSkins() async {
+    final list = await context.read<AppState>().skins.list().catchError((Object _) => const <Skin>[]);
+    if (mounted) setState(() => _importedSkins = list);
+  }
 
   void _toast(String msg) {
     if (!mounted) return;
@@ -112,9 +126,94 @@ class _PersonalizationSettingsViewState
   String _skinName(Skin skin, String language) =>
       skin.name[language] ?? skin.name['zh-Hans'] ?? skin.name.values.first;
 
+  Future<void> _importSkin(AppState app) async {
+    final picked = await pickLocalFile(
+      context,
+      title: context.tr('app_native.ui.personalization_settings.skin_import'),
+      extensions: const ['zip', 'json'],
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _importing = true);
+    try {
+      final pack = await openSkinPack(picked.bytes);
+      if (!mounted) return;
+      final skin = pack.skin, name = _skinName(skin, app.languageCode);
+      final existing = _importedSkins.where((item) => item.id == skin.id).firstOrNull;
+      final about = skin.description[app.languageCode] ?? skin.description['zh-Hans'] ?? skin.description.values.firstOrNull;
+      final confirmed = await showConfirmDialog(
+        context,
+        title: context.tr('skin_editor.import_title', {'name': name}),
+        message: [
+          [
+            if (skin.author.isNotEmpty) context.tr('skin_editor.by', {'author': skin.author}),
+            if (skin.version.isNotEmpty) context.tr('skin_editor.version', {'version': skin.version}),
+          ].join(' · '),
+          about ?? '',
+          if (existing != null) context.tr('skin_editor.import_replace', {'name': _skinName(existing, app.languageCode)}),
+          if (pack.issues.isNotEmpty) context.tr('skin_editor.import_issues', {'count': '${pack.issues.length}'}),
+          if (pack.hasCss) context.tr('app_native.ui.personalization_settings.skin_css'),
+        ].where((line) => line.isNotEmpty).join('\n\n'),
+        confirmLabel: context.tr('skin_editor.import_use'),
+      );
+      if (!confirmed) return;
+      await app.skins.save(pack);
+      await _reloadSkins();
+      await app.setSkin('$userSkinPrefix${skin.id}');
+    } on SkinPackException catch (e) {
+      if (!mounted) return;
+      final detail = joinSentences(e.issues.map((issue) => context.tr('skin_editor.${skinIssueKey(issue.code)}')));
+      _toast(context.tr('skin_editor.pack_${e.problem}', {'detail': detail.isEmpty ? e.detail : detail}));
+    } catch (e) {
+      debugPrint('Skin import failed: $e');
+      if (mounted) _toast(context.tr('common.operation_fail'));
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  Future<void> _exportSkin(AppState app, Skin skin) async {
+    try {
+      final bytes = await app.skins.read(skin.id);
+      if (!mounted) return;
+      final version = skin.version.replaceAll(RegExp('[^A-Za-z0-9._-]+'), '_');
+      await saveDownloadedBytes(context, filename: '${skin.id}${version.isEmpty ? '' : '-$version'}.zip', bytes: bytes);
+    } catch (e) {
+      debugPrint('Skin export failed: $e');
+      if (mounted) _toast(context.tr('common.operation_fail'));
+    }
+  }
+
+  Future<void> _deleteSkin(AppState app, Skin skin) async {
+    final confirmed = await showDestructiveConfirm(
+      context,
+      title: context.tr('skin_editor.delete_title', {'name': _skinName(skin, app.languageCode)}),
+      message: context.tr('app_native.ui.personalization_settings.skin_delete_desc'),
+      confirmLabel: context.tr('common.delete'),
+    );
+    if (!confirmed) return;
+    try {
+      await app.setSkin('');
+      await app.skins.remove(skin.id);
+      await _reloadSkins();
+    } catch (e) {
+      debugPrint('Skin delete failed: $e');
+      if (mounted) _toast(context.tr('common.delete_fail'));
+    }
+  }
+
   Widget _skinSection(AppState app) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final mode = dark ? ThemeMode.dark : ThemeMode.light;
+    final tokens = AppTokens.of(context);
+    final iconInk = tokens.foreground.withValues(alpha: 0.82);
+    final current = app.skin;
+    Widget card(Skin skin, String id) => StudioThemePreviewCard(
+          mode: LoadedSkin(skin).lockedMode ?? mode,
+          label: _skinName(skin, app.languageCode),
+          skin: skin,
+          selected: current?.id == id,
+          onTap: () => _selectSkin(app, id),
+        );
     return StudioGroupedSection(
       title: context.tr('skin.title'),
       footer: context.tr('app_native.ui.personalization_settings.skin_desc'),
@@ -122,7 +221,7 @@ class _PersonalizationSettingsViewState
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
           child: FutureBuilder<List<Skin>>(
-            future: _skins,
+            future: _builtinSkins,
             builder: (context, skins) => Wrap(
               alignment: WrapAlignment.center,
               spacing: 24,
@@ -135,21 +234,34 @@ class _PersonalizationSettingsViewState
                   selected: app.skin == null,
                   onTap: () => _selectSkin(app, ''),
                 ),
-                for (final skin in skins.data ?? const <Skin>[])
-                  StudioThemePreviewCard(
-                    mode: switch (LoadedSkin(skin).lockedMode) {
-                      final only? => only,
-                      null => mode,
-                    },
-                    label: _skinName(skin, app.languageCode),
-                    skin: skin,
-                    selected: app.skin?.skin.id == skin.id,
-                    onTap: () => _selectSkin(app, skin.id),
-                  ),
+                for (final skin in skins.data ?? const <Skin>[]) card(skin, skin.id),
+                for (final skin in _importedSkins) card(skin, '$userSkinPrefix${skin.id}'),
               ],
             ),
           ),
         ),
+        StudioGroupedRow(
+          leading: Icon(LucideIcons.upload, size: 19, color: tokens.primary),
+          title: context.tr('app_native.ui.personalization_settings.skin_import'),
+          titleColor: tokens.primary,
+          value: '.zip',
+          showChevron: true,
+          onTap: _importing ? null : () => _importSkin(app),
+        ),
+        if (current != null && current.imported) ...[
+          StudioGroupedRow(
+            leading: Icon(LucideIcons.download, size: 19, color: iconInk),
+            title: context.tr('app_native.ui.personalization_settings.skin_export', {'p0': _skinName(current.skin, app.languageCode)}),
+            showChevron: true,
+            onTap: () => _exportSkin(app, current.skin),
+          ),
+          StudioGroupedRow(
+            leading: Icon(LucideIcons.trash2, size: 18, color: tokens.destructive),
+            title: context.tr('app_native.ui.personalization_settings.skin_delete', {'p0': _skinName(current.skin, app.languageCode)}),
+            destructive: true,
+            onTap: () => _deleteSkin(app, current.skin),
+          ),
+        ],
       ],
     );
   }

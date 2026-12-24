@@ -367,7 +367,7 @@ class AppState extends ChangeNotifier {
       );
       if (_personalization.skinId.isNotEmpty) {
         try {
-          _skin = await loadBuiltinSkin(_personalization.skinId);
+          _skin = await _loadSkin(_personalization.skinId);
         } catch (e) {
           debugPrint('Skin ${_personalization.skinId} not loaded: $e');
           _personalization = _personalization.copyWith(skinId: '');
@@ -1227,13 +1227,21 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Switches to a built-in skin; an empty [id] returns to the App's own look.
+  SkinLibrary skins = const SkinLibrary();
+  Future<LoadedSkin> _loadSkin(String id) => id.startsWith(userSkinPrefix) ? skins.load(id.substring(userSkinPrefix.length)) : loadBuiltinSkin(id);
+
+  /// Switches to a skin; an empty [id] returns to the App's own look.
   Future<void> setSkin(String id) async {
     final change = ++_skinChange;
-    final next = id.isEmpty ? null : await loadBuiltinSkin(id);
+    final next = id.isEmpty ? null : await _loadSkin(id);
     // Another choice was made while the images were loading.
     if (change != _skinChange) return;
     _skin = next;
+    if (_personalization.skinId == id) {
+      // The same skin was imported again with new contents.
+      notifyListeners();
+      return;
+    }
     await updatePersonalization(_personalization.copyWith(skinId: id));
   }
 

@@ -154,7 +154,7 @@
 | 系统设置内的表单 | 自定义表单用 [表单分栏](lib/widgets/studio_form_sheet.dart) 中的 `showStudioSettingsForm`，字段表单用 `StudioSettingsNavScope.openFormEditor`；两者在桌面端为对话框，移动端为带保存图标的设置子页面 |
 | 分页 | [分页](lib/widgets/studio_pagination.dart)中的 `StudioPaginationBar`、`StudioLoadMore`、`StudioLoadMoreIndicator`，以 `studioInfiniteScroll` 区分手机端 |
 | 连同周边变化的层级切换 | [快照滑动](lib/widgets/studio_snapshot_slide.dart)中的 `StudioSnapshotSlide`，数据页由 `DataSectionState.pageTransitionKey` 驱动 |
-| 界面皮肤 | [皮肤](lib/skin/skin_theme.dart)中的 `tokens.skinned`、`tokens.skinBox`，用于自行绘制的卡片等元件；弹窗与进度条使用 `StudioDialog`、`StudioAlertDialog`、`StudioProgressBar`。内置皮肤在 Dice-Next-WebUI 的 `skins` 中维护，由 `dart run tool/sync_skins.dart` 复制到 `assets/skins` |
+| 界面皮肤 | [皮肤](lib/skin/skin_theme.dart)中的 `tokens.skinned`、`tokens.skinBox`，用于自行绘制的卡片等元件；弹窗与进度条使用 `StudioDialog`、`StudioAlertDialog`、`StudioProgressBar`。内置皮肤在 Dice-Next-WebUI 的 `skins` 中维护，由 `dart run tool/sync_skins.dart` 复制到 `assets/skins`；导入的皮肤由 [SkinLibrary](lib/skin/skin_store.dart) 保存在 App 数据目录 |
 | 明暗切换 | [明暗切换](lib/theme/theme_crossfade.dart)中的 `ThemeModeCrossfade`，已包在应用与系统设置窗口外层 |
 | 多级导航 | [设置页与层级容器](lib/widgets/studio_drilldown.dart)中的 `StudioSettingsPageShell`、`StudioDrillDownScaffold` |
 

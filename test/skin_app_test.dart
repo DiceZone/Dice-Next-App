@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
 import 'package:dice_next_app/api/cookie_jar.dart';
 import 'package:dice_next_app/api/core_api_client.dart';
@@ -236,5 +238,68 @@ void main() {
     await tester.tap(find.byTooltip(other.name));
     await tester.pumpAndSettle();
     expect(app.personalization.accentColorValue, other.color.toARGB32());
+  });
+
+  testWidgets('settings: import a skin, keep it after a restart, then delete it', (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final root = Directory.systemTemp.createTempSync('skins');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final file = File('${root.path}/shia.json')
+      ..writeAsStringSync('{"format":1,"id":"shia","name":{"zh-Hans":"希亚的皮肤"},"version":"1.0","author":"希亚","colors":{"light":{"primary":"#00C853"},"dark":{}},"parts":{}}');
+    final app = _app()..skins = SkinLibrary(root);
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: false, discoverLocalCore: false));
+    await tester.pumpWidget(_host(app, const PersonalizationSettingsView()));
+    // Reading files takes real time, and each step continues only after a frame.
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 200 && !done(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('导入皮肤'));
+    await tester.pumpAndSettle();
+    // Without a system file chooser the path is typed in.
+    await tester.enterText(find.byType(EditableText).last, file.path);
+    await tester.tap(find.byType(V2Button).last);
+    await until(() => find.text('导入皮肤“希亚的皮肤”？').evaluate().isNotEmpty);
+    expect(find.text('导入皮肤“希亚的皮肤”？'), findsOneWidget);
+    expect(find.textContaining('作者：希亚 · 版本 1.0'), findsOneWidget);
+    await tester.tap(find.text('导入并使用'));
+    await until(() => app.skin != null);
+    expect(app.personalization.skinId, 'user:shia');
+    expect(app.skin!.skin.colors[SkinMode.light]!['primary'], const Color(0xFF00C853));
+
+    // Importing the same skin again replaces the one in use.
+    file.writeAsStringSync(file.readAsStringSync().replaceFirst('#00C853', '#2962FF').replaceFirst('"1.0"', '"1.1"'));
+    await tester.tap(find.text('导入皮肤'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText).last, file.path);
+    await tester.tap(find.byType(V2Button).last);
+    await until(() => find.text('导入并使用').evaluate().isNotEmpty);
+    expect(find.textContaining('版本 1.1'), findsOneWidget);
+    await tester.tap(find.text('导入并使用'));
+    await until(() => app.skin!.skin.version == '1.1');
+    expect(app.skin!.skin.colors[SkinMode.light]!['primary'], const Color(0xFF2962FF));
+    expect(AppTokens.of(tester.element(find.text('导入皮肤'))).primary, const Color(0xFF2962FF));
+    expect(find.text('希亚的皮肤'), findsOneWidget);
+
+    final restarted = _app()..skins = SkinLibrary(root);
+    addTearDown(restarted.dispose);
+    await tester.runAsync(() => restarted.initialize(autoProbe: false, discoverLocalCore: false));
+    expect(restarted.skin?.id, 'user:shia');
+
+    await tester.tap(find.text('删除“希亚的皮肤”'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(V2Button, '删除'));
+    await until(() => find.text('希亚的皮肤').evaluate().isEmpty);
+    expect(app.skin, isNull);
+    expect(find.text('希亚的皮肤'), findsNothing);
+    expect(File('${root.path}/skins/skin-shia.zip').existsSync(), isFalse);
   });
 }
