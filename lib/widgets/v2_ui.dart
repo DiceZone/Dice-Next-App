@@ -10,6 +10,8 @@ import '../layout/app_shell.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../skin/skin_theme.dart';
+import '../skin/skin_glyphs.dart' show skinLetters;
+import '../theme/dice_logo.dart';
 import '../skin/skin_widgets.dart';
 import '../skin/skin_words.dart';
 import '../theme/app_tokens.dart';
@@ -21,46 +23,104 @@ import '../l10n/app_localizations.dart';
 
 export '../skin/skin_widgets.dart' show StudioAlertDialog, StudioDialog, StudioLoading, StudioProgressBar;
 
-/// Brand wordmark `Dice!Next` with electric indigo exclamation mark.
-///
-/// Locked permanently to [kBrandWordmarkFontFamily] (`DM Sans SemiBold 600`)
-/// so the brand logo NEVER mutates across platforms or when the user changes
-/// UI body fonts in Personalization.
+/// Only navigation logos use the skin's tint and size. The about screen
+/// and login screen have different backgrounds and keep their original logo.
+class NavigationLogo extends StatelessWidget {
+  const NavigationLogo({super.key, required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final box = AppTokens.of(context).skinBox('brand');
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: DiceNextLogo(size: box?.iconSize ?? size, tint: box?.iconColor),
+    );
+  }
+}
+
 class BrandWordmark extends StatelessWidget {
-  const BrandWordmark({super.key, this.fontSize = 17});
+  const BrandWordmark({super.key, this.fontSize = 17, this.navigation = false});
 
   final double fontSize;
+  final bool navigation;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
-    return Text.rich(
+    final box = navigation ? tokens.skinBox('brand') : null;
+    final font = box?.font;
+    final face = font?.face;
+    final size = font?.size ?? fontSize;
+    final ink = box?.text ?? tokens.foreground;
+    final accent = box?.accent ?? box?.text ?? tokens.primary;
+    final spacing = (font?.spacing ?? (face is SkinGlyphs ? 0 : -0.02)) * size;
+
+    InlineSpan run(String text, Color color) {
+      final value = font?.upper == true ? text.toUpperCase() : text;
+      final style = TextStyle(color: color);
+      if (face is! SkinGlyphs) return TextSpan(text: value, style: style);
+      // Keep letters the skin did not include in the normal UI font.
+      return TextSpan(style: style, children: [
+        for (final char in value.split(''))
+          if (face[char] case (final advance, final path) when advance > 0 && path.isNotEmpty)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: CustomPaint(
+                size: Size(advance * size * 0.00072 + spacing, size * 0.72),
+                painter: _BrandGlyph(char, face, color, font?.italic == true),
+              ),
+            )
+          else
+            TextSpan(text: char),
+      ]);
+    }
+
+    final wordmark = Text.rich(
       TextSpan(
         style: TextStyle(
-          fontFamily: kBrandWordmarkFontFamily,
+          fontFamily: face is String ? navigationFontFamily(face) : kBrandWordmarkFontFamily,
           fontFamilyFallback: const [kBrandWordmarkFontFamily, kBuiltInFontFamily],
-          fontSize: fontSize,
-          fontWeight: FontWeight.w600,
-          fontStyle: FontStyle.normal,
-          letterSpacing: -0.02 * fontSize,
+          fontSize: size,
+          fontWeight: font?.weight == null ? FontWeight.w600 : FontWeight.values[font!.weight! ~/ 100 - 1],
+          fontStyle: font?.italic == true ? FontStyle.italic : FontStyle.normal,
+          letterSpacing: spacing,
           height: 1.2,
-          color: tokens.foreground,
+          color: ink,
         ),
-        children: [
-          const TextSpan(text: 'Dice'),
-          TextSpan(
-            text: '!',
-            style: TextStyle(color: tokens.primary),
-          ),
-          const TextSpan(text: 'Next'),
-        ],
+        children: [run('Dice', ink), run('!', accent), run('Next', ink)],
       ),
       maxLines: 1,
       softWrap: false,
+      semanticsLabel: 'Dice!Next',
       overflow: TextOverflow.ellipsis,
       textScaler: TextScaler.noScaling,
     );
+    if (font == null) return wordmark;
+    return FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: wordmark);
   }
+}
+
+class _BrandGlyph extends CustomPainter {
+  const _BrandGlyph(this.char, this.face, this.color, this.italic);
+
+  final String char;
+  final SkinGlyphs face;
+  final Color color;
+  final bool italic;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final (_, path) = skinLetters(char, size.height, face: face, italic: italic);
+    canvas.clipRect(Offset.zero & size);
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_BrandGlyph old) =>
+      char != old.char || face != old.face || color != old.color || italic != old.italic;
 }
 
 /// Tonal studio surface: subtle elevation through soft fill + hairline edge,

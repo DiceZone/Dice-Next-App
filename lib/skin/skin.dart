@@ -18,6 +18,9 @@ class SkinBox {
 
   bool has(String key) => values.containsKey(key);
   Color? get text => values['text'] as Color?;
+  Color? get accent => values['accent'] as Color?;
+  Color? get iconColor => values['iconColor'] as Color?;
+  double? get iconSize => values['iconSize'] as double?;
   SkinBorder? get border => values['border'] as SkinBorder?;
   SkinShape? get shape => values['shape'] as SkinShape?;
   SkinImage? get image => values['image'] as SkinImage?;
@@ -61,7 +64,7 @@ class SkinBox {
     final result = {...values, ...over.values};
     final base = font, next = over.font;
     if (base != null && next != null) {
-      result['font'] = SkinFont(weight: next.weight ?? base.weight, spacing: next.spacing ?? base.spacing, upper: next.upper ?? base.upper, italic: next.italic ?? base.italic);
+      result['font'] = SkinFont(face: next.face ?? base.face, size: next.size ?? base.size, weight: next.weight ?? base.weight, spacing: next.spacing ?? base.spacing, upper: next.upper ?? base.upper, italic: next.italic ?? base.italic);
     }
     return SkinBox(result);
   }
@@ -372,10 +375,13 @@ class SkinShadow {
 }
 
 class SkinFont {
-  const SkinFont({this.weight, this.spacing, this.upper, this.italic});
+  const SkinFont({this.face, this.size, this.weight, this.spacing, this.upper, this.italic});
+  /// 导航字体预设或皮肤自带的 [SkinGlyphs]。
+  final Object? face;
+  final double? size;
   final double? weight, spacing;
   final bool? upper, italic;
-  Map<String, Object?> toJson() => {'weight': ?weight, 'spacing': ?spacing, 'upper': ?upper, 'italic': ?italic};
+  Map<String, Object?> toJson() => {if (face != null) 'face': skinFaceJson(face!), 'size': ?size, 'weight': ?weight, 'spacing': ?spacing, 'upper': ?upper, 'italic': ?italic};
 }
 
 class SkinPart {

@@ -106,7 +106,36 @@ class SkinTheme {
   }
 }
 
+/// Keep the bar's ink local to its wordmark and actions. Search fields,
+/// menus and page content still use their own surface colours.
+class SkinBarText extends StatelessWidget {
+  const SkinBarText({super.key, required this.part, required this.child});
+
+  final String part;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final ink = tokens.skinBox(part)?.text;
+    if (ink == null) return child;
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(extensions: [
+        ...theme.extensions.values.where((value) => value is! AppTokens),
+        tokens.copyWith(foreground: ink, mutedForeground: ink, primary: ink),
+      ]),
+      child: child,
+    );
+  }
+}
+
 extension SkinnedTokens on AppTokens {
+  Color get railMuted => skinBox('sidebar')?.text?.withValues(alpha: 0.82) ?? mutedForeground;
+  Color get railLine => skinBox('sidebar')?.text?.withValues(alpha: 0.16) ?? hairline;
+  Color get topbarInk => skinBox('topbar').ink(foreground);
+  Color get navBarFill => skinBox('sidebar')?.text == null ? glass : rail;
+
   SkinBox? skinBox(String part, [Set<SkinState> states = const {}]) => skin?.box(part, states);
 
   /// 元件 [part] 的外观。没有启用皮肤，或皮肤没有更改这个零件时，原样返回 [base]。

@@ -234,8 +234,16 @@ class _Reader {
         result['fill'] = value;
       }
     }
-    if (raw.containsKey('text')) {
-      if (color(raw['text'], '$path.text') case final value?) result['text'] = value;
+    for (final key in ['text', 'accent', 'iconColor']) {
+      if (!raw.containsKey(key)) continue;
+      if (color(raw[key], '$path.$key') case final value?) result[key] = value;
+    }
+    if (raw.containsKey('iconSize')) {
+      if (raw['iconSize'] is num) {
+        result['iconSize'] = _number(raw['iconSize'], 16, 40, 28);
+      } else {
+        bad('iconSize');
+      }
     }
     property('border', (border) {
       final value = color(border['color'] ?? r'$border', '$path.border.color');
@@ -287,7 +295,27 @@ class _Reader {
     });
     if (raw.containsKey('font')) {
       if (_object(raw['font']) case final font?) {
+        Object? typeface;
+        double? size;
+        if (part == 'brand' || part == 'breadcrumb') {
+          if (font['size'] is num) {
+            size = part == 'brand' ? _number(font['size'], 12, 28, 18) : _number(font['size'], 10, 22, 12);
+          } else if (font.containsKey('size')) {
+            bad('font.size');
+          }
+          final name = font['face'];
+          if (skinAssetName(name).isNotEmpty) {
+            final own = ownFace(name, '$path.font');
+            typeface = part == 'brand' ? _part(own, 'Dice!NextDICE!NEXT') : own;
+          } else if (const ['system', 'sans', 'serif', 'mono'].contains(name)) {
+            typeface = name;
+          } else if (font.containsKey('face')) {
+            bad('font.face');
+          }
+        }
         result['font'] = SkinFont(
+          face: typeface,
+          size: size,
           weight: font.containsKey('weight') ? (_number(font['weight'], 400, 800, 500) / 100).round() * 100.0 : null,
           spacing: font.containsKey('spacing') ? _number(font['spacing'], 0, 0.2, 0) : null,
           upper: font.containsKey('upper') ? font['upper'] == true : null,
@@ -572,7 +600,8 @@ class _Reader {
 }
 
 const _surfaces = {
-  'page': 'background', 'loading': 'background', 'page.header': 'background', 'page.title': 'background', 'topbar': 'card', 'sidebar': 'sidebar', 'nav.item': 'sidebar',
+  'page': 'background', 'loading': 'background', 'page.header': 'background', 'page.title': 'background', 'topbar': 'card',
+  'sidebar': 'sidebar', 'brand': 'sidebar', 'nav.item': 'sidebar', 'nav.destructive': 'sidebar',
   'dialog': 'card', 'menu': 'popover', 'menu.item': 'popover', 'tooltip': 'popover',
 };
 
@@ -583,6 +612,8 @@ void _checkContrast(Skin skin, SkinMode mode, _Report report) {
     ('foreground', 'sidebar', 4.5), ('primaryForeground', 'primary', 4.5), ('primaryText', 'card', 4.5),
     ('mutedForeground', 'card', 4.5), ('mutedForeground', 'background', 4.5), ('destructiveForeground', 'destructive', 3.0),
   ]) {
+    // 侧栏指定了独立文字色时，下面按零件的实际文字色和底色检查。
+    if (back == 'sidebar' && skin.parts['sidebar']?[mode]?.normal.text != null) continue;
     final under = skinFlatten(colors[back]!, colors['background']!);
     final ratio = skinContrast(skinFlatten(colors[front]!, under), under);
     if (ratio < least) report('warning', 'colors.${mode.name}.$front', 'contrast', '$back ${ratio.toStringAsFixed(1)}');
@@ -592,7 +623,7 @@ void _checkContrast(Skin skin, SkinMode mode, _Report report) {
     if (parent != null && jsonEncode(parent.toJson()) == jsonEncode(entry[mode]!.toJson())) continue;
     final base = colors[_surfaces[part] ?? 'card']!;
     // 选项与菜单项放在各自的底上。
-    final holder = switch (part) { 'tabs.item' => 'tabs', 'menu.item' => 'menu', _ => null };
+    final holder = switch (part) { 'tabs.item' => 'tabs', 'menu.item' => 'menu', 'brand' => 'sidebar', 'breadcrumb' => 'topbar', _ => null };
     final held = skin.parts[holder]?[mode]?.normal.values['fill'];
     final under = held is Color ? skinFlatten(held, base) : base;
     for (final (state, box) in [('', entry[mode]!.normal), for (final item in entry[mode]!.states.entries) (item.key.name, item.value)]) {

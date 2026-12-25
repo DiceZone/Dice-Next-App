@@ -2,21 +2,25 @@ import 'package:material_ui/material_ui.dart';
 
 /// Vector painter for the Dice!Next faceted crystal emblem (from logo-stable.svg).
 class DiceNextLogo extends StatelessWidget {
-  const DiceNextLogo({super.key, this.size = 32});
+  const DiceNextLogo({super.key, this.size = 32, this.tint});
 
   final double size;
+  final Color? tint;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       width: size,
       height: size * (144.61 / 163.21),
-      child: CustomPaint(painter: _DiceNextLogoPainter()),
+      child: CustomPaint(painter: _DiceNextLogoPainter(tint)),
     );
   }
 }
 
 class _DiceNextLogoPainter extends CustomPainter {
+  _DiceNextLogoPainter(this.tint);
+  final Color? tint;
+
   static const _viewW = 163.21;
   static const _viewH = 144.61;
 
@@ -90,11 +94,12 @@ class _DiceNextLogoPainter extends CustomPainter {
         path.lineTo(pts[i].dx * sx, pts[i].dy * sy);
       }
       path.close();
-      paint.color = color;
+      final ink = tint;
+      paint.color = ink == null ? color : Color.alphaBlend(ink.withValues(alpha: ink.a * 0.8), color);
       canvas.drawPath(path, paint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _DiceNextLogoPainter oldDelegate) => tint != oldDelegate.tint;
 }

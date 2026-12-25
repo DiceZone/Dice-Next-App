@@ -51,8 +51,8 @@ class WindowsCaptionNavigation extends StatelessWidget {
                   height: 17,
                   colorFilter: ColorFilter.mode(
                     (forward ? onForward : onBack) == null
-                        ? tokens.mutedForeground.withValues(alpha: 0.45)
-                        : tokens.foreground,
+                        ? tokens.skinBox('topbar').ink(tokens.mutedForeground).withValues(alpha: 0.45)
+                        : tokens.topbarInk,
                     BlendMode.srcIn,
                   ),
                 ),
@@ -191,7 +191,7 @@ class _WindowsCaptionBarState extends State<WindowsCaptionBar> {
               ? tokens.destructive.withValues(alpha: 0.18)
               : tokens.railHover,
           onTap: () => _channel.invokeMethod<void>(command),
-          child: Center(child: Icon(icon, color: tokens.foreground, size: 14)),
+          child: Center(child: Icon(icon, color: tokens.topbarInk, size: 14)),
         ),
       ),
     );

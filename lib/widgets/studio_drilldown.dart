@@ -1053,7 +1053,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
-                            color: tokens.foreground,
+                            color: tokens.skinBox('sidebar').ink(tokens.foreground),
                           ),
                         ),
                       ),
@@ -1072,7 +1072,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                                       group,
                                       style: TextStyle(
                                         fontSize: 11.5,
-                                        color: tokens.mutedForeground,
+                                        color: tokens.railMuted,
                                       ),
                                     ),
                                   ),
@@ -1140,7 +1140,7 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                                       child: Icon(
                                         LucideIcons.chevronLeft,
                                         size: 19,
-                                        color: tokens.foreground,
+                                        color: tokens.topbarInk,
                                       ),
                                     ),
                                   ),
@@ -1152,11 +1152,11 @@ class _StudioSettingsPageShellState extends State<StudioSettingsPageShell> {
                                     style: TextStyle(
                                       fontSize: 15.5,
                                       fontWeight: FontWeight.w600,
-                                      color: tokens.foreground,
+                                      color: tokens.topbarInk,
                                     ),
                                   ),
                                 ),
-                                ?currentTrailing,
+                                if (currentTrailing != null) SkinBarText(part: 'topbar', child: currentTrailing),
                               ],
                             ),
                           );

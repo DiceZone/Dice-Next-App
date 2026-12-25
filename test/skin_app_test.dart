@@ -12,6 +12,7 @@ import 'package:dice_next_app/pages/about_page.dart';
 import 'package:dice_next_app/pages/personalization_settings_view.dart';
 import 'package:dice_next_app/skin/skin_parser.dart';
 import 'package:dice_next_app/skin/skin_frame.dart';
+import 'package:dice_next_app/pages/settings_page.dart';
 import 'package:dice_next_app/skin/skin_spec.dart';
 import 'package:dice_next_app/skin/skin_assets.dart';
 import 'package:dice_next_app/skin/skin_effects.dart' show SkinClock;
@@ -23,9 +24,11 @@ import 'package:dice_next_app/skin/skin_widgets.dart';
 import 'package:dice_next_app/skin/skin_words.dart';
 import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
+import 'package:dice_next_app/theme/dice_logo.dart';
 import 'package:dice_next_app/theme/app_tokens.dart';
 import 'package:dice_next_app/theme/personalization.dart';
 import 'package:dice_next_app/widgets/confirm_dialog.dart';
+import 'package:dice_next_app/widgets/overflow_text.dart';
 import 'package:dice_next_app/widgets/theme_switch.dart';
 import 'package:dice_next_app/widgets/v2_ui.dart';
 import 'package:dice_next_app/ws/ws_client.dart';
@@ -96,6 +99,50 @@ void main() {
       expect((await loadBuiltinSkin(skin.id)).skin.id, skin.id);
     }
     await expectLater(loadBuiltinSkin('missing'), throwsStateError);
+  });
+
+  testWidgets('imported skins control only the navigation logo and can use their own glyphs', (tester) async {
+    for (final face in ['mono', '@myFont']) {
+      final parsed = parseSkin(jsonDecode(jsonEncode({
+        'format': 1, 'id': 'my-header', 'name': 'my header', 'colors': {'light': {}},
+        'fonts': {'myFont': {'D': '800 M0 0L800 500L0 1000Z'}},
+        'parts': {
+          'brand': {
+            'iconSize': 35, 'iconColor': '#ABCDEF', 'text': '#234567', 'accent': '#A80000',
+            'font': {'size': 22, 'face': face, 'weight': 700, 'italic': true},
+          },
+        },
+      })));
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(const PersonalizationConfig(), LoadedSkin(parsed.skin!, const {}, true)),
+        home: const Scaffold(body: Column(children: [
+          SizedBox(width: 120, height: 30, child: Row(children: [
+            NavigationLogo(size: 23), Expanded(child: BrandWordmark(navigation: true)),
+          ])),
+          BrandWordmark(),
+        ])),
+      ));
+      await tester.pump(const Duration(seconds: 1));
+      final icon = tester.widget<DiceNextLogo>(find.byType(DiceNextLogo));
+      expect(icon.size, 35);
+      expect(icon.tint, const Color(0xFFABCDEF));
+      final words = tester.widgetList<Text>(find.descendant(of: find.byType(BrandWordmark), matching: find.byType(Text))).toList();
+      final span = words.first.textSpan! as TextSpan;
+      expect(span.style!.fontSize, 22);
+      expect(span.style!.fontWeight, FontWeight.w700);
+      expect(span.style!.fontStyle, FontStyle.italic);
+      expect(span.style!.color, const Color(0xFF234567));
+      expect(span.children![1].style!.color, const Color(0xFFA80000));
+      if (face == 'mono') {
+        expect(span.style!.fontFamily, navigationFontFamily('mono'));
+      } else {
+        expect((span.children!.first as TextSpan).children!.first, isA<WidgetSpan>());
+        expect(span.toPlainText(), contains('ice!Next'));
+      }
+      expect(words.last.textSpan!.style!.fontFamily, kBrandWordmarkFontFamily);
+      expect(words.last.textSpan!.style!.fontSize, 17);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   test('without a skin every part keeps the decoration it was given', () {
@@ -1199,6 +1246,56 @@ void main() {
       expect(tester.hasRunningAnimations, isFalse, reason: move);
       expect(tester.takeException(), isNull, reason: move);
     }
+  });
+
+  testWidgets('quit navigation has its own colors without recoloring the confirmation', (tester) async {
+    tester.view.physicalSize = const Size(1280, 960);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final app = _app();
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.initialize(autoProbe: false, discoverLocalCore: false));
+    await tester.pumpWidget(_host(app, const SettingsPage(inModal: true, initialSection: 'appearance'), scroll: false));
+    await tester.pump();
+
+    final sidebar = find.byKey(const PageStorageKey<String>('settings-desktop-sidebar'));
+    final label = find.descendant(of: sidebar, matching: find.byWidgetPredicate((w) => w is OverflowText && w.data == '退出程序'));
+    final tile = find.ancestor(of: label, matching: find.byType(SkinContainer)).first;
+    void checkInk(String part, Color expected) {
+      expect(tester.widget<SkinContainer>(tile).part, part);
+      expect(tester.widget<OverflowText>(label).style?.color, expected);
+      expect(tester.widget<Icon>(find.descendant(of: tile, matching: find.byType(Icon))).color, expected);
+    }
+
+    await tester.ensureVisible(label);
+    checkInk('nav.item', AppTokens.of(tester.element(label)).destructive);
+    for (final id in ['industrial', 'seal-v1']) {
+      await tester.runAsync(() => app.setSkin(id));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      if (id == 'industrial') checkInk('nav.item', AppTokens.of(tester.element(label)).destructive);
+    }
+    void checkQuit(Color fill) {
+      checkInk('nav.destructive', const Color(0xFFFFFFFF));
+      final container = tester.widget<SkinContainer>(tile);
+      final box = AppTokens.of(tester.element(tile)).skinBox(container.part, container.states);
+      expect(box?.values['fill'], fill);
+    }
+    checkQuit(const Color(0xFFBA3430));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(label));
+    await tester.pump();
+    checkQuit(const Color(0xFFCF3D35));
+    await tester.tap(label);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    checkQuit(const Color(0xFFA92B28));
+    final confirm = tester.widget<StudioGroupedRow>(find.widgetWithText(StudioGroupedRow, '确认退出程序'));
+    expect(confirm.destructive, isTrue);
+    expect((confirm.leading as Icon).color, const Color(0xFFDB2828));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('settings: choose a skin, then return to the default', (tester) async {

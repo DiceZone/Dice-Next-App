@@ -1230,7 +1230,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           child: Icon(
                             LucideIcons.chevronLeft,
                             size: 20,
-                            color: tokens.foreground,
+                            color: tokens.topbarInk,
                           ),
                         ),
                       ),
@@ -1249,20 +1249,24 @@ class _SettingsPageState extends State<SettingsPage> {
                               fontSize: 17,
                               fontWeight: FontWeight.w600,
                               letterSpacing: 0,
-                              color: tokens.foreground,
+                              color: tokens.topbarInk,
                             ),
                           ),
                         ),
                       ),
                     ),
-                    ?trailing,
+                    if (trailing != null)
+                      SkinBarText(part: 'topbar', child: trailing),
                     if (widget.onCloseModal != null)
-                      V2Button(
-                        variant: V2ButtonVariant.ghost,
-                        size: V2ButtonSize.icon,
-                        icon: LucideIcons.x,
-                        tooltip: l10n.t('common.close'),
-                        onPressed: widget.onCloseModal,
+                      SkinBarText(
+                        part: 'topbar',
+                        child: V2Button(
+                          variant: V2ButtonVariant.ghost,
+                          size: V2ButtonSize.icon,
+                          icon: LucideIcons.x,
+                          tooltip: l10n.t('common.close'),
+                          onPressed: widget.onCloseModal,
+                        ),
                       ),
                   ],
                 ),
@@ -2482,7 +2486,7 @@ class _SettingsSidebarGroupLabel extends StatelessWidget {
         style: TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w400,
-          color: tokens.mutedForeground,
+          color: tokens.railMuted,
         ),
       ),
     );
@@ -2512,6 +2516,8 @@ class _SettingsCategoryTile extends StatefulWidget {
 
 class _SettingsCategoryTileState extends State<_SettingsCategoryTile> {
   bool _hovered = false;
+  bool _pressed = false;
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
@@ -2522,13 +2528,15 @@ class _SettingsCategoryTileState extends State<_SettingsCategoryTile> {
     final states = {
       if (_hovered) SkinState.hover,
       if (widget.selected) SkinState.selected,
+      if (_pressed) SkinState.pressed,
+      if (_focused) SkinState.focus,
     };
-    // A red action keeps its colour in every skin.
-    final box = widget.destructive
-        ? null
-        : tokens.skinBox('nav.item', states);
+    // Older skins supply the navigation decoration, but never the quit label's ink.
+    final custom = widget.destructive && tokens.skinBox('nav.destructive') != null;
+    final part = custom ? 'nav.destructive' : 'nav.item';
+    final box = widget.destructive && !custom ? null : tokens.skinBox(part, states);
 
-    return Padding(
+    final tile = Padding(
       padding: const EdgeInsets.symmetric(vertical: 1.5),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -2536,8 +2544,11 @@ class _SettingsCategoryTileState extends State<_SettingsCategoryTile> {
         onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
           onTap: widget.onTap,
+          onTapDown: custom ? (_) => setState(() => _pressed = true) : null,
+          onTapUp: custom ? (_) => setState(() => _pressed = false) : null,
+          onTapCancel: custom ? () => setState(() => _pressed = false) : null,
           child: SkinContainer(
-            'nav.item',
+            part,
             height: 36,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
@@ -2550,9 +2561,9 @@ class _SettingsCategoryTileState extends State<_SettingsCategoryTile> {
                 Icon(
                   widget.icon,
                   size: 16.5,
-                  color: widget.destructive
+                  color: box.ink(widget.destructive
                       ? tokens.destructive
-                      : box.ink(widget.selected
+                      : widget.selected
                           ? tokens.foreground
                           : tokens.foreground.withValues(alpha: 0.72)),
                 ),
@@ -2586,6 +2597,17 @@ class _SettingsCategoryTileState extends State<_SettingsCategoryTile> {
           ),
         ),
       ),
+    );
+    if (!custom) return tile;
+    return FocusableActionDetector(
+      onShowFocusHighlight: (value) => setState(() => _focused = value),
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+          widget.onTap();
+          return null;
+        }),
+      },
+      child: tile,
     );
   }
 }

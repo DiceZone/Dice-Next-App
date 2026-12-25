@@ -19,7 +19,6 @@ import '../platform/core_discovery.dart';
 import '../platform/desktop_shell.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
-import '../theme/dice_logo.dart';
 import '../widgets/brand_icons.dart';
 import '../widgets/overflow_text.dart';
 import '../widgets/studio_form_sheet.dart';
@@ -1015,6 +1014,7 @@ class _LeftNavRail extends StatelessWidget {
     final search = collapsed
         ? Center(
             child: _RailIconButton(
+              onRail: true,
               icon: LucideIcons.search,
               size: 17,
               boxSize: 40,
@@ -1108,7 +1108,7 @@ class _LeftNavRail extends StatelessWidget {
                   ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-                  child: Divider(height: 1, color: tokens.hairline),
+                  child: Divider(height: 1, color: tokens.railLine),
                 ),
                 for (final item in appModuleNavItems)
                   if (navGroupForItem(item) case final group?)
@@ -1133,7 +1133,7 @@ class _LeftNavRail extends StatelessWidget {
                 Padding(
                   padding:
                       const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-                  child: Divider(height: 1, color: tokens.hairline),
+                  child: Divider(height: 1, color: tokens.railLine),
                 ),
 
                 // System Settings (opens AppFlowy modal on desktop / drill-down on mobile)
@@ -1160,7 +1160,7 @@ class _LeftNavRail extends StatelessWidget {
               : const EdgeInsets.fromLTRB(10, 6, 10, 10),
           child: Column(
             children: [
-              Divider(height: 1, color: tokens.hairline),
+              Divider(height: 1, color: tokens.railLine),
               SizedBox(height: isDrawer ? 10 : 8),
               if (collapsed)
                 Column(
@@ -1217,7 +1217,7 @@ class _LeftNavRail extends StatelessWidget {
                                     style: TextStyle(
                                       fontSize: isDrawer ? 14 : 11.5,
                                       fontFamily: 'monospace',
-                                      color: tokens.mutedForeground,
+                                      color: tokens.railMuted,
                                     ),
                                   ),
                                 ),
@@ -1234,6 +1234,7 @@ class _LeftNavRail extends StatelessWidget {
                     if (skinMotionToggle(context, app) case final motion?) ...[
                       if (isDrawer) const SizedBox(width: 8),
                       _RailIconButton(
+                        onRail: true,
                         icon: motion.icon,
                         size: isDrawer ? 20 : 15,
                         boxSize: isDrawer ? 44 : 30,
@@ -1244,6 +1245,7 @@ class _LeftNavRail extends StatelessWidget {
                     ],
                     if (!isDrawer)
                       _RailIconButton(
+                        onRail: true,
                         icon: LucideIcons.panelLeftClose,
                         size: 15,
                         tooltip: l10n.t('header.collapse_sidebar'),
@@ -1452,7 +1454,7 @@ class _ThemeSvgButtonState extends State<_ThemeSvgButton> {
             child: ThemeSvgIcon(
               mode: widget.app.shownThemeMode,
               size: widget.large ? 21 : 15.5,
-              color: tokens.mutedForeground,
+              color: tokens.railMuted,
             ),
           ),
         ),
@@ -1599,7 +1601,7 @@ class _RailGroupHeaderState extends State<_RailGroupHeader> {
                       ? LucideIcons.chevronDown
                       : LucideIcons.chevronRight,
                   size: widget.large ? 16 : 13.5,
-                  color: tokens.mutedForeground,
+                  color: box.ink(tokens.railMuted),
                 ),
               ],
             ),
@@ -1844,7 +1846,7 @@ class _MobileNavBar extends StatelessWidget {
               filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: tokens.glass,
+                  color: tokens.navBarFill,
                   borderRadius: radius,
                   border: Border.all(color: tokens.hairline),
                   boxShadow: [
@@ -2088,6 +2090,7 @@ class _RailIconButton extends StatefulWidget {
     this.size = 16,
     this.boxSize = 30,
     this.radius = 7,
+    this.onRail = false,
   });
 
   final IconData icon;
@@ -2096,6 +2099,7 @@ class _RailIconButton extends StatefulWidget {
   final double size;
   final double boxSize;
   final double radius;
+  final bool onRail;
 
   @override
   State<_RailIconButton> createState() => _RailIconButtonState();
@@ -2128,7 +2132,7 @@ class _RailIconButtonState extends State<_RailIconButton> {
             child: Icon(
               widget.icon,
               size: widget.size,
-              color: tokens.mutedForeground,
+              color: widget.onRail ? tokens.railMuted : tokens.mutedForeground,
             ),
           ),
         ),
@@ -2255,7 +2259,7 @@ class _WorkspaceSwitcherButtonState extends State<_WorkspaceSwitcherButton> {
                   color: hoverColor.withValues(alpha: _hovered ? 1 : 0),
                   borderRadius: BorderRadius.circular(tokens.r(10)),
                 ),
-                child: const DiceNextLogo(size: 24),
+                child: const NavigationLogo(size: 24),
               ),
             ),
           ),
@@ -2282,9 +2286,14 @@ class _WorkspaceSwitcherButtonState extends State<_WorkspaceSwitcherButton> {
             ),
             child: Row(
               children: [
-                const DiceNextLogo(size: 23),
+                const NavigationLogo(size: 23),
                 const SizedBox(width: 9),
-                const Expanded(child: BrandWordmark(fontSize: 16)),
+                Expanded(
+                  child: SkinBarText(
+                    part: widget.inCaption ? 'topbar' : 'sidebar',
+                    child: const BrandWordmark(fontSize: 16, navigation: true),
+                  ),
+                ),
                 Container(
                   width: 6.5,
                   height: 6.5,
@@ -2299,7 +2308,7 @@ class _WorkspaceSwitcherButtonState extends State<_WorkspaceSwitcherButton> {
                 Icon(
                   LucideIcons.chevronDown,
                   size: 13.5,
-                  color: tokens.mutedForeground,
+                  color: tokens.railMuted,
                 ),
               ],
             ),
@@ -2373,7 +2382,7 @@ class _RailLanguageMenuState extends State<_RailLanguageMenu> {
             child: Icon(
               LucideIcons.languages,
               size: widget.large ? 21 : 15,
-              color: tokens.mutedForeground,
+              color: tokens.railMuted,
             ),
           ),
         ),
@@ -2786,27 +2795,29 @@ class StudioMobileRouteChrome extends StatelessWidget {
                     4,
                   ),
                   child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      InkWell(
-                        key: const ValueKey('mobile-drawer-trigger'),
-                        borderRadius: BorderRadius.circular(tokens.r(10)),
-                        onTap: () => shell?.openDrawer(),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 4,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              DiceNextLogo(size: 28),
-                              SizedBox(width: 9),
-                              BrandWordmark(fontSize: 20),
-                            ],
+                      Flexible(
+                        child: InkWell(
+                          key: const ValueKey('mobile-drawer-trigger'),
+                          borderRadius: BorderRadius.circular(tokens.r(10)),
+                          onTap: () => shell?.openDrawer(),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 4,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                NavigationLogo(size: 28),
+                                SizedBox(width: 9),
+                                Flexible(child: BrandWordmark(fontSize: 20, navigation: true)),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                      const Spacer(),
                       _RailIconButton(
                         icon: LucideIcons.search,
                         tooltip: l10n.t('header.search_placeholder'),
@@ -2896,27 +2907,29 @@ class StudioMobilePrimaryTabFrame extends StatelessWidget {
                 4,
               ),
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  InkWell(
-                    key: const ValueKey('mobile-drawer-trigger'),
-                    borderRadius: BorderRadius.circular(tokens.r(10)),
-                    onTap: () => shell?.openDrawer(),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 4,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          DiceNextLogo(size: 28),
-                          SizedBox(width: 9),
-                          BrandWordmark(fontSize: 20),
-                        ],
+                  Flexible(
+                    child: InkWell(
+                      key: const ValueKey('mobile-drawer-trigger'),
+                      borderRadius: BorderRadius.circular(tokens.r(10)),
+                      onTap: () => shell?.openDrawer(),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            NavigationLogo(size: 28),
+                            SizedBox(width: 9),
+                            Flexible(child: BrandWordmark(fontSize: 20, navigation: true)),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                  const Spacer(),
                   _RailIconButton(
                     icon: LucideIcons.search,
                     tooltip: l10n.t('header.search_placeholder'),
