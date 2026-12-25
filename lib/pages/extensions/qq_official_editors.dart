@@ -528,11 +528,12 @@ class QqCardComposerDraft {
     this.url = '',
     this.picUrl = '',
     this.markdown = '',
+    this.suggestions = '',
     this.replyMsgId = '',
     this.msgSeq = 1,
   });
 
-  String mode; // 'card' | 'markdown'
+  String mode; // 'card' | 'markdown' | 'text'
   String scope; // 'group' | 'c2c'
   String target;
   String title;
@@ -540,6 +541,13 @@ class QqCardComposerDraft {
   String url;
   String picUrl;
   String markdown;
+  String suggestions;
+
+  bool get supportsSuggestions => scope == 'c2c' && (mode == 'text' || mode == 'markdown');
+  List<String> get prompts => supportsSuggestions
+      ? suggestions.split('\n').map((s) => s.trim()).where((s) => s.isNotEmpty).toList()
+      : const [];
+
   String replyMsgId;
   int msgSeq;
 
@@ -552,6 +560,7 @@ class QqCardComposerDraft {
         url: url,
         picUrl: picUrl,
         markdown: markdown,
+        suggestions: suggestions,
         replyMsgId: replyMsgId,
         msgSeq: msgSeq,
       );
@@ -575,7 +584,11 @@ List<String> validateQqCardDraft(QqCardComposerDraft draft) {
     }
   } else {
     if (draft.markdown.trim().isEmpty) {
-      issues.add(appTr('app_native.qq_card.markdown_required'));
+      issues.add(appTr(draft.mode == 'text' ? 'qq_editor.plain_required' : 'app_native.qq_card.markdown_required'));
+    }
+    final prompts = draft.prompts;
+    if (prompts.length > 3 || prompts.any((s) => s.runes.length > 20)) {
+      issues.add(appTr('qq_editor.prompt_limit'));
     }
   }
   return issues;
@@ -596,9 +609,13 @@ Map<String, dynamic> buildQqSendMessageParams(QqCardComposerDraft draft) {
           },
         }
       : <String, dynamic>{
-          'msg_type': 2,
-          'markdown': {'content': draft.markdown},
+          'msg_type': draft.mode == 'text' ? 0 : 2,
+          if (draft.mode == 'text') 'content': draft.markdown else 'markdown': {'content': draft.markdown},
         };
+  final prompts = draft.prompts;
+  if (prompts.isNotEmpty) {
+    body['suggest_prompt'] = [for (final text in prompts) {'text': text}];
+  }
   body['msg_seq'] = draft.msgSeq;
   if (draft.replyMsgId.trim().isNotEmpty) {
     body['msg_id'] = draft.replyMsgId.trim();
@@ -2184,6 +2201,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
   late final TextEditingController _urlCtrl;
   late final TextEditingController _picCtrl;
   late final TextEditingController _mdCtrl;
+  late final TextEditingController _suggestionsCtrl;
   late final TextEditingController _replyIdCtrl;
 
   bool _sending = false;
@@ -2203,6 +2221,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
     _urlCtrl = TextEditingController(text: d.url);
     _picCtrl = TextEditingController(text: d.picUrl);
     _mdCtrl = TextEditingController(text: d.markdown);
+    _suggestionsCtrl = TextEditingController(text: d.suggestions);
     _replyIdCtrl = TextEditingController(text: d.replyMsgId);
   }
 
@@ -2214,6 +2233,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
     _urlCtrl.dispose();
     _picCtrl.dispose();
     _mdCtrl.dispose();
+    _suggestionsCtrl.dispose();
     _replyIdCtrl.dispose();
     super.dispose();
   }
@@ -2226,6 +2246,7 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
     d.url = _urlCtrl.text;
     d.picUrl = _picCtrl.text;
     d.markdown = _mdCtrl.text;
+    d.suggestions = _suggestionsCtrl.text;
     d.replyMsgId = _replyIdCtrl.text;
   }
 
@@ -2468,9 +2489,11 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
     final scopeLabel = _draft.scope == 'group'
         ? context.tr('app_native.qq_bot.scope_group')
         : context.tr('app_native.qq_bot.scope_c2c');
-    final modeLabel = _draft.mode == 'card'
-        ? context.tr('app_native.qq_bot.mode_card')
-        : context.tr('app_native.qq_bot.mode_markdown');
+    final modeLabel = switch (_draft.mode) {
+      'card' => context.tr('app_native.qq_bot.mode_card'),
+      'text' => context.tr('qq_editor.plain_message'),
+      _ => context.tr('app_native.qq_bot.mode_markdown'),
+    };
 
     final confirmed = await showConfirmDialog(
       context,
@@ -2552,6 +2575,10 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                             child: OverflowText(
                               context.tr('app_native.qq_bot.mode_card'),
                             ),
+                          ),
+                          DropdownMenuItem(
+                            value: 'text',
+                            child: OverflowText(context.tr('qq_editor.plain_message')),
                           ),
                           DropdownMenuItem(
                             value: 'markdown',
@@ -2699,12 +2726,28 @@ class _QqCardComposerSectionState extends State<QqCardComposerSection> {
                       controller: _mdCtrl,
                       enabled: !_sending,
                       maxLines: 5,
-                      decoration: const InputDecoration(
-                        labelText: 'Markdown',
+                      decoration: InputDecoration(
+                        labelText: _draft.mode == 'text' ? context.tr('qq_editor.plain_message') : 'Markdown',
                       ),
                       onChanged: (_) => setState(_syncDraft),
                     ),
-                    if (_draft.scope == 'group') ...[
+                    if (_draft.supportsSuggestions) ...[
+                      const SizedBox(height: 10),
+                      TextField(
+                        key: const ValueKey('qq-card-suggestions-input'),
+                        controller: _suggestionsCtrl,
+                        enabled: !_sending,
+                        minLines: 2,
+                        maxLines: 3,
+                        decoration: InputDecoration(
+                          labelText: context.tr('qq_editor.prompt_title'),
+                          helperText: context.tr('qq_editor.prompt_help'),
+                          helperMaxLines: 4,
+                        ),
+                        onChanged: (_) => setState(_syncDraft),
+                      ),
+                    ],
+                    if (_draft.scope == 'group' && _draft.mode == 'markdown') ...[
                       const SizedBox(height: 6),
                       Align(
                         alignment: Alignment.centerLeft,

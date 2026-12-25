@@ -145,6 +145,37 @@ void main() {
       });
     });
 
+    test('suggestions stay in the account draft and only accompany direct text or Markdown', () {
+      final draft = QqCardComposerDraft(
+        mode: 'text', scope: 'c2c', target: 'peer', markdown: '结果', suggestions: ' .r \n\n.help ',
+      );
+      Map<String, dynamic> body() => buildQqSendMessageParams(draft)['body'] as Map<String, dynamic>;
+      expect(validateQqCardDraft(draft), isEmpty);
+      expect(body(), {
+        'msg_type': 0, 'content': '结果', 'msg_seq': 1,
+        'suggest_prompt': [{'text': '.r'}, {'text': '.help'}],
+      });
+      draft.mode = 'markdown';
+      expect(body()['msg_type'], 2);
+      expect(body()['suggest_prompt'], hasLength(2));
+      expect(draft.copy().suggestions, draft.suggestions);
+      draft.suggestions = '🎲' * 20;
+      expect(validateQqCardDraft(draft), isEmpty);
+      draft.suggestions += '多';
+      expect(validateQqCardDraft(draft), isNotEmpty);
+      draft.suggestions = '1\n2\n3\n4';
+      expect(validateQqCardDraft(draft), isNotEmpty);
+      draft.scope = 'group';
+      expect(validateQqCardDraft(draft), isEmpty);
+      expect(body().containsKey('suggest_prompt'), isFalse);
+      draft.scope = 'c2c';
+      draft.mode = 'card';
+      expect(body().containsKey('suggest_prompt'), isFalse);
+      draft.mode = 'text';
+      draft.suggestions = ' \n ';
+      expect(body().containsKey('suggest_prompt'), isFalse);
+    });
+
     test('card & markdown send payload builder and validator enforce rules', () {
       final card = QqCardComposerDraft(
         mode: 'card',

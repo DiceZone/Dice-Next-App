@@ -200,7 +200,7 @@ const _replyDestinations = [
     path: '/replies?section=qq_card',
     labelKey: 'qq_editor.message_cards',
     icon: LucideIcons.fileImage,
-    keywords: ['qq', 'official', 'card', 'markdown', '消息卡片', '图文'],
+    keywords: ['qq', 'official', 'card', 'markdown', '消息卡片', '图文', '单聊', '自动建议', '自動建議', 'suggest_prompt', 'suggestions', '自動提案'],
   ),
   AppNavItem(
     path: '/replies?section=poke',
