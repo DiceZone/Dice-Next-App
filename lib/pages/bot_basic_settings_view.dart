@@ -2283,7 +2283,7 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     );
   }
 
-  /// 事件响应 (Original WebUI V2 Event Response 9 toggles + Welcome Minimums)
+  /// 事件响应、自动拉黑与退群、欢迎限流。
   Widget _buildEventResponseTab(
     BuildContext ctx,
     AppLocalizations l10n,
@@ -2295,6 +2295,40 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
     bool gBool(String key, {bool defaultVal = false}) {
       if (!_globals.containsKey(key)) return defaultVal;
       return _globals[key] == true;
+    }
+
+    final legacyRules = _globals.containsKey('listen_group_kick') &&
+        (!_globals.containsKey('listen_other_dice_kick') ||
+            !_globals.containsKey('leave_on_mute'));
+    Widget rule(String key, IconData icon) {
+      final title = context.tr('global_opts.$key');
+      return StudioGroupedRow(
+        leading: Icon(icon, size: 19, color: iconInk),
+        title: title,
+        titleMaxLines: 3,
+        subtitle: legacyRules ? null : context.tr('global_opts.${key}_hint'),
+        subtitleMaxLines: 5,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_hasAnyOverride(_globalOverrides, [key]))
+              IconButton(
+                tooltip: '${_scopeResetLabel(ctx)} · $title',
+                icon: Icon(LucideIcons.rotateCcw, size: 16, color: iconInk),
+                onPressed: _saving
+                    ? null
+                    : () => _resetScopedKeys('/api/system/global', [key]),
+              ),
+            V2Switch(
+              key: ValueKey('group-rule-$key'),
+              value: gBool(key),
+              onChanged: _saving
+                  ? null
+                  : (v) => _saveScopedGlobalValues({key: v}),
+            ),
+          ],
+        ),
+      );
     }
 
     return Column(
@@ -2345,54 +2379,17 @@ class _BotFeatureSettingsViewState extends State<BotFeatureSettingsView> {
 
         StudioGroupedSection(
           title: context.tr('app_native.ui.bot_basic_settings.s123'),
-          footer:
-              context.tr('app_native.ui.bot_basic_settings.s124'),
+          footer: context.tr(legacyRules
+              ? 'global_opts.legacy_group_rules'
+              : 'global_opts.group_rule_info'),
           children: [
-            StudioGroupedRow(
-              leading: Icon(LucideIcons.logOut, size: 19, color: iconInk),
-              title: context.tr('global_opts.leave_black_qq'),
-              trailing: V2Switch(
-                value: gBool('leave_black_qq'),
-                onChanged: (v) =>
-                    _saveScopedGlobalValues({'leave_black_qq': v}),
-              ),
-            ),
-            StudioGroupedRow(
-              leading: Icon(LucideIcons.shieldAlert, size: 19, color: iconInk),
-              title: context.tr('global_opts.listen_group_kick'),
-              trailing: V2Switch(
-                value: gBool('listen_group_kick'),
-                onChanged: (v) =>
-                    _saveScopedGlobalValues({'listen_group_kick': v}),
-              ),
-            ),
-            StudioGroupedRow(
-              leading: Icon(LucideIcons.ban, size: 19, color: iconInk),
-              title: context.tr('global_opts.listen_group_ban'),
-              trailing: V2Switch(
-                value: gBool('listen_group_ban'),
-                onChanged: (v) =>
-                    _saveScopedGlobalValues({'listen_group_ban': v}),
-              ),
-            ),
-            StudioGroupedRow(
-              leading: Icon(LucideIcons.userMinus, size: 19, color: iconInk),
-              title: context.tr('global_opts.kicked_ban_inviter'),
-              trailing: V2Switch(
-                value: gBool('kicked_ban_inviter'),
-                onChanged: (v) =>
-                    _saveScopedGlobalValues({'kicked_ban_inviter': v}),
-              ),
-            ),
-            StudioGroupedRow(
-              leading: Icon(LucideIcons.userX, size: 19, color: iconInk),
-              title: context.tr('global_opts.banned_ban_inviter'),
-              trailing: V2Switch(
-                value: gBool('banned_ban_inviter'),
-                onChanged: (v) =>
-                    _saveScopedGlobalValues({'banned_ban_inviter': v}),
-              ),
-            ),
+            rule('listen_group_kick', LucideIcons.shieldAlert),
+            if (!legacyRules) rule('listen_other_dice_kick', LucideIcons.eye),
+            rule('kicked_ban_inviter', LucideIcons.userX),
+            rule('listen_group_ban', LucideIcons.volumeX),
+            if (!legacyRules) rule('leave_on_mute', LucideIcons.logOut),
+            rule('banned_ban_inviter', LucideIcons.userX),
+            rule('leave_black_qq', LucideIcons.users),
           ],
         ),
         const SizedBox(height: 16),

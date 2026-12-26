@@ -109,6 +109,7 @@ const _personaReply = '人设测试回复';
 MockClient _createFullP0MockClient({
   bool startAuthed = false,
   bool initialAllowExternal = true,
+  ValueChanged<Map<String, dynamic>>? onRuleChange,
   ValueChanged<String>? onRequest,
   List<Map<String, dynamic>>? recentChats,
   List<Map<String, dynamic>>? groupMessages,
@@ -117,6 +118,12 @@ MockClient _createFullP0MockClient({
 }) {
   var authed = startAuthed;
   var allowExternal = initialAllowExternal;
+  final rules = <String, dynamic>{
+    for (final key in const [
+      'listen_group_kick', 'listen_other_dice_kick', 'kicked_ban_inviter',
+      'listen_group_ban', 'leave_on_mute', 'banned_ban_inviter', 'leave_black_qq',
+    ]) key: false,
+  };
   final personas = <Map<String, dynamic>>[
     {'id': 7, 'name': '测试人设', 'description': '用于测试文案作用域'},
   ];
@@ -423,6 +430,14 @@ MockClient _createFullP0MockClient({
     }
     if (path == '/api/system/timezone') {
       return _okJson({'timezone': 'Asia/Shanghai'});
+    }
+    if (path == '/api/system/global' && onRuleChange != null) {
+      if (request.method == 'PUT') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        onRuleChange(body);
+        rules.addAll(body['values'] as Map<String, dynamic>);
+      }
+      return _okJson({'values': rules, 'overrides': {}});
     }
     if (path == '/api/system/events' ||
         path == '/api/system/expression-engine' ||
@@ -3601,11 +3616,12 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
 
+    final ruleWrites = <Map<String, dynamic>>[];
     final jar = PersistentCookieJar();
     final api = CoreApiClient(
       baseUrl: 'http://127.0.0.1:18088',
       cookieJar: jar,
-      httpClient: _createFullP0MockClient(startAuthed: true),
+      httpClient: _createFullP0MockClient(startAuthed: true, onRuleChange: ruleWrites.add),
     );
     final ws = CoreWsClient(cookieJar: jar);
     final state = AppState(cookieJar: jar, api: api, ws: ws, enableWs: false);
@@ -3822,6 +3838,26 @@ void main() {
     ]) {
       await tester.tap(find.text(tab).first);
       await tester.pumpAndSettle();
+      if (tab == '事件响应') {
+        Finder rule(String key) => find.byKey(ValueKey('group-rule-$key'));
+        for (final key in const [
+          'listen_group_kick', 'listen_other_dice_kick', 'kicked_ban_inviter',
+          'listen_group_ban', 'leave_on_mute', 'banned_ban_inviter', 'leave_black_qq',
+        ]) {
+          expect(tester.widget<V2Switch>(rule(key)).value, isFalse);
+        }
+        for (final key in ['leave_on_mute', 'listen_other_dice_kick', 'kicked_ban_inviter']) {
+          await tester.ensureVisible(rule(key));
+          await tester.pumpAndSettle();
+          await tester.tap(rule(key));
+          await tester.pumpAndSettle();
+          expect(ruleWrites.last['values'], {key: true});
+          expect(tester.widget<V2Switch>(rule(key)).value, isTrue);
+        }
+        expect(tester.widget<V2Switch>(rule('listen_group_kick')).value, isFalse);
+        expect(tester.widget<V2Switch>(rule('listen_group_ban')).value, isFalse);
+        expect(ruleWrites, hasLength(3));
+      }
       await tester.tap(find.byIcon(LucideIcons.chevronLeft).first);
       await tester.pumpAndSettle();
     }

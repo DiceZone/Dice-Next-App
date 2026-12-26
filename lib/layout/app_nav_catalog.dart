@@ -493,6 +493,16 @@ List<AppNavItem> get appAllSearchableItems => [
       ...appDataGroup.children,
       ...appSystemNavItems,
       const AppNavItem(
+        path: '/settings?section=features',
+        labelKey: 'global_opts.event_response',
+        icon: LucideIcons.shieldAlert,
+        keywords: [
+          '事件响应', '事件回應', '拉黑', '被踢', '目击', '禁言', '退群', '邀请人', '黑名单',
+          '黑名單', '目擊', '邀請人', 'kick', 'mute', 'blacklist', 'inviter', 'witness',
+          'ブラックリスト', 'ミュート', 'キック',
+        ],
+      ),
+      const AppNavItem(
         path: '/settings?section=performance',
         labelKey: 'performance.title',
         icon: LucideIcons.activity,
