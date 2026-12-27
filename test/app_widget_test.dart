@@ -36,7 +36,6 @@ import 'package:dice_next_app/pages/storage_view.dart';
 import 'package:dice_next_app/pages/dashboard_page.dart';
 import 'package:dice_next_app/pages/data_pages.dart';
 import 'package:dice_next_app/pages/extensions_hub_page.dart';
-import 'package:dice_next_app/pages/playground_page.dart';
 import 'package:dice_next_app/pages/runtime_logs_page.dart';
 import 'package:dice_next_app/pages/settings_page.dart';
 import 'package:dice_next_app/platform/bundled_core_host.dart';
@@ -1262,7 +1261,7 @@ void main() {
     await tester.pumpWidget(
       _wrapWithApp(
         state,
-        const AuthGate(child: Scaffold(body: PlaygroundPage())),
+        const AuthGate(child: Scaffold(body: ChatPage(initialRoomId: 'sim:group'))),
       ),
     );
     await tester.pumpAndSettle();

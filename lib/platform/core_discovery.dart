@@ -9,10 +9,6 @@ class CoreDiscovery {
 
   static const String defaultCoreUrl = 'http://127.0.0.1:18088';
 
-  static bool get isDesktopPlatform =>
-      !kIsWeb &&
-      (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
-
   static String currentPlatformLabel() {
     if (kIsWeb) return 'Web';
     if (Platform.isMacOS) return 'macOS';

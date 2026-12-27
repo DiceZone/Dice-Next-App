@@ -12,9 +12,6 @@ import 'dart:convert';
 Map<String, dynamic> noticeDeepCopyMap(Map<dynamic, dynamic> src) =>
     jsonDecode(jsonEncode(src)) as Map<String, dynamic>;
 
-List<dynamic> noticeDeepCopyList(List<dynamic> src) =>
-    jsonDecode(jsonEncode(src)) as List<dynamic>;
-
 String normalizeNoticePlatform(String raw) =>
     raw == 'openopq' ? 'onebot_v11' : raw;
 

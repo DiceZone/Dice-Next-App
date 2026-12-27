@@ -273,24 +273,6 @@ class CoreApiClient {
     return _unwrapEnvelope(resp);
   }
 
-  Future<dynamic> patchJson(
-    String path, {
-    Object? body,
-    Map<String, String>? headers,
-    bool forceJsonContentType = false,
-    Duration timeout = const Duration(seconds: 15),
-  }) async {
-    final resp = await _send(
-      'PATCH',
-      path,
-      body: body,
-      headers: headers,
-      forceJsonContentType: forceJsonContentType,
-      timeout: timeout,
-    );
-    return _unwrapEnvelope(resp);
-  }
-
   Future<dynamic> deleteJson(
     String path, {
     Object? body,
@@ -434,49 +416,6 @@ class CoreApiClient {
       }
     }
     return resp.bodyBytes;
-  }
-
-  Future<dynamic> postMultipart(
-    String path, {
-    required String fieldName,
-    required String filename,
-    required List<int> bytes,
-    Map<String, String>? fields,
-    Map<String, String>? headers,
-    Duration timeout = const Duration(seconds: 30),
-  }) async {
-    final uri = resolve(path);
-    final req = http.MultipartRequest('POST', uri);
-    req.headers['Accept'] = 'application/json';
-    if (headers != null) req.headers.addAll(headers);
-    final cookieHeader = cookieJar.cookieHeaderFor(uri);
-    if (cookieHeader != null) {
-      req.headers['Cookie'] = cookieHeader;
-    }
-    if (fields != null) req.fields.addAll(fields);
-    req.files.add(
-      http.MultipartFile.fromBytes(fieldName, bytes, filename: filename),
-    );
-
-    http.Response response;
-    try {
-      final streamed = await _client.send(req).timeout(timeout);
-      response = await http.Response.fromStream(streamed).timeout(timeout);
-    } on TimeoutException {
-      throw const CoreUnreachableException('Request timed out');
-    } on SocketException catch (e) {
-      throw CoreUnreachableException(e.message);
-    } on http.ClientException catch (e) {
-      throw CoreUnreachableException(e.message);
-    }
-    final setCookie = response.headers['set-cookie'];
-    if (setCookie != null) {
-      await cookieJar.saveFromResponse(uri, setCookie);
-    }
-    if (response.statusCode == 401) {
-      onUnauthorized?.call();
-    }
-    return _unwrapEnvelope(response);
   }
 
   // ── Auth (/api/auth/*) ──────────────────────────────────────────────

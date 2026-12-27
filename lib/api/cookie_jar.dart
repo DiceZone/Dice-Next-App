@@ -136,11 +136,6 @@ class PersistentCookieJar {
     }
   }
 
-  Future<void> clearAll() async {
-    _store.clear();
-    await _persist();
-  }
-
   Future<void> _persist() async {
     final prefs = _prefs;
     if (prefs == null) return;

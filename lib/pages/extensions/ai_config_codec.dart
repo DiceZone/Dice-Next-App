@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 /// Exact metadata for each of the 11 core AI usage routing slots (`ai_usage.h`).
 class AiUsageDef {
   const AiUsageDef({
@@ -722,6 +720,3 @@ List<String> aiSplitLineList(String text) => text
     .map((s) => s.trim())
     .where((s) => s.isNotEmpty)
     .toList();
-
-String aiPrettyJson(dynamic value) =>
-    const JsonEncoder.withIndent('  ').convert(value);

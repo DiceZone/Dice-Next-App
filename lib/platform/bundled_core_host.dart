@@ -182,23 +182,6 @@ class BundledCoreHost {
     exit(0);
   }
 
-  /// Polls [status] until the bundled core publishes a valid `.panel-url`.
-  Future<String?> waitForPanelUrl({
-    Duration timeout = const Duration(seconds: 20),
-    Duration pollInterval = const Duration(milliseconds: 250),
-  }) async {
-    final deadline = DateTime.now().add(timeout);
-    while (DateTime.now().isBefore(deadline)) {
-      final snap = await status();
-      final url = snap?.panelUrl?.trim();
-      if (url != null && CoreDiscovery.isValidCoreUrl(url)) {
-        return url;
-      }
-      await Future<void>.delayed(pollInterval);
-    }
-    return null;
-  }
-
   // ── Linux bundled core helpers ──────────────────────────────────────────
 
   static Future<BundledCoreStatus?> _linuxStatus() async {

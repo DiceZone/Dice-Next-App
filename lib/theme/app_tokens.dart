@@ -144,7 +144,6 @@ class AppTokens extends ThemeExtension<AppTokens> {
   /// Scales any component corner radius by the user's global roundness setting.
   double r(double base) => (base * radiusScale).clamp(0.0, 28.0);
 
-  double get radiusSm => r(4);
   double get radiusMd => r(6);
   double get radiusLg => r(8);
   double get radiusXl => r(12);

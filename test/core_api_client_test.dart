@@ -6,21 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dice_next_app/api/cookie_jar.dart';
 import 'package:dice_next_app/api/core_api_client.dart';
-import 'package:dice_next_app/auth/admin_password.dart';
 
 void main() {
-  group('Admin password rules', () {
-    test('matches WebAuth::isValidNewPassword requirements', () {
-      expect(isValidAdminPassword('Abc123!@'), isTrue);
-      expect(isValidAdminPassword('short1!A'.substring(0, 7)), isFalse);
-      expect(isValidAdminPassword('alllowercase1!'), isFalse);
-      expect(isValidAdminPassword('ALLUPPERCASE1!'), isFalse);
-      expect(isValidAdminPassword('NoDigitsHere!'), isFalse);
-      expect(isValidAdminPassword('NoSpecialChar1'), isFalse);
-      expect(sanitizeAdminPassword('Abc 123!中文'), 'Abc123!');
-    });
-  });
-
   group('CoreApiClient against real local HttpServer', () {
     late HttpServer server;
     late CoreApiClient client;

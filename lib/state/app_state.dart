@@ -185,9 +185,6 @@ class AppState extends ChangeNotifier {
   bool _updateAvailable = false;
   bool _appUpdateAvailable = false;
 
-  /// A newer client (or inseparable bundled package) is available.
-  bool get clientUpdateAvailable => _appUpdateAvailable;
-
   /// The currently connected core reports an available core update.
   bool get coreUpdateAvailable => _updateAvailable;
 
@@ -227,9 +224,6 @@ class AppState extends ChangeNotifier {
 
   String? _connectionError;
   String? get connectionError => _connectionError;
-
-  bool _wsConnected = false;
-  bool get wsConnected => _wsConnected;
 
   bool _coreDisconnected = false;
   bool get coreDisconnected => _coreDisconnected;
@@ -454,7 +448,6 @@ class AppState extends ChangeNotifier {
   }
 
   void handleWsConnectionChanged(bool connected) {
-    _wsConnected = connected;
     if (connected) {
       _coreDisconnected = false;
       if (isConnectedToBundledCore) {
@@ -469,7 +462,6 @@ class AppState extends ChangeNotifier {
   void handleUnauthorized() {
     if (_authPhase == AuthGatePhase.authenticated) {
       ws.disconnect();
-      _wsConnected = false;
       _authPhase = AuthGatePhase.login;
       notifyListeners();
     }
@@ -536,7 +528,6 @@ class AppState extends ChangeNotifier {
       }
       if (reconnect) {
         await ws.disconnect();
-        _wsConnected = false;
         _authPhase = AuthGatePhase.loading;
       }
       if (addressChanged || reconnect) _authProbeRevision++;
@@ -787,7 +778,6 @@ class AppState extends ChangeNotifier {
 
     if (wasConnectedToBundled) {
       await ws.disconnect();
-      _wsConnected = false;
     }
 
     var launched = false;
@@ -885,7 +875,6 @@ class AppState extends ChangeNotifier {
     }
 
     await ws.disconnect();
-    _wsConnected = false;
 
     if (initialDelay > Duration.zero) {
       await Future<void>.delayed(initialDelay);
@@ -1176,7 +1165,6 @@ class AppState extends ChangeNotifier {
   Future<void> logout() async {
     _pendingChangePasswordOldPassword = null;
     await ws.disconnect();
-    _wsConnected = false;
     try {
       await api.logout();
     } catch (_) {}
@@ -1207,10 +1195,6 @@ class AppState extends ChangeNotifier {
           : ThemeMode.system,
     };
     await setThemeMode(next);
-  }
-
-  Future<void> toggleTheme(Brightness currentBrightness) async {
-    await cycleThemeMode(currentBrightness);
   }
 
   Future<void> setLanguageCode(String code) async {

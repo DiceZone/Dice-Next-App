@@ -68,22 +68,6 @@ class DesktopShell {
     return info.root;
   }
 
-  /// Waits for the bundled core to write its address (`core\.panel-url`).
-  Future<String?> waitForBundledCoreUrl({
-    Duration timeout = const Duration(seconds: 20),
-    Duration pollInterval = const Duration(milliseconds: 250),
-  }) async {
-    final root = await bundledCoreRoot();
-    if (root == null) return null;
-    final deadline = DateTime.now().add(timeout);
-    while (DateTime.now().isBefore(deadline)) {
-      final url = await CoreDiscovery.readPanelUrlFile(root);
-      if (url != null) return url;
-      await Future<void>.delayed(pollInterval);
-    }
-    return null;
-  }
-
   /// Creates the tray icon. Once it exists the close button hides the window
   /// instead of quitting; quitting moves to the tray menu.
   Future<void> initTray({required String Function() webUrl}) async {

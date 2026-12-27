@@ -49,8 +49,6 @@ class CoreWsClient {
 
   final Map<String, Set<WsEventHandler>> _handlers = {};
 
-  bool get isConnected => _connected;
-
   static Uri wsUriFromBaseUrl(String baseUrl) {
     final httpUri = Uri.parse(baseUrl);
     final wsScheme = httpUri.scheme == 'https' ? 'wss' : 'ws';

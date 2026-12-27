@@ -26,9 +26,7 @@ const _helperMethods = {
   'postJson': 'POST',
   'postBytes': 'POST',
   'postJsonForBytes': 'POST',
-  'postMultipart': 'POST',
   'putJson': 'PUT',
-  'patchJson': 'PATCH',
   'deleteJson': 'DELETE',
 };
 
