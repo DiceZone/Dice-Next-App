@@ -40,7 +40,7 @@ class PlatformSvgIcon extends StatelessWidget {
   static const Map<String, String> _assetMap = {
     'onebot_v11': 'assets/svg/platform-icons/onebot.svg',
     'openopq': 'assets/svg/platform-icons/onebot.svg',
-    'milky': 'assets/svg/platform-icons/milky.svg',
+    'milky': 'assets/svg/platform-icons/onebot.svg',
     'qq_official': 'assets/svg/platform-icons/qq-official.svg',
     'discord': 'assets/svg/platform-icons/discord.svg',
     'kook': 'assets/svg/platform-icons/kook.svg',

@@ -2683,6 +2683,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('添加连接').first);
       await tester.pumpAndSettle();
+      await tester.tap(find.byType(AdapterChoice<String>).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OneBot v11'));
+      await tester.pumpAndSettle();
       final control = desktop ? 40.0 : 48.0;
       final row = desktop ? 48.0 : 52.0;
       // Inputs (including the token field's reveal button) and the form
@@ -2821,6 +2825,43 @@ void main() {
       await tester.pump(AppTheme.transitionDuration ~/ 2);
       checkFrame(after);
     }
+  });
+
+  testWidgets('The platform list starts with the bots of each platform and Milky uses the QQ icon', (tester) async {
+    final jar = PersistentCookieJar();
+    final state = AppState(
+      cookieJar: jar,
+      api: CoreApiClient(baseUrl: 'http://127.0.0.1:18088', cookieJar: jar, httpClient: MockClient((_) async => _okJson([]))),
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+    );
+    addTearDown(state.dispose);
+    await state.initialize(autoProbe: false);
+    await tester.pumpWidget(_wrapWithApp(state, const Scaffold(body: AdaptersPage())));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加连接').first);
+    await tester.pumpAndSettle();
+    final options = tester.widget<AdapterChoice<String>>(find.byType(AdapterChoice<String>).first).options;
+    expect([for (final option in options) option.value], ['qq_official', 'discord', 'kook', 'onebot_v11', 'milky', 'openopq']);
+    // 新增时预先选中第一项；接收方式收在高级选项里。
+    expect(tester.widget<AdapterChoice<String>>(find.byType(AdapterChoice<String>).first).value, 'qq_official');
+    expect(find.text('事件接收方式'), findsNothing);
+    await tester.tap(find.byType(AdapterChoice<String>).first);
+    await tester.pumpAndSettle();
+    final page = find.byType(StudioSettingsChoicePage<String>);
+    final tops = [for (final option in options) tester.getTopLeft(find.descendant(of: page, matching: find.text(option.label))).dy];
+    expect(tops, [...tops]..sort());
+    final icons = [
+      for (final picture in tester.widgetList<SvgPicture>(find.descendant(of: page, matching: find.byType(SvgPicture))))
+        if (picture.bytesLoader case final SvgAssetLoader loader when loader.assetName.contains('platform-icons')) loader.assetName.split('/').last,
+    ];
+    expect(icons, ['qq-official.svg', 'discord.svg', 'kook.svg', 'onebot.svg', 'onebot.svg', 'onebot.svg']);
+    await tester.tap(find.descendant(of: page, matching: find.text(options.first.label)));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('高级选项').first);
+    await tester.tap(find.text('高级选项').first);
+    await tester.pumpAndSettle();
+    expect(find.text('事件接收方式'), findsOneWidget);
   });
 
   testWidgets(

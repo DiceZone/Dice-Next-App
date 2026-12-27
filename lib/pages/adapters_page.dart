@@ -24,11 +24,11 @@ import 'extensions/commands_personas_editors.dart';
 
 List<(String, String)> get _adapterTypes =>
     [
-  ('onebot_v11', 'OneBot v11'),
-  ('milky', 'Milky'),
   ('qq_official', appTr('app_native.ui.adapters.s001')),
   ('discord', 'Discord'),
   ('kook', 'KOOK'),
+  ('onebot_v11', 'OneBot v11'),
+  ('milky', 'Milky'),
   ('openopq', appTr('adapters.type_openopq')),
 ];
 
@@ -115,7 +115,9 @@ class _AdaptersPageState extends State<AdaptersPage> {
       ObscuringTextEditingController();
   final ObscuringTextEditingController _heartKeyCtrl =
       ObscuringTextEditingController();
-  String _formType = 'onebot_v11';
+  /// 新增时预先选中的平台，与列表的第一项一致。
+  static const _defaultType = 'qq_official';
+  String _formType = _defaultType;
   String _formMode = 'forward_ws';
   String _openopqTransport = 'forward_ws';
   String _qqReceiveMode = 'gateway';
@@ -284,7 +286,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
     _appSecretCtrl.clear();
     _heartKeyCtrl.clear();
     _officialManual = false;
-    _formType = 'onebot_v11';
+    _formType = _defaultType;
     _formMode = 'forward_ws';
     _openopqTransport = 'forward_ws';
     _qqReceiveMode = 'gateway';
@@ -346,7 +348,7 @@ class _AdaptersPageState extends State<AdaptersPage> {
     _qqAutoAckInteractions = adapter.autoAcknowledgeInteractions;
     _qqRichReplies = adapter.qqRichReplies;
     _qqInteractions = adapter.qqInteractions;
-    _showOfficialAdvanced = false;
+    _showOfficialAdvanced = _qqReceiveMode == 'webhook';
     _clearHeartApiKey = false;
     _clearAccessToken = false;
     _formEnabled = adapter.enabled;
@@ -1303,18 +1305,6 @@ class _AdaptersPageState extends State<AdaptersPage> {
       ]
       // ── QQ 官方机器人 2.0 ─────────────────────────────────────────────
       else if (isOfficial) ...[
-        AdapterChoice<String>(
-          title: context.tr('adapters.receive_mode'),
-          value: _qqReceiveMode,
-          options: const [
-            V2SelectOption(value: 'gateway', label: 'WebSocket'),
-            V2SelectOption(value: 'webhook', label: 'Webhook'),
-          ],
-          onChanged: (v) {
-            _qqReceiveMode = v;
-            onUpdate();
-          },
-        ),
         fields([
           Center(
             child: OfficialQrLogin(
@@ -1460,6 +1450,18 @@ class _AdaptersPageState extends State<AdaptersPage> {
           gap,
           StudioGroupedSection(
             children: [
+              AdapterChoice<String>(
+                title: context.tr('adapters.receive_mode'),
+                value: _qqReceiveMode,
+                options: const [
+                  V2SelectOption(value: 'gateway', label: 'WebSocket'),
+                  V2SelectOption(value: 'webhook', label: 'Webhook'),
+                ],
+                onChanged: (v) {
+                  _qqReceiveMode = v;
+                  onUpdate();
+                },
+              ),
               _SwitchFormRow(
                 label: context.tr('app_native.ui.adapters.s028'),
                 value: _qqForceVerifyImage,

@@ -178,15 +178,17 @@ class _OfficialQrLoginState extends State<OfficialQrLogin> {
         ],
       );
     } else {
-      body = AspectRatio(
-        aspectRatio: 1,
+      body = Center(
         child: Container(
+          // 取得二维码后放大，方便手机识别。
+          width: _url != null ? 240 : 176,
+          height: _url != null ? 240 : 176,
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(tokens.r(12)),
             border: Border.all(color: tokens.hairline),
           ),
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(8),
           child: Stack(
             alignment: Alignment.center,
             children: [
