@@ -349,8 +349,6 @@ class _AuthGateState extends State<AuthGate> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const DiceNextLogo(size: 52),
-              const SizedBox(height: 16),
               const StudioLoading(size: 20, showLabel: false),
               const SizedBox(height: 12),
               Text(

@@ -21,6 +21,7 @@ import 'package:dice_next_app/main.dart' show DiceNextApp;
 import 'package:dice_next_app/platform/bundled_core_host.dart';
 import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
+import 'package:dice_next_app/theme/dice_logo.dart';
 import 'package:dice_next_app/ws/ws_client.dart';
 
 http.Response _ok(Object? data) => http.Response(
@@ -92,6 +93,7 @@ void main() {
     await tester.pumpWidget(_wrapApp(state, const AuthGate(child: SizedBox())));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(DiceNextLogo), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.textContaining('等待内置核心'), findsOneWidget);
     expect(probes, [18089, 18089]);
