@@ -36,7 +36,6 @@ void main() {
     'app_native.overview.customize', // the action, not "custom"
     'app_native.ui.logs_files.f02', // clipboard state
     'replies.enabled_label',
-    'ruleed.success_builtin',
     'settings.scope_global', // one of the settings scopes
     'sso.field_enabled',
     'visual_editor.markdown.quote',

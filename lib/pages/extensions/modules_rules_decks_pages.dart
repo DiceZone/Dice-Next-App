@@ -15,6 +15,7 @@ import 'ai_sections.dart' show confirmDiscardAiChanges;
 import 'deck_editor.dart';
 import 'module_details.dart';
 import 'rule_pack_form.dart';
+import 'rule_share_pages.dart';
 
 List<Map<String, dynamic>> extractExtMaps(
   dynamic raw, [
@@ -629,6 +630,13 @@ class _RulesPageState extends State<RulesPage> {
   List<Map<String, dynamic>> _packs = const [];
   List<Map<String, dynamic>> _bundles = const [];
 
+  /// Rules inside bundles, edited from the bundle they belong to.
+  List<Map<String, dynamic>> _bundled = const [];
+
+  /// Rules that `.set` can select, as key and name, and the default one.
+  List<(String, String)> _choices = const [];
+  String _default = '';
+
   /// Rule systems that JS plugins and Lua modules provide, with their kind.
   List<(bool, Map<String, dynamic>)> _compat = const [];
   bool _loading = true;
@@ -662,7 +670,15 @@ class _RulesPageState extends State<RulesPage> {
       bool standalone(Map<String, dynamic> x) =>
           '${x['ownerBundle'] ?? ''}'.isEmpty;
       setState(() {
-        _packs = extractExtMaps(res[0], ['packs']).where(standalone).toList();
+        final packs = extractExtMaps(res[0], ['packs']);
+        _packs = packs.where(standalone).toList();
+        _bundled = packs.where((x) => !standalone(x)).toList();
+        final rules = res[0] is Map ? res[0] as Map : const {};
+        _choices = [
+          if (rules['choices'] is List)
+            for (final x in (rules['choices'] as List).whereType<Map>()) ('${x['key']}', '${x['name']}'),
+        ];
+        _default = '${rules['default'] ?? ''}';
         _compat = [
           for (final (isJs, raw) in [(true, res[2]), (false, res[3])])
             for (final p in extractExtMaps(raw))
@@ -728,19 +744,40 @@ class _RulesPageState extends State<RulesPage> {
     }
   }
 
-  Future<void> _uploadRuleJson() async {
+  /// Cores without `/api/rules/inspect` take a file as it is.
+  Future<void> _import() async {
+    if (context.read<AppState>().coreSupports(kRulePackApiLevel)) {
+      await _drill.replaceRoot(
+        context,
+        tag: 'pack:import',
+        title: context.tr('rules.import'),
+        builder: (_) => RuleImportPage(
+          onImported: () {
+            _drill.pop();
+            _load();
+          },
+        ),
+      );
+      return;
+    }
     final picked = await pickLocalFile(
       context,
       title: context.tr('rules.import'),
-      extensions: const ['json'],
+      extensions: const ['json', 'zip'],
     );
     if (picked == null || !mounted) return;
+    final zip = picked.name.toLowerCase().endsWith('.zip');
     try {
-      await context.read<AppState>().api.postJson('/api/rules/upload', body: {
-        'filename': picked.name,
-        'file': picked.name,
-        'content': utf8.decode(picked.bytes, allowMalformed: true),
-      });
+      await context.read<AppState>().api.postJson(
+        zip ? '/api/rulepacks/upload' : '/api/rules/upload',
+        body: {
+          'filename': picked.name,
+          'content': zip
+              ? base64Encode(picked.bytes)
+              : utf8.decode(picked.bytes, allowMalformed: true),
+        },
+        timeout: const Duration(seconds: 60),
+      );
       await _load();
       if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s041', {'p0': picked.name}));
     } catch (e) {
@@ -748,28 +785,38 @@ class _RulesPageState extends State<RulesPage> {
     }
   }
 
-  Future<void> _uploadBundle() async {
-    final picked = await pickLocalFile(
-      context,
-      title: context.tr('rules.import_bundle'),
-      extensions: const ['zip', 'dnpkg'],
-    );
-    if (picked == null || !mounted) return;
+  Future<void> _exportBundle(String folder) async {
     try {
-      await context.read<AppState>().api.postJson(
-        '/api/rulepacks/upload',
-        body: {
-          'filename': picked.name,
-          'content': base64Encode(picked.bytes),
-        },
-        timeout: const Duration(seconds: 60),
+      final raw = await context.read<AppState>().api.getJson(
+        '/api/rulepacks/export?folder=${Uri.encodeQueryComponent(folder)}',
       );
-      await _load();
-      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s044', {'p0': picked.name}));
+      if (!mounted || raw is! Map) return;
+      await saveDownloadedBytes(
+        context,
+        filename: '${raw['filename']}',
+        bytes: base64Decode('${raw['data']}'),
+      );
     } catch (e) {
-      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s045', {'p0': '$e'}));
+      if (mounted) showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s074', {'p0': '$e'}));
     }
   }
+
+  Future<void> _setDefault(String key) async {
+    final previous = _default;
+    setState(() => _default = key);
+    try {
+      await context.read<AppState>().api.putJson('/api/rules/default', body: {'key': key});
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _default = previous);
+      showExtToast(context, context.tr('app_native.ui.modules_rules_decks.s090', {'p0': '$e'}));
+    }
+  }
+
+  void _openShare(String file, {String folder = ''}) => _drill.push(
+        title: context.tr('rules.share'),
+        builder: (_) => RuleSharePage(file: file, folder: folder),
+      );
 
   static String _packTitle(Map<String, dynamic> pack) {
     for (final key in const ['fullName', 'name', 'file']) {
@@ -799,12 +846,14 @@ class _RulesPageState extends State<RulesPage> {
           final file = p['file']?.toString() ?? '';
           final builtin = p['builtin'] == true;
           final enabled = p['enabled'] != false;
+          final supported = context.read<AppState>().coreSupports(kRulePackApiLevel);
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               StudioGroupedSection(
                 title: context.tr('app_native.ui.modules_rules_decks.s047'),
+                footer: '${p['description'] ?? ''}'.trim().isEmpty ? null : '${p['description']}',
                 children: [
                   StudioGroupedRow(
                     leading: Icon(
@@ -845,12 +894,11 @@ class _RulesPageState extends State<RulesPage> {
                       valueMono: true,
                     ),
                   for (final (key, label) in const [
-                    ('aliasGroups', 'ruleed.alias'),
-                    ('computedCount', 'ruleed.computed'),
+                    ('attributeCount', 'ruleed.tab_attributes'),
                     ('manualCount', 'ruleed.entries'),
-                    ('helpCount', 'rules.bundle_helpdocs'),
+                    ('helpCount', 'ruleed.help'),
                   ])
-                    if (p[key] is num)
+                    if (p[key] is num && p[key] != 0)
                       StudioGroupedRow(
                         title: context.tr(label),
                         value: '${p[key]}',
@@ -896,20 +944,21 @@ class _RulesPageState extends State<RulesPage> {
                         size: 18,
                         color: iconInk,
                       ),
-                      title: context.tr('rules.edit'),
+                      title: context.tr('common.edit'),
+                      subtitle: context.tr('ruleed.test_title'),
                       showChevron: true,
                       onTap: () => _openRuleEditor(file),
                     ),
                     StudioGroupedRow(
                       leading: Icon(
-                        LucideIcons.play,
+                        LucideIcons.share2,
                         size: 18,
                         color: iconInk,
                       ),
-                      title: context.tr('app_native.ui.modules_rules_decks.s055'),
-                      subtitle: context.tr('app_native.ui.modules_rules_decks.s056'),
-                      showChevron: true,
-                      onTap: () => _openRuleTester(file),
+                      title: context.tr('rules.share'),
+                      subtitle: supported ? null : context.tr('app_native.compat.feature_needs_newer_core'),
+                      showChevron: supported,
+                      onTap: supported ? () => _openShare(file) : null,
                     ),
                     StudioGroupedRow(
                       leading: Icon(
@@ -961,13 +1010,15 @@ class _RulesPageState extends State<RulesPage> {
     );
   }
 
-  void _openRuleEditor(String? file) {
+  void _openRuleEditor(String? file, {String folder = ''}) {
     final title = file == null
         ? context.tr('ruleed.new')
         : context.tr('ruleed.edit', {'file': file});
     final dirty = ValueNotifier<bool Function()>(() => false);
     Widget page(BuildContext _) => RulePackEditorPage(
           file: file,
+          folder: folder,
+          choices: _choices,
           dirty: dirty,
           onSaved: () async {
             if (file == null) _drill.pop();
@@ -989,13 +1040,6 @@ class _RulesPageState extends State<RulesPage> {
     }
   }
 
-  void _openRuleTester(String file) {
-    _drill.push(
-      title: context.tr('app_native.ui.modules_rules_decks.s059', {'p0': file}),
-      builder: (_) => _RuleTesterSubPage(file: file),
-    );
-  }
-
   void _openBundleDetail(Map<String, dynamic> initialBundle) {
     final folder = '${initialBundle['folder'] ?? initialBundle['id'] ?? ''}';
     _drill.replaceRoot(
@@ -1011,6 +1055,8 @@ class _RulesPageState extends State<RulesPage> {
             orElse: () => initialBundle,
           );
           final bFolder = '${b['folder'] ?? b['id'] ?? folder}';
+          final iconInk = tokens.foreground.withValues(alpha: 0.82);
+          final supported = context.read<AppState>().coreSupports(kRulePackApiLevel);
           final desc = '${b['description'] ?? ''}'.trim();
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1054,9 +1100,35 @@ class _RulesPageState extends State<RulesPage> {
                   ),
                 ],
               ),
+              if (_bundled.any((p) => p['ownerBundleFolder'] == bFolder)) ...[
+                const SizedBox(height: 16),
+                StudioGroupedSection(
+                  title: context.tr('rules.bundle_rules'),
+                  children: [
+                    for (final p in _bundled.where((p) => p['ownerBundleFolder'] == bFolder)) ...[
+                      StudioGroupedRow(
+                        leading: Icon(LucideIcons.fileCode2, size: 18, color: iconInk),
+                        title: _packTitle(p),
+                        subtitle: context.tr('common.edit'),
+                        showChevron: true,
+                        onTap: supported ? () => _openRuleEditor('${p['file']}', folder: bFolder) : null,
+                      ),
+                      StudioGroupedRow(
+                        leading: Icon(LucideIcons.share2, size: 18, color: iconInk),
+                        title: context.tr('rules.share_title', {'name': _packTitle(p)}),
+                        showChevron: true,
+                        onTap: supported ? () => _openShare('${p['file']}', folder: bFolder) : null,
+                      ),
+                    ],
+                  ],
+                ),
+              ],
               for (final (label, names) in [
-                (context.tr('rules.bundle_rules'), b['ruleNames']),
+                if (!_bundled.any((p) => p['ownerBundleFolder'] == bFolder))
+                  (context.tr('rules.bundle_rules'), b['ruleNames']),
                 (context.tr('rules.bundle_helpdocs'), b['helpdocFiles']),
+                (context.tr('ruleed.decks'), b['deckFiles']),
+                (context.tr('rules.bundle_cards'), b['cardFiles']),
                 ('Lua', b['luaNames']),
                 ('JavaScript', b['jsNames']),
               ])
@@ -1072,6 +1144,12 @@ class _RulesPageState extends State<RulesPage> {
               const SizedBox(height: 16),
               StudioGroupedSection(
                 children: [
+                  StudioGroupedRow(
+                    leading: Icon(LucideIcons.download, size: 18, color: iconInk),
+                    title: context.tr('common.export'),
+                    subtitle: supported ? null : context.tr('app_native.compat.feature_needs_newer_core'),
+                    onTap: supported ? () => _exportBundle(bFolder) : null,
+                  ),
                   StudioGroupedRow(
                     leading: Icon(
                       LucideIcons.trash2,
@@ -1137,6 +1215,10 @@ class _RulesPageState extends State<RulesPage> {
           ),
         ),
         const SizedBox(height: 16),
+        if (!_loading && !isBundle && q.isEmpty) ...[
+          _defaultRow(context),
+          const SizedBox(height: 16),
+        ],
         if (_loading)
           const StudioDelayedSpinner()
         else if (isBundle)
@@ -1190,17 +1272,13 @@ class _RulesPageState extends State<RulesPage> {
                   leading: Icon(LucideIcons.scroll, size: 17, color: iconInk),
                   title: _packTitle(p),
                   subtitle: [
-                    if (p['file'] != null) p['file'].toString(),
-                    if (p['helpCount'] != null)
-                      context.tr('rules.help_count', {
-                        'n': '${p['helpCount']}',
-                      }),
-                    if (p['aliasGroups'] != null)
-                      context.tr('rules.stat', {
-                        'alias': '${p['aliasGroups']}',
-                        'computed': '${p['computedCount'] ?? 0}',
-                        'manual': '${p['manualCount'] ?? 0}',
-                      }),
+                    if (p['setKeys'] is List && (p['setKeys'] as List).isNotEmpty)
+                      '.set ${(p['setKeys'] as List).first}'
+                    else
+                      '${p['file'] ?? ''}',
+                    if (p['customCheck'] == true) context.tr('rules.own_check'),
+                    if (p['attributeCount'] is num && p['attributeCount'] != 0)
+                      context.tr('rules.attribute_count', {'n': '${p['attributeCount']}'}),
                   ].join(' · '),
                   badge: p['builtin'] == true
                       ? V2Badge(
@@ -1218,15 +1296,14 @@ class _RulesPageState extends State<RulesPage> {
             ],
           ),
         if (!_loading && !isBundle)
-          for (final (isJs, label, hint) in const [
-            (true, 'rules.js_compat_title', 'rules.js_compat_desc'),
-            (false, 'rules.lua_compat_title', 'rules.lua_compat_desc'),
+          for (final (isJs, label) in const [
+            (true, 'modules.rule_compat'),
+            (false, 'rules.lua_compat_badge'),
           ])
             if (_compat.any((r) => r.$1 == isJs)) ...[
               const SizedBox(height: 16),
               StudioGroupedSection(
                 title: context.tr(label),
-                footer: context.tr(hint),
                 children: [
                   for (final (_, rule) in _compat.where((r) => r.$1 == isJs))
                     StudioGroupedRow(
@@ -1250,6 +1327,33 @@ class _RulesPageState extends State<RulesPage> {
                 ],
               ),
             ],
+      ],
+    );
+  }
+
+  Widget _defaultRow(BuildContext context) {
+    final supported = context.select<AppState, bool>((app) => app.coreSupports(kRulePackApiLevel));
+    return StudioGroupedSection(
+      footer: context.tr(supported ? 'rules.default_help' : 'app_native.compat.feature_needs_newer_core'),
+      children: [
+        StudioGroupedRow(
+          title: context.tr('rules.default_title'),
+          trailing: SizedBox(
+            width: 190,
+            child: V2Select<String>(
+              key: const ValueKey('rule-default'),
+              value: _default,
+              enabled: supported,
+              options: [
+                V2SelectOption(value: '', label: context.tr('rules.default_coc')),
+                if (_default.isNotEmpty && !_choices.any((x) => x.$1 == _default))
+                  V2SelectOption(value: _default, label: context.tr('rules.default_missing', {'key': _default})),
+                for (final (key, name) in _choices) V2SelectOption(value: key, label: '$name（$key）'),
+              ],
+              onChanged: _setDefault,
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -1288,20 +1392,20 @@ class _RulesPageState extends State<RulesPage> {
               variant: V2ButtonVariant.outline,
               icon: LucideIcons.upload,
               label: context.tr('rules.import'),
-              onPressed: _uploadRuleJson,
+              onPressed: _import,
             ),
           ],
         ),
         StudioSettingsCategory(
           id: 'bundles',
           icon: LucideIcons.package,
-          title: context.tr('rules.bundles_title'),
+          title: context.tr('rules.bundle_badge'),
           value: '${_bundles.length}',
           actions: [
             StudioSettingsAction(
               icon: LucideIcons.upload,
-              label: context.tr('rules.import_bundle'),
-              onPressed: _uploadBundle,
+              label: context.tr('rules.import'),
+              onPressed: _import,
             ),
           ],
         ),
@@ -1808,138 +1912,6 @@ class _DeckSourceSubPageState extends State<_DeckSourceSubPage> {
           );
         },
       );
-}
-
-class _RuleTesterSubPage extends StatefulWidget {
-  const _RuleTesterSubPage({required this.file});
-
-  final String file;
-
-  @override
-  State<_RuleTesterSubPage> createState() => _RuleTesterSubPageState();
-}
-
-class _RuleTesterSubPageState extends State<_RuleTesterSubPage> {
-  late final TextEditingController _ctrl = TextEditingController(
-    text: appTr('shortcuts.example_command'),
-  );
-  String? _ruleContent;
-  String? _output;
-  bool _running = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadRuleContent());
-  }
-
-  Future<void> _loadRuleContent() async {
-    if (!mounted) return;
-    try {
-      final raw = await context.read<AppState>().api.getJson(
-            '/api/rules/file?file=${Uri.encodeQueryComponent(widget.file)}',
-          );
-      if (!mounted) return;
-      _ruleContent = raw is Map<String, dynamic>
-          ? (raw['content']?.toString() ?? jsonEncode(raw))
-          : raw.toString();
-    } catch (_) {}
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _run() async {
-    final cmd = _ctrl.text.trim();
-    if (cmd.isEmpty) return;
-    setState(() => _running = true);
-    try {
-      if (_ruleContent == null) {
-        await _loadRuleContent();
-      }
-      if (!mounted) return;
-      final res = await context.read<AppState>().api.postJson(
-        '/api/rules/test',
-        body: {
-          'content': _ruleContent ?? '',
-          'command': cmd,
-          'file': widget.file,
-        },
-      );
-      if (mounted) {
-        setState(
-          () => _output = const JsonEncoder.withIndent('  ').convert(res),
-        );
-      }
-    } catch (e) {
-      if (mounted) setState(() => _output = context.tr('app_native.ui.modules_rules_decks.s098', {'p0': '$e'}));
-    } finally {
-      if (mounted) setState(() => _running = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudioGroupedSection(
-          title: context.tr('app_native.ui.modules_rules_decks.s099'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _ctrl,
-                      style: studioCompactInputStyle(),
-                      decoration: InputDecoration(
-                        hintText: context.tr('app_native.ui.modules_rules_decks.s100'),
-                      ),
-                      onSubmitted: (_) => _run(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  V2Button(
-                    size: V2ButtonSize.sm,
-                    icon: LucideIcons.play,
-                    label: _running ? context.tr('app_native.ui.modules_rules_decks.s101') : context.tr('app_native.ui.modules_rules_decks.run_test'),
-                    loading: _running,
-                    onPressed: _running ? null : _run,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        if (_output != null) ...[
-          const SizedBox(height: 16),
-          StudioGroupedSection(
-            title: context.tr('app_native.ui.modules_rules_decks.s102'),
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: SelectableText(
-                  _output!,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontFamily: 'monospace',
-                    height: 1.5,
-                    color: tokens.foreground,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
 }
 
 class _DeckDetailSubPage extends StatefulWidget {

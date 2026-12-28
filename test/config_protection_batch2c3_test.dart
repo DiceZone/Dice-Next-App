@@ -117,16 +117,16 @@ void main() {
       await tester.pumpWidget(_wrapPage(state, const RulesPage()));
       await tester.pumpAndSettle();
 
-      // Open COC 7th -> Rule Tester -> enter custom command -> run
+      // Open COC 7th -> edit -> enter custom command -> run
       await tester.tap(find.text('COC 7th'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(LucideIcons.play).first);
+      await tester.tap(find.byIcon(LucideIcons.fileCode2).last);
       await tester.pumpAndSettle();
 
-      final cmdField = find.byType(TextField).first;
+      final cmdField = find.byKey(const ValueKey('rule-test-command'));
       await tester.enterText(cmdField, '.ra 50');
       await tester.pump();
-      await tester.tap(find.byIcon(LucideIcons.play).last);
+      await tester.tap(find.byKey(const ValueKey('rule-test-run')));
       await tester.pumpAndSettle();
 
       expect(testBody, isNotNull);
@@ -134,6 +134,7 @@ void main() {
           reason: 'rule tester must retain typed text and send command');
       expect(testBody!['content'], sampleRuleJson,
           reason: 'rule tester must send rule JSON content');
+      expect(find.text('Roll 1d100=42'), findsOneWidget);
 
       // Switch to Bundles category and toggle rulepack -> must send folder
       await tester.tap(find.byIcon(LucideIcons.package).first);

@@ -12,6 +12,7 @@ import 'package:dice_next_app/pages/extensions/module_details.dart';
 import 'package:dice_next_app/pages/extensions/modules_rules_decks_pages.dart';
 import 'package:dice_next_app/pages/extensions/replies_editors.dart';
 import 'package:dice_next_app/pages/extensions/rule_pack_form.dart';
+import 'package:dice_next_app/pages/extensions/rule_share_pages.dart';
 import 'package:dice_next_app/pages/legacy_import_page.dart';
 import 'package:dice_next_app/pages/notice_webhook_editor.dart';
 import 'package:dice_next_app/pages/project_info_pages.dart';
@@ -46,6 +47,7 @@ Future<List<_Sent>> _pump(
   Map<String, dynamic> replies, {
   bool scroll = true,
   String baseUrl = 'http://127.0.0.1:18088',
+  int? apiLevel,
 }) async {
   tester.view.physicalSize = const Size(900, 2600);
   tester.view.devicePixelRatio = 1;
@@ -65,6 +67,9 @@ Future<List<_Sent>> _pump(
           body: req.body.isEmpty ? null : jsonDecode(req.body),
         ));
       }
+      if (apiLevel != null && req.url.path == '/api/system/status') {
+        return _ok({'status': 'ok', 'version': '9.9.9', 'api_level': apiLevel});
+      }
       final reply = replies['${req.method} ${req.url.path}'];
       return _ok(reply ?? <String, dynamic>{});
     }),
@@ -76,6 +81,7 @@ Future<List<_Sent>> _pump(
     enableWs: false,
   );
   addTearDown(state.dispose);
+  if (apiLevel != null) await state.refreshCoreMeta();
   await tester.pumpWidget(
     ChangeNotifierProvider<AppState>.value(
       value: state,
@@ -199,13 +205,147 @@ void main() {
         'keys': ['demo', 'dm'],
         'keep': true,
       });
-      expect(out['alias'], pack['alias']);
+      expect(out['alias'], isNull);
+      expect(out['defaults'], isNull);
+      expect(out['attributes'], [
+        {'name': 'str', 'alias': ['力量', 'STR'], 'value': 10},
+      ]);
       expect((out['commands'] as Map)['alias'], {'ra': 'rc'});
       expect((out['commands'] as Map)['disable'], ['sc']);
       expect(((out['commands'] as Map)['add'] as Map)['hit'], {
         'output': '{roll:1d20}',
         'help': '命中',
       });
+    });
+
+    test('every field of the current format survives a round trip', () {
+      final source = {
+        'name': 'adv', 'fullName': '冒险', 'version': '1.2.0', 'author': '希亚', 'description': '说明', 'extends': 'none',
+        'set': {'keys': ['adv', '冒险'], 'diceSides': 20, 'tip': '开始'},
+        'script': 'func f(x) { return x }',
+        'attributes': [
+          {'name': '力量', 'alias': ['str'], 'group': '六维', 'value': 10, 'create': '4d6kh3', 'future': 1},
+          {'name': '体力', 'value': '力量*2', 'max': '力量*2', 'show': '{体力}', 'hidden': true},
+        ],
+        'check': {
+          'dice': '1d20', 'bonus': '2d20kh1', 'penalty': '2d20kl1', 'total': '出目 + 技能', 'dc': '10',
+          'levels': [
+            {'name': '成功', 'when': '结果 >= 难度', 'grade': 'success', 'text': '好'},
+            {'name': '失败', 'grade': 'failure'},
+          ],
+          'reply': '{过程}', 'commands': ['检定'], 'future': 2,
+        },
+        'sn': {'a': '{nick}', 'b': 'HP{体力}'},
+        'commands': {
+          'add': {'冲刺': {'script': '{敏捷}', 'help': '移动'}, '旧式': '{敏捷}'},
+          'alias': {'攻击': 'ra 力量'},
+          'disable': ['sc'],
+        },
+        'entries': {'掩体': '+2'}, 'help': {'冒险': '说明'}, 'decks': {'签': ['上', '下']},
+        'texts': {'dice.roll.result': '{res}'},
+        'create': {'hero': {'力量': '18'}},
+      };
+      expect(RulePackForm.fromJson(source).toJson(), source);
+      expect(RulePackForm.fromJson({'name': 'x', 'sn': '{nick}'}).toJson()['sn'], '{nick}');
+    });
+
+    test('the attribute table is editable as text without losing settings', () {
+      final rows = RulePackForm.fromJson({
+        'attributes': [
+          {'name': '力量', 'alias': ['str'], 'group': '六维', 'value': 10, 'create': '4d6kh3'},
+          {'name': '侦查', 'group': '技能'},
+        ],
+      }).attributes;
+      expect(ruleAttributesToText(rows), '[六维]\n力量 = 10 | str\n\n[技能]\n侦查');
+      final edited = ruleAttributesFromText('[六维]\n力量 = 12 | str, 臂力\n【技能】\n聆听＝力量/2', rows);
+      expect([for (final r in edited) (r.name, r.group, r.value, r.alias, r.create)], [
+        ('力量', '六维', '12', 'str, 臂力', '4d6kh3'),
+        ('聆听', '技能', '力量/2', '', ''),
+      ]);
+    });
+
+    test('test attributes accept the usual ways of writing them', () {
+      expect(ruleTestAttributes('力量50, 敏捷=60；hp:-3'), {'力量': 50, '敏捷': 60, 'hp': -3});
+    });
+
+    testWidgets('an older core only offers the source of a pack', (tester) async {
+      final sent = await _pump(
+        tester,
+        RulePackEditorPage(file: 'demo.json', onSaved: () async {}),
+        {
+          'GET /api/rules/file': {'content': jsonEncode(pack)},
+        },
+        apiLevel: 9,
+      );
+      expect(find.byKey(const ValueKey('rule-tabs')), findsNothing);
+      expect(find.byKey(const ValueKey('rule-source')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('rule-save')));
+      await tester.pumpAndSettle();
+      final save = sent.singleWhere((s) => s.path == '/api/rules/save');
+      expect(jsonDecode(save.body['content'] as String), pack);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('a new rule starts from a starter and does not overwrite',
+        (tester) async {
+      final sent = await _pump(
+        tester,
+        RulePackEditorPage(onSaved: () async {}),
+        {
+          'GET /api/rules/starters': {
+            'starters': [
+              {'kind': 'blank', 'content': jsonEncode(pack)},
+            ],
+          },
+          'POST /api/rules/inspect': {'kind': 'rule', 'file': 'demo.json', 'exists': false},
+        },
+        apiLevel: 10,
+      );
+      await tester.tap(find.byIcon(LucideIcons.dices));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('rule-save')));
+      await tester.pumpAndSettle();
+      final save = sent.singleWhere((s) => s.path == '/api/rules/upload');
+      expect(save.body['filename'], 'demo.json');
+      expect(save.body['overwrite'], isFalse);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('an import shows what it contains before it is stored',
+        (tester) async {
+      var done = false;
+      final sent = await _pump(
+        tester,
+        RuleImportPage(onImported: () => done = true),
+        {
+          'POST /api/rules/inspect': {
+            'kind': 'rule',
+            'file': 'demo.json',
+            'content': '{}',
+            'exists': true,
+            'currentVersion': '1.0',
+            'rule': {
+              'name': 'demo', 'fullName': '示例规则', 'keys': ['demo'], 'commands': ['冲刺'], //
+            },
+            'problems': <Object>[],
+          },
+        },
+        apiLevel: 10,
+      );
+      await tester.enterText(find.byKey(const ValueKey('rule-import-text')), 'DNRULE1.x');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('rule-import-next')));
+      await tester.pumpAndSettle();
+      expect(sent.map((s) => s.path), ['/api/rules/inspect']);
+      expect(find.text('示例规则'), findsOneWidget);
+      expect(find.text('.冲刺'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('rule-import-confirm')));
+      await tester.pumpAndSettle();
+      expect(sent.last.path, '/api/rules/upload');
+      expect(sent.last.body['overwrite'], isTrue);
+      expect(done, isTrue);
     });
 
     testWidgets('opens a pack as a form and saves the same file',
@@ -216,6 +356,7 @@ void main() {
         {
           'GET /api/rules/file': {'content': jsonEncode(pack)},
         },
+        apiLevel: 10,
       );
       expect(find.text('示例规则'), findsWidgets);
       await tester.tap(find.byKey(const ValueKey('rule-save')));
