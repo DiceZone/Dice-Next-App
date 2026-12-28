@@ -182,7 +182,7 @@ class ChatMessageContent extends StatelessWidget {
           } else {
             flushText();
             children.add(
-              _ChatImage(
+              ChatImage(
                 key: ValueKey((match.start, source)),
                 source: source,
                 label: label,
@@ -251,8 +251,9 @@ class ChatMessageContent extends StatelessWidget {
   }
 }
 
-class _ChatImage extends StatefulWidget {
-  const _ChatImage({
+/// A picture in a message: a web address, or a path on the core.
+class ChatImage extends StatefulWidget {
+  const ChatImage({
     super.key,
     required this.source,
     required this.label,
@@ -266,10 +267,10 @@ class _ChatImage extends StatefulWidget {
   final void Function(String source, Offset position)? onMenu;
 
   @override
-  State<_ChatImage> createState() => _ChatImageState();
+  State<ChatImage> createState() => _ChatImageState();
 }
 
-class _ChatImageState extends State<_ChatImage> {
+class _ChatImageState extends State<ChatImage> {
   CoreApiClient? _api;
   String? _baseUrl;
   Future<Uint8List>? _bytes;
@@ -295,7 +296,12 @@ class _ChatImageState extends State<_ChatImage> {
 
   @override
   Widget build(BuildContext context) {
-    Widget fallback() => Text(widget.label, style: widget.style);
+    Widget fallback() => Align(
+      alignment: Alignment.centerLeft,
+      widthFactor: 1,
+      heightFactor: 1,
+      child: Text(widget.label, style: widget.style),
+    );
     Widget image(ImageProvider provider) => MouseRegion(
       cursor: SystemMouseCursors.zoomIn,
       child: Listener(

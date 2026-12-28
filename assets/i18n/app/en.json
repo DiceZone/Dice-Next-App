@@ -346,12 +346,9 @@
       "s018": "Long-term facts ({p0})",
       "s019": "Entry copied",
       "s020": "Clearing…",
-      "s022": "Could not load the export: {p0}",
       "s025": "Upload failed: {p0}",
       "s027": "Delete \"{p0}\"? This cannot be undone.",
       "s028": "Could not delete: {p0}",
-      "s029": "(empty log)",
-      "s030": "{p0}\n… (too long to show; save the file to read all of it)",
       "s032": "After recording starts in the group with .log new / .log on, you can export or upload logs here.",
       "s033": "Game logs in this group ({p0})",
       "s034": "{p0} messages",
@@ -409,12 +406,8 @@
       "no_matching_logs": "No matching game logs"
     },
     "logs_files": {
-      "s001": "Could not preview the export: {p0}",
       "s004": "Upload failed: {p0}",
       "s017": "By name",
-      "s018": "Save file",
-      "s021": "(empty log)",
-      "s022": "{p0}\n... (too long to show; select Save file to read the full export)",
       "s026": "Upload to log site",
       "s028": "Page {p0} · {p1} total",
       "s032": "Operation failed: {p0}",
@@ -1346,5 +1339,13 @@
     "duplicate_id": "This ID already exists.",
     "missing_fields": "Display name, issuer and client_id are required.",
     "bindings": "Bound accounts"
+  },
+  "log_viewer": {
+    "characters_help": "Set the name, type, color and avatar of each character. Messages of hidden characters are not shown. Linked accounts or names are shown as one character. Colors and avatars are saved on this device.",
+    "options_help": "Changes apply at once and are saved on this device.",
+    "rename": "Change name",
+    "rename_help": "<{name}> in messages changes as well.",
+    "name_required": "Enter a character name.",
+    "avatar_fail": "The avatar could not be saved on this device."
   }
 }

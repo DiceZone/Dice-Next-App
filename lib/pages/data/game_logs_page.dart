@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -20,6 +19,7 @@ import '../../widgets/studio_drilldown.dart';
 import '../../widgets/v2_ui.dart';
 import 'data_section_page.dart';
 import 'groups_players_pages.dart';
+import 'log_viewer/log_viewer.dart';
 import 'shared_detail_views.dart';
 
 enum _LogTab {
@@ -283,22 +283,13 @@ class _GameLogsPageState extends DataSectionState<GameLogsPage> {
     }
   }
 
-  void _preview(_LogRecord record) {
-    final l10n = AppLocalizations.of(context);
-    final api = context.read<AppState>().api;
-    showStudioDesktopModal<void>(
+  void _preview(_LogRecord record) => unawaited(
+    showLogViewer(
       context,
-      title: record.name(l10n),
-      subtitle: record.isSession
-          ? '${l10n.t('logs.session_code')} ${record.id}'
-          : '#${record.id}',
-      child: _TranscriptPreview(
-        load: (format) => record.export(api, l10n, format),
-        filename: record.filename,
-        onUpload: () => _upload(record),
-      ),
-    );
-  }
+      source: (id: record.id, session: record.isSession),
+      title: record.name(AppLocalizations.of(context)),
+    ),
+  );
 
   Future<void> _downloadWithFormat(
     _LogRecord record,
@@ -1208,167 +1199,6 @@ class _LogRecordCard extends StatelessWidget {
           Wrap(spacing: 8, runSpacing: 6, children: actions),
         ],
       ),
-    );
-  }
-}
-
-class _TranscriptPreview extends StatefulWidget {
-  const _TranscriptPreview({
-    required this.load,
-    required this.filename,
-    required this.onUpload,
-  });
-
-  final Future<Uint8List> Function(_ExportFormat) load;
-  final String Function(_ExportFormat) filename;
-  final Future<void> Function() onUpload;
-
-  @override
-  State<_TranscriptPreview> createState() => _TranscriptPreviewState();
-}
-
-typedef _PreviewResult = ({Uint8List? bytes, Object? error});
-
-class _TranscriptPreviewState extends State<_TranscriptPreview> {
-  static const _characterLimit = 24000;
-  _ExportFormat _format = _ExportFormat.txt;
-  late Future<_PreviewResult> _result;
-  bool _uploading = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _result = _fetch(_format);
-  }
-
-  Future<_PreviewResult> _fetch(_ExportFormat format) async {
-    try {
-      return (bytes: await widget.load(format), error: null);
-    } catch (error) {
-      return (bytes: null, error: error);
-    }
-  }
-
-  void _load(_ExportFormat format) {
-    setState(() {
-      _format = format;
-      _result = _fetch(format);
-    });
-  }
-
-  Future<void> _upload() async {
-    setState(() => _uploading = true);
-    try {
-      await widget.onUpload();
-    } finally {
-      if (mounted) setState(() => _uploading = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final tokens = AppTokens.of(context);
-    return FutureBuilder<_PreviewResult>(
-      future: _result,
-      builder: (context, snapshot) {
-        final done = snapshot.connectionState == ConnectionState.done;
-        final result = done ? snapshot.data : null;
-        final bytes = result?.bytes;
-        final error = result?.error;
-        final content = bytes == null
-            ? ''
-            : utf8.decode(
-                Uint8List.sublistView(
-                  bytes,
-                  0,
-                  math.min(bytes.length, _characterLimit * 4),
-                ),
-                allowMalformed: true,
-              );
-        final previewText = switch (content.length) {
-          0 => l10n.t('app_native.ui.logs_files.s021'),
-          > _characterLimit => l10n.t('app_native.ui.logs_files.s022', {
-            'p0': content.substring(0, _characterLimit),
-          }),
-          _ => content,
-        };
-        return Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              StudioFilterToolbar(
-                tabs: StudioSegmentedControl<_ExportFormat>(
-                  value: _format,
-                  options: [
-                    for (final format in _ExportFormat.values)
-                      V2SelectOption(
-                        value: format,
-                        label: format.name.toUpperCase(),
-                      ),
-                  ],
-                  onChanged: _load,
-                ),
-                filters: [
-                  V2Button(
-                    variant: V2ButtonVariant.outline,
-                    icon: LucideIcons.download,
-                    label: l10n.t('app_native.ui.logs_files.s018'),
-                    onPressed: bytes == null
-                        ? null
-                        : () => saveDownloadedBytes(
-                            context,
-                            filename: widget.filename(_format),
-                            bytes: bytes,
-                          ),
-                  ),
-                  V2Button(
-                    variant: V2ButtonVariant.outline,
-                    icon: LucideIcons.cloudUpload,
-                    label: l10n.t('common.upload'),
-                    tooltip: l10n.t('app_native.ui.logs_files.s026'),
-                    loading: _uploading,
-                    onPressed: _upload,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: !done
-                    ? const Center(
-                        child: StudioLoading(),
-                      )
-                    : error != null
-                    ? SingleChildScrollView(
-                        child: V2EmptyState(
-                          icon: LucideIcons.circleAlert,
-                          title: l10n.t('app_native.ui.logs_files.s001', {
-                            'p0': '$error',
-                          }),
-                          action: V2Button(
-                            label: l10n.t('common.retry'),
-                            onPressed: () => _load(_format),
-                          ),
-                        ),
-                      )
-                    : SingleChildScrollView(
-                        key: ValueKey(_format),
-                        child: SelectableText(
-                          previewText,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            height: 1.5,
-                            fontFamily: 'monospace',
-                            color: tokens.foreground,
-                          ),
-                        ),
-                      ),
-              ),
-            ],
-          ),
-        );
-      },
     );
   }
 }

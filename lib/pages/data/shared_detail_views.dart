@@ -17,6 +17,7 @@ import '../../widgets/draggable_panel.dart';
 import '../../widgets/overflow_text.dart';
 import '../../widgets/v2_ui.dart';
 import 'groups_players_pages.dart';
+import 'log_viewer/log_viewer.dart';
 import '../../l10n/app_localizations.dart';
 import '../../layout/app_shell.dart';
 import '../../utils/core_time.dart';
@@ -670,7 +671,7 @@ class _LogUploadResultDialogState extends State<_LogUploadResultDialog> {
   }
 }
 
-/// Full per-group TRPG Logs manager (`/api/logs?groupId=...` with TXT/CSV/HTML preview, download, upload, delete).
+/// Full per-group TRPG Logs manager (`/api/logs?groupId=...` with preview, download, upload, delete).
 class GroupLogsManagerView extends StatefulWidget {
   const GroupLogsManagerView({
     super.key,
@@ -688,10 +689,6 @@ class GroupLogsManagerView extends StatefulWidget {
 class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
   List<Map<String, dynamic>> _logs = const [];
   bool _loading = true;
-  Map<String, dynamic>? _preview;
-  String _previewFmt = 'txt';
-  String _previewText = '';
-  bool _loadingPreview = false;
 
   @override
   void initState() {
@@ -716,30 +713,48 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
     }
   }
 
-  Future<void> _openPreview(Map<String, dynamic> item, {String fmt = 'txt'}) async {
+  void _preview(Map<String, dynamic> item) {
     final id = '${item['id'] ?? ''}';
     if (id.isEmpty) return;
-    setState(() {
-      _preview = item;
-      _previewFmt = fmt;
-      _loadingPreview = true;
-    });
+    unawaited(
+      showLogViewer(
+        context,
+        source: (id: id, session: false),
+        title: '${item['name'] ?? '#$id'}',
+      ),
+    );
+  }
+
+  Future<void> _download(BuildContext anchor, Map<String, dynamic> item) async {
+    final id = '${item['id'] ?? ''}';
+    if (id.isEmpty) return;
+    final format = await showStudioPopoverMenu<String>(
+      context: anchor,
+      alignRight: true,
+      entries: const [
+        StudioPopoverItem(value: 'txt', label: 'TXT', icon: LucideIcons.download),
+        StudioPopoverItem(
+          value: 'csv',
+          label: 'CSV (Excel)',
+          icon: LucideIcons.download,
+        ),
+        StudioPopoverItem(value: 'html', label: 'HTML', icon: LucideIcons.download),
+      ],
+    );
+    if (format == null || !mounted) return;
     try {
-      final text = await context.read<AppState>().api.getText(
-            '/api/logs/${Uri.encodeComponent(id)}/export?format=$fmt',
+      final bytes = await context.read<AppState>().api.downloadAttachment(
+            '/api/logs/${Uri.encodeComponent(id)}/export?format=$format',
           );
-      if (mounted) {
-        setState(() {
-          _previewText = text;
-          _loadingPreview = false;
-        });
-      }
+      if (!mounted) return;
+      await saveDownloadedBytes(
+        context,
+        filename: '${item['name'] ?? 'log'}.$format',
+        bytes: bytes,
+      );
     } catch (e) {
       if (mounted) {
-        setState(() {
-          _previewText = context.tr('app_native.ui.shared_detail.s022', {'p0': '$e'});
-          _loadingPreview = false;
-        });
+        showDataToast(context, '${context.tr('common.operation_fail')} · $e');
       }
     }
   }
@@ -790,9 +805,6 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
           .read<AppState>()
           .api
           .deleteJson('/api/logs/${Uri.encodeComponent(id)}');
-      if (_preview != null && '${_preview!['id']}' == id) {
-        setState(() => _preview = null);
-      }
       await _load();
     } catch (e) {
       if (mounted) showDataToast(context, context.tr('app_native.ui.shared_detail.s028', {'p0': '$e'}));
@@ -805,78 +817,6 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
     return ListView(
       padding: widget.padding,
       children: [
-        if (_preview != null) ...[
-          V2Card(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                StudioFilterToolbar(
-                  tabs: StudioSegmentedControl<String>(
-                    value: _previewFmt,
-                    options: const [
-                      V2SelectOption(value: 'txt', label: 'TXT'),
-                      V2SelectOption(value: 'csv', label: 'CSV'),
-                      V2SelectOption(value: 'html', label: 'HTML'),
-                    ],
-                    onChanged: (f) => _openPreview(_preview!, fmt: f),
-                  ),
-                  trailing: [
-                    V2Button(
-                      variant: V2ButtonVariant.outline,
-                      size: V2ButtonSize.md,
-                      icon: LucideIcons.download,
-                      label: context.tr('common.save'),
-                      onPressed: _loadingPreview || _previewText.isEmpty
-                          ? null
-                          : () => saveDownloadedBytes(
-                                context,
-                                filename:
-                                    '${_preview!['name'] ?? 'log'}.$_previewFmt',
-                                bytes: utf8.encode(_previewText),
-                              ),
-                    ),
-                    V2Button(
-                      variant: V2ButtonVariant.ghost,
-                      size: V2ButtonSize.icon,
-                      icon: LucideIcons.x,
-                      onPressed: () => setState(() => _preview = null),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  constraints: const BoxConstraints(maxHeight: 240),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: StudioGroupedStyleScope.canvasColor(context),
-                    borderRadius: BorderRadius.circular(tokens.r(10)),
-                  ),
-                  child: _loadingPreview
-                      ? const Center(
-                          child: StudioLoading(),
-                        )
-                      : SingleChildScrollView(
-                          child: SelectableText(
-                            _previewText.isEmpty
-                                ? context.tr('app_native.ui.shared_detail.s029')
-                                : (_previewText.length > 18000
-                                    ? context.tr('app_native.ui.shared_detail.s030', {'p0': _previewText.substring(0, 18000)})
-                                    : _previewText),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontFamily: 'monospace',
-                              height: 1.5,
-                              color: tokens.foreground,
-                            ),
-                          ),
-                        ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
         if (_loading)
           const Center(
             child: Padding(
@@ -924,6 +864,15 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      Builder(
+                        builder: (anchor) => V2Button(
+                          variant: V2ButtonVariant.ghost,
+                          size: V2ButtonSize.icon,
+                          icon: LucideIcons.download,
+                          tooltip: context.tr('common.download'),
+                          onPressed: () => _download(anchor, lg),
+                        ),
+                      ),
                       V2Button(
                         variant: V2ButtonVariant.ghost,
                         size: V2ButtonSize.icon,
@@ -941,7 +890,7 @@ class _GroupLogsManagerViewState extends State<GroupLogsManagerView> {
                       ),
                     ],
                   ),
-                  onTap: () => _openPreview(lg),
+                  onTap: () => _preview(lg),
                 ),
             ],
           ),

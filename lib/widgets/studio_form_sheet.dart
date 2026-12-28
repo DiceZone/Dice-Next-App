@@ -60,27 +60,34 @@ Future<bool> showStudioFormSheet(
         ) ??
         false;
   }
-  final saved = await _shellNavigator(context).push<bool>(
-    PageRouteBuilder<bool>(
-      transitionDuration: const Duration(milliseconds: 260),
-      reverseTransitionDuration: const Duration(milliseconds: 230),
-      pageBuilder: (ctx, _, _) => _StudioFormChrome(
-        title: title,
-        icon: icon,
-        body: body,
-        onClose: (saved) => Navigator.of(ctx).pop(saved),
-        sidePanel: false,
-      ),
-      transitionsBuilder: (_, animation, _, child) => SlideTransition(
-        position: Tween(begin: const Offset(1, 0), end: Offset.zero)
-            .chain(CurveTween(curve: Curves.easeOutCubic))
-            .animate(animation),
-        child: child,
-      ),
+  final saved = await pushStudioSubPage<bool>(
+    context,
+    (ctx) => _StudioFormChrome(
+      title: title,
+      icon: icon,
+      body: body,
+      onClose: (saved) => Navigator.of(ctx).pop(saved),
+      sidePanel: false,
     ),
   );
   return saved ?? false;
 }
+
+/// Slides a sub-page in over the page and the bottom navigation.
+Future<T?> pushStudioSubPage<T>(BuildContext context, WidgetBuilder builder) =>
+    _shellNavigator(context).push<T>(
+      PageRouteBuilder<T>(
+        transitionDuration: const Duration(milliseconds: 260),
+        reverseTransitionDuration: const Duration(milliseconds: 230),
+        pageBuilder: (ctx, _, _) => builder(ctx),
+        transitionsBuilder: (_, animation, _, child) => SlideTransition(
+          position: Tween(begin: const Offset(1, 0), end: Offset.zero)
+              .chain(CurveTween(curve: Curves.easeOutCubic))
+              .animate(animation),
+          child: child,
+        ),
+      ),
+    );
 
 /// The outermost navigator still inside the app shell: the form covers the
 /// bottom navigation (§5) but leaves the window caption bar, whose native

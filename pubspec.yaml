@@ -42,6 +42,8 @@ flutter:
   uses-material-design: true
   shaders:
     - shaders/silver.frag
+  licenses:
+    - THIRD_PARTY/TRPG-LogColorizer-LICENSE.txt
   assets:
     - assets/medal/
     - assets/qq-faces.json

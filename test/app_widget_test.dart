@@ -1107,6 +1107,22 @@ void main() {
               'page': 1,
               'size': 20,
             }),
+          ('GET', '/api/game-sessions/TABLE-A/items') => _okJson({
+              'name': '雾港',
+              'groupName': '调查员群',
+              'active': false,
+              'total': 1,
+              'items': [
+                {
+                  'id': 1,
+                  'nickname': '希亚',
+                  'IMUserId': '10086',
+                  'time': 1793700000,
+                  'message': '跨群日志正文',
+                  'isDice': false,
+                },
+              ],
+            }),
           ('POST', '/api/game-sessions/TABLE-A/export') => http.Response(
               '跨群日志正文',
               200,
@@ -1173,13 +1189,16 @@ void main() {
     await tester.ensureVisible(find.text('预览'));
     await tester.tap(find.text('预览'));
     await tester.pumpAndSettle();
-    expect(find.text('跨群日志正文'), findsOneWidget);
-    final export = requests.singleWhere((request) => request.url.path.endsWith('/export'));
-    expect(export.method, 'POST');
-    expect(jsonDecode(export.body), {
-      'format': 'txt', 'groupNames': {'987654': '调查员群'},
-    });
+    expect(
+      find.textContaining('跨群日志正文', findRichText: true),
+      findsOneWidget,
+    );
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft).last);
+    await tester.pumpAndSettle();
 
+    final more = find.byKey(const ValueKey('log-more-TABLE-A'));
+    await tester.tap(more);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('上传').hitTestable());
     await tester.pumpAndSettle();
     final uploadDialog = find.byType(AlertDialog);
@@ -1223,12 +1242,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(uploadDialog, findsNothing);
 
-    await tester.tap(find.text('CSV'));
+    await tester.tap(more);
     await tester.pumpAndSettle();
-    expect(find.textContaining('导出预览失败'), findsOneWidget);
+    await tester.tap(find.text('下载 CSV (Excel)'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('Export unavailable'), findsOneWidget);
-    await tester.tap(find.byIcon(LucideIcons.x).last);
-    await tester.pumpAndSettle();
+    final export = requests.singleWhere((request) => request.url.path.endsWith('/export'));
+    expect(export.method, 'POST');
+    expect(jsonDecode(export.body), {
+      'format': 'csv', 'groupNames': {'987654': '调查员群'},
+    });
 
     await tester.ensureVisible(find.text('标记结团'));
     await tester.tap(find.text('标记结团'));
