@@ -245,6 +245,9 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  /// Whether the connected core offers what API [level] added.
+  bool coreSupports(int level) => (_coreApiLevel ?? 0) >= level;
+
   /// Hides the notice until the App connects to a core again.
   void dismissCompatNotice() {
     _compatDismissed = true;

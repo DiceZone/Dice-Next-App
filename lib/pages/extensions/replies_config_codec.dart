@@ -2,12 +2,18 @@ import 'ai_config_codec.dart';
 
 // ── Custom Replies (`reply_definition.h` + `api_service.h:455-499`) ──────────
 
-const List<String> kReplyMatchTypes = ['search', 'keyword', 'prefix', 'regex'];
+const List<String> kReplyMatchTypes = [
+  'search', 'keyword', 'prefix', 'suffix', 'similar', 'regex', 'exclude', 'length', //
+];
+
+/// Match types added with core API level [kReplyMatchTypesApiLevel].
+const Set<String> kNewerReplyMatchTypes = {'suffix', 'similar', 'exclude', 'length'};
+const int kReplyMatchTypesApiLevel = 9;
 
 class ReplyConditionDraft {
   const ReplyConditionDraft({required this.type, required this.content});
 
-  final String type; // search | keyword | prefix | regex
+  final String type; // one of [kReplyMatchTypes]
   final String content;
 
   Map<String, dynamic> toJson() => {

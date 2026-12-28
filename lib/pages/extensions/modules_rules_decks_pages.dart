@@ -1389,18 +1389,27 @@ class _DecksPageState extends State<DecksPage> {
     final picked = await pickLocalFile(
       context,
       title: context.tr('decks.upload'),
-      extensions: const ['json', 'deck', 'zip'],
+      extensions: const ['json', 'jsonc', 'yaml', 'yml', 'toml', 'deck', 'zip'],
     );
     if (picked == null || !mounted) return;
-    if (picked.name.toLowerCase().endsWith('.json') &&
-        !await _confirmDeckOverwrite(context, _decks, picked.name)) {
+    // The core converts the other text formats and saves them as .json.
+    final text = RegExp(r'\.(jsonc?|ya?ml|toml)$', caseSensitive: false);
+    final isText = text.hasMatch(picked.name);
+    if (isText &&
+        !picked.name.toLowerCase().endsWith('.json') &&
+        !context.read<AppState>().coreSupports(9)) {
+      showExtToast(context, context.tr('app_native.compat.feature_needs_newer_core'));
+      return;
+    }
+    if (isText &&
+        !await _confirmDeckOverwrite(context, _decks, picked.name.replaceFirst(text, '.json'))) {
       return;
     }
     if (!mounted) return;
     final api = context.read<AppState>().api;
     setState(() => _busy = true);
     try {
-      if (picked.name.toLowerCase().endsWith('.json')) {
+      if (isText) {
         await api.postJson('/api/decks/upload', body: {
           'filename': picked.name,
           'content': utf8.decode(picked.bytes, allowMalformed: true),

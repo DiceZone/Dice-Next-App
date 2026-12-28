@@ -125,6 +125,7 @@ class _FakeRepliesCore {
   Map<String, dynamic> broadcast;
   bool failEventsGet;
   bool failBroadcastGet;
+  int apiLevel = 9;
 
   final List<Map<String, dynamic>> replyPutBodies = [];
   final List<Map<String, dynamic>> replyPostBodies = [];
@@ -146,6 +147,9 @@ class _FakeRepliesCore {
 
   MockClient buildClient() => MockClient((req) async {
         final p = req.url.path;
+        if (p == '/api/system/status') {
+          return _ok({'status': 'ok', 'version': '3.0.0', 'api_level': apiLevel});
+        }
         if (p == '/api/replies' && req.method == 'GET') {
           return _ok(replies);
         }
@@ -297,6 +301,7 @@ Future<void> _pumpRepliesPage(WidgetTester tester, _FakeRepliesCore core) async 
     enableWs: false,
   );
   addTearDown(state.dispose);
+  await tester.runAsync(state.refreshCoreMeta);
 
   await tester.pumpWidget(
     ChangeNotifierProvider.value(
@@ -319,6 +324,37 @@ Future<void> _pumpRepliesPage(WidgetTester tester, _FakeRepliesCore core) async 
 }
 
 void main() {
+  for (final apiLevel in [8, 9]) {
+    testWidgets('Match types added with API level 9 on a core of level $apiLevel', (tester) async {
+      final core = _FakeRepliesCore()..apiLevel = apiLevel;
+      await _pumpRepliesPage(tester, core);
+      await tester.tap(find.textContaining('早上好').first);
+      await tester.pumpAndSettle();
+
+      final supported = apiLevel >= 9;
+      expect(
+        find.textContaining('更新核心后即可使用'),
+        supported ? findsNothing : findsOneWidget,
+      );
+      final suffix = find.widgetWithText(V2Button, '后缀匹配').first;
+      expect(tester.widget<V2Button>(suffix).onPressed, supported ? isNotNull : isNull);
+      expect(tester.widget<V2Button>(find.widgetWithText(V2Button, '前缀匹配').first).onPressed, isNotNull);
+      if (!supported) return;
+
+      await tester.ensureVisible(suffix);
+      await tester.tap(suffix);
+      await tester.pumpAndSettle();
+      final save = find.textContaining('保存').last;
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(core.replies.first['conditions'], [
+        {'type': 'suffix', 'content': '早上好'},
+        {'type': 'keyword', 'content': '早安'},
+      ]);
+    });
+  }
+
   testWidgets(
     'Custom reply reads canonical conditions/results/weights, single-field edit preserves all fields',
     (tester) async {

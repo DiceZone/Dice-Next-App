@@ -331,12 +331,17 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
+    final newerTypes = context.select<AppState, bool>((app) => app.coreSupports(kReplyMatchTypesApiLevel));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
           title: context.tr('replies.cond_label'),
-          footer: context.tr('replies.form_desc'),
+          footer: [
+            context.tr('replies.form_desc'),
+            context.tr('replies.restriction_hint'),
+            if (!newerTypes) context.tr('app_native.compat.feature_needs_newer_core'),
+          ].join('\n'),
           children: [
             StudioGroupedRow(
               title: context.tr('replies.enabled_label'),
@@ -379,10 +384,12 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
                                       ? V2ButtonVariant.primary
                                       : V2ButtonVariant.outline,
                                   label: context.tr('replies.mt_$mt'),
-                                  onPressed: () => setState(() {
-                                    _conds[i].type = mt;
-                                    _syncDirty();
-                                  }),
+                                  onPressed: !newerTypes && kNewerReplyMatchTypes.contains(mt)
+                                      ? null
+                                      : () => setState(() {
+                                            _conds[i].type = mt;
+                                            _syncDirty();
+                                          }),
                                 ),
                             ],
                           ),
