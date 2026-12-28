@@ -570,7 +570,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('legacy-import-start')));
       await tester.pumpAndSettle();
       expect(sent, isEmpty);
-      expect(find.text('请输入旧版数据目录路径'), findsOneWidget);
+      expect(find.text('请输入数据目录或备份压缩包的路径'), findsOneWidget);
 
       await tester.enterText(
         find.byKey(const ValueKey('legacy-import-dir')),
@@ -583,6 +583,25 @@ void main() {
       expect(find.text('旧团 · log.json'), findsOneWidget);
       expect(sent.single.body['dir'], 'D:/Dice');
       expect(sent.single.body['session_mappings'], isEmpty);
+    });
+
+    testWidgets('shows what a SealDice import brought in', (tester) async {
+      await _pump(tester, LegacyImportPage(onImported: () async {}), {
+        'POST /api/legacy/import': {
+          'ok': true,
+          'source': 'seal',
+          'cards': 3,
+          'variables': 41,
+          'shortcuts': 7,
+          'images': {'success': 23},
+        },
+      });
+      await tester.enterText(find.byKey(const ValueKey('legacy-import-dir')), 'D:/SealDice');
+      await tester.tap(find.byKey(const ValueKey('legacy-import-start')));
+      await tester.pumpAndSettle();
+      final summary = find.textContaining('41');
+      expect(summary, findsWidgets);
+      expect(tester.widget<Text>(summary.first).data, allOf(contains('23'), contains('7')));
     });
   });
 

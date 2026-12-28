@@ -1308,11 +1308,10 @@
     "trans_kw_label": "切换关键词"
   },
   "legacy_import": {
-    "desc": "导入原版 Dice! V2 数据目录。旧目录会保留；登录凭据和 WebUI 密码不会迁移。",
-    "dir_label": "旧版数据目录路径",
+    "dir_label": "数据目录或备份压缩包的路径",
     "fail": "导入失败：{{msg}}",
-    "need_dir": "请输入旧版数据目录路径",
-    "title": "旧版数据导入"
+    "need_dir": "请输入数据目录或备份压缩包的路径",
+    "seal_needs_newer_core": "当前连接的核心版本较旧，只能导入旧版 Dice! 数据。更新核心后即可导入海豹数据。"
   },
   "sso": {
     "error_unregistered": "当前地址尚未登记为回调地址。请先用密码登录，再到「第三方登录」设置中登记。",

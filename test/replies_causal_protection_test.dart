@@ -324,8 +324,8 @@ Future<void> _pumpRepliesPage(WidgetTester tester, _FakeRepliesCore core) async 
 }
 
 void main() {
-  for (final apiLevel in [8, 9]) {
-    testWidgets('Match types added with API level 9 on a core of level $apiLevel', (tester) async {
+  for (final apiLevel in [8, 9, 10]) {
+    testWidgets('Reply options added with API levels 9 and 10 on a core of level $apiLevel', (tester) async {
       final core = _FakeRepliesCore()..apiLevel = apiLevel;
       await _pumpRepliesPage(tester, core);
       await tester.tap(find.textContaining('早上好').first);
@@ -334,13 +334,21 @@ void main() {
       final supported = apiLevel >= 9;
       expect(
         find.textContaining('更新核心后即可使用'),
-        supported ? findsNothing : findsOneWidget,
+        switch (apiLevel) { 8 => findsNWidgets(2), 9 => findsOneWidget, _ => findsNothing },
       );
+      final template = find.byKey(const ValueKey('reply-seal-template'));
+      expect(tester.widget<V2Switch>(template).onChanged, apiLevel >= 10 ? isNotNull : isNull);
       final suffix = find.widgetWithText(V2Button, '后缀匹配').first;
       expect(tester.widget<V2Button>(suffix).onPressed, supported ? isNotNull : isNull);
       expect(tester.widget<V2Button>(find.widgetWithText(V2Button, '前缀匹配').first).onPressed, isNotNull);
       if (!supported) return;
 
+      if (apiLevel >= 10) {
+        await tester.ensureVisible(template);
+        await tester.tap(template);
+        await tester.pumpAndSettle();
+        expect(find.textContaining(r'{$t玩家}'), findsWidgets);
+      }
       await tester.ensureVisible(suffix);
       await tester.tap(suffix);
       await tester.pumpAndSettle();
@@ -352,6 +360,7 @@ void main() {
         {'type': 'suffix', 'content': '早上好'},
         {'type': 'keyword', 'content': '早安'},
       ]);
+      expect(core.replies.first['sealTemplate'], apiLevel >= 10 ? isTrue : isNull);
     });
   }
 

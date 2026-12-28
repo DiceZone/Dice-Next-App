@@ -1026,7 +1026,9 @@
     "ph_exclude": "No reply when the message contains this",
     "ph_length": "Characters in the message, e.g. 5-20, >=5, <=20",
     "length_invalid": "Invalid length. Use 5-20, >=5, <=20 or 5",
-    "restriction_hint": "\"Does not contain\" and \"Length\" are restrictions: they always have to hold, whether AND or OR is selected."
+    "restriction_hint": "\"Does not contain\" and \"Length\" are restrictions: they always have to hold, whether AND or OR is selected.",
+    "seal_template": "Evaluate content as a SealDice template",
+    "seal_template_hint": "When on, the content uses SealDice syntax: variables such as {$t玩家}, {expressions} and #{DRAW-deck}. $t0 is the matched text and $t1 onwards are regex captures. DiceNext variables such as {nick} are not available."
   },
   "decks": {
     "builtin_readonly": "Built-in · Read-only",
@@ -2730,7 +2732,11 @@
     "plugin_command": "Plugin command",
     "plugin_command_placeholder": ".dailynews or fortune 月老",
     "plugin_command_hint": "Runs only an enabled JS/Lua plugin in the selected chat with a low-privilege scheduler context; built-in admin commands are not executed.",
-    "need_fields": "Fill in the target; send and plugin-command actions also require content"
+    "need_fields": "Fill in the target; send and plugin-command actions also require content",
+    "action_silence": "Turn on global silent mode",
+    "action_unsilence": "Turn off global silent mode",
+    "silence_hint": "Affects only the selected account. While silent, only the owner and trust level 4 (admins) get replies; everyone else can only use .bot.",
+    "silence_target": "Whole account"
   },
   "counter": {
     "title": "Counter management",
@@ -2914,16 +2920,16 @@
     "reply_reference_reason_multiple_reference_types": "Matches multiple reference types; no type was chosen automatically.",
     "reply_reference_reason_reference_not_found": "Not found in current resources; this may be an uninstalled resource or literal text.",
     "reply_reference_reason_dice_expression_requires_review": "Possible dice expression: preserve evaluation on success and literal text on failure. Convert to roll: manually after review.",
-    "legacy_title": "Import legacy data",
-    "legacy_desc": "Import character cards, player profiles, blacklist, custom replies, etc. from an original Dice! [DiceData] folder.",
+    "legacy_title": "Import old Dice! or SealDice data",
+    "legacy_desc": "Accepts an original Dice! DiceData folder, a SealDice data folder, or a backup archive made by SealDice. Cards, personal and group settings, lists, logs, custom replies and texts, decks and more are imported together; anything without a counterpart is listed in the migration report. Login credentials and WebUI passwords are not migrated.",
     "legacy_import": "Import",
-    "legacy_hint": "Enter the legacy Dice data directory (the one containing conf/ and user/). Re-runnable; existing items are skipped or updated.",
+    "legacy_hint": "Enter a path on the device running DiceNext: for old Dice!, the folder containing conf and user; for SealDice, its program folder, data folder or backup archive. The source is never changed. Imports can be repeated; existing items are skipped or updated.",
     "legacy_result": "Imported: cards {{cards}}, players {{users}}, blacklist {{black}}, replies {{replies}}, help {{help}}, messages {{msgs}}, masters {{masters}}, sensitive words {{censor}}",
     "legacy_result2": "mods {{mods}}, deck files {{decks}}, group settings {{settings}} (across {{groups}} groups). Mods/decks take effect after restart.",
     "legacy_done": "Legacy import complete",
     "legacy_fail": "Import failed",
     "title": "Backup & Restore",
-    "subtitle": "Import legacy Dice! data, and back up / restore.",
+    "subtitle": "Import old Dice! or SealDice data, and back up / restore.",
     "backup_restore_title": "Backup / Restore",
     "backup_restore_desc": "Choose data by purpose, save the backup on the server, or restore from a backup file.",
     "backup_downloaded": "Backup downloaded",
@@ -2997,7 +3003,8 @@
     "ui_source_manual": "Manual",
     "ui_restore": "Restore this backup",
     "ui_download": "Download backup",
-    "ui_delete_aria": "Delete backup {{name}}"
+    "ui_delete_aria": "Delete backup {{name}}",
+    "seal_result2": "JS plugins {{plugins}}, images {{images}}, rules {{rules}}, deck files {{decks}}, variables {{variables}}, shortcuts {{shortcuts}}, group settings {{settings}} (across {{groups}} groups)."
   },
   "legacy_import": {
     "target": "Target QQ account",
@@ -3233,7 +3240,13 @@
       "group_id": "Group ID where the event occurred; empty if unavailable.",
       "group_name": "Source group name, depending on available platform and cached data.",
       "user_id": "User ID associated with this event; empty if unavailable.",
-      "user_name": "Associated user’s name, depending on available platform and cached data."
+      "user_name": "Associated user’s name, depending on available platform and cached data.",
+      "sealPlayer": "Player name with the configured name frame; falls back to the card name or group nickname.",
+      "sealPlayerRaw": "Player name without the name frame.",
+      "sealNick": "Sender’s platform nickname in angle brackets.",
+      "sealLuck": "Sender’s daily luck value, 1 to 100.",
+      "sealPersonal": "Personal variable stored per sender; assign with $mname = $mname + 1.",
+      "sealGroup": "Group variable stored per group; same syntax as personal variables."
     },
     "load": "Load preset",
     "preset_hint": "Load preset puts a built-in display style (wording, buttons and status bars) into the editor; save to keep it. Clear customization deletes the saved text so the reply follows the global display style again.",
@@ -3930,7 +3943,7 @@
     "notices": "Manage paginated notification rules in card or list view. Edit a rule to select source adapters/accounts, severity levels or individual events, and multiple chat/email/Webhook destinations.\n\nEmail reuses the configured SMTP transport. An empty legacy event list uses its severity mask; an explicitly empty event subscription receives nothing. Tests send only after confirmation.",
     "webui": "Configure this browser’s layout and theme, API access, administrator password, listener address/port and console display preferences. Browser-local preferences and server settings have different scopes.\n\nPassword rules remain visible next to the input. Listener changes require a restart, and a prepared auto-install update may be applied on restart. Reading this guide does not restart the bot.",
     "about": "Inspect the current version and update status, select an update source, and configure automatic checks, downloads and installation. Installation availability depends on the launch mode and environment.\n\nScheduled installation downloads and verifies first, then uses the server time for a proactive restart. An earlier restart can apply a prepared auto-install update. Containers must be updated by replacing their image.",
-    "backup": "Import supported legacy data, create or download backups, configure scheduled backups and stage a restore. The selected data categories determine the archive contents.\n\nImages, media and logs can greatly increase archive size. Restoration replaces data on restart; review the selection and confirmation first. Automatic retention may remove old automatic backups.",
+    "backup": "Import data from old Dice! or SealDice, create or download backups, configure scheduled backups and stage a restore. The selected data categories determine the archive contents.\n\nImages, media and logs can greatly increase archive size. Restoration replaces data on restart; review the selection and confirmation first. Automatic retention may remove old automatic backups.",
     "logs": "Browse game logs and sessions, inspect stored files, download or upload supported exports, and manage session state. Filter and sort to find the intended record before an operation.\n\nEnding a session and deleting a session or file are different actions. Read the confirmation carefully. Uploading can send log content to the configured external log service.",
     "statistics": "Compare command activity, rolls, active users/groups, availability and dice-face distributions over the selected period. Platform and adapter filters change the scope of the charts and rankings.\n\nThe online timeline has adjustable granularity; fine-grained options are limited for long periods. Scope-specific data starts when it is collected, so missing history is not necessarily zero activity.",
     "rule_editor": "Edit one rule. Attributes, checks, commands and reference entries have their own tabs, and the source tab shows the complete JSON. Fields without a control are kept when saving.\n\nThe test panel runs commands with the current draft without saving or changing any card, and lists problems it finds. Saving takes effect at once in every group using the rule.",
