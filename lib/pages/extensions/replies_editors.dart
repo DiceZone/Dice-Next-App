@@ -49,12 +49,16 @@ Widget _replyVariables(
   Iterable<(String, String)> Function()? conditions,
   Iterable<String> Function()? counters,
   ValueChanged<String>? onChanged,
+  bool seal = false,
 }) => Align(
   alignment: Alignment.centerLeft,
   child: InsertVariableButton(
     controller: ctrl,
     onChanged: () => onChanged?.call(ctrl.text),
-    options: () => {
+    options: () => seal ? {
+      for (final e in _sealVariables.entries)
+        e.key: context.tr('visual_editor.variables.${e.value}'),
+    } : {
       ...templateVariables(
         AppLocalizations.of(context),
         const {},
@@ -69,6 +73,25 @@ Widget _replyVariables(
     },
   ),
 );
+
+/// What a reply evaluated as a SealDice template can use, with the key that
+/// describes it. The WebUI offers the same list.
+const _sealVariables = {
+  '{\$t玩家}': 'sealPlayer',
+  '{\$t玩家_RAW}': 'sealPlayerRaw',
+  '{\$t帐号昵称}': 'sealNick',
+  '{\$t帐号ID_RAW}': 'uid',
+  '{\$t群号_RAW}': 'gid',
+  '{\$t群名}': 'group_name',
+  '{\$t骰子昵称}': 'selfName',
+  '{\$t人品}': 'sealLuck',
+  '{\$t0}': 'capture0',
+  '{\$t1}': 'capture',
+  '{\$m变量名}': 'sealPersonal',
+  '{\$g变量名}': 'sealGroup',
+  '{1d100}': 'roll',
+  '#{DRAW-牌堆名}': 'deck',
+};
 
 List<String> _replyShortcuts(BuildContext context) => [
       '[[action:${context.tr('app_native.replies.shortcut_action')}]]',
@@ -154,6 +177,8 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
   late String _scopeUsersMode;
   late TextEditingController _scopeUsersCtrl;
 
+  late bool _sealTemplate;
+
   late Map<String, dynamic> _initialPayload;
   bool _saving = false;
 
@@ -161,6 +186,7 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
   void initState() {
     super.initState();
     final ex = widget.existing;
+    _sealTemplate = ex?['sealTemplate'] == true;
     _conds = [
       for (final c in parseReplyConditions(ex))
         _CondRowState(type: c.type, content: c.content),
@@ -272,6 +298,7 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
         scopeUsers: _scopeUsersCtrl.text,
         channelScope: _channelScope,
         channelTarget: _channelTargetCtrl.text,
+        sealTemplate: _sealTemplate,
       );
 
   void _syncDirty() {
@@ -332,6 +359,7 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     final newerTypes = context.select<AppState, bool>((app) => app.coreSupports(kReplyMatchTypesApiLevel));
+    final sealSupported = context.select<AppState, bool>((app) => app.coreSupports(kReplySealTemplateApiLevel));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -477,6 +505,7 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
                     _replyVariables(
                       context,
                       _results[i].textCtrl,
+                      seal: _sealTemplate,
                       conditions: () =>
                           _conds.map((c) => (c.type, c.ctrl.text)),
                     ),
@@ -520,6 +549,22 @@ class _CustomReplyEditorSubPageState extends State<CustomReplyEditorSubPage> {
                   ],
                 ),
               ),
+            StudioGroupedRow(
+              title: context.tr('replies.seal_template'),
+              subtitle: context.tr(sealSupported
+                  ? 'replies.seal_template_hint'
+                  : 'app_native.compat.feature_needs_newer_core'),
+              trailing: V2Switch(
+                key: const ValueKey('reply-seal-template'),
+                value: _sealTemplate,
+                onChanged: sealSupported
+                    ? (v) => setState(() {
+                          _sealTemplate = v;
+                          _syncDirty();
+                        })
+                    : null,
+              ),
+            ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.plus, size: 18, color: tokens.primary),
               title: context.tr('replies.add_result'),

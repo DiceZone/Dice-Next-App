@@ -1395,10 +1395,14 @@ class _SchedulesSettingsViewState extends State<SchedulesSettingsView> {
       'command' => context.tr('schedules.action_command'),
       'leave' => context.tr('schedules.action_leave'),
       'lua' => context.tr('schedules.action_lua'),
+      'silence' => context.tr('schedules.action_silence'),
+      'unsilence' => context.tr('schedules.action_unsilence'),
       _ => context.tr('common.send_message'),
     };
     final target = t['action'] == 'lua'
         ? context.tr('schedules.lua_internal_target')
+        : t['action'] == 'silence' || t['action'] == 'unsilence'
+        ? context.tr('schedules.silence_target')
         : t['targetId'] == '*'
             ? context.tr('common.all_groups')
             : '${context.tr(t['targetType'] == 'private' ? 'common.private_chat' : 'common.group')} ${t['targetId'] ?? ''}';
@@ -1673,6 +1677,10 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
   String _targetType = 'group';
   String _triggerType = 'daily';
   String _action = 'send';
+
+  /// 开关全局静默作用于整个账号，没有目标会话、内容与条件。
+  bool get _silence => _action == 'silence' || _action == 'unsilence';
+  bool get _silenceSupported => context.read<AppState>().coreSupports(10);
   final Set<int> _days = <int>{};
   String? _error;
 
@@ -1760,9 +1768,14 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
       setState(() => _error = context.tr('schedules.need_account'));
       return;
     }
+    if (_silence && !_silenceSupported) {
+      setState(() => _error = context.tr('app_native.compat.feature_needs_newer_core'));
+      return;
+    }
     final needsContent = _action == 'send' || _action == 'command';
-    if (_targetIdCtrl.text.trim().isEmpty ||
-        (needsContent && _contentCtrl.text.trim().isEmpty)) {
+    if (!_silence &&
+        (_targetIdCtrl.text.trim().isEmpty ||
+            (needsContent && _contentCtrl.text.trim().isEmpty))) {
       setState(() => _error = context.tr('schedules.need_fields'));
       return;
     }
@@ -1771,7 +1784,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
       return;
     }
     final idleDays = int.tryParse(_idleDaysCtrl.text.trim()) ?? 7;
-    final condition = _targetType == 'private'
+    final condition = _silence || _targetType == 'private'
         ? ''
         : switch (_condition) {
             'inactive' => 'inactive>=${idleDays < 1 ? 1 : idleDays}',
@@ -1876,24 +1889,26 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                             }
                           }),
                         ),
-                        const SizedBox(height: 10),
-                        _label('schedules.target_type'),
-                        V2Select<String>(
-                          value: _targetType,
-                          options: [
-                            V2SelectOption(value: 'group', label: context.tr('common.group')),
-                            V2SelectOption(value: 'private', label: context.tr('common.private_chat')),
-                          ],
-                          onChanged: (v) => setState(() => _targetType = v),
-                        ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _targetIdCtrl,
-                          decoration: InputDecoration(
-                            labelText: context.tr('schedules.target_id'),
-                            hintText: context.tr('schedules.target_id_ph'),
+                        if (!_silence) ...[
+                          const SizedBox(height: 10),
+                          _label('schedules.target_type'),
+                          V2Select<String>(
+                            value: _targetType,
+                            options: [
+                              V2SelectOption(value: 'group', label: context.tr('common.group')),
+                              V2SelectOption(value: 'private', label: context.tr('common.private_chat')),
+                            ],
+                            onChanged: (v) => setState(() => _targetType = v),
                           ),
-                        ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _targetIdCtrl,
+                            decoration: InputDecoration(
+                              labelText: context.tr('schedules.target_id'),
+                              hintText: context.tr('schedules.target_id_ph'),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 10),
                         Row(
                           children: [
@@ -1916,6 +1931,8 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                                   V2SelectOption(value: 'send', label: context.tr('common.send_message')),
                                   V2SelectOption(value: 'command', label: context.tr('schedules.action_command')),
                                   V2SelectOption(value: 'leave', label: context.tr('schedules.action_leave')),
+                                  V2SelectOption(value: 'silence', label: context.tr('schedules.action_silence')),
+                                  V2SelectOption(value: 'unsilence', label: context.tr('schedules.action_unsilence')),
                                   if (_action == 'lua')
                                     V2SelectOption(value: 'lua', label: context.tr('schedules.action_lua')),
                                 ],
@@ -1924,6 +1941,15 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                             ),
                           ],
                         ),
+                        if (_silence) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            context.tr(_silenceSupported
+                                ? 'schedules.silence_hint'
+                                : 'app_native.compat.feature_needs_newer_core'),
+                            style: TextStyle(fontSize: 12, color: tokens.mutedForeground),
+                          ),
+                        ],
                         const SizedBox(height: 10),
                         if (_triggerType == 'interval')
                           TextField(
@@ -1981,7 +2007,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                             ),
                           ],
                         ],
-                        if (_action != 'leave') ...[
+                        if (_action != 'leave' && !_silence) ...[
                           const SizedBox(height: 10),
                           TextField(
                             controller: _contentCtrl,
@@ -1994,7 +2020,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
                             ),
                           ),
                         ],
-                        if (_targetType == 'group') ...[
+                        if (_targetType == 'group' && !_silence) ...[
                           const SizedBox(height: 10),
                           _label('schedules.condition', hint: 'schedules.condition_hint'),
                           V2Select<String>(
@@ -2539,7 +2565,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
 
   void _openLegacyImportPage(BuildContext ctx) {
     StudioSettingsNavScope.maybeOf(ctx)?.pushPage(
-      title: context.tr('app_native.legacy_import.title'),
+      title: context.tr('backup.legacy_title'),
       builder: (_) => LegacyImportPage(onImported: _load),
     );
   }
@@ -2707,7 +2733,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
           children: [
             StudioGroupedRow(
               leading: Icon(LucideIcons.folderInput, size: 19, color: iconInk),
-              title: context.tr('app_native.legacy_import.title'),
+              title: context.tr('backup.legacy_title'),
               showChevron: true,
               onTap: () => _openLegacyImportPage(context),
             ),

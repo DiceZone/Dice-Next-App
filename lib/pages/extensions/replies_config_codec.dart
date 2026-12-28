@@ -10,6 +10,9 @@ const List<String> kReplyMatchTypes = [
 const Set<String> kNewerReplyMatchTypes = {'suffix', 'similar', 'exclude', 'length'};
 const int kReplyMatchTypesApiLevel = 9;
 
+/// Core API level that evaluates a reply as a SealDice template.
+const int kReplySealTemplateApiLevel = 10;
+
 class ReplyConditionDraft {
   const ReplyConditionDraft({required this.type, required this.content});
 
@@ -117,6 +120,7 @@ Map<String, dynamic> buildCustomReplyPayload({
   required String scopeUsers,
   required String channelScope,
   required String channelTarget,
+  bool sealTemplate = false,
 }) {
   final validConds = conditions
       .where((c) => c.content.trim().isNotEmpty)
@@ -152,6 +156,9 @@ Map<String, dynamic> buildCustomReplyPayload({
         ? channelScope
         : 'global',
     'channelTarget': channelScope == 'global' ? '' : channelTarget.trim(),
+    // Older cores do not report the field, so it is only sent once it is known.
+    if (sealTemplate || existing?['sealTemplate'] != null)
+      'sealTemplate': sealTemplate,
   };
   // Never emit legacy/bogus App-only fields
   out.remove('pattern');

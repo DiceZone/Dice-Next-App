@@ -379,7 +379,8 @@ class _ReplyReferences extends StatelessWidget {
   }
 }
 
-/// Imports an original Dice! data folder and shows what became of it.
+/// Imports an original Dice! data folder or SealDice data and shows what became
+/// of it. The core tells the two apart.
 class LegacyImportPage extends StatefulWidget {
   const LegacyImportPage({super.key, required this.onImported});
   final Future<void> Function() onImported;
@@ -532,12 +533,19 @@ class _LegacyImportPageState extends State<LegacyImportPage> {
                 ])
                   name: '${_count(report[key])}',
               }),
-              context.tr('backup.legacy_result2', {
-                'mods': '${_imported(report['mods'])}',
-                'decks': '${_imported(report['decks'])}',
-                'groups': '${_count(report['chatGroups'])}',
-                'settings': '${_count(report['chatSettings'])}',
-              }),
+              context.tr(
+                report['source'] == 'seal'
+                    ? 'backup.seal_result2'
+                    : 'backup.legacy_result2',
+                {
+                  for (final key in const ['mods', 'plugins', 'images', 'rules', 'decks'])
+                    key: '${_imported(report[key])}',
+                  for (final key in const ['variables', 'shortcuts'])
+                    key: '${_count(report[key])}',
+                  'groups': '${_count(report['chatGroups'])}',
+                  'settings': '${_count(report['chatSettings'])}',
+                },
+              ),
               context.tr('legacy_import.sessions', {
                 'sessions': '${view.sessions}',
                 'logs': '${view.logs}',
@@ -672,8 +680,13 @@ class _LegacyImportPageState extends State<LegacyImportPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioGroupedSection(
-          footer: '${context.tr('app_native.legacy_import.desc')}\n'
-              '${context.tr('legacy_import.target_hint')}',
+          footer: [
+            context.tr('backup.legacy_desc'),
+            context.tr('backup.legacy_hint'),
+            context.tr('legacy_import.target_hint'),
+            if (!context.select<AppState, bool>((app) => app.coreSupports(10)))
+              context.tr('app_native.legacy_import.seal_needs_newer_core'),
+          ].join('\n'),
           children: [
             Padding(
               padding: const EdgeInsets.all(14),
@@ -684,7 +697,7 @@ class _LegacyImportPageState extends State<LegacyImportPage> {
                 style: const TextStyle(fontFamily: 'monospace'),
                 decoration: InputDecoration(
                   labelText: context.tr('app_native.legacy_import.dir_label'),
-                  hintText: r'C:\…\DiceData',
+                  hintText: r'C:\…\DiceData  /  C:\…\sealdice\data',
                   errorText: _error,
                   errorMaxLines: 6,
                 ),

@@ -1319,11 +1319,10 @@
     "trans_kw_label": "切換關鍵詞"
   },
   "legacy_import": {
-    "desc": "匯入原版 Dice! V2 資料目錄（牌堆、模組、人物卡等）",
-    "dir_label": "舊版資料目錄路徑",
+    "dir_label": "資料目錄或備份壓縮檔的路徑",
     "fail": "匯入失敗：{{msg}}",
-    "need_dir": "請輸入舊版資料目錄路徑",
-    "title": "舊版資料匯入"
+    "need_dir": "請輸入資料目錄或備份壓縮檔的路徑",
+    "seal_needs_newer_core": "目前連線的核心版本較舊，只能匯入舊版 Dice! 資料。更新核心後即可匯入海豹資料。"
   },
   "sso": {
     "error_unregistered": "目前位址尚未登記為回呼位址。請先用密碼登入，再到「第三方登入」設定中登記。",

@@ -1319,11 +1319,10 @@
     "trans_kw_label": "Keywords"
   },
   "legacy_import": {
-    "desc": "Import an original Dice! V2 data directory (decks, mods, character sheets, etc.)",
-    "dir_label": "Legacy data directory path",
+    "dir_label": "Path of the data directory or backup archive",
     "fail": "Import failed: {{msg}}",
-    "need_dir": "Enter the legacy data directory path",
-    "title": "Import legacy data"
+    "need_dir": "Enter the path of the data directory or backup archive",
+    "seal_needs_newer_core": "The connected core is older and can only import old Dice! data. Update the core to import SealDice data."
   },
   "sso": {
     "error_unregistered": "This address is not registered as a callback address. Sign in with the password first, then register it in the third-party sign-in settings.",
