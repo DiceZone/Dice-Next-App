@@ -2093,7 +2093,7 @@ class _ScheduleTaskDialogState extends State<_ScheduleTaskDialog> {
 }
 
 /// Backup & Restore (`/api/backup/*` + `/api/legacy/import`):
-/// Full 17-boolean BackupSelection, complete AutoBackupConfig preservation,
+/// Full BackupSelection, complete AutoBackupConfig preservation,
 /// Download / Restore Stored / Upload Restore `.zip`, and Legacy Dice! V2 migration!
 class BackupSettingsView extends StatefulWidget {
   const BackupSettingsView({super.key});
@@ -2116,13 +2116,14 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
   int _intervalHours = 24;
   String _dailyTime = '03:00';
   int _keepDays = 7;
+  bool _openopqAvailable = false;
   Map<String, bool> _autoSelection = _defaultSelection();
   Map<String, bool> _manualSelection = _allSelection();
   LegacyTextReport? _upgradeReport;
 
   /// Everything a backup can hold, grouped as the WebUI groups it.
   static const _selectionGroups = {
-    'group_data': ['config', 'coreDatabase', 'characterCards', 'chatHistory'],
+    'group_data': ['config', 'coreDatabase', 'openopq', 'characterCards', 'chatHistory'],
     'group_logs': ['gameLogs', 'runtimeLogs', 'auditLogs'],
     'group_resources': [
       'decks', 'rules', 'help', 'cardTemplates', 'jsPlugins', 'luaMods', //
@@ -2135,10 +2136,18 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
   static Iterable<String> get _selectionKeys =>
       _selectionGroups.values.expand((keys) => keys);
 
+  bool _isVisible(String key) => key != 'openopq' || _openopqAvailable;
+
+  Iterable<String> get _visibleKeys => _selectionKeys.where(_isVisible);
+
+  int _selectedCount(Map<String, bool> selection) =>
+      _visibleKeys.where((key) => selection[key] == true).length;
+
   /// What the core backs up automatically unless told otherwise.
   static Map<String, bool> _defaultSelection() => {
         for (final k in _selectionKeys)
-          k: k != 'runtimeLogs' &&
+          k: k != 'openopq' &&
+              k != 'runtimeLogs' &&
               k != 'auditLogs' &&
               !_selectionGroups['group_media']!.contains(k),
       };
@@ -2202,6 +2211,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
         _intervalHours = (cfg['intervalHours'] as num?)?.toInt() ?? 24;
         _dailyTime = (cfg['dailyTime'] ?? '03:00').toString();
         _keepDays = (cfg['keepDays'] as num?)?.toInt() ?? 7;
+        _openopqAvailable = cfg['openopqAvailable'] == true;
         _autoSelection = nextSel;
         _upgradeReport = LegacyTextReport.read(res[2]);
         _loading = false;
@@ -2241,7 +2251,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
   }
 
   Future<bool> _createBackupWithSelection(Map<String, bool> selection) async {
-    if (!selection.values.any((v) => v)) {
+    if (_selectedCount(selection) == 0) {
       _toast(context.tr('app_native.ui.settings_ops.s091'));
       return false;
     }
@@ -2377,7 +2387,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                 ? context.tr(note)
                 : null,
             children: [
-              for (final k in keys)
+              for (final k in keys.where(_isVisible))
                 StudioGroupedRow(
                   title: context.tr('backup.sel_$k'),
                   subtitle: context.tr('backup.sel_${k}_desc'),
@@ -2413,7 +2423,10 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
                     size: V2ButtonSize.sm,
                     label: context.tr('app_native.ui.settings_ops.s104'),
                     onPressed: () async {
-                      _bump(() => _autoSelection = _allSelection());
+                      _bump(() => _autoSelection = {
+                            ..._autoSelection,
+                            for (final key in _visibleKeys) key: true,
+                          });
                       await _saveAutoConfig();
                     },
                   ),
@@ -2456,7 +2469,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       builder: (_) => ListenableBuilder(
         listenable: _rev,
         builder: (c, _) {
-          final count = _manualSelection.values.where((v) => v).length;
+          final count = _selectedCount(_manualSelection);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -2580,8 +2593,8 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
       return const StudioDelayedSpinner();
     }
 
-    final autoCount = _autoSelection.values.where((v) => v).length;
-    final manualCount = _manualSelection.values.where((v) => v).length;
+    final autoCount = _selectedCount(_autoSelection);
+    final manualCount = _selectedCount(_manualSelection);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2594,7 +2607,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
             StudioGroupedRow(
               leading: Icon(LucideIcons.archive, size: 19, color: tokens.primary),
               title: _busy ? context.tr('app_native.ui.settings_ops.s121') : context.tr('backup.ui_backup_now'),
-              value: context.tr('app_native.ui.settings_ops.s122', {'p0': '$manualCount', 'p1': '${_selectionKeys.length}'}),
+              value: context.tr('app_native.ui.settings_ops.s122', {'p0': '$manualCount', 'p1': '${_visibleKeys.length}'}),
               titleColor: tokens.primary,
               showChevron: true,
               onTap: _busy ? null : () => _openManualBackupPicker(context),
@@ -2676,7 +2689,7 @@ class _BackupSettingsViewState extends State<BackupSettingsView> {
             StudioGroupedRow(
               leading: Icon(LucideIcons.listChecks, size: 19, color: iconInk),
               title: context.tr('feature_help.backup_selection'),
-              value: context.tr('app_native.ui.settings_ops.s134', {'p0': '$autoCount', 'p1': '${_selectionKeys.length}'}),
+              value: context.tr('app_native.ui.settings_ops.s134', {'p0': '$autoCount', 'p1': '${_visibleKeys.length}'}),
               showChevron: true,
               onTap: () => _openAutoSelectionPage(context),
             ),

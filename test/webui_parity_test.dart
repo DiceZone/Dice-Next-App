@@ -713,6 +713,47 @@ void main() {
       },
     };
 
+    testWidgets('OpenOPQ is a separate manual and scheduled choice', (tester) async {
+      final sent = await _pump(tester, const BackupSettingsView(), {
+        ...replies,
+        'GET /api/backup/config': {'enabled': true, 'openopqAvailable': true},
+      });
+      final login = find.byKey(const ValueKey('backup-openopq'));
+      await tester.tap(find.text('备份内容'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<V2Switch>(login).value, isFalse);
+      await tester.tap(login);
+      await tester.pumpAndSettle();
+      expect(sent.single.path, '/api/backup/config');
+      expect(sent.single.body['selection']['openopq'], isTrue);
+      Navigator.of(tester.element(login)).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('立即备份到服务器'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<V2Switch>(login).value, isTrue);
+      await tester.tap(login);
+      await tester.pumpAndSettle();
+      final create = find.text('开始备份（已选 17 项）');
+      await tester.ensureVisible(create);
+      await tester.tap(create);
+      await tester.pumpAndSettle();
+      expect(sent.last.path, '/api/backup/create');
+      expect(sent.last.body['selection']['openopq'], isFalse);
+      expect(sent.last.body['selection']['coreDatabase'], isTrue);
+    });
+
+    testWidgets('hides OpenOPQ on older cores or without built-in login', (tester) async {
+      final sent = await _pump(tester, const BackupSettingsView(), replies);
+      expect(find.text('选择本次范围 (17/17)'), findsOneWidget);
+      await tester.tap(find.text('备份内容'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('backup-openopq')), findsNothing);
+      await tester.tap(find.text('全选'));
+      await tester.pumpAndSettle();
+      expect(sent.single.body['selection']['openopq'], isFalse);
+    });
+
     testWidgets('deleting one needs a confirmation', (tester) async {
       final sent = await _pump(tester, const BackupSettingsView(), replies);
       expect(find.textContaining('90'), findsWidgets);

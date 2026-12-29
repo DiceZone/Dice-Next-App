@@ -3006,7 +3006,9 @@
     "ui_restore": "恢復此備份",
     "ui_download": "下載備份",
     "ui_delete_aria": "刪除備份 {{name}}",
-    "seal_result2": "JS 外掛 {{plugins}}、圖片 {{images}}、規則 {{rules}}、牌堆檔 {{decks}}、變數 {{variables}}、快捷指令 {{shortcuts}}、群配置 {{settings}} 項（共 {{groups}} 群）。"
+    "seal_result2": "JS 外掛 {{plugins}}、圖片 {{images}}、規則 {{rules}}、牌堆檔 {{decks}}、變數 {{variables}}、快捷指令 {{shortcuts}}、群配置 {{settings}} 項（共 {{groups}} 群）。",
+    "sel_openopq": "內建登入資料（OpenOPQ）",
+    "sel_openopq_desc": "包含裝置資料和登入憑證，請妥善保管備份。遷移時請同時勾選「核心資料庫」和「系統設定」。"
   },
   "legacy_import": {
     "target": "遷入的 QQ 帳號",
@@ -3966,7 +3968,7 @@
     "broadcast_note": "不會立即群發，等待每群的下一次指令；只保留一條廣播，新廣播會覆蓋舊廣播。",
     "backup_auto": "自動備份",
     "backup_auto_desc": "自動備份儲存在 data/backups/；可按間隔或每日時刻執行，並按最近保留天數自動清理。",
-    "backup_auto_selection": "自動備份預設採用精簡組合，不包含執行／稽核日誌及圖片、媒體，避免長期定時備份過快占滿伺服器。",
+    "backup_auto_selection": "自動備份預設採用精簡組合，不包含執行／稽核日誌及圖片、媒體，避免長期定時備份過快占滿伺服器。內建登入資料預設不參與自動備份。",
     "backup_archives": "已儲存的備份",
     "backup_archives_desc": "手動備份儲存在程式目錄的 backups/，自動備份儲存在 data/backups/；均可隨時重新下載或刪除。",
     "backup_retention_note": "超過保留期限的自動備份會被刪除。",

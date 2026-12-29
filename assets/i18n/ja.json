@@ -3006,7 +3006,9 @@
     "ui_restore": "このバックアップを復元",
     "ui_download": "バックアップをダウンロード",
     "ui_delete_aria": "バックアップ {{name}} を削除",
-    "seal_result2": "JS プラグイン {{plugins}}、画像 {{images}}、ルール {{rules}}、デッキファイル {{decks}}、変数 {{variables}}、ショートカット {{shortcuts}}、グループ設定 {{settings}}（{{groups}} グループ分）。"
+    "seal_result2": "JS プラグイン {{plugins}}、画像 {{images}}、ルール {{rules}}、デッキファイル {{decks}}、変数 {{variables}}、ショートカット {{shortcuts}}、グループ設定 {{settings}}（{{groups}} グループ分）。",
+    "sel_openopq": "内蔵ログインデータ（OpenOPQ）",
+    "sel_openopq_desc": "端末情報とログイン認証情報を含みます。バックアップは厳重に保管し、移行時は「コアデータベース」と「システム設定」も選択してください。"
   },
   "legacy_import": {
     "target": "移行先の QQ アカウント",
@@ -3966,7 +3968,7 @@
     "broadcast_note": "即時一斉送信はしません。各グループの次のコマンド時に送ります。待機中の配信は一件のみで、新しい配信が前の配信を上書きします。",
     "backup_auto": "自動バックアップ",
     "backup_auto_desc": "自動バックアップは data/backups/ に保存します。一定間隔または毎日の時刻に実行し、指定した保存期間を過ぎたアーカイブを削除します。",
-    "backup_auto_selection": "既定では実行・監査ログ、画像、メディアを含めない小さな構成を使い、長期運用での容量増加を抑えます。",
+    "backup_auto_selection": "既定では実行・監査ログ、画像、メディアを含めない小さな構成を使い、長期運用での容量増加を抑えます。内蔵ログインデータは既定では自動バックアップに含まれません。",
     "backup_archives": "保存済みバックアップ",
     "backup_archives_desc": "手動バックアップはプログラム横の backups/、自動バックアップは data/backups/ に保存します。どちらも再ダウンロードや削除が可能です。",
     "backup_retention_note": "保存期間を過ぎた自動バックアップは削除されます。",

@@ -3006,7 +3006,9 @@
     "ui_restore": "Restore this backup",
     "ui_download": "Download backup",
     "ui_delete_aria": "Delete backup {{name}}",
-    "seal_result2": "JS plugins {{plugins}}, images {{images}}, rules {{rules}}, deck files {{decks}}, variables {{variables}}, shortcuts {{shortcuts}}, group settings {{settings}} (across {{groups}} groups)."
+    "seal_result2": "JS plugins {{plugins}}, images {{images}}, rules {{rules}}, deck files {{decks}}, variables {{variables}}, shortcuts {{shortcuts}}, group settings {{settings}} (across {{groups}} groups).",
+    "sel_openopq": "Built-in login data (OpenOPQ)",
+    "sel_openopq_desc": "Includes device profiles and sign-in credentials. Keep the backup private. When migrating, also select Core database and System configuration."
   },
   "legacy_import": {
     "target": "Target QQ account",
@@ -3966,7 +3968,7 @@
     "broadcast_note": "No immediate mass send: each group receives it on its next command. Only one broadcast is queued; a new one replaces the old one.",
     "backup_auto": "Automatic backups",
     "backup_auto_desc": "Automatic archives are saved to data/backups/. Run at an interval or a daily time; keep only archives within the configured retention period.",
-    "backup_auto_selection": "Automatic backups default to a compact selection without runtime/audit logs, images or media, to limit long-term storage use.",
+    "backup_auto_selection": "Automatic backups default to a compact selection without runtime/audit logs, images or media, to limit long-term storage use. Built-in login data is excluded from automatic backups by default.",
     "backup_archives": "Saved backups",
     "backup_archives_desc": "Manual backups are stored in backups/ beside the program; automatic backups in data/backups/. Both can be downloaded again or deleted.",
     "backup_retention_note": "Old automatic archives are deleted according to the retention period.",
