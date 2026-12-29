@@ -1595,7 +1595,7 @@
     "chat": "AI 对话（让骰娘聊天）",
     "chat_desc": "被 @骰娘 / 命中关键词 / 概率待机时，用「人设 + 群里近期对话」生成一条自然回复。仅群聊、有限频防刷屏。",
     "chat_trigger": "触发方式",
-    "chat_trigger_desc": "@ 和关键词命中时优先判断。其他群消息按待机概率抽取。",
+    "chat_trigger_desc": "被 @ 时直接回复，命中关键词时先判断是否在跟骰娘说话，其他群消息按待机概率抽取。回复后，对方可以不 @ 继续说，直到超过「接着聊」的时长或轮数，或转而 @ 其他群友；任一项为 0 时关闭。",
     "chat_at_bot": "响应 @骰娘",
     "chat_keywords": "触发关键词（逗号分隔）",
     "chat_keywords_ph": "如：骰娘, 在吗, 讲个笑话",
@@ -1605,7 +1605,7 @@
     "chat_filters": "自定义过滤词（每行一个）",
     "chat_filters_ph": "每行一个要过滤的词/短语，如：\n[图片]\n广告签名\n某某水印",
     "chat_filters_note": "喂给 AI 前（当前消息、上下文、群记忆）会把这些内容从文本里删掉；按字面完整匹配、逐个删除。用于滤掉水印、签名、刷屏词等。",
-    "chat_rounds": "上下文轮数",
+    "chat_rounds": "上下文轮数(每轮 3 条)",
     "chat_maxchars": "回复最大字数",
     "chat_cooldown": "每群冷却(秒)",
     "chat_reply_at": "回复时 @ 发送者",
@@ -1859,7 +1859,9 @@
     "vision_thinking_help": "自动跟随模型设置；模型也为自动时，仅对官方 DeepSeek 默认关闭思考。这里选择开启或关闭可覆盖模型设置。开启时建议提高识图输出额度和超时。",
     "vision_max_tokens": "识图输出额度（token）",
     "vision_max_tokens_help": "默认 2048，替代旧的固定 300；若模型设置了单次额度，取二者较小值。额度耗尽、空正文或拒绝内容将判为失败并尝试备用模型，不使用不完整描述。",
-    "vision_timeout": "识图超时（秒）"
+    "vision_timeout": "识图超时（秒）",
+    "chat_follow_seconds": "接着聊时长(秒，0 为关闭)",
+    "chat_follow_rounds": "接着聊轮数(0 为关闭)"
   },
   "settings": {
     "sn_auto": "默认自动同步群名片（.sn auto）",

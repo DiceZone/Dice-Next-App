@@ -1599,7 +1599,7 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection>
 
   @override
   List<TextEditingController> get _fields => switch (widget.section) {
-    'chat' => [_keywordsCtrl, _standbyCtrl, _roundsCtrl, _maxCharsCtrl,
+    'chat' => [_keywordsCtrl, _standbyCtrl, _followSecondsCtrl, _followRoundsCtrl, _roundsCtrl, _maxCharsCtrl,
       _cooldownCtrl, _filtersCtrl, _personaCtrl, _promptCtrl],
     'vision' => [_visionMaxImagesCtrl, _visionMaxKbCtrl, _visionMaxTokensCtrl,
       _visionTimeoutCtrl, _visionPromptCtrl],
@@ -1611,6 +1611,8 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection>
   // Chat
   late TextEditingController _keywordsCtrl;
   late TextEditingController _standbyCtrl;
+  late TextEditingController _followSecondsCtrl;
+  late TextEditingController _followRoundsCtrl;
   late TextEditingController _roundsCtrl;
   late TextEditingController _maxCharsCtrl;
   late TextEditingController _cooldownCtrl;
@@ -1639,6 +1641,8 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection>
     super.initState();
     _keywordsCtrl = TextEditingController();
     _standbyCtrl = TextEditingController();
+    _followSecondsCtrl = TextEditingController();
+    _followRoundsCtrl = TextEditingController();
     _roundsCtrl = TextEditingController();
     _maxCharsCtrl = TextEditingController();
     _cooldownCtrl = TextEditingController();
@@ -1681,6 +1685,8 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection>
         ? (c['keywords'] as List).map((e) => '$e').join(', ')
         : '';
     _standbyCtrl.text = '${(c['standby_prob'] as num?)?.toInt() ?? 0}';
+    _followSecondsCtrl.text = '${(c['follow_seconds'] as num?)?.toInt() ?? 90}';
+    _followRoundsCtrl.text = '${(c['follow_rounds'] as num?)?.toInt() ?? 4}';
     _roundsCtrl.text = '${(c['context_rounds'] as num?)?.toInt() ?? 10}';
     _maxCharsCtrl.text = '${(c['max_chars'] as num?)?.toInt() ?? 200}';
     _cooldownCtrl.text = '${(c['cooldown_sec'] as num?)?.toInt() ?? 5}';
@@ -1723,6 +1729,8 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection>
     for (final c in [
       _keywordsCtrl,
       _standbyCtrl,
+      _followSecondsCtrl,
+      _followRoundsCtrl,
       _roundsCtrl,
       _maxCharsCtrl,
       _cooldownCtrl,
@@ -1747,12 +1755,21 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection>
     super.dispose();
   }
 
+  /// Cores released before this setting do not report it and ignore it.
+  bool get _followSupported => widget.chat.containsKey('follow_seconds');
+
   Map<String, dynamic> _buildChatNext() => {
         'persona': _personaCtrl.text,
         'prompt': _promptCtrl.storedValue,
         'keywords': aiSplitCommaList(_keywordsCtrl.text),
         'standby_prob':
             (int.tryParse(_standbyCtrl.text.trim()) ?? 0).clamp(0, 100),
+        if (_followSupported) ...{
+          'follow_seconds':
+              (int.tryParse(_followSecondsCtrl.text.trim()) ?? 90).clamp(0, 600),
+          'follow_rounds':
+              (int.tryParse(_followRoundsCtrl.text.trim()) ?? 4).clamp(0, 20),
+        },
         'context_rounds':
             (int.tryParse(_roundsCtrl.text.trim()) ?? 10).clamp(0, 40),
         'max_chars': (int.tryParse(_maxCharsCtrl.text.trim()) ?? 200).clamp(1, 20000),
@@ -1916,6 +1933,60 @@ class _AiChatSettingsSectionState extends State<AiChatSettingsSection>
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _fieldLabel(
+                              context,
+                              context.tr('ai.chat_follow_seconds'),
+                            ),
+                            TextField(
+                              key: const ValueKey('ai-chat-follow-seconds'),
+                              controller: _followSecondsCtrl,
+                              enabled: _followSupported,
+                              keyboardType: TextInputType.number,
+                              onChanged: _edited,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _fieldLabel(
+                              context,
+                              context.tr('ai.chat_follow_rounds'),
+                            ),
+                            TextField(
+                              key: const ValueKey('ai-chat-follow-rounds'),
+                              controller: _followRoundsCtrl,
+                              enabled: _followSupported,
+                              keyboardType: TextInputType.number,
+                              onChanged: _edited,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    context.tr(
+                      _followSupported
+                          ? 'ai.chat_trigger_desc'
+                          : 'app_native.compat.feature_needs_newer_core',
+                    ),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppTokens.of(context).mutedForeground,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   Row(

@@ -1595,7 +1595,7 @@
     "chat": "AI chat (let the bot talk)",
     "chat_desc": "When @'d / a keyword matches / by standby probability, generate a natural reply from persona + recent group conversation. Group chats only, rate-limited.",
     "chat_trigger": "Triggers",
-    "chat_trigger_desc": "Mentions and keyword matches take priority. Other group messages are sampled at the standby rate.",
+    "chat_trigger_desc": "Mentions always get a reply. Keyword matches are first checked for whether the bot is being addressed, and other group messages are sampled at the standby rate. After a reply, that member can continue without a mention until the follow-up time or rounds run out, or they mention another member. Setting either to 0 turns this off.",
     "chat_at_bot": "Respond to bot mentions",
     "chat_keywords": "Trigger keywords (comma-separated)",
     "chat_keywords_ph": "e.g. bot, hello, tell a joke",
@@ -1605,7 +1605,7 @@
     "chat_filters": "Custom filter words (one per line)",
     "chat_filters_ph": "One word/phrase per line to filter out, e.g.:\n[image]\nad signature\nsome watermark",
     "chat_filters_note": "Before feeding the AI (current message, context, group memory) these are removed from the text; matched literally and deleted. Useful for stripping watermarks, signatures, spam phrases, etc.",
-    "chat_rounds": "Context rounds",
+    "chat_rounds": "Context rounds (3 msgs each)",
     "chat_maxchars": "Max reply chars",
     "chat_cooldown": "Per-group cooldown (s)",
     "chat_reply_at": "@ the sender in the reply",
@@ -1859,7 +1859,9 @@
     "vision_thinking_help": "Automatic follows model settings. If both are Automatic, thinking is disabled only for official DeepSeek vision. An explicit choice here overrides the model. Increase the vision budget and timeout when enabling thinking.",
     "vision_max_tokens": "Vision output budget (tokens)",
     "vision_max_tokens_help": "Defaults to 2048 instead of the old fixed 300. A model budget, when set, caps this value. Truncated, empty or refused descriptions fail and try a backup model rather than being used as completed results.",
-    "vision_timeout": "Vision timeout (seconds)"
+    "vision_timeout": "Vision timeout (seconds)",
+    "chat_follow_seconds": "Follow-up time (s, 0 = off)",
+    "chat_follow_rounds": "Follow-up rounds (0 = off)"
   },
   "settings": {
     "sn_auto": "Automatic group card sync by default (.sn auto)",

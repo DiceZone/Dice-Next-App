@@ -356,6 +356,8 @@ List<Map<String, dynamic>> _fixtureKbEntries() => [
       },
     ];
 
+const _needsNewerCore = '当前连接的核心版本较旧，无法使用此功能。更新核心后即可使用。';
+
 class _FakeAiCore {
   _FakeAiCore({
     Map<String, dynamic>? aiCfg,
@@ -844,6 +846,55 @@ void main() {
       expect(core.aiCfg['npc']['list'], hasLength(2));
     },
   );
+
+  Future<void> openChatSettings(WidgetTester tester) async {
+    await tester.tap(find.text('对话设置').first);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Follow-up limits are saved within range and can be turned off', (
+    tester,
+  ) async {
+    final core = _FakeAiCore();
+    core.aiCfg['chat']['follow_seconds'] = 90;
+    core.aiCfg['chat']['follow_rounds'] = 4;
+    await _pumpAiPage(tester, core);
+    await openChatSettings(tester);
+
+    final seconds = find.byKey(const ValueKey('ai-chat-follow-seconds'));
+    final rounds = find.byKey(const ValueKey('ai-chat-follow-rounds'));
+    await tester.ensureVisible(seconds);
+    expect(tester.widget<TextField>(seconds).controller!.text, '90');
+    expect(tester.widget<TextField>(rounds).controller!.text, '4');
+    expect(find.text(_needsNewerCore), findsNothing);
+    await tester.enterText(seconds, '9999');
+    await tester.enterText(rounds, '0');
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('保存编辑内容'));
+
+    expect(core.aiPutBodies.last['chat'], {'follow_seconds': 600, 'follow_rounds': 0});
+  });
+
+  testWidgets('A core without follow-up limits shows them disabled and is not sent them', (
+    tester,
+  ) async {
+    final core = _FakeAiCore();
+    await _pumpAiPage(tester, core);
+    await openChatSettings(tester);
+
+    final seconds = find.byKey(const ValueKey('ai-chat-follow-seconds'));
+    await tester.ensureVisible(seconds);
+    expect(tester.widget<TextField>(seconds).enabled, isFalse);
+    expect(find.text(_needsNewerCore), findsOneWidget);
+    await tester.enterText(
+      find.byWidgetPredicate((w) => w is TextField && w.controller?.text == '280'),
+      '300',
+    );
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('保存编辑内容'));
+
+    expect(core.aiPutBodies.last['chat'], {'max_chars': 300});
+  });
 
   testWidgets(
     'Knowledge settings use canonical `top_k`/`min_score` and editing KB entry preserves `questions`, `direct`, `enabled`',
