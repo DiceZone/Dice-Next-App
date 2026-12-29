@@ -36,8 +36,8 @@ class _QQGroupViewState extends State<QQGroupView> {
   String section = 'status';
 
   String _sectionLabel(BuildContext context, String s) => switch (s) {
-        'status' => context.tr('app_native.qq_group.status'),
-        'announces' => context.tr('app_native.qq_group.announces'),
+        'status' => context.tr('qq_group.status'),
+        'announces' => context.tr('qq_group.announces'),
         'requests' => context.tr('qq_manage.requests'),
         'mute' => context.tr('qq_manage.mute'),
         'strategies' =>
@@ -292,7 +292,7 @@ class _QQGroupPanelState extends State<QQGroupPanel> {
     }
   }
 
-  String tr(String key) => context.tr('app_native.qq_group.$key');
+  String tr(String key) => context.tr('qq_group.$key');
   String flag(bool? value, {bool grant = false}) => tr(
         value == null
             ? 'unknown'

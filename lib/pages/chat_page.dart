@@ -2278,7 +2278,7 @@ class _ChatPageState extends State<ChatPage> {
     if (!mounted || _selectedRoomId != room.id || _activeBotId != bot.id) return;
     if (granted == false) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-        [context.tr('app_native.qq_group.at_all_members'), context.tr('app_native.qq_group.no')].join(' · '),
+        [context.tr('qq_group.at_all_members'), context.tr('qq_group.no')].join(' · '),
       )));
       return;
     }
@@ -2603,7 +2603,7 @@ class _ChatPageState extends State<ChatPage> {
           setState(() => account._recalledMessages.add(key));
         }
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('app_native.qq_group.${qqGroupError(error)}'))),
+          SnackBar(content: Text(context.tr('qq_group.${qqGroupError(error)}'))),
         );
         return;
       }
@@ -5609,7 +5609,7 @@ class _ChatPageState extends State<ChatPage> {
               if (room.platform == 'qq_official' && _activeBot?.type == 'qq_official' && room.groupId != null)
                 StudioGroupedRow(
                   title: context.tr('qq_manage.tab'),
-                  value: context.tr('app_native.qq_group.announces'),
+                  value: context.tr('qq_group.announces'),
                   showChevron: true,
                   onTap: () => _openRoomSettingsSubPage('official'),
                 ),
