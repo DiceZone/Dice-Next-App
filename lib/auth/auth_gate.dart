@@ -120,11 +120,9 @@ class _AuthGateState extends State<AuthGate> {
       if (res.mustChangePassword) {
         _error = null;
       } else if (!res.ok) {
-        _error = res.rateLimited
-            ? l10n.t('auth.rate_limited')
-            : (res.errorMessage != null && res.errorMessage!.trim().isNotEmpty
-                ? res.errorMessage
-                : l10n.t('auth.wrong'));
+        _error = res.wrongPassword
+            ? l10n.t('auth.wrong')
+            : res.errorMessage ?? l10n.t('auth.error');
       } else {
         _passwordController.clear();
       }
@@ -558,26 +556,6 @@ class _AuthGateState extends State<AuthGate> {
     );
   }
 
-  String _friendlyConnectionError(String raw, AppLocalizations l10n) {
-    final lower = raw.toLowerCase();
-    if (lower.contains('connection refused') || lower.contains('errno = 61') || lower.contains('errno = 111')) {
-      return l10n.t('core.err_refused');
-    }
-    if (lower.contains('failed host lookup') || lower.contains('nodename nor servname')) {
-      return l10n.t('core.err_dns');
-    }
-    if (lower.contains('timed out') || lower.contains('timeout')) {
-      return l10n.t('core.err_timeout');
-    }
-    if (lower.contains('handshake') || lower.contains('certificate')) {
-      return l10n.t('core.err_tls');
-    }
-    if (lower.contains('socketexception') || lower.contains('clientexception')) {
-      return l10n.t('core.err_network');
-    }
-    return raw;
-  }
-
   Widget _buildQuickPreferencesBar(
     BuildContext context,
     AppState app,
@@ -841,8 +819,12 @@ class _AuthGateState extends State<AuthGate> {
     );
   }
 
-  Widget _errorText(AppTokens tokens, {bool coreSwitch = false}) {
-    final error = coreSwitch ? _coreSwitchError : _error;
+  Widget _errorText(
+    AppTokens tokens, {
+    bool coreSwitch = false,
+    String? fallback,
+  }) {
+    final error = coreSwitch ? _coreSwitchError : _error ?? fallback;
     if (error == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 10),
@@ -916,13 +898,14 @@ class _AuthGateState extends State<AuthGate> {
           maxLength: 64,
           hintText: l10n.t('auth.prompt'),
           onChanged: (_) {
+            app.clearLoginNotice();
             if (_error != null) setState(() => _error = null);
           },
           onSubmitted: (_) => _handleLogin(app, l10n),
         ),
         const SizedBox(height: 14),
         _trustDeviceRow(l10n, tokens),
-        _errorText(tokens),
+        _errorText(tokens, fallback: app.loginNotice),
         const SizedBox(height: 18),
         ValueListenableBuilder<TextEditingValue>(
           valueListenable: _passwordController,
@@ -1062,6 +1045,7 @@ class _AuthGateState extends State<AuthGate> {
           controller: _passwordController,
           autofocus: _passwordController.text.isEmpty,
           asciiOnly: false,
+          onChanged: (_) => app.clearLoginNotice(),
           hintText: l10n.t('auth.change_old'),
         ),
         const SizedBox(height: 12),
@@ -1082,7 +1066,7 @@ class _AuthGateState extends State<AuthGate> {
         ),
         const SizedBox(height: 14),
         _trustDeviceRow(l10n, tokens),
-        _errorText(tokens),
+        _errorText(tokens, fallback: app.loginNotice),
         const SizedBox(height: 18),
         V2Button(
           fullWidth: true,
@@ -1156,7 +1140,7 @@ class _AuthGateState extends State<AuthGate> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  _friendlyConnectionError(app.connectionError!, l10n),
+                  app.connectionError!,
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.4,

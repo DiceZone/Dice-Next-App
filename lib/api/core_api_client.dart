@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import '../l10n/app_localizations.dart';
 import 'api_models.dart';
+import 'auth_response.dart';
 import 'cookie_jar.dart';
 import 'generated/core_wire.g.dart';
 
@@ -432,13 +433,19 @@ class CoreApiClient {
   }
 
   AuthStatus _parseAuthStatus(http.Response response) {
-    final data = _unwrapEnvelope(response);
-    if (data is! Map<String, dynamic> ||
-        data['required'] is! bool ||
-        data['authed'] is! bool) {
-      throw const CoreUnreachableException('Unexpected core status response');
+    final reply = AuthResponse(response);
+    final data = reply.data;
+    if (reply.ok &&
+        data is Map<String, dynamic> &&
+        data['required'] is bool &&
+        data['authed'] is bool) {
+      try {
+        return AuthStatus.fromJson(data);
+      } on TypeError {
+        // A malformed optional field must not expose the decoded response.
+      }
     }
-    return AuthStatus.fromJson(data);
+    throw ApiException(reply.status, reply.failure());
   }
 
   Future<AuthStatus> fetchAuthStatus({
@@ -496,61 +503,65 @@ class CoreApiClient {
   Future<LoginResult> setupPassword({
     required String password,
     required bool trustDevice,
-  }) async {
-    final resp = await _send(
-      'POST',
-      '/api/auth/setup',
-      body: {'password': password, 'trust_device': trustDevice},
-      notifyUnauthorized: false,
-    );
-    final body = _decodeJsonObject(resp);
-    if (resp.statusCode >= 200 &&
-        resp.statusCode < 300 &&
-        (body['code'] == 0 || body['code'] == null)) {
-      return const LoginResult(ok: true);
-    }
-    return LoginResult(
-      ok: false,
-      errorMessage: body['message'] as String?,
-    );
-  }
+  }) => _submitPassword(
+    '/api/auth/setup',
+    password: password,
+    trustDevice: trustDevice,
+  );
 
   Future<LoginResult> login({
     required String password,
     required bool trustDevice,
     String? newPassword,
+  }) => _submitPassword(
+    '/api/auth/login',
+    password: password,
+    trustDevice: trustDevice,
+    newPassword: newPassword,
+  );
+
+  Future<LoginResult> _submitPassword(
+    String path, {
+    required String password,
+    required bool trustDevice,
+    String? newPassword,
   }) async {
-    final payload = <String, dynamic>{
-      'password': password,
-      'trust_device': trustDevice,
-      'new_password': ?newPassword,
-    };
-    final resp = await _send(
-      'POST',
-      '/api/auth/login',
-      body: payload,
-      notifyUnauthorized: false,
-    );
-    final body = _decodeJsonObject(resp);
-    final data = body['data'];
+    final AuthResponse reply;
+    try {
+      final response = await _send(
+        'POST',
+        path,
+        body: {
+          'password': password,
+          'trust_device': trustDevice,
+          'new_password': ?newPassword,
+        },
+        notifyUnauthorized: false,
+      );
+      reply = AuthResponse(response);
+    } on CoreUnreachableException catch (e) {
+      return LoginResult(ok: false, errorMessage: describeCoreNetworkError(e));
+    } on TlsException catch (e) {
+      return LoginResult(ok: false, errorMessage: describeCoreNetworkError(e));
+    }
+    final data = reply.data;
     if (data is Map<String, dynamic> && data['must_change_password'] == true) {
       return const LoginResult(ok: false, mustChangePassword: true);
     }
-    if (resp.statusCode == 429) {
+    if (reply.signedIn) {
+      return const LoginResult(ok: true);
+    }
+    if (path == '/api/auth/login' && reply.wrongPassword) {
       return LoginResult(
         ok: false,
-        rateLimited: true,
-        errorMessage: body['message'] as String?,
+        wrongPassword: true,
+        errorMessage: appTr('auth.wrong'),
       );
-    }
-    if (resp.statusCode >= 200 &&
-        resp.statusCode < 300 &&
-        (body['code'] == 0 || body['code'] == null)) {
-      return const LoginResult(ok: true);
     }
     return LoginResult(
       ok: false,
-      errorMessage: body['message'] as String?,
+      rateLimited: reply.rateLimited,
+      errorMessage: reply.failure(secrets: [password, ?newPassword]),
     );
   }
 

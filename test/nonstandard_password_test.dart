@@ -153,6 +153,24 @@ void main() {
     expect(core.password, _new);
   });
 
+  testWidgets('a rejected saved password explains why login is needed', (tester) async {
+    final core = _Core('Current@2026', 'no');
+    final app = await open(tester, core);
+    await app.addConnection(
+      name: 'Remote',
+      url: 'https://other.test',
+      password: 'Outdated@2026',
+      activate: true,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('已保存的管理密码错误，请重新输入。'), findsOneWidget);
+    expect(find.textContaining('Outdated@2026'), findsNothing);
+    await tester.enterText(find.byType(SecretTextField), 'Current@2026');
+    await tester.pump();
+    expect(app.loginNotice, isNull);
+    expect(core.logins, hasLength(1));
+  });
+
   testWidgets('a standard password shows the plain login page', (tester) async {
     await open(tester, _Core('Old@2026!!', 'no'));
     expect(find.byType(SecretTextField), findsOneWidget);

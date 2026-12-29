@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api_compat.dart';
 import '../api/api_models.dart';
+import '../api/auth_response.dart';
 import '../api/cookie_jar.dart';
 import '../api/core_api_client.dart';
 import '../auth/panel_password.dart';
@@ -225,6 +226,19 @@ class AppState extends ChangeNotifier {
   String? _connectionError;
   String? get connectionError => _connectionError;
 
+  String? _loginNotice;
+  String? get loginNotice => _loginNotice;
+
+  void clearLoginNotice() {
+    if (_loginNotice == null) return;
+    _loginNotice = null;
+    notifyListeners();
+  }
+
+  String _describeCoreError(Object error) => error is ApiException
+      ? error.message
+      : describeCoreNetworkError(error);
+
   bool _coreDisconnected = false;
   bool get coreDisconnected => _coreDisconnected;
 
@@ -442,7 +456,10 @@ class AppState extends ChangeNotifier {
         } on CoreUnreachableException {
           // Not listening yet.
         } on ApiException catch (error) {
-          if (error.code < 500 || error.code >= 600) rethrow;
+          // The local listener can answer before its status is ready.
+          if (error.code != 200 && (error.code < 500 || error.code >= 600)) {
+            rethrow;
+          }
         }
       }
       await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -525,8 +542,10 @@ class AppState extends ChangeNotifier {
       if (shouldVerify && !followBundled) {
         try {
           verifiedStatus = await api.probeCoreAddress(activate.url);
-        } catch (_) {
-          throw CoreUnreachableException(appTr('core.switch_failed'));
+        } catch (error) {
+          throw CoreUnreachableException(
+            "${appTr('core.switch_failed')}\n${_describeCoreError(error)}",
+          );
         }
       }
       if (reconnect) {
@@ -979,6 +998,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> _probeCore({
     bool allowAutoLogin = true,
+    bool afterLogin = false,
     AuthStatus? verifiedStatus,
     bool startup = false,
   }) async {
@@ -988,6 +1008,7 @@ class AppState extends ChangeNotifier {
     _compatDismissed = false;
     _authPhase = AuthGatePhase.loading;
     _connectionError = null;
+    _loginNotice = null;
     notifyListeners();
 
     try {
@@ -1022,7 +1043,12 @@ class AppState extends ChangeNotifier {
         _authPhase = AuthGatePhase.setup;
       } else if (status.required && !status.authed) {
         final savedPw = activeConnection?.password ?? '';
-        if (allowAutoLogin && savedPw.isNotEmpty) {
+        if (afterLogin) {
+          // Do not resubmit a saved password if the session cookie was lost.
+          _pendingChangePasswordOldPassword = null;
+          _loginNotice = appTr('auth.session_missing');
+          _authPhase = _loginPhase(status);
+        } else if (allowAutoLogin && savedPw.isNotEmpty) {
           final res = await api.login(password: savedPw, trustDevice: true);
           if (revision != _authProbeRevision) return;
           if (res.mustChangePassword) {
@@ -1030,10 +1056,13 @@ class AppState extends ChangeNotifier {
             _authPhase = AuthGatePhase.changePassword;
           } else if (res.ok) {
             _pendingChangePasswordOldPassword = null;
-            await _probeCore(allowAutoLogin: false);
+            await _probeCore(afterLogin: true);
             return;
           } else {
             _pendingChangePasswordOldPassword = null;
+            _loginNotice = res.wrongPassword
+                ? appTr('auth.saved_wrong')
+                : res.errorMessage ?? appTr('auth.error');
             _authPhase = _loginPhase(status);
           }
         } else {
@@ -1048,17 +1077,13 @@ class AppState extends ChangeNotifier {
           ws.connect(_coreUrl);
         }
       }
-    } on CoreUnreachableException catch (e) {
+    } catch (error) {
       if (revision != _authProbeRevision) return;
       _startingBundledCore = false;
-      _connectionError = e.message;
-      _coreDisconnected = true;
-      _authPhase = AuthGatePhase.unreachable;
-      if (hasBundledCore) unawaited(refreshBundledCoreStatus());
-    } catch (e) {
-      if (revision != _authProbeRevision) return;
-      _startingBundledCore = false;
-      _connectionError = e.toString();
+      // Local startup has its own timeout action and recovery instructions.
+      _connectionError = startup && error is CoreUnreachableException
+          ? error.message
+          : _describeCoreError(error);
       _coreDisconnected = true;
       _authPhase = AuthGatePhase.unreachable;
       if (hasBundledCore) unawaited(refreshBundledCoreStatus());
@@ -1075,7 +1100,7 @@ class AppState extends ChangeNotifier {
       trustDevice: trustDevice,
     );
     if (result.ok) {
-      await probeCore();
+      await _probeCore(afterLogin: true);
     }
     return result;
   }
@@ -1123,6 +1148,7 @@ class AppState extends ChangeNotifier {
     required bool trustDevice,
     String? newPassword,
   }) async {
+    _loginNotice = null;
     final result = await api.login(
       password: password,
       trustDevice: trustDevice,
@@ -1141,14 +1167,18 @@ class AppState extends ChangeNotifier {
             isStrongPanelPassword(password)) {
           try {
             await api.updatePanelPassword(newPassword);
-            await api.login(password: newPassword, trustDevice: trustDevice);
+            final retry = await api.login(
+              password: newPassword,
+              trustDevice: trustDevice,
+            );
+            if (!retry.ok) return retry;
           } catch (_) {
             return const LoginResult(ok: false);
           }
         }
         await syncActiveConnectionPassword(newPassword);
       }
-      await probeCore();
+      await _probeCore(afterLogin: true);
     }
     return result;
   }
@@ -1161,7 +1191,7 @@ class AppState extends ChangeNotifier {
         .run((port, challenge) async => api.ssoLoginUrl(provider, port, challenge));
     if (params == null || api.baseUrl != core) return false;
     await api.exchangeSsoCode(params['code'] ?? '', attempt.verifier);
-    await _probeCore(allowAutoLogin: false);
+    await _probeCore(afterLogin: true);
     return true;
   }
 

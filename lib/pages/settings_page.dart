@@ -558,10 +558,10 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  void _toast(String text) {
+  void _toast(String text, {Duration duration = const Duration(seconds: 2)}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text), duration: const Duration(seconds: 2)),
+      SnackBar(content: Text(text), duration: duration),
     );
   }
 
@@ -2222,7 +2222,10 @@ class _SettingsPageState extends State<SettingsPage> {
                           await app.selectConnection(profile.id);
                           if (mounted) await _loadAll();
                         } catch (e) {
-                          _toast(e.toString());
+                          _toast(
+                            e.toString(),
+                            duration: const Duration(seconds: 7),
+                          );
                         }
                       },
               ),

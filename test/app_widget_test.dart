@@ -982,8 +982,15 @@ void main() {
             if (request.url.path != '/api/auth/status') {
               return http.Response('{}', 404);
             }
+            if (request.url.host == 'also-offline.test') {
+              return http.Response(
+                '<html><title>Access verification</title><body>private</body></html>',
+                200,
+                headers: {'content-type': 'text/html'},
+              );
+            }
             if (request.url.host != 'working.test') {
-              return http.Response('{}', 503);
+              return http.Response('{"message":"maintenance"}', 503);
             }
             return _okJson({
               'required': false,
@@ -1003,13 +1010,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('无法连接到核心'), findsOneWidget);
+      expect(find.textContaining('[HTTP 503] maintenance'), findsOneWidget);
       expect(find.text('正常核心'), findsOneWidget);
       await tester.tap(find.text('切换核心地址'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), otherBadUrl);
       await tester.tap(find.text('连接核心'));
       await tester.pumpAndSettle();
-      expect(find.text(switchError), findsOneWidget);
+      expect(find.textContaining(switchError), findsOneWidget);
+      expect(find.textContaining('[HTTP 200] Access verification'), findsOneWidget);
+      expect(find.textContaining('private'), findsNothing);
       expect(find.text(otherBadUrl), findsOneWidget);
       expect(app.coreUrl, badUrl);
       await tester.tap(find.text('取消'));

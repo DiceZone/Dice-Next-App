@@ -66,12 +66,14 @@ class LoginResult {
     required this.ok,
     this.mustChangePassword = false,
     this.rateLimited = false,
+    this.wrongPassword = false,
     this.errorMessage,
   });
 
   final bool ok;
   final bool mustChangePassword;
   final bool rateLimited;
+  final bool wrongPassword;
   final String? errorMessage;
 }
 
