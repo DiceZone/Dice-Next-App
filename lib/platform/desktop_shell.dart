@@ -5,11 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:tray_manager/tray_manager.dart';
 
-import 'core_discovery.dart';
-
-/// Windows desktop shell: the tray icon, closing to the tray, and the local
-/// cores: the one that ships next to the App in `core\` and those the user
-/// added in `cores\`.
+/// Desktop shell: the tray icon and closing to the tray, on Windows also the
+/// local cores: the one that ships next to the App in `core\` and those the
+/// user added in `cores\`.
 ///
 /// The Windows runner starts the first one before Dart runs, keeps each core in
 /// a job object and stops them when the App quits (see
@@ -27,12 +25,26 @@ class DesktopShell {
       Platform.isWindows &&
       !Platform.environment.containsKey('FLUTTER_TEST');
 
+  /// Where the window can be closed to the tray, the menu bar on macOS.
+  static bool get traySupported =>
+      !kIsWeb &&
+      (Platform.isWindows || Platform.isMacOS || Platform.isLinux) &&
+      !Platform.environment.containsKey('FLUTTER_TEST');
+
+  /// The channel of the main window.
+  static final MethodChannel _window = Platform.isMacOS
+      ? const MethodChannel('zone.dice.dicenext/macos_windows')
+      : Platform.isLinux
+          ? const MethodChannel('zone.dice.dicenext/linux_windows')
+          : _channel;
+
   TrayIcon? _tray;
   Menu? _menu;
-  MenuItem? _showItem;
-  MenuItem? _webItem;
-  MenuItem? _quitItem;
-  String Function() _webUrl = () => CoreDiscovery.defaultCoreUrl;
+  List<MenuItem> _menuItems = const [];
+  MenuItem? _autostartItem;
+  bool _autostartShown = false;
+  TrayLabels? _labels;
+  TrayActions? _actions;
 
   /// Inspects a core in the Windows runner: whether this App contains one,
   /// whether the process of core [id] is alive, and its directory.
@@ -74,86 +86,152 @@ class DesktopShell {
     return info.root;
   }
 
-  /// Creates the tray icon. Once it exists the close button hides the window
-  /// instead of quitting; quitting moves to the tray menu.
-  Future<void> initTray({required String Function() webUrl}) async {
-    if (!supported || _tray != null) return;
-    _webUrl = webUrl;
+  /// Whether the App starts with Windows; null where it cannot.
+  Future<bool?> startsWithWindows() async {
+    if (!supported) return null;
     try {
-      final tray = TrayIcon.create();
-      final menu = Menu.create();
-      final show = MenuItem.createWithLabelAndType('Dice!Next', MenuItemType.normal);
-      final web = MenuItem.createWithLabelAndType('Web', MenuItemType.normal);
-      final quit = MenuItem.createWithLabelAndType('Quit', MenuItemType.normal);
-      if (tray == null || menu == null || show == null || web == null || quit == null) {
-        return;
-      }
-      show.addListener((event) {
-        if (event is MenuItemClickedEvent) unawaited(showWindow());
-      });
-      web.addListener((event) {
-        if (event is MenuItemClickedEvent) {
-          unawaited(CoreDiscovery.openInExternalBrowser(_webUrl()));
-        }
-      });
-      quit.addListener((event) {
-        if (event is MenuItemClickedEvent) unawaited(quitApp());
-      });
-      menu.addItem(show);
-      menu.addItem(web);
-      menu.addSeparator();
-      menu.addItem(quit);
-
-      tray.icon = ImageAsset.fromAsset('assets/tray/app_icon.ico');
-      tray.setTooltip('Dice!Next');
-      tray.setContextMenu(menu);
-      tray.setContextMenuTrigger(ContextMenuTrigger.rightClicked);
-      tray.addListener((event) {
-        if (event is TrayIconClickedEvent || event is TrayIconDoubleClickedEvent) {
-          unawaited(showWindow());
-        }
-      });
-      if (!tray.setVisible(true)) {
-        tray.dispose();
-        return;
-      }
-      _tray = tray;
-      _menu = menu;
-      _showItem = show;
-      _webItem = web;
-      _quitItem = quit;
-      await _channel.invokeMethod<void>('setCloseToTray', true);
-    } catch (e) {
-      debugPrint('Tray icon unavailable: $e');
+      return await _channel.invokeMethod<bool>('startsWithWindows');
+    } catch (_) {
+      return null;
     }
   }
 
-  /// Menu labels in the current language; cheap to call on every build.
-  void updateLabels({
-    required String show,
-    required String web,
-    required String quit,
-  }) {
-    if (_tray == null) return;
-    if (_showItem?.label != show) _showItem?.label = show;
-    if (_webItem?.label != web) _webItem?.label = web;
-    if (_quitItem?.label != quit) _quitItem?.label = quit;
+  Future<bool> setStartsWithWindows(bool enabled) async {
+    if (!supported) return false;
+    var done = false;
+    try {
+      done = await _channel
+              .invokeMethod<bool>('setStartsWithWindows', enabled) ==
+          true;
+    } catch (_) {}
+    await _refreshAutostartItem();
+    return done;
   }
 
-  Future<void> showWindow() async {
-    if (!supported) return;
+  /// Creates the tray icon. Once it exists the close button hides the window
+  /// instead of quitting; quitting moves to the tray menu.
+  Future<void> initTray(TrayActions actions) async {
+    if (!traySupported || _tray != null) return;
+    _actions = actions;
     try {
-      await _channel.invokeMethod<void>('show');
+      final tray = TrayManager.instance.isSupported() ? TrayIcon.create() : null;
+      if (tray != null) {
+        tray.icon = ImageAsset.fromAsset(Platform.isWindows
+            ? 'assets/tray/app_icon.ico'
+            : 'assets/tray/tray_icon.png');
+        tray.setTooltip('Dice!Next');
+        // A menu bar icon opens its menu; elsewhere a click opens the window.
+        // Opening the menu from Dart would block the App until it closes.
+        tray.setContextMenuTrigger(Platform.isMacOS
+            ? ContextMenuTrigger.clicked
+            : ContextMenuTrigger.rightClicked);
+        tray.addListener((event) {
+          if (Platform.isMacOS) return;
+          if (event is TrayIconClickedEvent ||
+              event is TrayIconDoubleClickedEvent) {
+            unawaited(showWindow());
+          }
+        });
+        if (tray.setVisible(true)) {
+          _tray = tray;
+          _buildMenu();
+        } else {
+          tray.dispose();
+        }
+      }
+    } catch (e) {
+      debugPrint('Tray icon unavailable: $e');
+    }
+    try {
+      await _window.invokeMethod<void>('setCloseToTray', _tray != null);
     } catch (_) {}
   }
 
-  /// Removes the tray icon and closes the App; the runner then stops the
-  /// bundled core.
-  Future<void> quitApp() async {
+  /// The menu in the current language; cheap to call on every build.
+  void updateTray(TrayLabels labels) {
+    if (_labels == labels) return;
+    _labels = labels;
+    _buildMenu();
+  }
+
+  void _buildMenu() {
+    final tray = _tray;
+    final labels = _labels;
+    final actions = _actions;
+    if (tray == null || labels == null || actions == null) return;
+    final menu = Menu.create();
+    if (menu == null) return;
+    final items = <MenuItem>[];
+    MenuItem? add(String label, void Function() onClick,
+        [MenuItemType type = MenuItemType.normal]) {
+      final item = MenuItem.createWithLabelAndType(label, type);
+      if (item == null) return null;
+      item.addListener((event) {
+        if (event is MenuItemClickedEvent) onClick();
+      });
+      menu.addItem(item);
+      items.add(item);
+      return item;
+    }
+
+    add(labels.show, () => unawaited(showWindow()));
+    add(labels.web, actions.openWeb);
+    MenuItem? autostart;
+    if (labels.localCore) {
+      add(labels.folder, actions.openFolder);
+      if (Platform.isWindows) {
+        autostart = add(
+            labels.autostart,
+            () => unawaited(setStartsWithWindows(!_autostartShown)),
+            MenuItemType.checkbox);
+        // The entry may have been changed from a core's web panel.
+        menu.addListener((event) {
+          if (event is MenuOpenedEvent) unawaited(_refreshAutostartItem());
+        });
+      }
+    }
+    menu.addSeparator();
+    add(labels.quit, () => unawaited(actions.quit()));
+    tray.setContextMenu(menu);
+    final (oldMenu, oldItems) = (_menu, _menuItems);
+    _menu = menu;
+    _menuItems = items;
+    _autostartItem = autostart;
+    if (autostart != null) unawaited(_refreshAutostartItem());
+    for (final item in oldItems) {
+      item.dispose();
+    }
+    oldMenu?.dispose();
+  }
+
+  Future<void> _refreshAutostartItem() async {
+    final enabled = await startsWithWindows() ?? false;
+    _autostartShown = enabled;
+    _autostartItem?.state =
+        enabled ? MenuItemState.checked : MenuItemState.unchecked;
+  }
+
+  Future<void> showWindow() async {
+    if (!traySupported) return;
+    try {
+      await _window.invokeMethod<void>('show');
+    } catch (_) {}
+  }
+
+  /// Removes the tray icon, so that the window closes for good.
+  void removeTray() {
     _tray?.setVisible(false);
     _tray?.dispose();
     _menu?.dispose();
     _tray = null;
+    _menu = null;
+    _menuItems = const [];
+    _autostartItem = null;
+  }
+
+  /// Closes the Windows App; the runner then stops the bundled cores.
+  Future<void> quitApp() async {
+    removeTray();
     try {
       await _channel.invokeMethod<void>('quit');
     } catch (_) {
@@ -161,3 +239,27 @@ class DesktopShell {
     }
   }
 }
+
+/// What the tray menu does.
+class TrayActions {
+  const TrayActions({
+    required this.openWeb,
+    required this.openFolder,
+    required this.quit,
+  });
+
+  final void Function() openWeb;
+  final void Function() openFolder;
+  final Future<void> Function() quit;
+}
+
+/// The texts of the tray menu. The entries about local cores are left out
+/// unless there is a [localCore].
+typedef TrayLabels = ({
+  String show,
+  String web,
+  String folder,
+  String autostart,
+  String quit,
+  bool localCore,
+});

@@ -1019,6 +1019,7 @@
   "desktop": {
     "tray_show": "Show Dice!Next",
     "tray_web": "Open web panel",
+    "tray_folder": "Open data folder",
     "tray_quit": "Quit",
     "navigation_back": "Go back",
     "navigation_forward": "Go forward",
@@ -1046,7 +1047,7 @@
     "up_to_date": "Up to date",
     "not_checked": "Not checked",
     "installer_opened_hint": "The system installer is open. Confirm the installation on the phone.",
-    "reopen_required_hint": "The new version is installed and takes effect the next time the package launch script runs.",
+    "reopen_required_hint": "The new version is installed. Quit the App and run the package launch script again to use it.",
     "with_core_android": "The Android bundled package ships the client and local core in one APK and updates both together.",
     "with_core_macos": "The macOS bundled app ships the client and local core in one bundle and updates both together.",
     "with_core_linux": "The update takes effect the next time the package launch script runs.",

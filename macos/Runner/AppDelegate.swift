@@ -9,10 +9,27 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
   private var windowsChannel: FlutterMethodChannel?
   private var settingsWindow: SettingsWindow?
   private var settingsFrame: NSRect?
+  private var mainWindow: NSWindow?
+  /// Set once the menu bar icon exists, from which the window opens again.
+  private var closeToTray = false
   private let bundledCoreHost = MacBundledCoreHost()
 
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-    return true
+    return !closeToTray
+  }
+
+  override func applicationShouldHandleReopen(
+    _ sender: NSApplication, hasVisibleWindows flag: Bool
+  ) -> Bool {
+    showMainWindow()
+    return false
+  }
+
+  private func showMainWindow() {
+    guard let window = mainWindow else { return }
+    if window.isMiniaturized { window.deminiaturize(nil) }
+    NSApp.activate(ignoringOtherApps: true)
+    window.makeKeyAndOrderFront(nil)
   }
 
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
@@ -48,6 +65,7 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
   }
 
   func configureWindows(engine: FlutterEngine, mainWindow: NSWindow) {
+    self.mainWindow = mainWindow
     let channel = FlutterMethodChannel(
       name: "zone.dice.dicenext/macos_windows",
       binaryMessenger: engine.binaryMessenger
@@ -68,6 +86,12 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
         window.invalidateShadow()
         result((window.contentViewController as? FlutterViewController)?.viewIdentifier)
+      case "setCloseToTray":
+        self.closeToTray = call.arguments as? Bool ?? false
+        result(nil)
+      case "show":
+        self.showMainWindow()
+        result(nil)
       case "closeSettings":
         self.closeSettingsWindow()
         result(nil)

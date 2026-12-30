@@ -19,6 +19,7 @@ import 'package:dice_next_app/api/cookie_jar.dart';
 import 'package:dice_next_app/api/core_api_client.dart';
 import 'package:dice_next_app/auth/auth_gate.dart';
 import 'package:dice_next_app/l10n/app_localizations.dart';
+import 'package:dice_next_app/pages/bot_basic_settings_view.dart';
 import 'package:dice_next_app/pages/settings_page.dart';
 import 'package:dice_next_app/platform/android_bridge.dart';
 import 'package:dice_next_app/platform/bundled_core_host.dart';
@@ -165,6 +166,7 @@ void main() {
             '/api/auth/status' =>
               _ok({'required': false, 'authed': true, 'passwordless': true}),
             '/api/system/status' => _ok({'version': '3.2.4', 'buildNumber': '0'}),
+            '/api/system/tray' => _ok({'text': '', 'port': 1, 'supported': true, 'tooltip': ''}),
             _ => _ok({}),
           };
         }),
@@ -543,6 +545,34 @@ void main() {
     await settleReal(tester);
     expect(on, findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a core of the App has no tray icon to name', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    mainStartsWithApp();
+    final state = newState();
+    await tester.runAsync(state.initialize);
+    await tester.pumpWidget(page(
+        state, const SingleChildScrollView(child: SystemBasicSettingsView())));
+    await settleReal(tester);
+    final l10n = AppLocalizations.of(
+        tester.element(find.byType(SystemBasicSettingsView)));
+    expect(find.text(l10n.t('settings.timezone_title')), findsOneWidget);
+    expect(find.text(l10n.t('settings.tray_title')), findsNothing);
+    // Only the App for Windows starts with the system.
+    expect(find.text(l10n.t('settings.autostart')), findsNothing);
+
+    // A core that runs by itself has both.
+    cores.running['server'] = FakeCores.firstPort + 40;
+    cores.signedIn.add('server');
+    await tester.runAsync(
+        () => state.setCoreUrl(url(FakeCores.firstPort + 40)));
+    await settleReal(tester);
+    expect(state.isConnectedToBundledCore, isFalse);
+    expect(find.text(l10n.t('settings.tray_title')), findsOneWidget);
+    expect(find.text(l10n.t('settings.autostart')), findsOneWidget);
   });
 
   testWidgets('the settings list, stop, rename and delete cores', (tester) async {

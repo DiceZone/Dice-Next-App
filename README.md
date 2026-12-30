@@ -37,8 +37,8 @@ Android 最低支持 7.0。手机和平板请下载 arm64 版；armv7 版用于 
 主项目的整合包：
 
 - Windows：解压后运行 `DiceNext-App.exe`。关闭窗口会收起到系统托盘，通过托盘退出时会停止 App 启动的核心。
-- macOS：打开 DMG，将 `Dice!Next.app` 拖到「应用程序」。核心位于 App 内部，打开 App 时自动启动，退出 App 时停止。数据保存在 `~/Library/Application Support/DiceNext/Core`。首次打开会被系统拦截，请在「系统设置 › 隐私与安全性」中选择「仍要打开」。
-- Linux：解压后运行 `Launch DiceNext App.sh`，App 会连接它启动的核心。
+- macOS：打开 DMG，将 `Dice!Next.app` 拖到「应用程序」。核心位于 App 内部，打开 App 时自动启动，关闭窗口后 App 保留在菜单栏，退出 App 时核心停止。数据保存在 `~/Library/Application Support/DiceNext/Core`。首次打开会被系统拦截，请在「系统设置 › 隐私与安全性」中选择「仍要打开」。
+- Linux：解压后运行 `Launch DiceNext App.sh`，App 会连接它启动的核心。桌面有系统托盘时，关闭窗口会收起到托盘；没有托盘时退出 App。
 
 ### 连接已有核心
 

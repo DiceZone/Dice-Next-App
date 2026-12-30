@@ -7,7 +7,10 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  GtkWindow* main_window;
   FlView* main_view;
+  // Set once the tray icon exists, from which the window opens again.
+  gboolean close_to_tray;
   FlMethodChannel* settings_channel;
   GtkWindow* settings_window;
   int64_t settings_view_id;
@@ -36,6 +39,34 @@ static void close_settings(MyApplication* self) {
   if (self->settings_window) {
     gtk_widget_destroy(GTK_WIDGET(self->settings_window));
   }
+}
+
+// Whether the desktop shows tray icons at the moment.
+static bool tray_shown() {
+  g_autoptr(GDBusConnection) bus =
+      g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr);
+  if (!bus) return false;
+  const char* watcher = "org.kde.StatusNotifierWatcher";
+  g_autoptr(GVariant) reply = g_dbus_connection_call_sync(
+      bus, watcher, "/StatusNotifierWatcher", "org.freedesktop.DBus.Properties",
+      "Get", g_variant_new("(ss)", watcher, "IsStatusNotifierHostRegistered"),
+      G_VARIANT_TYPE("(v)"), G_DBUS_CALL_FLAGS_NO_AUTO_START, 1000, nullptr,
+      nullptr);
+  if (!reply) return false;
+  g_autoptr(GVariant) value = nullptr;
+  g_variant_get(reply, "(v)", &value);
+  return g_variant_is_of_type(value, G_VARIANT_TYPE_BOOLEAN) &&
+         g_variant_get_boolean(value);
+}
+
+// The close button keeps the App and its cores running in the tray. Without a
+// tray it closes the App: nothing could open the window again.
+static gboolean main_window_closing(GtkWidget* window, GdkEvent*,
+                                    MyApplication* self) {
+  if (!self->close_to_tray || !tray_shown()) return FALSE;
+  close_settings(self);
+  gtk_widget_hide(window);
+  return TRUE;
 }
 
 static bool configure_settings_frame(GtkWindow* window) {
@@ -125,6 +156,12 @@ static void settings_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
                                  self->drag_x, self->drag_y, self->drag_time);
       self->drag_time = 0;
     }
+  } else if (g_str_equal(name, "setCloseToTray")) {
+    auto* args = fl_method_call_get_args(call);
+    self->close_to_tray = args && fl_value_get_type(args) == FL_VALUE_TYPE_BOOL &&
+                          fl_value_get_bool(args);
+  } else if (g_str_equal(name, "show")) {
+    if (self->main_window) gtk_window_present(self->main_window);
   } else if (g_str_equal(name, "quitApp")) {
     close_settings(self);
     g_application_quit(G_APPLICATION(self));
@@ -139,10 +176,20 @@ static void settings_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
 
+  // The App was started again, maybe because its window is in the tray.
+  if (self->main_window) {
+    gtk_window_present(self->main_window);
+    return;
+  }
+
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1280, 720);
+  self->main_window = window;
   g_signal_connect_swapped(window, "destroy", G_CALLBACK(close_settings), self);
+  g_signal_connect(window, "destroy", G_CALLBACK(gtk_widget_destroyed),
+                   &self->main_window);
+  g_signal_connect(window, "delete-event", G_CALLBACK(main_window_closing), self);
 
   // If you want to use a header bar, uncomment the following lines.
   // Header bars are commonly used in GNOME based desktop environments and
@@ -207,6 +254,13 @@ static gboolean my_application_local_command_line(GApplication* application,
     return TRUE;
   }
 
+  // Set by the launch script when it was started again: only shows the window
+  // of the running App.
+  if (g_getenv("DICENEXT_APP_SHOW") && !g_application_get_is_remote(application)) {
+    *exit_status = 0;
+    return TRUE;
+  }
+
   g_application_activate(application);
   *exit_status = 0;
 
@@ -258,6 +312,6 @@ MyApplication* my_application_new() {
   g_set_prgname(APPLICATION_ID);
 
   return MY_APPLICATION(g_object_new(my_application_get_type(),
-                                     "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+                                     "application-id", APPLICATION_ID,
+                                     nullptr));
 }

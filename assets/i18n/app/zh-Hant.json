@@ -1019,6 +1019,7 @@
   "desktop": {
     "tray_show": "顯示 Dice!Next",
     "tray_web": "開啟網頁面板",
+    "tray_folder": "開啟資料目錄",
     "tray_quit": "退出",
     "navigation_back": "返回上一頁",
     "navigation_forward": "前往下一頁",
@@ -1046,7 +1047,7 @@
     "up_to_date": "已是最新",
     "not_checked": "未檢查",
     "installer_opened_hint": "已開啟系統安裝畫面，請在手機上確認安裝。",
-    "reopen_required_hint": "新版本已安裝，重新執行整合包的啟動腳本後生效。",
+    "reopen_required_hint": "新版本已安裝，結束 App 並重新執行整合包的啟動腳本後生效。",
     "with_core_android": "Android 一體包的用戶端與內建核心打包在同一安裝包中，更新時會一併升級。",
     "with_core_macos": "macOS 一體包的用戶端與內建核心打包在同一應用中，更新時會一併升級。",
     "with_core_linux": "更新後需重新執行整合包的啟動腳本才會生效。",

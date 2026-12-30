@@ -2125,13 +2125,13 @@
     "auto_card_desc": "ONにすると、.st で基礎能力値（CON/SIZ/POW…）を設定後、HP/SAN/MPを自動計算・保存し、HP/SAN/MPの要約を1行追記します。COC系ルールのみ。",
     "autostart": "起動時に自動実行",
     "autostart_desc": "Windowsログイン時に Dice!Next を自動起動（Windowsのみ）。",
-    "tray_title": "Windows トレイのツールチップ",
+    "tray_title": "トレイのツールチップ",
     "tray_desc": "トレイアイコンにマウスを重ねたときの表示名を設定します。プログラム全体の設定で、アダプターを切り替えても変わりません。保存後すぐに反映されます。",
     "tray_hint": "最大10文字。空欄の場合は Dice!Next。ポート番号は自動で追加されるため入力不要です。",
     "tray_preview": "表示プレビュー：",
     "tray_limit": "名前は最大10文字です（自動追加のポート番号を除く）。",
     "tray_invalid": "名前に改行、制御文字、無効な文字は使用できません。",
-    "tray_unsupported": "このサーバーは Windows ではなく、システムトレイを使用しないため変更できません。",
+    "tray_unsupported": "現在トレイアイコンが表示されていないため、この設定は変更できません。",
     "tray_load_failed": "トレイ設定を読み込めませんでした。サーバーがこの機能に対応しているか確認し、再試行してください。",
     "quote_reply": "ロール者のメッセージを引用",
     "quote_reply_desc": "ONにすると、コマンドを発動したメッセージを「引用」して返信します（QQの引用返信スタイル）。OFFは引用なしの通常メッセージで送信。",
@@ -2195,7 +2195,8 @@
     "imghost_url_required": "サービスを選択して有効なアップロード URL を入力してください。",
     "imghost_local_warning": "（非推奨：アクセス時にサーバーの帯域を大量に使用する場合があります。）",
     "scope_reset_account": "アダプター種別またはグローバル設定に戻す",
-    "sec_network_system": "ネットワーク・システム"
+    "sec_network_system": "ネットワーク・システム",
+    "autostart_app_desc": "Windows へのサインイン時に App を起動し、「App と同時に起動」がオンのコアを App が起動します。"
   },
   "groups": {
     "feature_overall": "グループ全体のスイッチ",

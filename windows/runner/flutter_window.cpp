@@ -17,6 +17,7 @@
 
 #include "core_host.h"
 #include "flutter/generated_plugin_registrant.h"
+#include "startup_entry.h"
 #include "utils.h"
 
 namespace {
@@ -306,7 +307,15 @@ bool FlutterWindow::OnCreate() {
         } else if (method == "setCloseToTray") {
           const auto* on = std::get_if<bool>(call.arguments());
           close_to_tray_ = on && *on;
+          // There is no icon to open the window from.
+          if (!close_to_tray_ && start_in_tray_) ShowAndFocus();
           result->Success();
+        } else if (method == "startsWithWindows") {
+          result->Success(flutter::EncodableValue(startup_entry::Enabled()));
+        } else if (method == "setStartsWithWindows") {
+          const auto* on = std::get_if<bool>(call.arguments());
+          result->Success(flutter::EncodableValue(
+              startup_entry::SetEnabled(on && *on)));
         } else if (method == "show") {
           ShowAndFocus();
           result->Success();
@@ -342,7 +351,9 @@ bool FlutterWindow::OnCreate() {
                       reinterpret_cast<DWORD_PTR>(this));
   ConfigureFrame();
 
-  flutter_controller_->engine()->SetNextFrameCallback([this]() { Show(); });
+  flutter_controller_->engine()->SetNextFrameCallback([this]() {
+    if (!start_in_tray_) Show();
+  });
 
   // Flutter can complete the first frame before the "show window" callback is
   // registered. The following call ensures a frame is pending to ensure the

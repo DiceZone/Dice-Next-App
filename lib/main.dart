@@ -17,6 +17,7 @@ import 'l10n/app_localizations.dart';
 import 'layout/app_router.dart';
 import 'pages/settings_page.dart';
 import 'platform/android_bridge.dart';
+import 'platform/bundled_core_host.dart';
 import 'platform/core_discovery.dart';
 import 'platform/desktop_shell.dart';
 import 'platform/macos_edit_bridge.dart';
@@ -28,6 +29,7 @@ import 'theme/theme_crossfade.dart';
 import 'theme/app_tokens.dart';
 import 'update/app_updater.dart';
 import 'utils/client_error_logs.dart';
+import 'utils/local_file_io.dart';
 import 'widgets/overflow_text.dart';
 import 'widgets/windows_caption_bar.dart';
 import 'ws/ws_client.dart';
@@ -73,8 +75,18 @@ Future<void> main(List<String> args) async {
     runWidget(_DesktopAppViews(windows: windows, appState: appState));
   }
 
+  // Before waiting for the core, so that closing the window meanwhile keeps the
+  // App and its cores running.
+  await DesktopShell.instance.initTray(TrayActions(
+    openWeb: () =>
+        unawaited(CoreDiscovery.openInExternalBrowser(appState.coreUrl)),
+    openFolder: () {
+      final folder = appState.trayCore?.dataDir;
+      if (folder != null) unawaited(openLocalFolder(folder));
+    },
+    quit: BundledCoreHost.instance.quitApp,
+  ));
   await appState.initialize(autoProbe: true);
-  await DesktopShell.instance.initTray(webUrl: () => appState.coreUrl);
   AppUpdater.instance.startAutoCheck();
 }
 
@@ -276,11 +288,14 @@ class _DiceNextAppState extends State<DiceNextApp> {
               final mq = MediaQuery.of(ctx);
               final isDark = Theme.of(ctx).brightness == Brightness.dark;
               Widget content = child ?? const SizedBox.shrink();
-              DesktopShell.instance.updateLabels(
+              DesktopShell.instance.updateTray((
                 show: ctx.tr('app_native.desktop.tray_show'),
                 web: ctx.tr('app_native.desktop.tray_web'),
+                folder: ctx.tr('app_native.desktop.tray_folder'),
+                autostart: ctx.tr('settings.autostart'),
                 quit: ctx.tr('app_native.desktop.tray_quit'),
-              );
+                localCore: app.trayCore?.dataDir != null,
+              ));
 
               if (!kIsWeb && pers.hasWallpaper) {
                 final baseSolid =

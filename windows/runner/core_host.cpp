@@ -5,6 +5,8 @@
 #include <filesystem>
 #include <vector>
 
+#include "startup_entry.h"
+
 namespace {
 
 std::filesystem::path ExecutableDirectory() {
@@ -237,6 +239,7 @@ void CoreHost::StartWithApp() {
           ? std::filesystem::path(bundled.data())
           : ExecutableDirectory() / L"core";
   if (!IsCoreFolder(root)) return;
+  startup_entry::Prepare(root);
   const auto core = std::make_shared<CoreProcess>(root.wstring(),
                                                   StopEventName(kMainCore));
   {

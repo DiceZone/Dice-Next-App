@@ -21,6 +21,9 @@ class FlutterWindow : public Win32Window {
                          FlutterWindow* settings_owner = nullptr);
   virtual ~FlutterWindow();
 
+  // Keeps the window hidden until the user opens it from the tray.
+  void set_start_in_tray(bool value) { start_in_tray_ = value; }
+
  protected:
   // Win32Window:
   bool OnCreate() override;
@@ -58,6 +61,7 @@ class FlutterWindow : public Win32Window {
   WindowFrame frame_;
   // Set once the tray icon exists: the close button then hides the window.
   bool close_to_tray_ = false;
+  bool start_in_tray_ = false;
   // Set by the tray's quit item: the next close really closes.
   bool quitting_ = false;
   // Calls to start or stop a core, answered once a thread has done it.

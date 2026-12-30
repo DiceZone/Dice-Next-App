@@ -11,6 +11,7 @@ add_executable(${BINARY_NAME} WIN32
   "crash_log.cpp"
   "flutter_window.cpp"
   "main.cpp"
+  "startup_entry.cpp"
   "utils.cpp"
   "window_frame.cpp"
   "win32_window.cpp"

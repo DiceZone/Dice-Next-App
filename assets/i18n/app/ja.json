@@ -1019,6 +1019,7 @@
   "desktop": {
     "tray_show": "Dice!Next を表示",
     "tray_web": "Web パネルを開く",
+    "tray_folder": "データフォルダーを開く",
     "tray_quit": "終了",
     "navigation_back": "前のページに戻る",
     "navigation_forward": "次のページに進む",
@@ -1046,7 +1047,7 @@
     "up_to_date": "最新です",
     "not_checked": "未確認",
     "installer_opened_hint": "システムのインストール画面を開きました。端末でインストールを確認してください。",
-    "reopen_required_hint": "新しいバージョンをインストールしました。パッケージの起動スクリプトを再実行すると反映されます。",
+    "reopen_required_hint": "新しいバージョンをインストールしました。App を終了し、パッケージの起動スクリプトを再実行すると反映されます。",
     "with_core_android": "Android 一体版ではクライアントと内蔵コアが同一パッケージに含まれ、更新時にまとめて更新されます。",
     "with_core_macos": "macOS 一体版ではクライアントと内蔵コアが同一アプリに含まれ、更新時にまとめて更新されます。",
     "with_core_linux": "パッケージの起動スクリプトを再実行すると更新が反映されます。",

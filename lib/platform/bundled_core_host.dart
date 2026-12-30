@@ -311,6 +311,7 @@ class BundledCoreHost {
       await DesktopShell.instance.quitApp();
       return;
     }
+    DesktopShell.instance.removeTray();
     if (Platform.isMacOS) {
       try {
         await _macosChannel.invokeMethod<void>('quitApp');

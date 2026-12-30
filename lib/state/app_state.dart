@@ -250,6 +250,11 @@ class AppState extends ChangeNotifier {
   /// belongs to this App.
   bool get isConnectedToBundledCore => activeLocalCore?.url == _coreUrl;
 
+  /// The core whose folder the tray opens: the connected one, or else the App's
+  /// own.
+  LocalCore? get trayCore =>
+      isConnectedToBundledCore ? activeLocalCore : localCore(mainCoreId);
+
   /// Whether the active connection targets a core other than this App's local
   /// cores (a remote core, or any core in a standalone client).
   bool get isConnectedToRemoteCore => !isConnectedToBundledCore;

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../api/api_models.dart';
 import '../l10n/app_localizations.dart';
 import '../skin/skin_theme.dart';
+import '../platform/desktop_shell.dart';
 import '../state/app_state.dart';
 import '../theme/app_tokens.dart';
 import '../utils/core_time.dart';
@@ -192,7 +193,12 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
     try {
       final results = await Future.wait<dynamic>([
         _loads.track('/api/system/timezone', app.api.getJson('/api/system/timezone'), const {}),
-        _loads.track('/api/system/autostart', app.api.getJson('/api/system/autostart'), const {}),
+        // The App starts its cores, so with Windows it is the App that starts.
+        app.isConnectedToBundledCore
+            ? DesktopShell.instance
+                .startsWithWindows()
+                .then((on) => {'enabled': on == true})
+            : _loads.track('/api/system/autostart', app.api.getJson('/api/system/autostart'), const {}),
         _loads.track('/api/system/js-fetch', app.api.getJson('/api/system/js-fetch'), const {}),
         _loads.track('/api/system/plugin-verify', app.api.getJson('/api/system/plugin-verify'), const {}),
         _loads.track('/api/system/censor', app.api.getJson('/api/system/censor'), const {}),
@@ -674,6 +680,8 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
 
     final rngFellBack =
         _randomActive != null && _randomActive != _randomSource;
+    final ownCore = context
+        .select<AppState, bool>((app) => app.isConnectedToBundledCore);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -686,17 +694,27 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
               ? context.tr('dice.random_fallback_active', {'provider': _randomSourceLabel(_randomActive!)})
               : null,
           children: [
-            StudioGroupedRow(
-              leading: Icon(LucideIcons.power, size: 19, color: iconInk),
-              title: l10n.t('settings.autostart'),
-              trailing: V2Switch(
-                value: _autostart,
-                onChanged: (v) async {
-                  _bump(() => _autostart = v);
-                  await _savePut('/api/system/autostart', {'enabled': v});
-                },
+            if (!ownCore || DesktopShell.supported)
+              StudioGroupedRow(
+                leading: Icon(LucideIcons.power, size: 19, color: iconInk),
+                title: l10n.t('settings.autostart'),
+                subtitle: ownCore
+                    ? context.tr('settings.autostart_app_desc')
+                    : null,
+                trailing: V2Switch(
+                  value: _autostart,
+                  onChanged: (v) async {
+                    _bump(() => _autostart = v);
+                    if (!ownCore) {
+                      await _savePut('/api/system/autostart', {'enabled': v});
+                    } else if (!await DesktopShell.instance
+                        .setStartsWithWindows(v)) {
+                      _errorToast(l10n.t('common.operation_fail'));
+                      _loadAll(silent: true);
+                    }
+                  },
+                ),
               ),
-            ),
             StudioGroupedRow(
               leading: Icon(LucideIcons.clock, size: 19, color: iconInk),
               title: l10n.t('settings.timezone_title'),
@@ -789,7 +807,8 @@ class _SystemBasicSettingsViewState extends State<SystemBasicSettingsView> {
                         ),
                       ),
             ),
-            if (_traySupported)
+            // The cores of this App have no tray icon of their own.
+            if (_traySupported && !ownCore)
               StudioGroupedRow(
                 leading: Icon(LucideIcons.panelTop, size: 19, color: iconInk),
                 title: context.tr('settings.tray_title'),
