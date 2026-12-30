@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,7 @@ import 'package:dice_next_app/api/core_api_client.dart';
 import 'package:dice_next_app/auth/auth_gate.dart';
 import 'package:dice_next_app/l10n/app_localizations.dart';
 import 'package:dice_next_app/pages/settings_page.dart';
+import 'package:dice_next_app/platform/android_bridge.dart';
 import 'package:dice_next_app/platform/bundled_core_host.dart';
 import 'package:dice_next_app/platform/local_core_store.dart';
 import 'package:dice_next_app/state/app_state.dart';
@@ -487,6 +489,59 @@ void main() {
     await settleReal(tester);
     expect(cores.calls, ['start main']);
     expect(find.text('panel'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('permissions granted in the system settings show at once',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const channel = MethodChannel('zone.dice.dicenext/core');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var granted = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'getCoreInfo') return null;
+      return {
+        'nativeAvailable': true,
+        'coreRunning': true,
+        'autostart': granted,
+        'autostartDetectable': true,
+      };
+    });
+    AndroidBridge.debugIsAndroid = true;
+    addTearDown(() {
+      AndroidBridge.debugIsAndroid = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    mainStartsWithApp();
+    final state = newState();
+    await tester.runAsync(state.initialize);
+    await tester
+        .pumpWidget(page(state, const SettingsPage(initialSection: 'android')));
+    await settleReal(tester);
+    final l10n = AppLocalizations.of(tester.element(find.byType(SettingsPage)));
+    final on = find.text(l10n.t('app_native.ui.settings.s011'));
+    expect(find.text(l10n.t('app_native.ui.settings.s012')), findsOneWidget);
+    expect(on, findsNothing);
+
+    for (final s in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    granted = true;
+    for (final s in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await settleReal(tester);
+    expect(on, findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

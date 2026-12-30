@@ -434,6 +434,7 @@ class _SettingsPageState extends State<SettingsPage> {
   ServerConfig? _serverConfig;
   NetworkInfo? _networkInfo;
   AndroidCoreInfo? _androidInfo;
+  late final AppLifecycleListener _lifecycle;
 
   bool _loadingServer = true;
   bool _savingServer = false;
@@ -480,6 +481,10 @@ class _SettingsPageState extends State<SettingsPage> {
       _mobileInDetail = true;
       _openedDirectlyToSection = true;
     }
+    // The permissions on the Android page are granted in the system's settings.
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(_refreshAndroidInfo()),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadAll());
   }
 
@@ -513,6 +518,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _shell?.unregisterBackHandler(_backReg);
     _hostController.dispose();
     _portController.dispose();
@@ -557,6 +563,11 @@ class _SettingsPageState extends State<SettingsPage> {
     } catch (_) {
       if (mounted) setState(() => _loadingServer = false);
     }
+  }
+
+  Future<void> _refreshAndroidInfo() async {
+    final info = await AndroidBridge.getCoreInfo();
+    if (mounted && info != null) setState(() => _androidInfo = info);
   }
 
   void _toast(String text, {Duration duration = const Duration(seconds: 2)}) {

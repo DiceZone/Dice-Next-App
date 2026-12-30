@@ -38,7 +38,11 @@ class AndroidBridge {
 
   static const MethodChannel _channel = MethodChannel('zone.dice.dicenext/core');
 
-  static bool get isAndroid => !kIsWeb && Platform.isAndroid;
+  @visibleForTesting
+  static bool? debugIsAndroid;
+
+  static bool get isAndroid =>
+      debugIsAndroid ?? (!kIsWeb && Platform.isAndroid);
 
   static Future<String> errorLogDirectory() async {
     final path = await _channel.invokeMethod<String>('errorLogDirectory');
