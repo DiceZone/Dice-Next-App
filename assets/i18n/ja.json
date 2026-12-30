@@ -2923,7 +2923,7 @@
     "reply_reference_reason_reference_not_found": "現在のリソースにはありません。未導入のリソースまたは通常の文字列の可能性があります。",
     "reply_reference_reason_dice_expression_requires_review": "ダイス式の可能性があります。成功時の評価と失敗時の原文保持を維持し、確認後に手動で roll: に変更できます。",
     "legacy_title": "旧 Dice!・SealDice のデータをインポート",
-    "legacy_desc": "原版 Dice! の DiceData フォルダー、SealDice の data フォルダー、または SealDice が作成したバックアップを読み込みます。キャラクター、個人・グループ設定、リスト、ログ、カスタム返信と文章、デッキなどをまとめて取り込み、対応する機能がない内容は移行レポートに表示します。ログイン情報と WebUI のパスワードは移行しません。",
+    "legacy_desc": "この端末から旧版 Dice! または SealDice の ZIP をアップロードするか、コア上のデータフォルダーまたは SealDice のバックアップのパスを指定できます。キャラクター、個人・グループ設定、リスト、ログ、カスタム返信と文章、デッキなどをまとめて取り込み、対応する機能がない内容は移行レポートに表示します。ログイン情報と WebUI のパスワードは移行しません。",
     "legacy_import": "インポート",
     "legacy_hint": "DiceNext を実行している端末上のパスを入力します。旧 Dice! は conf と user があるフォルダー、SealDice はプログラムフォルダー、data フォルダー、またはバックアップを指定します。元データは変更しません。繰り返し実行でき、既存の項目はスキップまたは更新します。",
     "legacy_result": "インポート: カード {{cards}}、プレイヤー {{users}}、ブラックリスト {{black}}、返信 {{replies}}、ヘルプ {{help}}、メッセージ {{msgs}}、マスター {{masters}}、センシティブワード {{censor}}",
@@ -3041,7 +3041,14 @@
     "disabled": "Imported but disabled",
     "conflict": "Existing item needs confirmation",
     "warning": "Warning",
-    "ignored": "Inactive record ignored"
+    "ignored": "Inactive record ignored",
+    "archive_dice": "旧版 Dice! の ZIP をインポート",
+    "archive_seal": "SealDice の ZIP をインポート",
+    "archive_hint": "この端末の ZIP（最大 2 GiB）を選択します。本体一式、データフォルダー、その中身だけのいずれでも、コアがデータを自動検出します。",
+    "archive_confirm": "「{{name}}」を接続中のコアにアップロードしてインポートしますか？ ZIP 全体が送信され、認証情報や実行可能なプラグインを含む場合があります。提供元とコアを信頼できる場合のみ続行してください。",
+    "archive_invalid": "空でない 2 GiB 以下の ZIP ファイルを選択してください。",
+    "archive_update": "この端末から ZIP をインポートするにはコアを更新してください。",
+    "archive_progress": "ZIP をアップロード中… {{percent}}%"
   },
   "chatcfg": {
     "title": "チャット記録",

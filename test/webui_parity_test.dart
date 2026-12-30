@@ -1,6 +1,7 @@
 // Pages and forms that mirror the WebUI: what they send must be what the core
 // accepts, and what they show must be translated.
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:dice_next_app/api/cookie_jar.dart';
@@ -23,6 +24,7 @@ import 'package:dice_next_app/state/app_state.dart';
 import 'package:dice_next_app/theme/app_theme.dart';
 import 'package:dice_next_app/widgets/v2_ui.dart';
 import 'package:dice_next_app/ws/ws_client.dart';
+import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
@@ -541,6 +543,47 @@ void main() {
       expect(view.status, 'failed');
       expect(view.details.map((d) => d.name), ['b.json', 'a.json']);
     });
+
+    test('uploads a ZIP in order without changing the binary body', () async {
+      final file = Uint8List(4194305)..last = 255;
+      final offsets = <String>[];
+      final progress = <int>[];
+      final api = CoreApiClient(
+        baseUrl: 'http://localhost:18088',
+        cookieJar: PersistentCookieJar(),
+        httpClient: MockClient((request) async {
+          expect(request.url.path, '/api/legacy/archive');
+          expect(request.url.queryParameters['size'], '${file.length}');
+          offsets.add(request.url.queryParameters['offset']!);
+          if (offsets.length == 1) {
+            expect(request.bodyBytes.length, 4194304);
+            expect(request.headers['X-Upload-Id'], isNull);
+          } else {
+            expect(request.headers['X-Upload-Id'], 'test-id');
+            expect(request.bodyBytes, [255]);
+          }
+          return _ok({'upload_id': 'test-id'});
+        }),
+      );
+      final id = await uploadLegacyArchive(
+        api, XFile.fromData(file, name: 'dice.zip'), file.length, progress.add,
+      );
+      expect(id, 'test-id');
+      expect(offsets, ['0', '4194304']);
+      expect(progress.last, 100);
+    });
+
+    for (final level in [10, 11]) {
+      testWidgets('archive buttons and directory import on API $level', (tester) async {
+        await _pump(tester, LegacyImportPage(onImported: () async {}), {}, apiLevel: level);
+        expect(find.byKey(const ValueKey('legacy-import-dir')), findsOneWidget);
+        for (final kind in ['dice', 'seal']) {
+          final row = tester.widget<StudioGroupedRow>(find.byKey(ValueKey('legacy-import-zip-$kind')));
+          expect(row.onTap != null, level >= 11);
+          expect(row.title, contains('压缩包'));
+        }
+      });
+    }
 
     testWidgets('shows the report and sends the chosen session',
         (tester) async {

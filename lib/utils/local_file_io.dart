@@ -41,6 +41,20 @@ Future<PickedLocalFile?> pickLocalFile(
   String? description,
   List<String> extensions = const [],
 }) async {
+  final file = await pickLocalSourceFile(
+    context, title: title, description: description, extensions: extensions,
+  );
+  if (file == null) return null;
+  return PickedLocalFile(name: file.name, path: file.path, bytes: await file.readAsBytes());
+}
+
+/// Let large-file uploads read the selected file in bounded chunks.
+Future<XFile?> pickLocalSourceFile(
+  BuildContext context, {
+  required String title,
+  String? description,
+  List<String> extensions = const [],
+}) async {
   String? selectedPath;
 
   if (!Platform.environment.containsKey('FLUTTER_TEST')) {
@@ -49,6 +63,10 @@ Future<PickedLocalFile?> pickLocalFile(
       final group = XTypeGroup(
         label: title,
         extensions: fileExtensions,
+        // iOS rejects extension-only groups before showing the document picker.
+        uniformTypeIdentifiers: fileExtensions.length == 1 && fileExtensions.single == 'zip'
+            ? const ['public.zip-archive']
+            : null,
       );
       final windows = Platform.isWindows ? context.read<DesktopWindows?>() : null;
       final viewId = View.maybeOf(context)?.viewId;
@@ -65,9 +83,7 @@ Future<PickedLocalFile?> pickLocalFile(
           acceptedTypeGroups: extensions.isEmpty ? const [] : [group],
         );
       }
-      if (file == null) return null; // cancelled in the native dialog
-      final bytes = await file.readAsBytes();
-      return PickedLocalFile(name: file.name, path: file.path, bytes: bytes);
+      return file;
     } catch (_) {
       // Plugin unavailable on this platform: use the fallbacks below.
     }
@@ -134,9 +150,7 @@ Future<PickedLocalFile?> pickLocalFile(
     }
     return null;
   }
-  final bytes = await file.readAsBytes();
-  final name = selectedPath.split(Platform.pathSeparator).last;
-  return PickedLocalFile(name: name, path: selectedPath, bytes: bytes);
+  return XFile(selectedPath);
 }
 
 /// Asks where to save with the system Save dialog, then writes the bytes.
