@@ -126,7 +126,11 @@ class DesktopShell {
             ? ContextMenuTrigger.clicked
             : ContextMenuTrigger.rightClicked);
         tray.addListener((event) {
-          if (Platform.isMacOS) return;
+          if (Platform.isMacOS) {
+            // The trigger covers one mouse button only.
+            if (event is TrayIconRightClickedEvent) unawaited(_openMenu());
+            return;
+          }
           if (event is TrayIconClickedEvent ||
               event is TrayIconDoubleClickedEvent) {
             unawaited(showWindow());
@@ -144,6 +148,16 @@ class DesktopShell {
     }
     try {
       await _window.invokeMethod<void>('setCloseToTray', _tray != null);
+    } catch (_) {}
+  }
+
+  /// Has the macOS runner open the menu, which does not block the App.
+  Future<void> _openMenu() async {
+    final (tray, menu) = (_tray, _menu);
+    if (tray == null || menu == null) return;
+    try {
+      await _window.invokeMethod<void>('openTrayMenu',
+          [tray.nativeObject.address, menu.nativeObject.address]);
     } catch (_) {}
   }
 

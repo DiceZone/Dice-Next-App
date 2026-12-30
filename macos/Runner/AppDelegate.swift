@@ -92,6 +92,19 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
       case "show":
         self.showMainWindow()
         result(nil)
+      case "openTrayMenu":
+        let objects = (call.arguments as? [Int] ?? []).compactMap { UnsafeRawPointer(bitPattern: $0) }
+        if objects.count == 2 {
+          let item = Unmanaged<NSStatusItem>.fromOpaque(objects[0]).takeUnretainedValue()
+          let menu = Unmanaged<NSMenu>.fromOpaque(objects[1]).takeUnretainedValue()
+          // Not on the main queue, which stands still until the menu closes.
+          RunLoop.main.perform {
+            item.menu = menu
+            item.button?.performClick(nil)
+            item.menu = nil
+          }
+        }
+        result(nil)
       case "closeSettings":
         self.closeSettingsWindow()
         result(nil)
