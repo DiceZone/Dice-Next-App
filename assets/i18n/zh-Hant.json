@@ -2923,7 +2923,7 @@
     "reply_reference_reason_reference_not_found": "目前資源中未找到；可能是尚未安裝的資源或普通文字。",
     "reply_reference_reason_dice_expression_requires_review": "疑似骰子表達式；保留原有成功求值 / 失敗保留原文的行為，確認後可手動改為 roll:。",
     "legacy_title": "匯入舊版 Dice! 或海豹資料",
-    "legacy_desc": "支援原版 Dice! 的 DiceData 資料夾，以及海豹的 data 資料夾或它產生的備份壓縮檔。人物卡、個人與群設定、名單、日誌、自訂回覆與文案、牌堆等會一併匯入，沒有對應功能的內容列在遷移報告中；登入憑證和 WebUI 密碼不會遷移。",
+    "legacy_desc": "可從本機上傳舊版 Dice! 或海豹的 ZIP 壓縮檔，也可指定核心上的資料目錄或海豹備份檔路徑。人物卡、個人與群設定、名單、日誌、自訂回覆與文案、牌堆等會一併匯入，沒有對應功能的內容列在遷移報告中；登入憑證和 WebUI 密碼不會遷移。",
     "legacy_import": "開始匯入",
     "legacy_hint": "填寫 DiceNext 所在裝置上的路徑：舊版 Dice! 選擇含 conf 和 user 的那一層；海豹選擇程式目錄、data 資料夾或備份壓縮檔。來源不會被改動，可以重複匯入，已存在的內容會跳過或更新。",
     "legacy_result": "匯入完成：角色卡 {{cards}}、玩家 {{users}}、黑名單 {{black}}、自訂回覆 {{replies}}、說明 {{help}}、文案 {{msgs}}、骰主 {{masters}}、敏感詞 {{censor}}",
@@ -3041,7 +3041,14 @@
     "disabled": "已匯入但停用",
     "conflict": "已有項待確認",
     "warning": "提醒",
-    "ignored": "忽略已失效記錄"
+    "ignored": "忽略已失效記錄",
+    "archive_dice": "匯入舊版 Dice! 壓縮檔",
+    "archive_seal": "匯入海豹壓縮檔",
+    "archive_hint": "從本機選擇 ZIP（最大 2 GiB）。可打包整個骰娘、資料夾或其中的檔案，核心會自動尋找資料。",
+    "archive_confirm": "將「{{name}}」上傳至目前的核心並匯入？整個壓縮檔都會上傳，可能包含登入憑證或可執行的外掛。請確認信任來源和目前的核心。",
+    "archive_invalid": "請選擇非空且不超過 2 GiB 的 ZIP 檔案。",
+    "archive_update": "更新核心後即可從本機上傳 ZIP 匯入。",
+    "archive_progress": "正在上傳 ZIP… {{percent}}%"
   },
   "chatcfg": {
     "title": "聊天記錄",

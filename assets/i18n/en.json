@@ -2923,7 +2923,7 @@
     "reply_reference_reason_reference_not_found": "Not found in current resources; this may be an uninstalled resource or literal text.",
     "reply_reference_reason_dice_expression_requires_review": "Possible dice expression: preserve evaluation on success and literal text on failure. Convert to roll: manually after review.",
     "legacy_title": "Import old Dice! or SealDice data",
-    "legacy_desc": "Accepts an original Dice! DiceData folder, a SealDice data folder, or a backup archive made by SealDice. Cards, personal and group settings, lists, logs, custom replies and texts, decks and more are imported together; anything without a counterpart is listed in the migration report. Login credentials and WebUI passwords are not migrated.",
+    "legacy_desc": "Upload a legacy Dice! or SealDice ZIP from this device, or specify the path to a data folder or SealDice backup on the core. Cards, personal and group settings, lists, logs, custom replies and texts, decks and more are imported together; anything without a counterpart is listed in the migration report. Login credentials and WebUI passwords are not migrated.",
     "legacy_import": "Import",
     "legacy_hint": "Enter a path on the device running DiceNext: for old Dice!, the folder containing conf and user; for SealDice, its program folder, data folder or backup archive. The source is never changed. Imports can be repeated; existing items are skipped or updated.",
     "legacy_result": "Imported: cards {{cards}}, players {{users}}, blacklist {{black}}, replies {{replies}}, help {{help}}, messages {{msgs}}, masters {{masters}}, sensitive words {{censor}}",
@@ -3041,7 +3041,14 @@
     "disabled": "Imported but disabled",
     "conflict": "Existing item needs confirmation",
     "warning": "Warning",
-    "ignored": "Inactive record ignored"
+    "ignored": "Inactive record ignored",
+    "archive_dice": "Import Dice! ZIP",
+    "archive_seal": "Import SealDice ZIP",
+    "archive_hint": "Choose a ZIP from this device (up to 2 GiB). You can pack the entire installation, the data folder, or its contents. The core finds the data automatically.",
+    "archive_confirm": "Upload “{{name}}” to the connected core and import it? The entire ZIP will be sent and may contain credentials or executable plugins. Proceed only if you trust the source and the core.",
+    "archive_invalid": "Choose a non-empty ZIP of up to 2 GiB.",
+    "archive_update": "Update the core to import ZIP files from this device.",
+    "archive_progress": "Uploading ZIP… {{percent}}%"
   },
   "chatcfg": {
     "title": "Chat history",

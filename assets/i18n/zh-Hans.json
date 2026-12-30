@@ -2191,7 +2191,7 @@
     "title": "备份恢复",
     "subtitle": "导入旧版 Dice! 或海豹数据，以及备份与恢复。",
     "legacy_title": "导入旧版 Dice! 或海豹数据",
-    "legacy_desc": "支持原版 Dice! 的 DiceData 文件夹，以及海豹的 data 文件夹或它生成的备份压缩包。人物卡、个人与群设置、名单、日志、自定义回复与文案、牌堆等会一并导入，没有对应功能的内容列在迁移报告中；登录凭据和 WebUI 密码不会迁移。",
+    "legacy_desc": "可从本机上传旧版 Dice! 或海豹的 ZIP 压缩包，也可指定核心上的数据目录或海豹备份包路径。人物卡、个人与群设置、名单、日志、自定义回复与文案、牌堆等会一并导入，没有对应功能的内容列在迁移报告中；登录凭据和 WebUI 密码不会迁移。",
     "legacy_import": "开始导入",
     "legacy_hint": "填写 DiceNext 所在设备上的路径：旧版 Dice! 选择含 conf 和 user 的那一层；海豹选择程序目录、data 文件夹或备份压缩包。来源不会被改动，可以重复导入，已存在的内容会跳过或更新。",
     "legacy_result": "导入完成：角色卡 {{cards}}、玩家 {{users}}、黑名单 {{black}}、自定义回复 {{replies}}、帮助 {{help}}、文案 {{msgs}}、骰主 {{masters}}、敏感词 {{censor}}",
@@ -3031,7 +3031,14 @@
     "disabled": "已导入但停用",
     "conflict": "已有项需确认",
     "warning": "提醒",
-    "ignored": "忽略已失效记录"
+    "ignored": "忽略已失效记录",
+    "archive_dice": "导入旧版 Dice! 压缩包",
+    "archive_seal": "导入海豹压缩包",
+    "archive_hint": "从本机选择 ZIP（最大 2 GiB）。可打包整个骰娘、数据文件夹或其中的文件，核心会自动定位数据。",
+    "archive_confirm": "将「{{name}}」上传到当前核心并导入？整个压缩包都会上传，可能包含登录凭据或可执行插件。请确认信任来源和当前核心。",
+    "archive_invalid": "请选择非空且不超过 2 GiB 的 ZIP 文件。",
+    "archive_update": "更新核心后即可从本机上传 ZIP 导入。",
+    "archive_progress": "正在上传 ZIP… {{percent}}%"
   },
   "chatcfg": {
     "title": "聊天记录",

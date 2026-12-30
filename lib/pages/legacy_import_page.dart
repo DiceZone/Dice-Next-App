@@ -1,9 +1,12 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../api/core_api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../skin/skin_theme.dart';
 import '../state/app_state.dart';
@@ -389,6 +392,43 @@ class LegacyImportPage extends StatefulWidget {
   State<LegacyImportPage> createState() => _LegacyImportPageState();
 }
 
+typedef _ArchiveSource = ({String kind, XFile file});
+
+Future<String> uploadLegacyArchive(
+  CoreApiClient api,
+  XFile file,
+  int size,
+  void Function(int) progress,
+) async {
+  const chunkSize = 4 * 1024 * 1024;
+  final origin = api.baseUrl;
+  String? id;
+  for (var offset = 0; offset < size; offset += chunkSize) {
+    final end = (offset + chunkSize).clamp(0, size);
+    final chunk = BytesBuilder(copy: false);
+    await for (final bytes in file.openRead(offset, end)) {
+      chunk.add(bytes);
+    }
+    if (chunk.length != end - offset) throw StateError('Incomplete ZIP');
+    if (api.baseUrl != origin) throw StateError('Core changed during upload');
+    final response = await api.postBytes(
+      '/api/legacy/archive?size=$size&offset=$offset',
+      chunk.takeBytes(),
+      contentType: 'application/octet-stream',
+      headers: {'X-Upload-Id': ?id},
+      timeout: const Duration(minutes: 3),
+    );
+    final next = _text(_map(response)['upload_id']);
+    if (next.isEmpty || (id != null && next != id)) {
+      throw StateError('Invalid upload ID');
+    }
+    id = next;
+    progress(end * 100 ~/ size);
+  }
+  if (api.baseUrl != origin || id == null) throw StateError('Incomplete ZIP upload');
+  return id;
+}
+
 class _LegacyImportPageState extends State<LegacyImportPage> {
   final _dir = TextEditingController();
   List<({String id, String label})> _adapters = const [];
@@ -398,6 +438,9 @@ class _LegacyImportPageState extends State<LegacyImportPage> {
   bool _busy = false;
   String? _error;
   LegacyMigration? _result;
+  _ArchiveSource? _sessionArchive;
+  String? _archiveError;
+  int? _progress;
 
   /// Session key → the chosen candidate id, or `__new__`.
   final Map<String, String> _sessions = {};
@@ -430,9 +473,39 @@ class _LegacyImportPageState extends State<LegacyImportPage> {
     }
   }
 
-  Future<void> _import() async {
+  void _clearSource() {
+    _sessions.clear();
+    _sessionArchive = null;
+    _archiveError = null;
+    _result = null;
+    _error = null;
+  }
+
+  Future<void> _pickArchive(String kind) async {
+    final title = context.tr('legacy_import.archive_$kind');
+    try {
+      final file = await pickLocalSourceFile(
+        context, title: title, extensions: const ['zip'],
+      );
+      if (file == null || !mounted) return;
+      final confirmed = await showConfirmDialog(
+        context,
+        title: title,
+        message: context.tr('legacy_import.archive_confirm', {'name': file.name}),
+        confirmLabel: context.tr('backup.legacy_import'),
+        cancelLabel: context.tr('common.cancel'),
+      );
+      if (!confirmed || !mounted) return;
+      await _import(archive: (kind: kind, file: file));
+    } catch (e) {
+      if (mounted) setState(() => _archiveError = '$e');
+    }
+  }
+
+  Future<void> _import({_ArchiveSource? archive, bool applying = false}) async {
+    if (_busy) return;
     final dir = _dir.text.trim();
-    if (dir.isEmpty) {
+    if (archive == null && dir.isEmpty) {
       setState(() => _error = context.tr('app_native.legacy_import.need_dir'));
       return;
     }
@@ -448,14 +521,36 @@ class _LegacyImportPageState extends State<LegacyImportPage> {
     if (!mounted) return;
     setState(() {
       _busy = true;
+      if (!applying) _clearSource();
       _error = null;
       _result = null;
     });
     try {
-      final raw = await context.read<AppState>().api.postJson(
+      final api = context.read<AppState>().api;
+      final origin = api.baseUrl;
+      String? uploadId;
+      if (archive != null) {
+        final size = await archive.file.length();
+        if (!mounted) return;
+        if (api.baseUrl != origin) return;
+        if (size <= 0 || size > (1 << 31) || !archive.file.name.toLowerCase().endsWith('.zip')) {
+          setState(() => _archiveError = context.tr('legacy_import.archive_invalid'));
+          return;
+        }
+        setState(() => _progress = 0);
+        uploadId = await uploadLegacyArchive(api, archive.file, size, (percent) {
+          if (mounted) setState(() => _progress = percent);
+        });
+        if (!mounted || context.read<AppState>().api != api || api.baseUrl != origin) return;
+        setState(() => _progress = null);
+      }
+      final raw = await api.postJson(
         '/api/legacy/import',
+        timeout: const Duration(minutes: 15),
         body: {
-          'dir': dir,
+          if (archive == null) 'dir': dir,
+          if (archive != null) 'archive_type': archive.kind,
+          'upload_id': ?uploadId,
           'overwrite': _files,
           'overwrite_data': _data,
           'target_adapter_id': _target,
@@ -463,20 +558,31 @@ class _LegacyImportPageState extends State<LegacyImportPage> {
         },
       );
       if (!mounted) return;
-      setState(
-        () => _result = LegacyMigration.read(
+      setState(() {
+        _sessionArchive = archive;
+        _result = LegacyMigration.read(
           raw is Map ? Map<String, dynamic>.from(raw) : const {},
-        ),
-      );
+        );
+      });
       await widget.onImported();
     } catch (e) {
       if (mounted) {
-        setState(
-          () => _error = context.tr('app_native.legacy_import.fail', {'msg': '$e'}),
-        );
+        final message = context.tr('app_native.legacy_import.fail', {'msg': '$e'});
+        setState(() {
+          if (archive == null) {
+            _error = message;
+          } else {
+            _archiveError = message;
+          }
+        });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _progress = null;
+        });
+      }
     }
   }
 
@@ -488,7 +594,7 @@ class _LegacyImportPageState extends State<LegacyImportPage> {
       confirmLabel: context.tr('common.ok'),
       cancelLabel: context.tr('common.cancel'),
     )) {
-      await _import();
+      await _import(archive: _sessionArchive, applying: true);
     }
   }
 
@@ -676,6 +782,7 @@ class _LegacyImportPageState extends State<LegacyImportPage> {
   @override
   Widget build(BuildContext context) {
     final result = _result;
+    final zipEnabled = context.select<AppState, bool>((app) => app.coreSupports(11));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -693,6 +800,7 @@ class _LegacyImportPageState extends State<LegacyImportPage> {
               child: TextField(
                 key: const ValueKey('legacy-import-dir'),
                 controller: _dir,
+                onChanged: (_) => setState(_clearSource),
                 enabled: !_busy,
                 style: const TextStyle(fontFamily: 'monospace'),
                 decoration: InputDecoration(
@@ -714,7 +822,10 @@ class _LegacyImportPageState extends State<LegacyImportPage> {
                 for (final a in _adapters)
                   V2SelectOption(value: a.id, label: a.label),
               ],
-              onChanged: _busy ? null : (v) => setState(() => _target = v),
+              onChanged: _busy ? null : (v) => setState(() {
+                _target = v;
+                _clearSource();
+              }),
             ),
           ],
         ),
@@ -744,8 +855,29 @@ class _LegacyImportPageState extends State<LegacyImportPage> {
           label: context.tr('backup.legacy_import'),
           loading: _busy,
           fullWidth: true,
-          onPressed: _busy ? null : _import,
+          onPressed: _busy ? null : () => _import(),
         ),
+        const SizedBox(height: 16),
+        StudioGroupedSection(
+          footer: !zipEnabled
+              ? context.tr('legacy_import.archive_update')
+              : _progress == null
+                  ? context.tr('legacy_import.archive_hint')
+                  : context.tr('legacy_import.archive_progress', {'percent': '$_progress'}),
+          children: [
+            for (final kind in ['dice', 'seal'])
+              StudioGroupedRow(
+                key: ValueKey('legacy-import-zip-$kind'),
+                leading: const Icon(LucideIcons.fileArchive, size: 19),
+                title: context.tr('legacy_import.archive_$kind'),
+                titleMaxLines: 2,
+                showChevron: zipEnabled,
+                onTap: _busy || !zipEnabled ? null : () => _pickArchive(kind),
+              ),
+          ],
+        ),
+        if (_archiveError case final error?)
+          Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         if (result != null) ..._resultSections(context, result),
       ],
     );
