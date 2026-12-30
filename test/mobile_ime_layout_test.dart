@@ -131,4 +131,37 @@ void main() {
     // Bottom tab bar remains anchored at the bottom, NOT lifted into the dialog!
     expect(tester.getRect(bottomBarFinder), rectClosed);
   });
+
+  testWidgets('a notice at the top stays clear of the status bar', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final jar = PersistentCookieJar();
+    final state = AppState(
+      cookieJar: jar,
+      api: CoreApiClient(
+        baseUrl: 'http://127.0.0.1:18088',
+        cookieJar: jar,
+        httpClient: MockClient((_) async => http.Response('{}', 200)),
+      ),
+      ws: CoreWsClient(cookieJar: jar),
+      enableWs: false,
+    );
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+        _buildMobileShellHarness(state: state, keyboardHeight: 0));
+    await tester.pump(const Duration(milliseconds: 400));
+    final body = tester.element(find.text('Overview body'));
+    expect(MediaQuery.paddingOf(body).top, 44);
+
+    state.markCoreDisconnected();
+    await tester.pump(const Duration(milliseconds: 400));
+    final notice = find.text(AppLocalizations.of(body).t('banner.disconnected'));
+    expect(tester.getTopLeft(notice).dy, greaterThanOrEqualTo(44));
+    // The page keeps its state and does not leave the same room once more.
+    expect(tester.element(find.text('Overview body')), same(body));
+    expect(MediaQuery.paddingOf(body).top, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

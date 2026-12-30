@@ -926,17 +926,31 @@ class _AppShellState extends State<AppShell> {
     AppState app,
     AppLocalizations l10n,
   ) {
+    final disconnected = app.restartingCore || app.coreDisconnected;
+    final outdated = app.compat != CompatNotice.none;
+    // The first strip reaches under the status bar, so the page below it must
+    // not leave room for that again.
+    final media = MediaQuery.of(context);
+    final top = media.padding.top;
     return Column(
       children: [
-        if (app.restartingCore || app.coreDisconnected)
-          _DisconnectedStrip(app: app, l10n: l10n),
-        if (app.compat != CompatNotice.none)
+        if (disconnected)
+          _DisconnectedStrip(app: app, l10n: l10n, topInset: top),
+        if (outdated)
           _CompatStrip(
             app: app,
             l10n: l10n,
+            topInset: disconnected ? 0 : top,
             onOpenUpdates: () => _navigate(context, '/updates'),
           ),
-        Expanded(child: SkinSweep(child: widget.child)),
+        Expanded(
+          child: MediaQuery(
+            data: disconnected || outdated
+                ? media.removePadding(removeTop: true)
+                : media,
+            child: SkinSweep(child: widget.child),
+          ),
+        ),
       ],
     );
   }
@@ -1943,10 +1957,15 @@ class _MobileTabItem extends StatelessWidget {
 }
 
 class _DisconnectedStrip extends StatelessWidget {
-  const _DisconnectedStrip({required this.app, required this.l10n});
+  const _DisconnectedStrip({
+    required this.app,
+    required this.l10n,
+    this.topInset = 0,
+  });
 
   final AppState app;
   final AppLocalizations l10n;
+  final double topInset;
 
   @override
   Widget build(BuildContext context) {
@@ -1954,7 +1973,7 @@ class _DisconnectedStrip extends StatelessWidget {
     if (app.restartingCore) {
       return Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: EdgeInsets.fromLTRB(16, 8 + topInset, 16, 8),
         decoration: BoxDecoration(
           color: tokens.primary.withValues(alpha: 0.10),
           border: Border(bottom: BorderSide(color: tokens.hairline)),
@@ -1986,7 +2005,7 @@ class _DisconnectedStrip extends StatelessWidget {
     final tint = bundledStopped ? tokens.destructive : tokens.warning;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+      padding: EdgeInsets.fromLTRB(16, 7 + topInset, 16, 7),
       decoration: BoxDecoration(
         color: tint.withValues(alpha: 0.12),
         border: Border(bottom: BorderSide(color: tokens.hairline)),
@@ -2034,11 +2053,13 @@ class _CompatStrip extends StatelessWidget {
     required this.app,
     required this.l10n,
     required this.onOpenUpdates,
+    this.topInset = 0,
   });
 
   final AppState app;
   final AppLocalizations l10n;
   final VoidCallback onOpenUpdates;
+  final double topInset;
 
   @override
   Widget build(BuildContext context) {
@@ -2046,7 +2067,7 @@ class _CompatStrip extends StatelessWidget {
     final updateApp = app.compat == CompatNotice.updateApp;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 5, 6, 5),
+      padding: EdgeInsets.fromLTRB(16, 5 + topInset, 6, 5),
       decoration: BoxDecoration(
         color: tokens.warning.withValues(alpha: 0.12),
         border: Border(bottom: BorderSide(color: tokens.hairline)),
