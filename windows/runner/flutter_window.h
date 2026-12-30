@@ -6,6 +6,7 @@
 #include <flutter/method_channel.h>
 #include <flutter/encodable_value.h>
 
+#include <map>
 #include <memory>
 #include <string>
 
@@ -59,8 +60,11 @@ class FlutterWindow : public Win32Window {
   bool close_to_tray_ = false;
   // Set by the tray's quit item: the next close really closes.
   bool quitting_ = false;
-  std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
-      pending_restart_result_;
+  // Calls to start or stop a core, answered once a thread has done it.
+  std::map<WPARAM,
+           std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>>
+      core_results_;
+  WPARAM last_core_request_ = 0;
 
   void ShowAndFocus();
 };

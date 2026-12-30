@@ -24,7 +24,7 @@ namespace {
 // These logical dimensions match WindowsCaptionBar in Flutter.
 constexpr int kTitleBarHeight = 38;
 constexpr int kTitleBarControlsWidth = 3 * 44;
-constexpr UINT kMsgCoreRestartDone = WM_APP + 42;
+constexpr UINT kMsgCoreDone = WM_APP + 42;
 // These two exports are part of the pinned Flutter Windows multi-view ABI.
 struct ViewControllerProperties {
   int width;
@@ -118,6 +118,18 @@ std::wstring Utf16(const std::string& text) {
   std::wstring out(size, L'\0');
   if (size > 0) ::MultiByteToWideChar(CP_UTF8, 0, text.data(), length, out.data(), size);
   return out;
+}
+
+// The string |key| of a call whose arguments are a map, or an empty one.
+std::string StringArgument(
+    const flutter::MethodCall<flutter::EncodableValue>& call, const char* key) {
+  const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+  if (!args) return {};
+  const auto found = args->find(flutter::EncodableValue(key));
+  const auto* text = found == args->end()
+                         ? nullptr
+                         : std::get_if<std::string>(&found->second);
+  return text ? *text : std::string();
 }
 
 HRESULT PickLocalFile(HWND owner, const std::string& title,
@@ -228,29 +240,38 @@ bool FlutterWindow::OnCreate() {
         if (method == "hardwareInfo") {
           result->Success(flutter::EncodableValue(HardwareInfo()));
         } else if (method == "coreInfo") {
-          const CoreHost& host = CoreHost::Instance();
+          CoreHost& host = CoreHost::Instance();
+          const auto core = host.Find(StringArgument(call, "id"));
           flutter::EncodableMap info;
           info[flutter::EncodableValue("bundled")] =
               flutter::EncodableValue(host.bundled());
           info[flutter::EncodableValue("running")] =
-              flutter::EncodableValue(host.IsRunning());
-          info[flutter::EncodableValue("root")] =
-              flutter::EncodableValue(Utf8(host.root()));
+              flutter::EncodableValue(core && core->IsRunning());
+          info[flutter::EncodableValue("root")] = flutter::EncodableValue(
+              core ? Utf8(core->root()) : std::string());
           result->Success(flutter::EncodableValue(info));
-        } else if (method == "restartCore") {
-          if (!CoreHost::Instance().bundled()) {
+        } else if (method == "startCore" || method == "stopCore" ||
+                   method == "restartCore") {
+          auto core =
+              CoreHost::Instance().Find(StringArgument(call, "id"),
+                                        Utf16(StringArgument(call, "root")));
+          if (!core) {
             result->Success(flutter::EncodableValue(false));
             return;
           }
-          if (pending_restart_result_) {
-            result->Success(flutter::EncodableValue(false));
-            return;
-          }
-          pending_restart_result_ = std::move(result);
+          const WPARAM request = ++last_core_request_;
+          core_results_[request] = std::move(result);
           HWND hwnd = GetHandle();
-          std::thread([hwnd]() {
-            const bool ok = CoreHost::Instance().Restart();
-            ::PostMessageW(hwnd, kMsgCoreRestartDone, ok ? 1 : 0, 0);
+          std::thread([hwnd, core, method, request]() {
+            bool ok = true;
+            if (method == "startCore") {
+              ok = core->Start();
+            } else if (method == "restartCore") {
+              ok = core->Restart();
+            } else {
+              core->Stop();
+            }
+            ::PostMessageW(hwnd, kMsgCoreDone, request, ok ? 1 : 0);
           }).detach();
         } else if (method == "setFrameStyle" ||
                    method == "setSettingsFrameStyle") {
@@ -493,7 +514,7 @@ void FlutterWindow::OnDestroy() {
   }
   settings_window_.reset();
   settings_channel_.reset();
-  pending_restart_result_.reset();
+  core_results_.clear();
   channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -561,9 +582,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
-    case kMsgCoreRestartDone:
-      if (auto res = std::move(pending_restart_result_)) {
-        res->Success(flutter::EncodableValue(wparam != 0));
+    case kMsgCoreDone:
+      if (auto pending = core_results_.extract(wparam)) {
+        pending.mapped()->Success(flutter::EncodableValue(lparam != 0));
       }
       return 0;
     case WM_FONTCHANGE:
@@ -581,7 +602,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       break;
     case WM_ENDSESSION:
       // Windows is signing out or shutting down: let the core save and stop.
-      if (wparam) CoreHost::Instance().Stop(5000);
+      if (wparam) CoreHost::Instance().StopAll(5000);
       break;
   }
 

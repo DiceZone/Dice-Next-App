@@ -87,6 +87,91 @@
                 android:value="Runs the Dice!Next server and connected adapters" />
         </service>
 
+        <!-- Cores the user added, see Core.kt. -->
+        <service
+            android:name=".CoreService2"
+            android:process=":core2"
+            android:enabled="${bundledCoreEnabled}"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the Dice!Next server and connected adapters" />
+        </service>
+
+        <service
+            android:name=".CoreService3"
+            android:process=":core3"
+            android:enabled="${bundledCoreEnabled}"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the Dice!Next server and connected adapters" />
+        </service>
+
+        <service
+            android:name=".CoreService4"
+            android:process=":core4"
+            android:enabled="${bundledCoreEnabled}"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the Dice!Next server and connected adapters" />
+        </service>
+
+        <service
+            android:name=".CoreService5"
+            android:process=":core5"
+            android:enabled="${bundledCoreEnabled}"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the Dice!Next server and connected adapters" />
+        </service>
+
+        <service
+            android:name=".CoreService6"
+            android:process=":core6"
+            android:enabled="${bundledCoreEnabled}"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the Dice!Next server and connected adapters" />
+        </service>
+
+        <service
+            android:name=".CoreService7"
+            android:process=":core7"
+            android:enabled="${bundledCoreEnabled}"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the Dice!Next server and connected adapters" />
+        </service>
+
+        <service
+            android:name=".CoreService8"
+            android:process=":core8"
+            android:enabled="${bundledCoreEnabled}"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the Dice!Next server and connected adapters" />
+        </service>
+
         <receiver
             android:name=".BootReceiver"
             android:enabled="${bundledCoreEnabled}"

@@ -17,8 +17,6 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Toast
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
-import java.io.File
 
 /**
  * 厂商省电会冻进程或断后台网，适配器长连接就会反复上下线。
@@ -34,6 +32,7 @@ object KeepAlive {
     const val ITEM_NOTIFICATION = "notification"
 
     private const val WATCHDOG_MS = 12 * 60 * 1000L
+    private const val START_INTERVAL_MS = 1500L
     private const val MIUI_OP_AUTO_START = 10008
 
     data class Flag(val on: Boolean, val detectable: Boolean)
@@ -67,38 +66,30 @@ object KeepAlive {
         return pm.isIgnoringBatteryOptimizations(ctx.packageName)
     }
 
+    /**
+     * The App was opened or the device started: brings up the cores that start
+     * by themselves, one after another. The others wait for the user.
+     */
+    fun startWithApp(ctx: Context) {
+        val app = ctx.applicationContext
+        if (!App.hasBundledCore(app)) return
+        var delayMs = 0L
+        for (core in Core.all(app)) {
+            val running = core.pid() != null
+            if (core.autostart) {
+                core.start(delayMs)
+                if (!running) delayMs += START_INTERVAL_MS
+            } else if (!running) {
+                core.stopped = true
+            }
+        }
+    }
+
+    /** Brings up again the cores that are meant to run. */
     fun ensureService(ctx: Context) {
         val app = ctx.applicationContext
         if (!App.hasBundledCore(app)) return
-        val intent = Intent(app, CoreService::class.java)
-        try {
-            ContextCompat.startForegroundService(app, intent)
-        } catch (_: Exception) {
-            try {
-                app.startService(intent)
-            } catch (_: Exception) {
-            }
-        }
-        scheduleWatchdog(app)
-    }
-
-    fun findCoreProcessPid(ctx: Context): Int? {
-        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return null
-        val target = "${ctx.packageName}:core"
-        return am.runningAppProcesses?.firstOrNull { it.processName == target }?.pid
-    }
-
-    fun isCoreRunning(ctx: Context): Boolean {
-        val app = ctx.applicationContext
-        if (!App.hasBundledCore(app)) return false
-        val procPid = findCoreProcessPid(app) ?: return false
-        val pidFile = File(app.filesDir, CoreService.PID_FILE)
-        val recorded = try {
-            if (pidFile.isFile) pidFile.readText().trim().toIntOrNull() else null
-        } catch (_: Exception) {
-            null
-        }
-        return recorded != null && recorded == procPid
+        Core.all(app).filterNot { it.stopped }.forEach { it.start() }
     }
 
     fun scheduleWatchdog(ctx: Context) {

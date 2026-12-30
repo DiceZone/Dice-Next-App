@@ -33,6 +33,19 @@ enum AuthGatePhase {
   authenticated,
 }
 
+extension on LocalCore {
+  /// Takes over what the platform reports. Returns whether anything changed.
+  bool _apply(BundledCoreStatus snap) {
+    final before = (_name, _running, _autostart, _dataDir);
+    _name = snap.name;
+    _running = snap.running;
+    _autostart = snap.autostart;
+    _dataDir = snap.stateDir;
+    if (snap.running) _closed = false;
+    return before != (_name, _running, _autostart, _dataDir);
+  }
+}
+
 /// A saved Dice!Next core endpoint with a user-defined remark name and optional
 /// panel password for seamless multi-core switching.
 class CoreConnectionProfile {
@@ -41,12 +54,17 @@ class CoreConnectionProfile {
     required this.name,
     required this.url,
     this.password = '',
+    this.localCore,
   });
 
   final String id;
   final String name;
   final String url;
   final String password;
+
+  /// Id of the local core this entry belongs to. Entries saved before cores
+  /// could be added have none; see `AppState._localCoreIdOf`.
+  final String? localCore;
 
   CoreConnectionProfile copyWith({
     String? name,
@@ -58,6 +76,7 @@ class CoreConnectionProfile {
         name: name ?? this.name,
         url: url ?? this.url,
         password: password ?? this.password,
+        localCore: localCore,
       );
 
   Map<String, dynamic> toJson() => {
@@ -65,6 +84,7 @@ class CoreConnectionProfile {
         'name': name,
         'url': url,
         if (password.isNotEmpty) 'password': password,
+        'localCore': ?localCore,
       };
 
   factory CoreConnectionProfile.fromJson(Map<String, dynamic> json) {
@@ -79,8 +99,56 @@ class CoreConnectionProfile {
       name: json['name']?.toString().trim() ?? '',
       url: normalized,
       password: json['password']?.toString() ?? '',
+      localCore: json['localCore']?.toString(),
     );
   }
+}
+
+/// What the App is doing with a local core at the moment.
+enum LocalCoreTask { none, starting, restarting, stopping, deleting }
+
+/// A core on this device that the App starts and stops: the one that ships
+/// with the App, or one the user added.
+class LocalCore {
+  LocalCore._(this.id);
+
+  final String id;
+  bool get isMain => id == mainCoreId;
+
+  String _name = '';
+
+  bool? _running;
+
+  /// Process liveness; null if unknown.
+  bool? get running => _running;
+
+  String? _url;
+
+  /// Last discovered loopback address.
+  String? get url => _url;
+
+  VersionInfo? _version;
+
+  /// Runtime-probed version, independent of the core the App is connected to.
+  VersionInfo? get version => _version;
+
+  bool _autostart = true;
+
+  /// Whether the core starts together with the App.
+  bool get autostart => _autostart;
+
+  String? _dataDir;
+  String? get dataDir => _dataDir;
+
+  LocalCoreTask _task = LocalCoreTask.none;
+  LocalCoreTask get task => _task;
+  bool get busy => _task != LocalCoreTask.none;
+
+  bool _closed = false;
+
+  /// Stopped on purpose, by the user or because it does not start with the
+  /// App, rather than exited unexpectedly.
+  bool get closed => _running == false && _closed;
 }
 
 class AppState extends ChangeNotifier {
@@ -139,49 +207,61 @@ class AppState extends ChangeNotifier {
   VersionInfo? _coreVersion;
   VersionInfo? get coreVersion => _coreVersion;
 
-  bool _hasBundledCore = false;
+  List<LocalCore> _localCores = const [];
   bool _hasConfiguredCore = false;
-  String? _bundledCoreUrl;
-  VersionInfo? _bundledCoreVersion;
-  bool? _bundledCoreRunning;
+
+  /// The cores on this device, the one that ships with the App first. Empty in
+  /// a client without a core.
+  List<LocalCore> get localCores => List.unmodifiable(_localCores);
+
+  LocalCore? localCore(String id) =>
+      _localCores.where((c) => c.id == id).firstOrNull;
+
+  LocalCore? get _mainCore => localCore(mainCoreId);
 
   /// Whether this App installation ships with a local bundled core.
-  bool get hasBundledCore => _hasBundledCore || _bundledCoreUrl != null;
+  bool get hasBundledCore => _localCores.isNotEmpty;
 
   /// Whether the user has previously connected to or saved a core address
   /// (or this App bundles a local core). Standalone clients that have never
   /// connected yet show a clean Welcome/Connect page instead of an error screen.
   bool get hasConfiguredCore => _hasConfiguredCore || hasBundledCore;
 
-  /// Last discovered loopback URL of the local bundled core, if any.
-  String? get bundledCoreUrl => _bundledCoreUrl;
+  /// Last discovered loopback URL of the core that ships with the App, if any.
+  String? get bundledCoreUrl => _mainCore?.url;
 
-  /// Runtime-probed version of the local bundled core (independent of whichever
-  /// remote core is currently active).
-  VersionInfo? get bundledCoreVersion => _bundledCoreVersion;
+  /// Version of the core that ships with the App (independent of whichever core
+  /// is currently active).
+  VersionInfo? get bundledCoreVersion => _mainCore?.version;
 
-  /// Process liveness of the local bundled core (`null` if unknown / unbundled).
-  bool? get bundledCoreRunning => _bundledCoreRunning;
+  /// Process liveness of the core that ships with the App (`null` if unknown /
+  /// unbundled).
+  bool? get bundledCoreRunning => _mainCore?.running;
 
-  /// Whether the active connection currently targets this App's local bundled core.
-  bool get isConnectedToBundledCore =>
-      _bundledCoreUrl != null && _coreUrl == _bundledCoreUrl;
+  /// The local core the App is connected to, or would be if it were running.
+  LocalCore? get activeLocalCore {
+    final id = _localCoreIdOf(activeConnection);
+    final own = id == null ? null : localCore(id);
+    if (own != null && (own.url == null || own.url == _coreUrl)) return own;
+    return _localCores.where((c) => c.url == _coreUrl).firstOrNull;
+  }
+
+  /// Whether the active connection currently targets a core on this device that
+  /// belongs to this App.
+  bool get isConnectedToBundledCore => activeLocalCore?.url == _coreUrl;
 
   /// Whether the active connection targets a core other than this App's local
-  /// bundled core (a remote core, or any core in a standalone client).
+  /// cores (a remote core, or any core in a standalone client).
   bool get isConnectedToRemoteCore => !isConnectedToBundledCore;
 
-  bool _restartingCore = false;
-  String? _restartingTargetUrl;
+  bool _restartingRemote = false;
 
-  /// True while a user-initiated core restart is in progress and waiting for
-  /// reconnection.
-  bool get restartingCore => _restartingCore;
-
-  /// True when the ongoing restart specifically targets the local bundled core.
-  bool get restartingBundledCore =>
-      _restartingCore &&
-      (_restartingTargetUrl == null || _restartingTargetUrl == _bundledCoreUrl);
+  /// True while a user-initiated start or restart of the core the App is
+  /// connected to is in progress and waiting for reconnection.
+  bool get restartingCore =>
+      _restartingRemote ||
+      const {LocalCoreTask.starting, LocalCoreTask.restarting}
+          .contains(activeLocalCore?.task);
 
   bool _updateAvailable = false;
   bool _appUpdateAvailable = false;
@@ -199,18 +279,19 @@ class AppState extends ChangeNotifier {
     VersionInfo? version,
     bool? running,
   }) {
-    _hasBundledCore = hasBundledCore;
-    _bundledCoreUrl =
-        url == null ? null : CoreApiClient.normalizeBaseUrl(url);
-    _bundledCoreVersion = version;
-    _bundledCoreRunning = running;
+    _localCores = [
+      if (hasBundledCore)
+        LocalCore._(mainCoreId)
+          .._url = url == null ? null : CoreApiClient.normalizeBaseUrl(url)
+          .._version = version
+          .._running = running,
+    ];
     notifyListeners();
   }
 
   @visibleForTesting
-  void debugSetRestartingCore(bool value, {String? targetUrl}) {
-    _restartingCore = value;
-    _restartingTargetUrl = targetUrl;
+  void debugSetRestartingCore(bool value) {
+    _restartingRemote = value;
     notifyListeners();
   }
 
@@ -387,18 +468,31 @@ class AppState extends ChangeNotifier {
     }
 
     if (discoverLocalCore) {
-      if (AndroidBridge.isAndroid) {
-        _hasBundledCore = await AndroidBridge.ensureCoreStarted();
+      final hasCore = AndroidBridge.isAndroid
+          ? await AndroidBridge.ensureCoreStarted()
+          : CoreDiscovery.unixBundledCoreUrl != null;
+      final snaps = await BundledCoreHost.instance.list();
+      _localCores = [
+        for (final snap in snaps)
+          if (snap.bundled) _coreFrom(snap),
+      ];
+      if (_localCores.isEmpty && hasCore) _localCores = [LocalCore._(mainCoreId)];
+      final active = _localCoreIdOf(activeProf);
+      for (final snap in snaps) {
+        final core = localCore(snap.id);
+        final url = _localPanelUrl(snap);
+        if (core == null) continue;
+        // A saved remote profile should never wait for or switch to a local
+        // service.
+        if (url != null) {
+          _rememberLocalCore(core, url,
+              activate: active == core.id ||
+                  active == null && activeProf.url == url);
+        }
       }
-      final snap = await BundledCoreHost.instance.status();
-      _hasBundledCore = _hasBundledCore ||
-          snap?.bundled == true || CoreDiscovery.unixBundledCoreUrl != null;
-      if (_hasBundledCore) _bundledCoreRunning = snap?.running;
-      final url = _localPanelUrl(snap);
-      // A saved remote profile should never wait for or switch to a local service.
-      final local = _isLocalProfile(activeProf) || activeProf.url == url;
-      if (url != null) _rememberBundledCore(url, activate: local);
-      _startingBundledCore = autoProbe && _hasBundledCore && local;
+      final core = active == null ? activeLocalCore : localCore(active);
+      _startingBundledCore =
+          autoProbe && core != null && (core.running == true || core.autostart);
     }
     await _persistConnections();
     api.setBaseUrl(_coreUrl);
@@ -407,7 +501,40 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     if (autoProbe) {
+      if (discoverLocalCore) unawaited(_startAddedCores());
       await _probeCore(startup: _startingBundledCore);
+    }
+  }
+
+  /// Starts the added cores that start with the App, one after another. The
+  /// main core is started before Flutter runs, and Android starts all of them.
+  Future<void> _startAddedCores() async {
+    final host = BundledCoreHost.instance;
+    if (host.startsAddedCores) return;
+    final active = _localCoreIdOf(activeConnection);
+    final ids = [
+      for (final core in _localCores)
+        if (!core.isMain && core.autostart && core.running != true) core.id,
+    ]..sort((a, b) => a == active ? -1 : b == active ? 1 : 0);
+    for (final id in ids) {
+      if (_disposed) return;
+      final core = localCore(id);
+      // Started or closed by the user in the meantime.
+      if (core == null || core.busy || core._closed || core.running == true) continue;
+      // The start screen already waits for the core the App connects to.
+      if (id != active) {
+        core._task = LocalCoreTask.starting;
+        notifyListeners();
+      }
+      try {
+        await host.startAndWait(id);
+      } catch (e) {
+        debugPrint('Core $id not started: $e');
+      }
+      if (id != active) core._task = LocalCoreTask.none;
+      if (_disposed) return;
+      await refreshBundledCoreStatus();
+      notifyListeners();
     }
   }
 
@@ -416,11 +543,47 @@ class AppState extends ChangeNotifier {
 
   static const _loopbackHosts = {'127.0.0.1', '::1', 'localhost'};
 
-  bool _isLocalProfile(CoreConnectionProfile? profile) =>
-      profile != null &&
-      (const {'default', 'android-local', 'desktop-local'}.contains(profile.id) ||
-          profile.id.startsWith('bundled-local-')) &&
-      _loopbackHosts.contains(Uri.tryParse(profile.url)?.host);
+  /// The local core a saved connection belongs to, or null for any other core.
+  String? _localCoreIdOf(CoreConnectionProfile? profile) {
+    if (profile == null) return null;
+    // A user may have edited an entry the App made into a remote one.
+    if (!_loopbackHosts.contains(Uri.tryParse(profile.url)?.host)) return null;
+    if (profile.localCore != null) return profile.localCore;
+    return const {'default', 'android-local', 'desktop-local'}
+                .contains(profile.id) ||
+            profile.id.startsWith('bundled-local-')
+        ? mainCoreId
+        : null;
+  }
+
+  /// The local core [profile] connects to, for showing it in lists.
+  LocalCore? localCoreOf(CoreConnectionProfile profile) {
+    final id = _localCoreIdOf(profile);
+    final core = id == null ? null : localCore(id);
+    // Left from before the core was found under another address.
+    if (profile.id == 'default' && core?.url != null && core!.url != profile.url) {
+      return null;
+    }
+    return core;
+  }
+
+  /// Name shown for a local core: the one in the saved connections, which the
+  /// user can change, or the one it was created with.
+  String localCoreName(LocalCore core) {
+    final saved = _connections
+        .where((c) => c.id != 'default' && _localCoreIdOf(c) == core.id)
+        .firstOrNull;
+    if (saved != null && saved.name.isNotEmpty) return saved.name;
+    if (core._name.isNotEmpty) return core._name;
+    return appTr(AndroidBridge.isAndroid
+        ? 'app_native.ui.app_state.s001'
+        : 'app_native.desktop.local_core');
+  }
+
+  LocalCore _coreFrom(BundledCoreStatus snap) =>
+      LocalCore._(snap.id)
+        .._apply(snap)
+        .._closed = !snap.running && !snap.autostart;
 
   String? _localPanelUrl(BundledCoreStatus? snap) {
     // The previous run's .panel-url may now belong to a live WebView.
@@ -434,14 +597,16 @@ class AppState extends ChangeNotifier {
 
   // Only probe the listener reported by the running service, even on retry.
   Future<AuthStatus> _waitForBundledCore(int revision) async {
+    final id = activeLocalCore?.id ?? mainCoreId;
     while (revision == _authProbeRevision && _startingBundledCore) {
-      final snap = await BundledCoreHost.instance.status();
+      final snap = await BundledCoreHost.instance.status(id);
       if (revision != _authProbeRevision || !_startingBundledCore) break;
-      if (snap?.bundled == true) _bundledCoreRunning = snap!.running;
+      final core = localCore(id);
+      if (snap != null && snap.bundled) core?._apply(snap);
       final url = _localPanelUrl(snap);
-      if (url != null) {
-        if (url != _coreUrl || url != _bundledCoreUrl) {
-          _rememberBundledCore(url, activate: true);
+      if (url != null && core != null) {
+        if (url != _coreUrl || url != core.url) {
+          _rememberLocalCore(core, url, activate: true);
           await _persistConnections();
           if (revision != _authProbeRevision || !_startingBundledCore) break;
         }
@@ -450,16 +615,13 @@ class AppState extends ChangeNotifier {
             timeout: const Duration(seconds: 2),
           );
           if (revision == _authProbeRevision && _startingBundledCore) {
-            _bundledCoreRunning = true;
+            core._running = true;
           }
           return result;
         } on CoreUnreachableException {
           // Not listening yet.
         } on ApiException catch (error) {
-          // The local listener can answer before its status is ready.
-          if (error.code != 200 && (error.code < 500 || error.code >= 600)) {
-            rethrow;
-          }
+          if (error.code < 500 || error.code >= 600) rethrow;
         }
       }
       await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -470,10 +632,8 @@ class AppState extends ChangeNotifier {
   void handleWsConnectionChanged(bool connected) {
     if (connected) {
       _coreDisconnected = false;
-      if (isConnectedToBundledCore) {
-        _bundledCoreRunning = true;
-      }
-    } else if (hasBundledCore && !_restartingCore) {
+      if (isConnectedToBundledCore) activeLocalCore?._running = true;
+    } else if (hasBundledCore && !restartingCore) {
       unawaited(refreshBundledCoreStatus());
     }
     notifyListeners();
@@ -488,7 +648,7 @@ class AppState extends ChangeNotifier {
   }
 
   void markCoreDisconnected() {
-    if (_restartingCore) return;
+    if (restartingCore) return;
     if (hasBundledCore) {
       unawaited(refreshBundledCoreStatus());
     }
@@ -528,6 +688,7 @@ class AppState extends ChangeNotifier {
     CoreConnectionProfile? activate,
     bool reconnect = false,
     bool followBundled = false,
+    bool verify = true,
   }) async {
     if (_changingCoreConnection) {
       throw CoreUnreachableException(appTr('header.connecting'));
@@ -539,7 +700,7 @@ class AppState extends ChangeNotifier {
       final shouldVerify = activate != null &&
           (addressChanged || _authPhase == AuthGatePhase.unreachable);
       AuthStatus? verifiedStatus;
-      if (shouldVerify && !followBundled) {
+      if (shouldVerify && verify && !followBundled) {
         try {
           verifiedStatus = await api.probeCoreAddress(activate.url);
         } catch (error) {
@@ -624,11 +785,17 @@ class AppState extends ChangeNotifier {
     final label = name.trim().isNotEmpty
         ? name.trim()
         : _defaultNameForUrl(normalized);
-    final updated = profile.copyWith(
+    final own = localCoreOf(profile);
+    final updated = CoreConnectionProfile(
+      id: profile.id,
       name: label,
       url: normalized,
-      password: password,
+      password: password ?? profile.password,
+      localCore: normalized == profile.url ? profile.localCore : null,
     );
+    if (own != null && !own.isMain && normalized == profile.url) {
+      await _renameAddedCore(own, label);
+    }
     final reconnect = id == _activeConnectionId && normalized != _coreUrl;
     await _applyConnections(
       [for (final c in _connections) c.id == id ? updated : c],
@@ -651,51 +818,63 @@ class AppState extends ChangeNotifier {
   Future<void> selectConnection(String id, {bool reconnect = true}) async {
     final target = _connections.where((c) => c.id == id).firstOrNull;
     if (target == null) return;
+    // A stopped local core cannot answer; its page offers to start it.
+    final stopped = localCoreOf(target)?.running == false;
     await _applyConnections(
       _connections,
       activate: target,
       reconnect: reconnect,
+      verify: !stopped,
     );
   }
 
-  // Keep the bundled core in the switcher even while managing a remote core.
+  // Keep the local cores in the switcher even while managing a remote core.
   // An existing, user-created connection must not be rewritten on a port change.
   ({CoreConnectionProfile local, List<CoreConnectionProfile> profiles})
-      _bundledProfiles(String url) {
-    final id = AndroidBridge.isAndroid ? 'android-local' : 'desktop-local';
+      _localProfiles(LocalCore core, String url) {
     final managed = _connections
-        .where((c) => c.id != 'default' && _isLocalProfile(c))
+        .where((c) => c.id != 'default' && _localCoreIdOf(c) == core.id)
         .firstOrNull;
-    final existing = _connections.where((c) => c.url == url).firstOrNull;
+    // The address may also be an outdated one of another local core.
+    final existing = _connections
+        .where((c) =>
+            c.url == url &&
+            (_localCoreIdOf(c) == null || _localCoreIdOf(c) == core.id))
+        .firstOrNull;
     if (existing != null && (managed == null || managed == existing)) {
       return (local: existing, profiles: _connections);
     }
+    final id = core.isMain
+        ? (AndroidBridge.isAndroid ? 'android-local' : 'desktop-local')
+        : 'local-core-${core.id}';
     final local = existing ??
         managed?.copyWith(url: url) ??
         CoreConnectionProfile(
           // A user may have edited an old auto-created entry into a remote one.
-          id: _connections.any((c) => c.id == id)
-              ? 'bundled-local-${DateTime.now().microsecondsSinceEpoch}'
-              : id,
-          name: appTr(AndroidBridge.isAndroid
-              ? 'app_native.ui.app_state.s001'
-              : 'app_native.desktop.local_core'),
+          id: !_connections.any((c) => c.id == id)
+              ? id
+              : '${core.isMain ? 'bundled-local' : id}'
+                  '-${DateTime.now().microsecondsSinceEpoch}',
+          name: localCoreName(core),
           url: url,
+          localCore: core.isMain ? null : core.id,
         );
+    final rest = [
+      for (final c in _connections)
+        if (c != managed && c != existing) c,
+    ];
+    if (core.isMain) return (local: local, profiles: [local, ...rest]);
+    final at = _connections.indexWhere((c) => c == managed || c == existing);
     return (
       local: local,
-      profiles: [
-        local,
-        for (final c in _connections)
-          if (c != managed && c != existing) c,
-      ],
+      profiles: rest..insert(at < 0 ? rest.length : at.clamp(0, rest.length), local),
     );
   }
 
-  void _rememberBundledCore(String url, {required bool activate}) {
-    final next = _bundledProfiles(url);
-    if (_bundledCoreUrl != url) _bundledCoreVersion = null;
-    _bundledCoreUrl = url;
+  void _rememberLocalCore(LocalCore core, String url, {required bool activate}) {
+    final next = _localProfiles(core, url);
+    if (core._url != url) core._version = null;
+    core._url = url;
     _connections = next.profiles;
     if (activate) {
       _activeConnectionId = next.local.id;
@@ -704,41 +883,37 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// Refreshes OS-level process status of the local bundled core.
+  /// Refreshes OS-level process status of the local cores.
   Future<void> refreshBundledCoreStatus({bool probeVersion = false}) async {
     try {
-      final snap = await BundledCoreHost.instance.status();
-      if (snap != null) {
+      final snaps = await BundledCoreHost.instance.list();
+      if (snaps.isNotEmpty) {
         var changed = false;
-        if (_hasBundledCore != snap.bundled) {
-          _hasBundledCore = snap.bundled;
+        final bundled = snaps.where((snap) => snap.bundled).toList();
+        final ids = {for (final snap in bundled) snap.id};
+        if (_localCores.any((c) => !ids.contains(c.id)) ||
+            ids.length != _localCores.length) {
+          _localCores = [
+            for (final snap in bundled) localCore(snap.id) ?? _coreFrom(snap),
+          ];
           changed = true;
         }
-        if (!snap.bundled) {
-          if (_bundledCoreRunning != null ||
-              _bundledCoreUrl != null ||
-              _bundledCoreVersion != null) {
-            _bundledCoreRunning = null;
-            _bundledCoreUrl = null;
-            _bundledCoreVersion = null;
-            changed = true;
-          }
-        } else {
-          if (_bundledCoreRunning != snap.running) {
-            _bundledCoreRunning = snap.running;
-            changed = true;
-          }
+        for (final snap in bundled) {
+          final core = localCore(snap.id);
+          if (core == null) continue;
+          // The operation itself reports what became of the core.
+          if (core.busy) continue;
+          if (core._apply(snap)) changed = true;
           final url = _localPanelUrl(snap);
           if (url != null &&
               !_startingBundledCore &&
-              !_restartingCore &&
               !_changingCoreConnection &&
-              (url != _bundledCoreUrl ||
-                  !_connections.any((c) => c.url == url))) {
-            final follow = _isLocalProfile(activeConnection) && _coreUrl != url;
-            final next = _bundledProfiles(url);
-            if (_bundledCoreUrl != url) _bundledCoreVersion = null;
-            _bundledCoreUrl = url;
+              (url != core._url || !_connections.any((c) => c.url == url))) {
+            final follow =
+                _localCoreIdOf(activeConnection) == core.id && _coreUrl != url;
+            final next = _localProfiles(core, url);
+            if (core._url != url) core._version = null;
+            core._url = url;
             await _applyConnections(
               next.profiles,
               activate: follow ? next.local : null,
@@ -751,147 +926,260 @@ class AppState extends ChangeNotifier {
         if (changed) notifyListeners();
       }
     } catch (_) {}
-    if (probeVersion &&
-        _bundledCoreUrl != null &&
-        _bundledCoreRunning != false) {
-      await refreshBundledCoreVersion();
+    if (probeVersion) {
+      await Future.wait([
+        for (final core in _localCores)
+          if (core.url != null && core.running != false) _refreshVersion(core),
+      ]);
     }
   }
 
-  /// Probes `/api/system/status` of the local bundled core without disturbing
-  /// the active remote core connection or auth state.
+  /// Probes `/api/system/status` of the core that ships with the App without
+  /// disturbing the active remote core connection or auth state.
   Future<void> refreshBundledCoreVersion() async {
-    if (isConnectedToBundledCore && _coreVersion != null) {
-      if (_bundledCoreVersion != _coreVersion) {
-        _bundledCoreVersion = _coreVersion;
+    if (_mainCore?.url == null) {
+      await refreshBundledCoreStatus(probeVersion: false);
+    }
+    final core = _mainCore;
+    if (core != null) await _refreshVersion(core);
+  }
+
+  Future<void> _refreshVersion(LocalCore core) async {
+    if (core == activeLocalCore && isConnectedToBundledCore && _coreVersion != null) {
+      if (core._version != _coreVersion) {
+        core._version = _coreVersion;
         notifyListeners();
       }
       return;
     }
-    if (_bundledCoreUrl == null) {
-      await refreshBundledCoreStatus(probeVersion: false);
-    }
-    final target = _bundledCoreUrl;
-    if (target == null || _bundledCoreRunning == false) return;
+    final target = core.url;
+    if (target == null || core.running == false) return;
     try {
       final ver = await api.fetchSystemStatusAt(target);
-      if (target != _bundledCoreUrl) return;
-      _bundledCoreVersion = ver;
-      _bundledCoreRunning = true;
+      if (target != core.url) return;
+      core._version = ver;
+      if (!core.busy) core._running = true;
       notifyListeners();
     } catch (_) {
       await refreshBundledCoreStatus(probeVersion: false);
     }
   }
 
-  /// Restarts (or starts, if stopped/crashed) the local bundled core without
-  /// killing the Flutter UI, polling until it comes back online.
-  Future<({bool ok, String? error})> restartBundledCore({
+  /// Starts a stopped local core, polling until it is reachable.
+  Future<({bool ok, String? error})> startLocalCore(String id) =>
+      _bringUp(id, LocalCoreTask.starting, BundledCoreHost.instance.start,
+          // The first start unpacks the core's files.
+          timeout: const Duration(seconds: 60));
+
+  /// Restarts (or starts, if stopped/crashed) a local core without killing the
+  /// Flutter UI, polling until it comes back online.
+  Future<({bool ok, String? error})> restartLocalCore(
+    String id, {
     Duration timeout = const Duration(seconds: 25),
     Duration pollInterval = const Duration(milliseconds: 300),
+  }) =>
+      _bringUp(id, LocalCoreTask.restarting, BundledCoreHost.instance.restart,
+          timeout: timeout, pollInterval: pollInterval);
+
+  Future<({bool ok, String? error})> _bringUp(
+    String id,
+    LocalCoreTask task,
+    Future<bool> Function(String id) launch, {
+    required Duration timeout,
+    Duration pollInterval = const Duration(milliseconds: 300),
   }) async {
-    if (_restartingCore) return (ok: false, error: null);
-    final wasConnectedToBundled = isConnectedToBundledCore ||
-        (_bundledCoreUrl == null && hasBundledCore && _isLocalProfile(activeConnection));
-    _restartingCore = true;
-    _restartingTargetUrl = _bundledCoreUrl;
-    _coreDisconnected = false;
+    final core = localCore(id);
+    if (core == null || core.busy) return (ok: false, error: null);
+    final active = activeLocalCore == core;
+    core._task = task;
+    core._closed = false;
+    if (active) _coreDisconnected = false;
     notifyListeners();
 
-    if (wasConnectedToBundled) {
-      await ws.disconnect();
-    }
+    if (active) await ws.disconnect();
 
     var launched = false;
     try {
-      launched = await BundledCoreHost.instance.restart();
-    } catch (_) {
-      launched = false;
+      launched = await launch(id);
+    } catch (e) {
+      debugPrint('Core $id not launched: $e');
     }
     if (!launched) {
-      _restartingCore = false;
-      _restartingTargetUrl = null;
+      core._task = LocalCoreTask.none;
+      if (active) _coreDisconnected = true;
       await refreshBundledCoreStatus();
       notifyListeners();
       return (ok: false, error: appTr('core.restart_failed'));
     }
 
     final deadline = DateTime.now().add(timeout);
-    String? discoveredUrl;
+    String? url;
     VersionInfo? readyVersion;
+    var ready = false;
 
-    while (DateTime.now().isBefore(deadline)) {
-      final snap = await BundledCoreHost.instance.status();
-      if (snap != null) {
-        _hasBundledCore = snap.bundled;
-        _bundledCoreRunning = snap.running;
-      }
-      discoveredUrl = _localPanelUrl(snap);
-      if (discoveredUrl != null) {
-        _restartingTargetUrl = discoveredUrl;
+    while (!ready && DateTime.now().isBefore(deadline) && !_disposed) {
+      final snap = await BundledCoreHost.instance.status(id);
+      if (snap != null) core._apply(snap);
+      url = _localPanelUrl(snap);
+      if (url != null) {
         try {
-          readyVersion = await api.fetchSystemStatusAt(discoveredUrl);
-          break;
+          readyVersion = await api.fetchSystemStatusAt(url);
+          ready = true;
+        } on ApiException catch (e) {
+          // A core the App is not signed in to, such as a new one, is ready too.
+          ready = e.code == 401 || e.code == 403;
         } catch (_) {}
       }
-      await Future<void>.delayed(pollInterval);
+      if (!ready) await Future<void>.delayed(pollInterval);
     }
 
-    if (readyVersion != null && discoveredUrl != null) {
-      _rememberBundledCore(discoveredUrl, activate: wasConnectedToBundled);
-      _bundledCoreVersion = readyVersion;
-      _bundledCoreRunning = true;
+    // The user may have moved to another connection while the core started.
+    final stillActive = active && activeLocalCore == core;
+    if (ready && url != null) {
+      _rememberLocalCore(core, url, activate: stillActive);
+      core._version = readyVersion ?? core._version;
+      core._running = true;
       await _persistConnections();
-      if (wasConnectedToBundled) {
-        await _probeCore(allowAutoLogin: true);
-      }
-      _restartingCore = false;
-      _restartingTargetUrl = null;
+      if (stillActive) await _probeCore(allowAutoLogin: true);
+      core._task = LocalCoreTask.none;
       notifyListeners();
       return (ok: true, error: null);
     }
 
-    await refreshBundledCoreStatus();
-    if (wasConnectedToBundled) {
+    core._task = LocalCoreTask.none;
+    if (stillActive) {
       // The old port may now serve a different process.
       _authPhase = AuthGatePhase.unreachable;
       _coreDisconnected = true;
     }
-    _restartingCore = false;
-    _restartingTargetUrl = null;
+    await refreshBundledCoreStatus();
     notifyListeners();
     return (ok: false, error: appTr('core.restart_timeout'));
   }
 
+  /// Shuts a local core down. The App keeps the connection and stays on the
+  /// current page, where the core can be started again.
+  Future<({bool ok, String? error})> stopLocalCore(String id) async {
+    final core = localCore(id);
+    if (core == null || core.busy) return (ok: false, error: null);
+    final active = isConnectedToBundledCore && activeLocalCore == core;
+    core._task = LocalCoreTask.stopping;
+    notifyListeners();
+    if (active) await ws.disconnect();
+    var stopped = false;
+    try {
+      stopped = await BundledCoreHost.instance.stop(id);
+    } catch (e) {
+      debugPrint('Core $id not stopped: $e');
+    }
+    core._task = LocalCoreTask.none;
+    if (stopped) {
+      core._running = false;
+      core._closed = true;
+      if (active) _coreDisconnected = true;
+    } else {
+      await refreshBundledCoreStatus();
+      if (active && core.running == true) await _probeCore();
+    }
+    notifyListeners();
+    return (
+      ok: stopped,
+      error: stopped ? null : appTr('app_native.local_core.stop_failed'),
+    );
+  }
+
+  Future<void> setLocalCoreAutostart(String id, bool enabled) async {
+    await BundledCoreHost.instance.setAutostart(id, enabled);
+    localCore(id)?._autostart = enabled;
+    notifyListeners();
+  }
+
+  /// Adds a core with empty data to the list and returns its id. It is stopped
+  /// until [startLocalCore] starts it.
+  Future<String> createLocalCore(String name) async {
+    final id = await BundledCoreHost.instance.create(name.trim());
+    await refreshBundledCoreStatus();
+    return id;
+  }
+
+  Future<void> renameLocalCore(String id, String name) async {
+    final core = localCore(id);
+    final label = name.trim();
+    if (core == null || label.isEmpty) return;
+    if (!core.isMain) await _renameAddedCore(core, label);
+    _connections = [
+      for (final c in _connections)
+        c.id != 'default' && _localCoreIdOf(c) == id ? c.copyWith(name: label) : c,
+    ];
+    await _persistConnections();
+    notifyListeners();
+  }
+
+  Future<void> _renameAddedCore(LocalCore core, String name) async {
+    await BundledCoreHost.instance.rename(core.id, name);
+    core._name = name;
+  }
+
+  /// Stops an added core and deletes it with all its data.
+  Future<void> deleteLocalCore(String id) async {
+    final core = localCore(id);
+    if (core == null || core.isMain || core.busy) return;
+    final wasActive = _localCoreIdOf(activeConnection) == id;
+    core._task = LocalCoreTask.deleting;
+    notifyListeners();
+    if (wasActive) await ws.disconnect();
+    try {
+      await BundledCoreHost.instance.delete(id);
+    } catch (_) {
+      core._task = LocalCoreTask.none;
+      await refreshBundledCoreStatus();
+      if (wasActive) _coreDisconnected = core.running != true;
+      notifyListeners();
+      rethrow;
+    }
+    while (_changingCoreConnection) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    _localCores = [for (final c in _localCores) if (c != core) c];
+    final rest = [
+      for (final c in _connections)
+        if (_localCoreIdOf(c) != id) c,
+    ];
+    final next = !wasActive || rest.isEmpty
+        ? null
+        : rest.where((c) => _localCoreIdOf(c) == mainCoreId).firstOrNull ??
+            rest.first;
+    await _applyConnections(rest,
+        activate: next, reconnect: next != null, verify: false);
+  }
+
   /// Gracefully restarts the currently connected core (local bundled via
-  /// [restartBundledCore], or remote/standalone via `POST /api/system/restart`)
+  /// [restartLocalCore], or remote/standalone via `POST /api/system/restart`)
   /// and waits for it to come back online.
   Future<({bool ok, String? error})> restartConnectedCore({
     Duration timeout = const Duration(seconds: 30),
     Duration initialDelay = const Duration(milliseconds: 900),
     Duration pollInterval = const Duration(milliseconds: 400),
   }) async {
-    if (_restartingCore) return (ok: false, error: null);
+    if (restartingCore) return (ok: false, error: null);
     if (isConnectedToBundledCore) {
-      return restartBundledCore(timeout: timeout, pollInterval: pollInterval);
+      return restartLocalCore(activeLocalCore!.id,
+          timeout: timeout, pollInterval: pollInterval);
     }
 
     final targetUrl = _coreUrl;
-    _restartingCore = true;
-    _restartingTargetUrl = targetUrl;
+    _restartingRemote = true;
     _coreDisconnected = false;
     notifyListeners();
 
     try {
       await api.restartCore();
     } on ApiException catch (e) {
-      _restartingCore = false;
-      _restartingTargetUrl = null;
+      _restartingRemote = false;
       notifyListeners();
       return (ok: false, error: e.message);
     } catch (e) {
-      _restartingCore = false;
-      _restartingTargetUrl = null;
+      _restartingRemote = false;
       notifyListeners();
       return (ok: false, error: e.toString());
     }
@@ -906,8 +1194,7 @@ class AppState extends ChangeNotifier {
     var recovered = false;
     while (DateTime.now().isBefore(deadline)) {
       if (_coreUrl != targetUrl) {
-        _restartingCore = false;
-        _restartingTargetUrl = null;
+        _restartingRemote = false;
         notifyListeners();
         return (ok: true, error: null);
       }
@@ -922,8 +1209,7 @@ class AppState extends ChangeNotifier {
     if (_coreUrl == targetUrl) {
       await _probeCore(allowAutoLogin: true);
     }
-    _restartingCore = false;
-    _restartingTargetUrl = null;
+    _restartingRemote = false;
     notifyListeners();
     if (recovered) {
       return (ok: true, error: null);
@@ -969,8 +1255,9 @@ class AppState extends ChangeNotifier {
       _coreApiLevel = ver.apiLevel;
       _minClientApiLevel = ver.minClientApiLevel;
       if (isConnectedToBundledCore) {
-        _bundledCoreVersion = ver;
-        _bundledCoreRunning = true;
+        activeLocalCore
+          ?.._version = ver
+          .._running = true;
       }
       notifyListeners();
     } catch (_) {}
@@ -981,9 +1268,7 @@ class AppState extends ChangeNotifier {
       _updateAvailable = upd.updateAvailable;
       if (upd.current.version.isNotEmpty) {
         _coreVersion = upd.current;
-        if (isConnectedToBundledCore) {
-          _bundledCoreVersion = upd.current;
-        }
+        if (isConnectedToBundledCore) activeLocalCore?._version = upd.current;
       }
       notifyListeners();
     } catch (_) {}
@@ -992,8 +1277,8 @@ class AppState extends ChangeNotifier {
   Future<void> probeCore({bool allowAutoLogin = true}) => _probeCore(
     allowAutoLogin: allowAutoLogin,
     startup: _authPhase == AuthGatePhase.unreachable &&
-        hasBundledCore &&
-        (isConnectedToBundledCore || _isLocalProfile(activeConnection)),
+        activeLocalCore != null &&
+        !activeLocalCore!.closed,
   );
 
   Future<void> _probeCore({
@@ -1012,6 +1297,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     try {
+      if (verifiedStatus == null && activeLocalCore?.closed == true) {
+        // Nothing of ours listens there; do not ask whoever does.
+        throw const CoreUnreachableException('');
+      }
       final status = verifiedStatus ?? await (startup
           ? _waitForBundledCore(revision).timeout(
               const Duration(seconds: 25),
@@ -1083,7 +1372,9 @@ class AppState extends ChangeNotifier {
       // Local startup has its own timeout action and recovery instructions.
       _connectionError = startup && error is CoreUnreachableException
           ? error.message
-          : _describeCoreError(error);
+          : activeLocalCore?.closed == true
+              ? null
+              : _describeCoreError(error);
       _coreDisconnected = true;
       _authPhase = AuthGatePhase.unreachable;
       if (hasBundledCore) unawaited(refreshBundledCoreStatus());
@@ -1308,8 +1599,11 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     _authProbeRevision++;
     AppUpdater.instance.removeListener(_onAppUpdater);
     ws.dispose();

@@ -214,7 +214,8 @@ void main() {
       return _ok({'required': true, 'authed': false});
     }));
     await state.initialize(autoProbe: false);
-    final result = await state.restartBundledCore(
+    final result = await state.restartLocalCore(
+      mainCoreId,
       pollInterval: const Duration(milliseconds: 5),
       timeout: const Duration(seconds: 1),
     );
@@ -383,7 +384,7 @@ void main() {
     expect(find.text(l10n.t('core.bundled_restart_action')), findsOneWidget);
 
     // Manual restart state: calm spinner strip instead of crash warning.
-    state.debugSetRestartingCore(true, targetUrl: 'http://127.0.0.1:18088');
+    state.debugSetRestartingCore(true);
     await tester.pump();
     expect(find.text(l10n.t('banner.restarting_core')), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);

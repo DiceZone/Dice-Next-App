@@ -1075,7 +1075,7 @@
   "quit_app": {
     "title": "結束程式",
     "confirm_title": "確認結束 Dice!Next",
-    "desc_bundled": "結束後將停止本機內建核心並完全關閉 Dice!Next。重新開啟應用前，本機執行中的平台連線與服務將全部停止。",
+    "desc_bundled": "結束後將關閉所有本機核心並完全關閉 Dice!Next。重新開啟應用前，本機執行中的平台連線與服務將全部停止。",
     "desc_remote": "結束後將完全關閉目前裝置上的 Dice!Next 用戶端，已連線的遠端核心將繼續執行，不受影響。",
     "confirm_action": "確認結束程式",
     "quitting": "正在結束…"
@@ -1302,5 +1302,37 @@
     "rename_help": "訊息中的 <{name}> 也會一起修改。",
     "name_required": "請輸入角色名字。",
     "avatar_fail": "無法在此裝置儲存頭像。"
+  },
+  "local_core": {
+    "footer": "每個核心的設定與資料互相獨立。結束 App 時，所有本機核心會一併關閉。",
+    "add": "新增核心",
+    "add_desc": "新核心的設定與資料為空白，建立後立即啟動。",
+    "name_hint": "例如：二號骰娘",
+    "name_required": "請填寫名稱。",
+    "limit": "此裝置最多可有 {n} 個本機核心。",
+    "old_launcher": "目前整合包的啟動腳本不支援新增核心和設定隨 App 啟動，請重新下載最新的整合包。",
+    "start": "啟動核心",
+    "stop": "關閉核心",
+    "start_short": "啟動",
+    "starting": "啟動中",
+    "stopping": "關閉中",
+    "deleting": "刪除中",
+    "started": "核心已啟動",
+    "stopped": "核心已關閉",
+    "stop_title": "確認關閉核心",
+    "stop_desc": "「{name}」關閉後，骰娘將離線，直到再次啟動核心。",
+    "autostart": "隨 App 啟動",
+    "autostart_hint": "關閉「隨 App 啟動」後，開啟 App 時不會啟動該核心，可在本頁手動啟動。",
+    "autostart_hint_android": "關閉「隨 App 啟動」後，開啟 App 或裝置開機時都不會啟動該核心，可在本頁手動啟動。",
+    "switch_to": "切換到此核心",
+    "data_dir": "資料目錄",
+    "delete": "刪除此核心",
+    "delete_title": "確認刪除核心",
+    "delete_desc": "「{name}」的設定、資料庫、日誌等全部資料將被永久刪除，無法復原。\n\n資料目錄：{path}",
+    "deleted": "核心已刪除",
+    "stop_failed": "核心未能關閉，請稍後重試。",
+    "closed_title": "本機核心未啟動",
+    "closed_desc": "「{name}」已關閉，骰娘處於離線狀態。啟動後將自動重新連線。",
+    "closed_banner": "「{name}」已關閉，骰娘處於離線狀態。"
   }
 }

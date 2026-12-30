@@ -25,8 +25,8 @@ import java.util.zip.ZipFile
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
-        val coreProcess = isCoreProcess(this)
-        ClientCrashLogs.install(this, importHistorical = !coreProcess)
+        val core = Core.ofProcess(this)
+        ClientCrashLogs.install(this, importHistorical = core == null)
         instance = this
         if (!hasBundledCore(this)) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -48,11 +48,9 @@ class App : Application() {
             channel.lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
             nm.createNotificationChannel(channel)
         }
-        // Only sync assets inside the isolated :core process so UI and core
-        // never race on the same files under filesDir.
-        if (coreProcess) {
-            AssetPack.sync(this)
-        }
+        // Only sync assets inside a core's own process so UI and core never
+        // race on the same files.
+        core?.let { AssetPack.sync(this, it) }
     }
 
     companion object {
@@ -73,7 +71,7 @@ class App : Application() {
         }
 
         fun isCoreProcess(context: Context): Boolean =
-            currentProcessName(context) == "${context.packageName}:core"
+            Core.ofProcess(context) != null
 
         /**
          * Detects whether this APK ships `libdice-next.so` without loading the
@@ -128,7 +126,7 @@ class App : Application() {
     private fun startPackageInstall(path: String) {
         val apk = File(path).canonicalFile
         require(
-            apk.parentFile == File(filesDir, "updates/pending").canonicalFile &&
+            Core.all(this).any { apk.parentFile == File(it.dir, "updates/pending").canonicalFile } &&
                 apk.extension.equals("apk", true),
         )
         if (!apk.isFile) throw IllegalStateException(getString(R.string.install_apk_missing))

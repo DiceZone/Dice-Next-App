@@ -87,13 +87,16 @@ class AndroidBridge {
     return await _channel.invokeMethod<String>('installUpdate', {'path': path}) ?? '';
   }
 
-  /// Reads the core status, optionally skipping keep-alive settings checks.
-  static Future<AndroidCoreInfo?> getCoreInfo({bool lifecycleOnly = false}) async {
+  /// Reads the status of [core], optionally skipping keep-alive settings checks.
+  static Future<AndroidCoreInfo?> getCoreInfo({
+    bool lifecycleOnly = false,
+    String core = 'main',
+  }) async {
     if (!isAndroid) return null;
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>(
         'getCoreInfo',
-        {'lifecycleOnly': lifecycleOnly},
+        {'lifecycleOnly': lifecycleOnly, 'core': core},
       );
       if (raw == null) return null;
       return AndroidCoreInfo(
@@ -117,6 +120,8 @@ class AndroidBridge {
     }
   }
 
+  /// Starts the cores that are set to start with the App. False when this App
+  /// contains no core.
   static Future<bool> ensureCoreStarted() async {
     if (!isAndroid) return false;
     try {
@@ -127,19 +132,27 @@ class AndroidBridge {
     }
   }
 
-  /// Gracefully stops the isolated `:core` service process (if running) and
-  /// launches a fresh instance without affecting the Flutter UI process.
-  static Future<bool> restartCore() async {
+  /// Starts the service of [core] and keeps it alive from now on.
+  static Future<bool> startCore(String core) => _controlCore('startCore', core);
+
+  /// Gracefully stops the service of [core]. The watchdog leaves it stopped.
+  static Future<bool> stopCore(String core) => _controlCore('stopCore', core);
+
+  /// Gracefully stops the service process of [core] (if running) and launches a
+  /// fresh instance without affecting the Flutter UI process.
+  static Future<bool> restartCore(String core) =>
+      _controlCore('restartCore', core);
+
+  static Future<bool> _controlCore(String method, String core) async {
     if (!isAndroid) return false;
     try {
-      final ok = await _channel.invokeMethod<bool>('restartCore');
-      return ok == true;
+      return await _channel.invokeMethod<bool>(method, {'core': core}) == true;
     } catch (_) {
       return false;
     }
   }
 
-  /// Cancels the keep-alive watchdog, stops the bundled `:core` service if
+  /// Cancels the keep-alive watchdog, stops the core services that are
   /// running, removes the task from recents, and terminates the Android app.
   static Future<bool> quitApp() async {
     if (!isAndroid) return false;

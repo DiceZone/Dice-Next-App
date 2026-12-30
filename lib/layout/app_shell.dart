@@ -1991,7 +1991,9 @@ class _DisconnectedStrip extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                l10n.t('banner.restarting_core'),
+                l10n.t(app.activeLocalCore?.task == LocalCoreTask.starting
+                    ? 'app_native.startup.wait'
+                    : 'banner.restarting_core'),
                 style: TextStyle(fontSize: 12.5, color: tokens.foreground),
               ),
             ),
@@ -2000,8 +2002,9 @@ class _DisconnectedStrip extends StatelessWidget {
       );
     }
 
-    final bundledStopped =
-        app.isConnectedToBundledCore && app.bundledCoreRunning == false;
+    final local = app.isConnectedToBundledCore ? app.activeLocalCore : null;
+    final bundledStopped = local?.running == false;
+    final closed = local?.closed == true;
     final tint = bundledStopped ? tokens.destructive : tokens.warning;
     return Container(
       width: double.infinity,
@@ -2019,11 +2022,14 @@ class _DisconnectedStrip extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              l10n.t(
-                bundledStopped
-                    ? 'banner.bundled_core_stopped'
-                    : 'banner.disconnected',
-              ),
+              closed
+                  ? l10n.t('app_native.local_core.closed_banner',
+                      {'name': app.localCoreName(local!)})
+                  : l10n.t(
+                      bundledStopped
+                          ? 'banner.bundled_core_stopped'
+                          : 'banner.disconnected',
+                    ),
               style: TextStyle(fontSize: 12.5, color: tokens.foreground),
             ),
           ),
@@ -2031,8 +2037,10 @@ class _DisconnectedStrip extends StatelessWidget {
             V2Button(
               variant: V2ButtonVariant.ghost,
               size: V2ButtonSize.sm,
-              label: l10n.t('core.bundled_restart_action'),
-              onPressed: () => app.restartBundledCore(),
+              label: l10n.t(closed
+                  ? 'app_native.local_core.start'
+                  : 'core.bundled_restart_action'),
+              onPressed: () => app.startLocalCore(local!.id),
             )
           else
             V2Button(

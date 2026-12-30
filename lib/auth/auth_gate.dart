@@ -350,10 +350,11 @@ class _AuthGateState extends State<AuthGate> {
               const StudioLoading(size: 20, showLabel: false),
               const SizedBox(height: 12),
               Text(
-                app.restartingCore
-                    ? l10n.t('core.restarting_wait')
-                    : app.startingBundledCore
-                        ? l10n.t('app_native.startup.wait')
+                app.startingBundledCore ||
+                        app.activeLocalCore?.task == LocalCoreTask.starting
+                    ? l10n.t('app_native.startup.wait')
+                    : app.restartingCore
+                        ? l10n.t('core.restarting_wait')
                         : l10n.t('header.connecting'),
                 style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
               ),
@@ -1095,25 +1096,29 @@ class _AuthGateState extends State<AuthGate> {
     AppLocalizations l10n,
     AppTokens tokens,
   ) {
-    final bundledStopped =
-        app.hasBundledCore &&
-        app.bundledCoreRunning == false &&
-        (app.isConnectedToBundledCore || app.bundledCoreUrl == null);
+    final local = app.activeLocalCore;
+    final bundledStopped = local?.running == false;
+    final closed = local?.closed == true;
     return _form(
       l10n.t(
-            bundledStopped
-                ? 'core.bundled_stopped_title'
-                : 'core.unreachable_title',
+            closed
+                ? 'app_native.local_core.closed_title'
+                : bundledStopped
+                    ? 'core.bundled_stopped_title'
+                    : 'core.unreachable_title',
           ),
       tokens,
       gap: 12,
       children: [
         Text(
-          l10n.t(
-            bundledStopped
-                ? 'core.bundled_stopped_desc'
-                : 'core.unreachable_desc',
-          ),
+          closed
+              ? l10n.t('app_native.local_core.closed_desc',
+                  {'name': app.localCoreName(local!)})
+              : l10n.t(
+                  bundledStopped
+                      ? 'core.bundled_stopped_desc'
+                      : 'core.unreachable_desc',
+                ),
           textAlign: _descAlign(tokens),
           style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
         ),
@@ -1155,14 +1160,16 @@ class _AuthGateState extends State<AuthGate> {
         if (bundledStopped) ...[
           V2Button(
             fullWidth: true,
-            icon: LucideIcons.rotateCw,
-            label: l10n.t('core.bundled_restart_action'),
+            icon: closed ? LucideIcons.play : LucideIcons.rotateCw,
+            label: l10n.t(closed
+                ? 'app_native.local_core.start'
+                : 'core.bundled_restart_action'),
             loading: app.restartingCore,
             onPressed: app.changingCoreConnection || app.restartingCore
                 ? null
                 : () async {
                     setState(() => _coreSwitchError = null);
-                    final res = await app.restartBundledCore();
+                    final res = await app.startLocalCore(local!.id);
                     if (!res.ok && res.error != null && mounted) {
                       setState(() => _coreSwitchError = res.error);
                     }
@@ -1170,19 +1177,22 @@ class _AuthGateState extends State<AuthGate> {
           ),
           const SizedBox(height: 10),
         ],
-        V2Button(
-          fullWidth: true,
-          variant: V2ButtonVariant.outline,
-          icon: LucideIcons.refreshCw,
-          label: l10n.t('common.retry'),
-          onPressed: app.changingCoreConnection || app.restartingCore
-              ? null
-              : () {
-                  setState(() => _coreSwitchError = null);
-                  app.probeCore();
-                },
-        ),
-        const SizedBox(height: 12),
+        // There is nothing to reach until a closed core is started.
+        if (!closed) ...[
+          V2Button(
+            fullWidth: true,
+            variant: V2ButtonVariant.outline,
+            icon: LucideIcons.refreshCw,
+            label: l10n.t('common.retry'),
+            onPressed: app.changingCoreConnection || app.restartingCore
+                ? null
+                : () {
+                    setState(() => _coreSwitchError = null);
+                    app.probeCore();
+                  },
+          ),
+          const SizedBox(height: 12),
+        ],
         _buildCoreSwitcher(app, l10n, tokens),
         const SizedBox(height: 12),
         V2Button(

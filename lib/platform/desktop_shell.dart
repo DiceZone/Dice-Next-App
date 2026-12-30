@@ -7,11 +7,13 @@ import 'package:tray_manager/tray_manager.dart';
 
 import 'core_discovery.dart';
 
-/// Windows desktop shell: the tray icon, closing to the tray, and the core
-/// that ships next to the App in `core\`.
+/// Windows desktop shell: the tray icon, closing to the tray, and the local
+/// cores: the one that ships next to the App in `core\` and those the user
+/// added in `cores\`.
 ///
-/// The Windows runner starts that core before Dart runs, keeps it in a job
-/// object and stops it when the App quits (see `windows/runner/core_host.cpp`).
+/// The Windows runner starts the first one before Dart runs, keeps each core in
+/// a job object and stops them when the App quits (see
+/// `windows/runner/core_host.cpp`).
 class DesktopShell {
   DesktopShell._();
 
@@ -32,12 +34,14 @@ class DesktopShell {
   MenuItem? _quitItem;
   String Function() _webUrl = () => CoreDiscovery.defaultCoreUrl;
 
-  /// Inspects the Windows bundled core host (whether bundled, whether the
-  /// core process is currently alive, and its root directory).
-  Future<({bool bundled, bool running, String? root})?> coreInfo() async {
+  /// Inspects a core in the Windows runner: whether this App contains one,
+  /// whether the process of core [id] is alive, and its directory.
+  Future<({bool bundled, bool running, String? root})?> coreInfo(
+      [String id = 'main']) async {
     if (!supported) return null;
     try {
-      final info = await _channel.invokeMapMethod<String, Object?>('coreInfo');
+      final info = await _channel
+          .invokeMapMethod<String, Object?>('coreInfo', {'id': id});
       if (info == null) return null;
       final root = info['root'];
       return (
@@ -50,12 +54,14 @@ class DesktopShell {
     }
   }
 
-  /// Stops any lingering bundled core instance and launches a fresh one in
-  /// the Windows runner's job object without closing the App.
-  Future<bool> restartBundledCore() async {
+  /// Runs `startCore`, `stopCore` or `restartCore` for core [id] in [root]
+  /// without closing the App. Completes once the runner has done it.
+  Future<bool> controlCore(String method, String id, String root) async {
     if (!supported) return false;
     try {
-      return await _channel.invokeMethod<bool>('restartCore') == true;
+      return await _channel
+              .invokeMethod<bool>(method, {'id': id, 'root': root}) ==
+          true;
     } catch (_) {
       return false;
     }

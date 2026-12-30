@@ -5,14 +5,15 @@ import android.util.Log
 import java.io.File
 import java.util.zip.ZipFile
 
-/** Extracts bundled core assets (including external WebUI dist, i18n, decks, docs) into filesDir. */
+/** Extracts bundled core assets (including external WebUI dist, i18n, decks, docs) into a core's folder. */
 object AssetPack {
     private const val TAG = "DiceNext"
     private const val PREF = "dicenext"
     private const val KEY_PACK = "asset_version"
 
-    fun sync(context: Context) {
-        val files = context.filesDir
+    fun sync(context: Context, core: Core) {
+        if (!core.exists) return
+        val files = core.dir
         files.mkdirs()
         File(files, "tmp").mkdirs()
         File(files, "bin").mkdirs()
@@ -23,7 +24,15 @@ object AssetPack {
         } catch (_: Exception) {
             "0"
         }
+        // Preferences are not safe to share between processes, so an added core
+        // keeps the version in its own folder.
         val prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val versionFile = File(files, ".app-assets").takeIf { core.id != Core.MAIN }
+        val installed = if (versionFile == null) {
+            prefs.getString(KEY_PACK, "")
+        } else {
+            runCatching { versionFile.readText() }.getOrNull()
+        }
         val packed = listOf(
             "web" to File(files, "web"),
             "i18n" to File(files, "i18n"),
@@ -34,7 +43,7 @@ object AssetPack {
             "data/plugins" to File(files, "data/plugins"),
         )
         val index = File(files, "web/dist/index.html")
-        val needRefresh = prefs.getString(KEY_PACK, "") != version || !index.isFile
+        val needRefresh = installed != version || !index.isFile
         if (!needRefresh) return
 
         for (prefix in listOf("web", "docs", "i18n")) {
@@ -46,7 +55,11 @@ object AssetPack {
             Log.e(TAG, "解压 APK 资源失败", e)
         }
         if (index.isFile) {
-            prefs.edit().putString(KEY_PACK, version).apply()
+            if (versionFile == null) {
+                prefs.edit().putString(KEY_PACK, version).apply()
+            } else {
+                versionFile.writeText(version)
+            }
             Log.i(TAG, "面板与核心资源已就绪 ${index.length()} bytes")
         } else {
             Log.w(TAG, "解压后未找到 ${index.absolutePath}（若未打包外部 WebUI 资源，本地 Flutter 界面仍可运行）")

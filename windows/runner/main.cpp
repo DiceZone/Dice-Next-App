@@ -24,7 +24,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   InstallCrashLog();
 
   // Start the bundled core first; the App waits for its address.
-  CoreHost::Instance().Start();
+  CoreHost::Instance().StartWithApp();
 
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
@@ -61,7 +61,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
   if (!window.Create(L"Dice!Next", origin, size)) {
-    CoreHost::Instance().Stop();
+    CoreHost::Instance().StopAll();
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
@@ -72,7 +72,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
-  CoreHost::Instance().Stop();
+  CoreHost::Instance().StopAll();
   ::CoUninitialize();
   if (single_instance) ::CloseHandle(single_instance);
   return EXIT_SUCCESS;

@@ -9,6 +9,7 @@ import 'package:xue_hua_navite_clipboard/xue_hua_navite_clipboard.dart';
 
 import '../api/core_api_client.dart';
 import '../platform/android_bridge.dart';
+import 'local_file_io.dart';
 
 const _maxImageSize = 20 * 1024 * 1024;
 const chatImageBase64Prefix = 'base64://';
@@ -184,12 +185,5 @@ Future<String> uploadChatImage(CoreApiClient api, ChatAttachment image) async {
 }
 
 Future<void> openChatImageFolder(String imagePath) async {
-  final dir = File(imagePath).parent.absolute.path;
-  if (Platform.isWindows) {
-    await Process.start('explorer.exe', [dir]);
-  } else if (Platform.isMacOS) {
-    await Process.start('open', [dir]);
-  } else if (Platform.isLinux) {
-    await Process.start('xdg-open', [dir]);
-  }
+  await openLocalFolder(File(imagePath).parent.absolute.path);
 }

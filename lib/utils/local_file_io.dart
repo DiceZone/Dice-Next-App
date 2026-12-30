@@ -21,6 +21,17 @@ class PickedLocalFile {
   final Uint8List bytes;
 }
 
+/// Shows [dir] in the desktop's file manager.
+Future<void> openLocalFolder(String dir) async {
+  if (Platform.isWindows) {
+    await Process.start('explorer.exe', [dir]);
+  } else if (Platform.isMacOS) {
+    await Process.start('open', [dir]);
+  } else if (Platform.isLinux) {
+    await Process.start('xdg-open', [dir]);
+  }
+}
+
 /// Opens the system file chooser (file_selector). Only when the plugin is not
 /// available falls back to the macOS AppleScript chooser and then to typing a
 /// path, so uploads keep working everywhere.

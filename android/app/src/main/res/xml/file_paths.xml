@@ -2,4 +2,6 @@
 <paths>
     <cache-path name="uploads" path="uploads/" />
     <files-path name="updates" path="updates/pending/" />
+    <!-- An App update downloaded by an added core (Core.dir). -->
+    <files-path name="cores" path="../app_cores/" />
 </paths>

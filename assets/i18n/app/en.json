@@ -1075,7 +1075,7 @@
   "quit_app": {
     "title": "Quit App",
     "confirm_title": "Confirm Quit Dice!Next",
-    "desc_bundled": "Quitting will stop the local bundled core and completely close Dice!Next. Platform connections and services running on this device will stay offline until you open the app again.",
+    "desc_bundled": "Quitting will stop all local cores and completely close Dice!Next. Platform connections and services running on this device will stay offline until you open the app again.",
     "desc_remote": "Quitting will completely close Dice!Next on this device. Connected remote cores will keep running unaffected.",
     "confirm_action": "Quit App Now",
     "quitting": "Quitting…"
@@ -1302,5 +1302,37 @@
     "rename_help": "<{name}> in messages changes as well.",
     "name_required": "Enter a character name.",
     "avatar_fail": "The avatar could not be saved on this device."
+  },
+  "local_core": {
+    "footer": "Each core has its own settings and data. Quitting the App stops all local cores.",
+    "add": "Add Core",
+    "add_desc": "A new core has empty settings and data. It starts as soon as it is created.",
+    "name_hint": "e.g. Second bot",
+    "name_required": "Enter a name.",
+    "limit": "This device can have up to {n} local cores.",
+    "old_launcher": "The start script of this package cannot add cores or keep them from starting with the App. Download the latest package.",
+    "start": "Start Core",
+    "stop": "Stop Core",
+    "start_short": "Start",
+    "starting": "Starting",
+    "stopping": "Stopping",
+    "deleting": "Deleting",
+    "started": "Core started",
+    "stopped": "Core stopped",
+    "stop_title": "Stop this core?",
+    "stop_desc": "The bot on \"{name}\" goes offline until the core is started again.",
+    "autostart": "Start with the App",
+    "autostart_hint": "With \"Start with the App\" off, opening the App does not start this core. You can start it on this page.",
+    "autostart_hint_android": "With \"Start with the App\" off, neither opening the App nor restarting the device starts this core. You can start it on this page.",
+    "switch_to": "Switch to This Core",
+    "data_dir": "Data Folder",
+    "delete": "Delete This Core",
+    "delete_title": "Delete this core?",
+    "delete_desc": "All data of \"{name}\", including its settings, database and logs, will be deleted permanently and cannot be recovered.\n\nData folder: {path}",
+    "deleted": "Core deleted",
+    "stop_failed": "The core could not be stopped. Try again later.",
+    "closed_title": "Local Core Not Running",
+    "closed_desc": "\"{name}\" is stopped and its bot is offline. The App reconnects once the core is started.",
+    "closed_banner": "\"{name}\" is stopped and its bot is offline."
   }
 }

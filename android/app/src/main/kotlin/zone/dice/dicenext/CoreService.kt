@@ -19,37 +19,38 @@ import android.system.Os
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
-import java.io.File
 import kotlin.concurrent.thread
 
 /**
  * 前台服务里跑 C++ 核心。适配器长连接挂在这个进程上，
  * 所以必须常驻；厂商仍可能冻网或杀进程，被杀后靠 START_STICKY、
  * onTaskRemoved 和 12 分钟 Watchdog 闹钟持续拉起。
+ *
+ * All cores show the same notification: Android keeps it as long as one of the
+ * services that posted it is in the foreground.
  */
-class CoreService : Service() {
+open class CoreService : Service() {
     companion object {
         const val CHANNEL_ID = "dicenext-core-v2"
         const val NOTIFICATION_ID = 1
         const val RESTART_EXIT = 42
-        const val ACTION_RESTART = "zone.dice.dicenext.ACTION_RESTART"
         const val ACTION_STOP = "zone.dice.dicenext.ACTION_STOP"
-        const val PID_FILE = ".core.pid"
+        const val EXTRA_DELAY_MS = "delay_ms"
     }
 
     private var worker: Thread? = null
-    @Volatile
-    private var restarting = false
     @Volatile
     private var stopping = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
+    private val core by lazy { checkNotNull(Core.ofProcess(this)) }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        AssetPack.sync(this)
+        AssetPack.sync(this, core)
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dicenext:core").apply {
             setReferenceCounted(false)
@@ -64,8 +65,6 @@ class CoreService : Service() {
         if (intent?.action == ACTION_STOP) {
             if (!stopping) {
                 stopping = true
-                restarting = true
-                KeepAlive.cancelWatchdog(this)
                 thread(name = "dice-next-core-stop", isDaemon = true) {
                     try {
                         if (Native.available) Native.stop()
@@ -76,12 +75,14 @@ class CoreService : Service() {
                     } catch (_: InterruptedException) {
                     }
                     clearPidFileIfMatching()
-                    File(filesDir, ".panel-url").delete()
+                    core.panelUrlFile.delete()
                     try {
                         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                     } catch (_: Throwable) {
                     }
                     stopSelf()
+                    // Drogon's singleton event loop cannot be re-entered in the same process.
+                    // Because a core has a process of its own, killing it never affects MainActivity.
                     Process.killProcess(Process.myPid())
                 }
             }
@@ -102,56 +103,39 @@ class CoreService : Service() {
             }
         } catch (_: Exception) {
         }
-        if (intent?.action == ACTION_RESTART) {
-            if (!restarting) {
-                restarting = true
-                thread(name = "dice-next-core-restart", isDaemon = true) {
-                    try {
-                        if (Native.available) Native.stop()
-                    } catch (_: Throwable) {
-                    }
-                    try {
-                        worker?.join(5000)
-                    } catch (_: InterruptedException) {
-                    }
-                    clearPidFileIfMatching()
-                    File(filesDir, ".panel-url").delete()
-                    try {
-                        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                    } catch (_: Throwable) {
-                    }
-                    stopSelf()
-                    // Drogon's singleton event loop cannot be re-entered in the same process.
-                    // Because CoreService lives in `:core`, killing this process never affects MainActivity.
-                    Process.killProcess(Process.myPid())
-                }
-            }
+        // Brought up again by the system after the user closed or deleted this core.
+        if (!core.exists || (intent == null && core.stopped)) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf()
             return START_NOT_STICKY
         }
         if (!Native.available) {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!restarting && worker?.isAlive != true && !Native.isRunning()) {
+        if (!stopping && worker?.isAlive != true && !Native.isRunning()) {
+            val delayMs = intent?.getLongExtra(EXTRA_DELAY_MS, 0) ?: 0
             worker = thread(name = "dice-next-core", isDaemon = false) {
                 val myPid = Process.myPid().toString()
                 val code = try {
-                    File(filesDir, ".panel-url").delete()
-                    File(filesDir, PID_FILE).writeText("$myPid\n")
+                    core.panelUrlFile.delete()
+                    core.pidFile.writeText("$myPid\n")
+                    if (delayMs > 0) Thread.sleep(delayMs)
+                    if (stopping) return@thread
                     if (Build.VERSION.SDK_INT >= 31) {
                         val soc = Build.SOC_MODEL
                         if (soc.isNotBlank()) Os.setenv("DICENEXT_SOC_MODEL", soc, true)
                     }
                     Native.initDns(getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager)
                     Os.setenv("DICENEXT_ANDROID_APP_VARIANT", "flutter", true)
-                    Native.run(filesDir.absolutePath)
+                    Native.run(core.dir.absolutePath)
                 } catch (_: UnsatisfiedLinkError) {
                     stopSelf()
                     return@thread
                 } finally {
                     clearPidFileIfMatching()
                 }
-                if (restarting) return@thread
+                if (stopping) return@thread
                 if (code == RESTART_EXIT) {
                     Process.killProcess(Process.myPid())
                 } else {
@@ -164,9 +148,7 @@ class CoreService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (!stopping) {
-            KeepAlive.ensureService(this)
-        }
+        if (!stopping && !core.stopped) core.start()
         super.onTaskRemoved(rootIntent)
     }
 
@@ -181,7 +163,7 @@ class CoreService : Service() {
 
     private fun clearPidFileIfMatching() {
         try {
-            val file = File(filesDir, PID_FILE)
+            val file = core.pidFile
             if (file.isFile && file.readText().trim() == Process.myPid().toString()) {
                 file.delete()
             }
@@ -250,3 +232,12 @@ class CoreService : Service() {
             .build()
     }
 }
+
+// A service class can run in one process only.
+class CoreService2 : CoreService()
+class CoreService3 : CoreService()
+class CoreService4 : CoreService()
+class CoreService5 : CoreService()
+class CoreService6 : CoreService()
+class CoreService7 : CoreService()
+class CoreService8 : CoreService()

@@ -18,7 +18,6 @@ import androidx.core.view.WindowCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.io.File
 import java.lang.ref.WeakReference
 
 /**
@@ -59,7 +58,7 @@ class MainActivity : FlutterActivity() {
         currentRef = WeakReference(this)
         if (App.hasBundledCore(this)) {
             requestNotificationPermissionIfNeeded()
-            KeepAlive.ensureService(this)
+            if (savedInstanceState == null) KeepAlive.startWithApp(this)
             maybePromptBatteryOptimizationOnce()
         }
     }
@@ -134,14 +133,14 @@ class MainActivity : FlutterActivity() {
                 "hardwareInfo" -> result.success(hardwareInfo())
                 "getCoreInfo" -> {
                     val hasCore = App.hasBundledCore(this)
-                    val running = hasCore && KeepAlive.isCoreRunning(this)
+                    val core = Core.find(this, call.argument<String>("core"))
                     // Read only process state while Flutter waits for the listener.
                     val snap = if (call.argument<Boolean>("lifecycleOnly") == true) null
                         else KeepAlive.snapshot(this)
                     result.success(
                         mapOf(
                             "nativeAvailable" to hasCore,
-                            "coreRunning" to running,
+                            "coreRunning" to (hasCore && core?.isRunning() == true),
                             "ignoringBatteryOptimizations" to snap?.battery?.on,
                             "autostart" to snap?.autostart?.on,
                             "autostartDetectable" to snap?.autostart?.detectable,
@@ -149,8 +148,8 @@ class MainActivity : FlutterActivity() {
                             "backgroundDetectable" to snap?.background?.detectable,
                             "notificationsEnabled" to snap?.notificationsEnabled,
                             "vendor" to snap?.vendorName,
-                            "panelUrl" to readPanelUrl(),
-                            "filesDir" to filesDir.absolutePath,
+                            "panelUrl" to core?.panelUrl(),
+                            "filesDir" to core?.dir?.absolutePath,
                         ),
                     )
                 }
@@ -158,7 +157,22 @@ class MainActivity : FlutterActivity() {
                     KeepAlive.ensureService(this)
                     result.success(App.hasBundledCore(this))
                 }
-                "restartCore" -> restartBundledCore(result)
+                "startCore" -> controlCore(call.argument("core"), result) { core ->
+                    // A core that exited may leave its process behind, and the
+                    // native core cannot run twice in one process.
+                    if (!core.isRunning()) Core.shutDown(listOf(core))
+                    core.start()
+                    true
+                }
+                "stopCore" -> controlCore(call.argument("core"), result) { core ->
+                    core.stopped = true
+                    Core.shutDown(listOf(core))
+                }
+                "restartCore" -> controlCore(call.argument("core"), result) { core ->
+                    Core.shutDown(listOf(core))
+                    core.start()
+                    true
+                }
                 "quitApp" -> quitApplication(result)
                 "openKeepAliveItem" -> {
                     val id = call.argument<String>("id").orEmpty()
@@ -280,40 +294,11 @@ class MainActivity : FlutterActivity() {
             try {
                 KeepAlive.cancelWatchdog(app)
                 if (App.hasBundledCore(app)) {
-                    val corePid = KeepAlive.findCoreProcessPid(app)
-                    if (corePid != null) {
-                        val intent = Intent(app, CoreService::class.java)
-                            .setAction(CoreService.ACTION_STOP)
-                        try {
-                            app.startService(intent)
-                        } catch (_: Exception) {
-                            try {
-                                app.stopService(Intent(app, CoreService::class.java))
-                            } catch (_: Exception) {
-                            }
-                        }
-                        val deadline = System.currentTimeMillis() + 4500L
-                        while (System.currentTimeMillis() < deadline &&
-                            KeepAlive.findCoreProcessPid(app) == corePid
-                        ) {
-                            Thread.sleep(100)
-                        }
-                        val remaining = KeepAlive.findCoreProcessPid(app)
-                        if (remaining != null) {
-                            try {
-                                Process.killProcess(remaining)
-                            } catch (_: Exception) {
-                            }
-                            val killDeadline = System.currentTimeMillis() + 1000L
-                            while (System.currentTimeMillis() < killDeadline &&
-                                KeepAlive.findCoreProcessPid(app) != null
-                            ) {
-                                Thread.sleep(50)
-                            }
-                        }
-                    }
-                    File(app.filesDir, ".panel-url").delete()
-                    File(app.filesDir, CoreService.PID_FILE).delete()
+                    val cores = Core.all(app)
+                    // An App update brings up the cores that are meant to run.
+                    cores.filterNot { it.autostart }.forEach { it.stopped = true }
+                    Core.shutDown(cores)
+                    KeepAlive.cancelWatchdog(app)
                 }
             } catch (_: Exception) {
             }
@@ -330,56 +315,21 @@ class MainActivity : FlutterActivity() {
         }, "Quit Dice!Next").start()
     }
 
-    private fun restartBundledCore(result: MethodChannel.Result) {
-        if (!App.hasBundledCore(this)) {
+    /** Runs [action] on a core in the background; it takes up to a few seconds. */
+    private fun controlCore(id: String?, result: MethodChannel.Result, action: (Core) -> Boolean) {
+        val core = if (App.hasBundledCore(this) && !quitting) Core.find(this, id) else null
+        if (core == null) {
             result.success(false)
             return
         }
-        val app = applicationContext
         Thread({
             val ok = try {
-                val oldPid = KeepAlive.findCoreProcessPid(app)
-                if (oldPid != null) {
-                    val intent = Intent(app, CoreService::class.java)
-                        .setAction(CoreService.ACTION_RESTART)
-                    try {
-                        app.startService(intent)
-                    } catch (_: Exception) {
-                        try {
-                            ContextCompat.startForegroundService(app, intent)
-                        } catch (_: Exception) {
-                        }
-                    }
-                    val gracefulDeadline = System.currentTimeMillis() + 5000L
-                    while (System.currentTimeMillis() < gracefulDeadline &&
-                        KeepAlive.findCoreProcessPid(app) == oldPid
-                    ) {
-                        Thread.sleep(100)
-                    }
-                    if (KeepAlive.findCoreProcessPid(app) == oldPid) {
-                        try {
-                            Process.killProcess(oldPid)
-                        } catch (_: Exception) {
-                        }
-                        val killDeadline = System.currentTimeMillis() + 1500L
-                        while (System.currentTimeMillis() < killDeadline &&
-                            KeepAlive.findCoreProcessPid(app) == oldPid
-                        ) {
-                            Thread.sleep(50)
-                        }
-                    }
-                }
-                File(app.filesDir, ".panel-url").delete()
-                File(app.filesDir, CoreService.PID_FILE).delete()
-                KeepAlive.ensureService(app)
-                true
+                action(core)
             } catch (_: Exception) {
                 false
             }
-            runOnUiThread {
-                result.success(ok)
-            }
-        }, "Restart bundled core").start()
+            runOnUiThread { result.success(ok) }
+        }, "Control core ${core.id}").start()
     }
 
     // Queried only when the hardware details page is visible.
@@ -410,16 +360,6 @@ class MainActivity : FlutterActivity() {
             fields["freeBytes"] = storage.availableBytes
         }
         return fields
-    }
-
-    private fun readPanelUrl(): String? {
-        val file = File(filesDir, ".panel-url")
-        return try {
-            file.readText().trim().trimEnd('/').takeIf { it.startsWith("http://") }
-        } catch (_: java.io.IOException) {
-            // CoreService removes and replaces the file on cold starts.
-            null
-        }
     }
 
     private fun maybePromptBatteryOptimizationOnce() {

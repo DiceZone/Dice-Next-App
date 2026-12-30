@@ -21,19 +21,54 @@ std::wstring Lower(std::wstring value) {
   return value;
 }
 
-}  // namespace
-
-CoreHost& CoreHost::Instance() {
-  static CoreHost host;
-  return host;
+bool IsCoreFolder(const std::filesystem::path& root) {
+  std::error_code ec;
+  return std::filesystem::is_regular_file(root / L"dice-next.exe", ec) &&
+         std::filesystem::is_regular_file(root / L"app" / L"dice-next-core.exe",
+                                          ec);
 }
 
-bool CoreHost::Start() {
+// This App's environment with |name| set to |value|, as CreateProcess takes it.
+std::vector<wchar_t> EnvironmentWith(const std::wstring& name,
+                                     const std::wstring& value) {
+  std::vector<std::wstring> variables;
+  if (wchar_t* block = ::GetEnvironmentStringsW()) {
+    for (const wchar_t* entry = block; *entry; entry += ::wcslen(entry) + 1) {
+      if (::_wcsnicmp(entry, name.c_str(), name.size()) != 0 ||
+          entry[name.size()] != L'=') {
+        variables.emplace_back(entry);
+      }
+    }
+    ::FreeEnvironmentStringsW(block);
+  }
+  variables.push_back(name + L"=" + value);
+  // The block has to be sorted by name.
+  std::sort(variables.begin(), variables.end(),
+            [](const std::wstring& a, const std::wstring& b) {
+              return ::CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1,
+                                            TRUE) == CSTR_LESS_THAN;
+            });
+  std::vector<wchar_t> result;
+  for (const auto& variable : variables) {
+    result.insert(result.end(), variable.begin(), variable.end());
+    result.push_back(L'\0');
+  }
+  result.push_back(L'\0');
+  return result;
+}
+
+}  // namespace
+
+CoreProcess::CoreProcess(std::wstring root, std::wstring stop_event_name)
+    : root_(std::move(root)), stop_event_name_(std::move(stop_event_name)) {}
+
+bool CoreProcess::Start() {
   std::lock_guard<std::mutex> op_lock(op_mutex_);
   return StartLocked();
 }
 
-bool CoreHost::StartLocked() {
+bool CoreProcess::StartLocked() {
+  if (closed_) return false;
   {
     std::lock_guard<std::mutex> lock(state_mutex_);
     if (job_) {
@@ -46,28 +81,11 @@ bool CoreHost::StartLocked() {
       stop_event_ = nullptr;
     }
   }
-  std::vector<wchar_t> bundled(32768);
-  const DWORD bundled_length = ::GetEnvironmentVariableW(
-      L"DICENEXT_BUNDLED_CORE_DIR", bundled.data(),
-      static_cast<DWORD>(bundled.size()));
-  const std::filesystem::path root =
-      bundled_length && bundled_length < bundled.size()
-          ? std::filesystem::path(bundled.data())
-          : ExecutableDirectory() / L"core";
+  const std::filesystem::path root(root_);
   const std::filesystem::path launcher = root / L"dice-next.exe";
+  if (!IsCoreFolder(root)) return false;
+
   std::error_code ec;
-  if (!std::filesystem::is_regular_file(launcher, ec) ||
-      !std::filesystem::is_regular_file(root / L"app" / L"dice-next-core.exe",
-                                        ec)) {
-    return false;
-  }
-
-  {
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    bundled_ = true;
-    root_ = root.wstring();
-  }
-
   // The core writes its real address here once it listens.
   std::filesystem::remove(root / L".panel-url", ec);
 
@@ -78,9 +96,8 @@ bool CoreHost::StartLocked() {
   ::SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits,
                             sizeof(limits));
 
-  const std::wstring event_name =
-      L"Local\\DiceNextAppStop-" + std::to_wstring(::GetCurrentProcessId());
-  HANDLE stop_event = ::CreateEventW(nullptr, TRUE, FALSE, event_name.c_str());
+  HANDLE stop_event =
+      ::CreateEventW(nullptr, TRUE, FALSE, stop_event_name_.c_str());
   if (!stop_event) {
     ::CloseHandle(job);
     return false;
@@ -89,7 +106,9 @@ bool CoreHost::StartLocked() {
   // lingered before closing.
   ::ResetEvent(stop_event);
   // Inherited by the launcher, the core and a core restarted after an update.
-  ::SetEnvironmentVariableW(L"DICENEXT_APP_STOP_EVENT", event_name.c_str());
+  // Passed to this core only: the others wait for events of their own.
+  std::vector<wchar_t> environment =
+      EnvironmentWith(L"DICENEXT_APP_STOP_EVENT", stop_event_name_);
 
   std::wstring command = L"\"" + launcher.wstring() + L"\"";
   std::vector<wchar_t> mutable_command(command.begin(), command.end());
@@ -98,8 +117,11 @@ bool CoreHost::StartLocked() {
   startup.cb = sizeof(startup);
   PROCESS_INFORMATION process{};
   if (!::CreateProcessW(launcher.c_str(), mutable_command.data(), nullptr,
-                        nullptr, FALSE, CREATE_NO_WINDOW | CREATE_SUSPENDED,
-                        nullptr, root.c_str(), &startup, &process)) {
+                        nullptr, FALSE,
+                        CREATE_NO_WINDOW | CREATE_SUSPENDED |
+                            CREATE_UNICODE_ENVIRONMENT,
+                        environment.data(), root.c_str(), &startup,
+                        &process)) {
     ::CloseHandle(stop_event);
     ::CloseHandle(job);
     return false;
@@ -113,33 +135,16 @@ bool CoreHost::StartLocked() {
     std::lock_guard<std::mutex> lock(state_mutex_);
     job_ = job;
     stop_event_ = stop_event;
-    root_ = root.wstring();
-    bundled_ = true;
   }
   return true;
 }
 
-bool CoreHost::IsRunning() const {
+bool CoreProcess::IsRunning() const {
   std::lock_guard<std::mutex> lock(state_mutex_);
   return CoreRunningLocked();
 }
 
-bool CoreHost::bundled() const {
-  std::lock_guard<std::mutex> lock(state_mutex_);
-  return bundled_;
-}
-
-bool CoreHost::started() const {
-  std::lock_guard<std::mutex> lock(state_mutex_);
-  return job_ != nullptr;
-}
-
-std::wstring CoreHost::root() const {
-  std::lock_guard<std::mutex> lock(state_mutex_);
-  return root_;
-}
-
-bool CoreHost::CoreRunningLocked() const {
+bool CoreProcess::CoreRunningLocked() const {
   if (!job_) return false;
   std::vector<char> buffer(sizeof(JOBOBJECT_BASIC_PROCESS_ID_LIST) +
                            sizeof(ULONG_PTR) * 1024);
@@ -166,19 +171,22 @@ bool CoreHost::CoreRunningLocked() const {
   return false;
 }
 
-void CoreHost::Stop(DWORD timeout_ms) {
+void CoreProcess::RequestStop() {
+  std::lock_guard<std::mutex> lock(state_mutex_);
+  if (stop_event_) ::SetEvent(stop_event_);
+}
+
+void CoreProcess::Stop(DWORD timeout_ms) {
   std::lock_guard<std::mutex> op_lock(op_mutex_);
   StopLocked(timeout_ms);
 }
 
-void CoreHost::StopLocked(DWORD timeout_ms) {
-  HANDLE stop_event = nullptr;
+void CoreProcess::StopLocked(DWORD timeout_ms) {
   {
     std::lock_guard<std::mutex> lock(state_mutex_);
     if (!job_) return;
-    stop_event = stop_event_;
   }
-  if (stop_event) ::SetEvent(stop_event);
+  RequestStop();
   const ULONGLONG deadline = ::GetTickCount64() + timeout_ms;
   while (IsRunning() && ::GetTickCount64() < deadline) ::Sleep(100);
   // Ends protocol clients the core left behind, or a core that did not stop.
@@ -193,8 +201,87 @@ void CoreHost::StopLocked(DWORD timeout_ms) {
   }
 }
 
-bool CoreHost::Restart(DWORD stop_timeout_ms) {
+bool CoreProcess::Restart(DWORD stop_timeout_ms) {
   std::lock_guard<std::mutex> op_lock(op_mutex_);
   StopLocked(stop_timeout_ms);
   return StartLocked();
+}
+
+CoreHost& CoreHost::Instance() {
+  static CoreHost host;
+  return host;
+}
+
+namespace {
+
+constexpr char kMainCore[] = "main";
+
+// Unique per App process and core.  Cores of any version read the name from
+// their environment.
+std::wstring StopEventName(const std::string& id) {
+  std::wstring name =
+      L"Local\\DiceNextAppStop-" + std::to_wstring(::GetCurrentProcessId());
+  if (id != kMainCore) name += L"-" + std::wstring(id.begin(), id.end());
+  return name;
+}
+
+}  // namespace
+
+void CoreHost::StartWithApp() {
+  std::vector<wchar_t> bundled(32768);
+  const DWORD bundled_length = ::GetEnvironmentVariableW(
+      L"DICENEXT_BUNDLED_CORE_DIR", bundled.data(),
+      static_cast<DWORD>(bundled.size()));
+  const std::filesystem::path root =
+      bundled_length && bundled_length < bundled.size()
+          ? std::filesystem::path(bundled.data())
+          : ExecutableDirectory() / L"core";
+  if (!IsCoreFolder(root)) return;
+  const auto core = std::make_shared<CoreProcess>(root.wstring(),
+                                                  StopEventName(kMainCore));
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    cores_[kMainCore] = core;
+  }
+  std::error_code ec;
+  if (!std::filesystem::exists(root / L".app-no-autostart", ec)) core->Start();
+}
+
+bool CoreHost::bundled() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return cores_.count(kMainCore) != 0;
+}
+
+std::shared_ptr<CoreProcess> CoreHost::Find(const std::string& id,
+                                            const std::wstring& root) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (closing_) return nullptr;
+  const auto found = cores_.find(id);
+  if (found != cores_.end()) return found->second;
+  if (id == kMainCore || id.empty() || root.empty() ||
+      id.find_first_not_of("0123456789") != std::string::npos) {
+    return nullptr;
+  }
+  const auto core = std::make_shared<CoreProcess>(root, StopEventName(id));
+  cores_[id] = core;
+  return core;
+}
+
+void CoreHost::StopAll(DWORD timeout_ms) {
+  std::map<std::string, std::shared_ptr<CoreProcess>> cores;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    closing_ = true;
+    cores = cores_;
+  }
+  const ULONGLONG deadline = ::GetTickCount64() + timeout_ms;
+  for (const auto& [id, core] : cores) {
+    core->Close();
+    core->RequestStop();
+  }
+  // They shut down side by side; each wait only covers what is left.
+  for (const auto& [id, core] : cores) {
+    const ULONGLONG now = ::GetTickCount64();
+    core->Stop(now < deadline ? static_cast<DWORD>(deadline - now) : 0);
+  }
 }

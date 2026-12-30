@@ -34,6 +34,7 @@ import 'performance_view.dart';
 import 'sso_settings_page.dart';
 import 'storage_view.dart';
 import 'feedback_view.dart';
+import 'local_cores_view.dart';
 import 'personalization_settings_view.dart';
 import 'system_sub_settings_views.dart';
 
@@ -690,37 +691,6 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() => _restartingCore = true);
     try {
       final res = await app.restartConnectedCore();
-      if (!mounted) return;
-      if (res.ok) {
-        setState(() => _restartRequired = false);
-        _toast(l10n.t('core.restart_done'));
-        unawaited(_loadAll());
-      } else if (res.error != null) {
-        _toast('${l10n.t('common.operation_fail')}: ${res.error}');
-      }
-    } finally {
-      if (mounted) setState(() => _restartingCore = false);
-    }
-  }
-
-  Future<void> _restartBundledCore({
-    required bool confirmIfRunning,
-    BuildContext? dialogCtx,
-  }) async {
-    final app = context.read<AppState>();
-    final l10n = AppLocalizations.of(context);
-    if (_restartingCore || app.restartingCore) return;
-    if (confirmIfRunning && app.bundledCoreRunning != false) {
-      final ok = await _confirmRestartDialog(
-        dialogCtx ?? context,
-        l10n,
-        bundled: true,
-      );
-      if (!ok || !mounted) return;
-    }
-    setState(() => _restartingCore = true);
-    try {
-      final res = await app.restartBundledCore();
       if (!mounted) return;
       if (res.ok) {
         setState(() => _restartRequired = false);
@@ -1999,9 +1969,11 @@ class _SettingsPageState extends State<SettingsPage> {
             await _loadAll();
           }
         },
-        destructiveActionLabel: profiles.length > 1
-            ? l10n.t('core.delete_connection')
-            : null,
+        // The entry of a local core lasts as long as the core.
+        destructiveActionLabel:
+            profiles.length > 1 && app.localCoreOf(profile) == null
+                ? l10n.t('core.delete_connection')
+                : null,
         onDestructiveAction: profiles.length > 1
             ? () async {
                 final wasActive = profile.id == app.activeConnectionId;
@@ -2015,8 +1987,6 @@ class _SettingsPageState extends State<SettingsPage> {
     }
 
     final restartingAny = _restartingCore || app.restartingCore;
-    final bundledRunning = app.bundledCoreRunning;
-    final bundledStopped = bundledRunning == false;
     final disabledInk = tokens.mutedForeground.withValues(alpha: 0.45);
 
     Widget restartSpinner() => SizedBox(
@@ -2103,78 +2073,18 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         if (app.hasBundledCore) ...[
           const SizedBox(height: 16),
-          StudioGroupedSection(
-            title: l10n.t('core.bundled_section'),
-            footer: l10n.t('core.bundled_section_footer'),
-            children: [
-              StudioGroupedRow(
-                leading: app.restartingBundledCore
-                    ? restartSpinner()
-                    : Icon(LucideIcons.cpu, size: 19, color: iconInk),
-                title: l10n.t('core.bundled_process_status'),
-                badge: app.restartingBundledCore
-                    ? V2Badge(
-                        label: l10n.t('settings.restarting_short'),
-                        variant: V2BadgeVariant.info,
-                        dot: true,
-                      )
-                    : V2Badge(
-                        label: bundledRunning == true
-                            ? l10n.t('core.status_running')
-                            : (bundledStopped
-                                ? l10n.t('core.status_stopped')
-                                : l10n.t('core.status_unknown')),
-                        variant: bundledRunning == true
-                            ? V2BadgeVariant.success
-                            : (bundledStopped
-                                ? V2BadgeVariant.danger
-                                : V2BadgeVariant.neutral),
-                        dot: true,
-                      ),
-                value: app.bundledCoreVersion?.formatted() ?? '',
-                valueMono: true,
-                onTap: restartingAny
-                    ? null
-                    : () => app.refreshBundledCoreStatus(probeVersion: true),
-              ),
-              if (app.bundledCoreUrl != null)
-                StudioGroupedRow(
-                  leading: Icon(LucideIcons.link, size: 19, color: iconInk),
-                  title: l10n.t('core.bundled_url'),
-                  value: app.bundledCoreUrl!,
-                  valueMono: true,
-                ),
-              StudioGroupedRow(
-                leading: app.restartingBundledCore
-                    ? restartSpinner()
-                    : Icon(
-                        bundledStopped ? LucideIcons.play : LucideIcons.rotateCw,
-                        size: 19,
-                        color: restartingAny
-                            ? disabledInk
-                            : (bundledStopped
-                                ? tokens.success
-                                : tokens.primary),
-                      ),
-                title: app.restartingBundledCore
-                    ? l10n.t('settings.restarting_short')
-                    : l10n.t(
-                        bundledStopped
-                            ? 'core.bundled_start_action'
-                            : 'core.bundled_restart_action',
-                      ),
-                titleColor: restartingAny
-                    ? disabledInk
-                    : (bundledStopped ? tokens.success : tokens.primary),
-                showChevron: !restartingAny,
-                onTap: restartingAny
-                    ? null
-                    : () => _restartBundledCore(
-                          confirmIfRunning: !bundledStopped,
-                          dialogCtx: paneCtx,
-                        ),
-              ),
-            ],
+          LocalCoresSection(
+            notice: _toast,
+            confirmRestart: (ctx) => _confirmRestartDialog(
+              ctx,
+              AppLocalizations.of(ctx),
+              bundled: true,
+            ),
+            onReconnected: () {
+              if (!mounted) return;
+              setState(() => _restartRequired = false);
+              unawaited(_loadAll());
+            },
           ),
         ],
         const SizedBox(height: 16),

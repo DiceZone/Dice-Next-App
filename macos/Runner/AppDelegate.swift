@@ -20,7 +20,7 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
   }
 
   override func applicationWillTerminate(_ notification: Notification) {
-    bundledCoreHost.stopManagedCoreIfOwned()
+    bundledCoreHost.stopManagedCores()
   }
 
   private func hardwareInfo() -> [String: Any] {
@@ -106,10 +106,14 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
         }
         result(["rss": Int64(info.resident_size), "compressed": Int64(info.compressed)])
       case "bundledCoreInfo":
-        result(self.bundledCoreHost.info())
-      case "restartBundledCore":
+        result(self.bundledCoreHost.info(stateDir: self.coreStateDir(call)))
+      case "restartBundledCore", "stopBundledCore":
+        let stateDir = self.coreStateDir(call)
+        let restart = call.method == "restartBundledCore"
         DispatchQueue.global(qos: .userInitiated).async {
-          let ok = self.bundledCoreHost.restart()
+          let ok = restart
+            ? self.bundledCoreHost.restart(stateDir: stateDir)
+            : self.bundledCoreHost.stop(stateDir: stateDir)
           DispatchQueue.main.async {
             result(ok)
           }
@@ -125,6 +129,11 @@ class AppDelegate: FlutterAppDelegate, NSWindowDelegate {
       }
     }
     windowsChannel = channel
+  }
+
+  /// The folder of the core a call is about; nil means the App's own core.
+  private func coreStateDir(_ call: FlutterMethodCall) -> String? {
+    return (call.arguments as? [String: Any])?["stateDir"] as? String
   }
 
   private func openSettingsWindow(engine: FlutterEngine) -> SettingsWindow {
@@ -281,10 +290,17 @@ private final class SettingsWindow: NSWindow {
   }
 }
 
-/// Inspects and restarts the bundled Dice!Next core inside macOS `.app` bundles.
+/// Inspects, starts and stops the Dice!Next cores of a macOS `.app` bundle.
+///
+/// All cores run the same program from the bundle, each in a folder of its own:
+/// the App's own core, which `cross-compile/macos/app-launcher.c` of Dice-Next
+/// prepares and starts before the App, and those the user added, whose folders
+/// `lib/platform/bundled_core_host.dart` passes in.
 private final class MacBundledCoreHost {
   private let lock = NSLock()
-  private var managedProcess: Process?
+  /// Cores started by this process, by folder.
+  private var managed: [String: Process] = [:]
+  private var quitting = false
 
   private var serverPath: String? {
     let env = ProcessInfo.processInfo.environment
@@ -298,7 +314,7 @@ private final class MacBundledCoreHost {
     return FileManager.default.isExecutableFile(atPath: bundled) ? bundled : nil
   }
 
-  private var stateDirPath: String {
+  private var mainStateDir: String {
     let env = ProcessInfo.processInfo.environment
     if let explicit = env["DICENEXT_BUNDLED_CORE_STATE_DIR"], !explicit.isEmpty {
       return explicit
@@ -308,54 +324,44 @@ private final class MacBundledCoreHost {
       .path
   }
 
-  private var pidFilePath: String {
-    return (stateDirPath as NSString).appendingPathComponent(".core.pid")
+  private func pidFile(_ dir: String) -> String {
+    return (dir as NSString).appendingPathComponent(".core.pid")
   }
 
-  private var panelUrlFilePath: String {
-    return (stateDirPath as NSString).appendingPathComponent(".panel-url")
+  private func panelUrlFile(_ dir: String) -> String {
+    return (dir as NSString).appendingPathComponent(".panel-url")
   }
 
-  func info() -> [String: Any] {
-    let bundled = serverPath != nil
-    let running = bundled && isRunning()
-    let panelUrl = bundled ? readPanelUrl() : nil
+  func info(stateDir: String?) -> [String: Any] {
+    let dir = stateDir ?? mainStateDir
+    let server = serverPath
     var map: [String: Any] = [
-      "bundled": bundled,
-      "running": running,
-      "stateDir": stateDirPath,
+      "bundled": server != nil,
+      "running": server != nil && corePid(dir) != nil,
+      "stateDir": dir,
     ]
-    if let url = panelUrl {
-      map["panelUrl"] = url
+    if let server = server {
+      map["server"] = server
+      if let url = readPanelUrl(dir) {
+        map["panelUrl"] = url
+      }
     }
     return map
   }
 
-  func isRunning() -> Bool {
-    lock.lock()
-    let owned = managedProcess
-    lock.unlock()
-    if let proc = owned, proc.isRunning {
-      return true
-    }
-    guard let pid = readPid(), pid > 0 else { return false }
-    return isPidAlive(pid)
-  }
-
-  func restart() -> Bool {
+  func restart(stateDir: String?) -> Bool {
     guard let server = serverPath else { return false }
-    let stateDir = stateDirPath
+    let dir = stateDir ?? mainStateDir
     try? FileManager.default.createDirectory(
-      atPath: stateDir,
+      atPath: dir,
       withIntermediateDirectories: true
     )
 
-    stopExistingCore()
-    try? FileManager.default.removeItem(atPath: panelUrlFilePath)
+    guard stop(stateDir: dir) else { return false }
 
     let process = Process()
     process.executableURL = URL(fileURLWithPath: server)
-    process.currentDirectoryURL = URL(fileURLWithPath: stateDir)
+    process.currentDirectoryURL = URL(fileURLWithPath: dir)
     var env = ProcessInfo.processInfo.environment
     env["DICENEXT_APP_MANAGED"] = "1"
     env.removeValue(forKey: "DICENEXT_BUNDLED_CORE_URL")
@@ -364,6 +370,10 @@ private final class MacBundledCoreHost {
     process.standardOutput = FileHandle.nullDevice
     process.standardError = FileHandle.nullDevice
 
+    // Quitting must see every core that was started.
+    lock.lock()
+    defer { lock.unlock() }
+    guard !quitting else { return false }
     do {
       try process.run()
     } catch {
@@ -371,92 +381,100 @@ private final class MacBundledCoreHost {
     }
 
     let spawnedPid = process.processIdentifier
-    writePid(spawnedPid)
+    writePid(spawnedPid, dir)
     process.terminationHandler = { [weak self] _ in
-      self?.clearPidIfMatching(spawnedPid)
+      self?.clearPid(ifMatching: spawnedPid, dir)
     }
-
-    lock.lock()
-    managedProcess = process
-    lock.unlock()
+    managed[dir] = process
     return true
   }
 
-  func stopManagedCoreIfOwned() {
+  /// Shuts a core down cleanly, whether this process or the launcher started
+  /// it. Returns whether it is gone.
+  func stop(stateDir: String?) -> Bool {
+    let dir = stateDir ?? mainStateDir
     lock.lock()
-    let proc = managedProcess
-    managedProcess = nil
+    managed.removeValue(forKey: dir)
     lock.unlock()
-    guard let proc = proc else { return }
-    let pid = proc.processIdentifier
-    if proc.isRunning {
+
+    var gone = true
+    if let pid = corePid(dir) {
       kill(pid, SIGTERM)
-      let deadline = Date().addingTimeInterval(5.0)
-      while proc.isRunning && Date() < deadline {
-        Thread.sleep(forTimeInterval: 0.1)
-      }
-      if proc.isRunning {
+      gone = waitForExit([pid], seconds: 5.0)
+      if !gone {
         kill(pid, SIGKILL)
+        gone = waitForExit([pid], seconds: 1.5)
       }
+      if gone { clearPid(ifMatching: pid, dir) }
     }
-    clearPidIfMatching(pid)
+    if gone { try? FileManager.default.removeItem(atPath: panelUrlFile(dir)) }
+    return gone
   }
 
-  private func stopExistingCore() {
+  /// Stops the cores this process started, all at once. The launcher's watcher
+  /// stops the others when the App exits.
+  func stopManagedCores() {
     lock.lock()
-    let owned = managedProcess
-    managedProcess = nil
+    quitting = true
+    let cores = managed
+    managed = [:]
     lock.unlock()
-
-    var targetPid: pid_t = 0
-    if let owned = owned, owned.isRunning {
-      targetPid = owned.processIdentifier
-    } else if let recorded = readPid(), recorded > 0, isPidAlive(recorded) {
-      targetPid = recorded
+    let pids = cores.values.filter { $0.isRunning }.map { $0.processIdentifier }
+    pids.forEach { kill($0, SIGTERM) }
+    if !waitForExit(pids, seconds: 5.0) {
+      pids.filter(isCore).forEach { kill($0, SIGKILL) }
     }
-
-    if targetPid > 0 {
-      kill(targetPid, SIGTERM)
-      let deadline = Date().addingTimeInterval(5.0)
-      while isPidAlive(targetPid) && Date() < deadline {
-        Thread.sleep(forTimeInterval: 0.1)
-      }
-      if isPidAlive(targetPid) {
-        kill(targetPid, SIGKILL)
-        let killDeadline = Date().addingTimeInterval(1.5)
-        while isPidAlive(targetPid) && Date() < killDeadline {
-          Thread.sleep(forTimeInterval: 0.05)
-        }
-      }
-      clearPidIfMatching(targetPid)
+    for (dir, process) in cores {
+      clearPid(ifMatching: process.processIdentifier, dir)
     }
   }
 
-  private func isPidAlive(_ pid: pid_t) -> Bool {
-    if pid <= 0 { return false }
-    if kill(pid, 0) == 0 { return true }
-    return errno == EPERM
+  private func waitForExit(_ pids: [pid_t], seconds: TimeInterval) -> Bool {
+    let deadline = Date().addingTimeInterval(seconds)
+    while pids.contains(where: isCore) {
+      if Date() >= deadline { return false }
+      Thread.sleep(forTimeInterval: 0.1)
+    }
+    return true
   }
 
-  private func readPid() -> pid_t? {
-    guard let text = try? String(contentsOfFile: pidFilePath, encoding: .utf8) else {
+  /// The recorded process of the core in `dir` while it is alive.
+  private func corePid(_ dir: String) -> pid_t? {
+    lock.lock()
+    let owned = managed[dir]
+    lock.unlock()
+    if let owned = owned, owned.isRunning { return owned.processIdentifier }
+    guard let pid = readPid(dir), isCore(pid) else { return nil }
+    return pid
+  }
+
+  /// After a crash or a reboot a recorded number may belong to another program.
+  private func isCore(_ pid: pid_t) -> Bool {
+    guard pid > 0 else { return false }
+    var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+    guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return false }
+    return String(cString: path).hasSuffix("/dice-next-server")
+  }
+
+  private func readPid(_ dir: String) -> pid_t? {
+    guard let text = try? String(contentsOfFile: pidFile(dir), encoding: .utf8) else {
       return nil
     }
     return pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
   }
 
-  private func writePid(_ pid: pid_t) {
-    try? "\(pid)\n".write(toFile: pidFilePath, atomically: true, encoding: .utf8)
+  private func writePid(_ pid: pid_t, _ dir: String) {
+    try? "\(pid)\n".write(toFile: pidFile(dir), atomically: true, encoding: .utf8)
   }
 
-  private func clearPidIfMatching(_ pid: pid_t) {
-    if readPid() == pid {
-      try? FileManager.default.removeItem(atPath: pidFilePath)
+  private func clearPid(ifMatching pid: pid_t, _ dir: String) {
+    if readPid(dir) == pid {
+      try? FileManager.default.removeItem(atPath: pidFile(dir))
     }
   }
 
-  private func readPanelUrl() -> String? {
-    guard let raw = try? String(contentsOfFile: panelUrlFilePath, encoding: .utf8) else {
+  private func readPanelUrl(_ dir: String) -> String? {
+    guard let raw = try? String(contentsOfFile: panelUrlFile(dir), encoding: .utf8) else {
       return nil
     }
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
